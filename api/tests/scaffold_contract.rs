@@ -16,13 +16,3 @@ fn ci_uses_the_repository_pinned_rust_toolchain_file() {
         "CI must read the version from rust-toolchain.toml rather than duplicating a toolchain pin"
     );
 }
-
-#[test]
-fn health_route_contract_is_exact_ok_json() {
-    let source = include_str!("../src/lib.rs");
-
-    assert!(
-        source.contains(r#"\"{\\\"status\\\":\\\"ok\\\"}\""#),
-        "the T1 health route must return the documented OK JSON"
-    );
-}

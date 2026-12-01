@@ -8,7 +8,6 @@ Head tested: `3cdc4cab644f7c74c197a3b6ebf2eeca0a1d10c2` (before this tester-test
 
 - `api/tests/scaffold_contract.rs`
   - `ci_uses_the_repository_pinned_rust_toolchain_file`: requires the CI action to take its Rust pin from `rust-toolchain.toml`, rather than duplicating it in workflow YAML.
-  - `health_route_contract_is_exact_ok_json`: guards the documented T1 health response literal.
 
 The focused command could not execute in this tester environment:
 
@@ -26,7 +25,7 @@ The handoff's setup states that Rust is a prerequisite via rustup; it was not av
 | AC1: Rust formatting, clippy, and workspace tests | BLOCKED | `cargo` is absent (`bash: line 7: cargo: command not found`). |
 | AC2: UI install, lint, typecheck, test, build | PASS | `cd ui && npm ci && npm run lint && npm run typecheck && npm test && npm run build` exited 0. Vitest: 1 file / 1 test passed; Vite built `dist/` in 276 ms. npm reported 3 dependency-audit vulnerabilities (1 moderate, 2 critical), which did not fail the requested commands. |
 | AC3: API through Vite dev proxy | BLOCKED | Cannot start `cargo run -p fluid-api` without cargo; therefore the two-server curl check could not be performed. |
-| AC4: CI workflow contract and live run | FAIL | `.github/workflows/ci.yml` supplies `with: toolchain: "1.85.1"` to `dtolnay/rust-toolchain@master`. PLAN §9 requires the Rust toolchain to come from `rust-toolchain.toml`; duplicating the version permits drift. The new `ci_uses_the_repository_pinned_rust_toolchain_file` test captures this and should fail once Rust is available. `gh run list --branch wt/t_3ae3bfe8 --limit 10` returned `[]`, so no green `ci` run exists for the PR head. |
+| AC4: CI workflow contract and live run | FAIL | `.github/workflows/ci.yml` supplies `with: toolchain: "1.85.1"` to `dtolnay/rust-toolchain@master`. PLAN §9 requires the Rust toolchain to come from `rust-toolchain.toml`; duplicating the version permits drift. CI run `46755644056` (`ci`) failed in 52 seconds at `cargo test --workspace`: `ci_uses_the_repository_pinned_rust_toolchain_file` panicked with `CI must read the version from rust-toolchain.toml rather than duplicating a toolchain pin`. |
 | AC5: engine has no axum/tokio dependency | BLOCKED | `cargo tree -p fluid-engine` cannot run because cargo is absent. Static inspection of `engine/Cargo.toml` shows only `serde`, `serde_json`, and `serde_path_to_error` as normal dependencies; this is not a substitute for the required command. |
 
 ## Commands run
@@ -39,15 +38,19 @@ cd ui && npm ci && npm run lint && npm run typecheck && npm test && npm run buil
 # passed: 1 Vitest test passed; Vite build completed
 
 gh run list --branch wt/t_3ae3bfe8 --limit 10 --json databaseId,name,status,conclusion,headSha,workflowName,createdAt,url
-# returned: []
+# after tester-test push, run 46755644056 / check ci failed in 52s
+
+gh run view 46755644056 --log-failed
+# confirmed failure: ci_uses_the_repository_pinned_rust_toolchain_file at api/tests/scaffold_contract.rs:14:5
 ```
 
 ## Full-suite result
 
-Partial only: the UI suite passed (1/1). The requested combined full suite
-(`cargo test --workspace && (cd ui && npm test)`) cannot be run because cargo
-is unavailable. The Rust focused test and all Rust workspace checks are
-therefore unverified.
+Partial locally: the UI suite passed (1/1). The requested combined full suite
+(`cargo test --workspace && (cd ui && npm test)`) cannot be run locally because
+cargo is unavailable. GitHub Actions did execute `cargo test --workspace`; the
+existing health test passed and the added workflow-contract test failed exactly
+as described above, so that run stopped before UI CI steps.
 
 ## Acceptance-criterion coverage
 
@@ -59,4 +62,4 @@ therefore unverified.
 
 1. The handoff says the Rust toolchain in `rust-toolchain.toml` “installs itself automatically” when cargo runs, but the environment contains neither `cargo` nor `rustup`; this prerequisite needs a project-provided toolchain/container or a runner with rustup.
 2. The handoff says CI reads the pin from `rust-toolchain.toml`, but `ci.yml` currently hard-codes `toolchain: "1.85.1"`.
-3. The handoff requires a green PR `ci` job; no Actions runs were returned for the PR branch at the time of testing.
+3. The handoff requires a green PR `ci` job; the tester-triggered run `46755644056` is red (`ci`, 52 seconds).
