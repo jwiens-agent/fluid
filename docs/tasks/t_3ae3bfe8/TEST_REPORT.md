@@ -9,7 +9,8 @@ Head before tester test/report commit: `595c6d716105aced640103769bb969ba10f07d5a
 - `ui/src/scaffold.contract.test.ts`
   - checks the Vite `/api` proxy's `FLUID_API_URL` override, loopback default,
     and `changeOrigin` setting;
-  - checks the Node 24 pin and all required UI verification scripts.
+  - checks the Node 24 pin, all required UI verification scripts, and the
+    jsdom/ResizeObserver/DOMMatrix test setup.
 - Existing regression test retained: `api/tests/scaffold_contract.rs` checks
   that CI obtains the Rust toolchain from the repository pin without
   duplicating a version in workflow YAML.
@@ -19,7 +20,7 @@ Head before tester test/report commit: `595c6d716105aced640103769bb969ba10f07d5a
 | Case | Result | Evidence |
 |---|---|---|
 | AC1: Rust formatting, clippy, and workspace tests | BLOCKED locally; CI pending | `cargo` and `rustup` are absent in this sandbox. The exact commands are covered by the PR CI job. |
-| AC2: UI install, lint, typecheck, test, build | PASS | `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` all exited 0. Full Vitest suite: 2 files, 3 tests passed. |
+| AC2: UI install, lint, typecheck, test, build | PASS | `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` all exited 0. Full Vitest suite: 2 files, 4 tests passed. |
 | AC3: API through Vite dev proxy | COVERED by configuration test; BLOCKED for live execution locally | The added test checks the proxy configuration and passed. The two-server `curl` cannot run without Cargo to start the API. |
 | AC4: workflow shape and live CI run | PASS by static inspection; live CI PENDING | The corrected workflow has the required triggers, paths-ignore, concurrency, permissions, single 10-minute `ci` job, ordered commands, cache config, and no `toolchain:` override. |
 | AC5: engine has no axum/tokio dependency | STATIC PASS; command BLOCKED locally | `engine/Cargo.toml` has only serde/serde_json/serde_path_to_error normal dependencies. Definitive `cargo tree` awaits CI. |
@@ -28,11 +29,11 @@ Head before tester test/report commit: `595c6d716105aced640103769bb969ba10f07d5a
 
 ```text
 cd ui && npm test -- --run src/scaffold.contract.test.ts
-# PASS: 1 file, 2 tests passed
+# PASS: 1 file, 3 tests passed
 
 cd ui && npm run lint && npm run typecheck && npm test && npm run build
-# PASS: lint exit 0; typecheck exit 0; Vitest 2 files / 3 tests passed;
-# Vite built dist/ in 231 ms.
+# PASS: lint exit 0; typecheck exit 0; Vitest 2 files / 4 tests passed;
+# Vite built dist/ in 251 ms.
 
 command -v cargo; command -v rustup
 # Neither command is available in this sandbox.

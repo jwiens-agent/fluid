@@ -26,4 +26,14 @@ describe('T1 scaffold contract', () => {
       test: 'vitest run',
     })
   })
+
+  it('runs UI tests in jsdom with the required graph API mocks', () => {
+    const viteConfig = readFileSync(`${root}/vite.config.ts`, 'utf8')
+    const setup = readFileSync(`${root}/src/test/setup.ts`, 'utf8')
+
+    expect(viteConfig).toContain("environment: 'jsdom'")
+    expect(viteConfig).toContain("setupFiles: ['./src/test/setup.ts']")
+    expect(setup).toContain('ResizeObserver')
+    expect(setup).toContain('DOMMatrix')
+  })
 })
