@@ -15,8 +15,16 @@ section 11). It lays the foundation everyone else builds on:
   placeholder for every piece of UI the plan calls for (Canvas, Palette,
   Inspector, JSON view, Issues panel, etc.). Nothing draws or calculates
   yet — this task only proves the toolchain and wiring work.
-- **CI** (`.github/workflows/ci.yml`) that runs on every pull request:
-  Rust format/lint/test, then the UI's lint/typecheck/test/build.
+- **CI** (`.github/workflows/ci.yml`) that runs on pull requests that change
+  code: Rust format/lint/test, then the UI's install/lint/typecheck/test/build.
+  Pull requests that change only Markdown files or `docs/**` are skipped
+  (`paths-ignore`). CI does not run the live proxy check or `cargo tree`;
+  those are manual checks below.
+- The right-hand panel is a tab control, **Inspector | JSON | Issues**, with
+  Inspector selected by default and one panel shown at a time.
+- Toolchain: Rust **1.100.1** (the stable release current at scaffold time,
+  PLAN D17) and Vitest **5.1.2** (`npm audit` in `ui/` reports 0
+  vulnerabilities; the earlier Vitest 3 had two critical findings).
 - The dev-time plumbing: the UI's Vite dev server proxies `/api/*` requests
   to the Rust server so the browser never needs CORS.
 
@@ -27,7 +35,7 @@ both creating the same file.
 ## How to run it on the Mac
 
 Prerequisites: Rust via [rustup](https://rustup.rs) (the pinned toolchain
-in `rust-toolchain.toml`, version 1.85.1 with rustfmt+clippy, installs
+in `rust-toolchain.toml`, version 1.100.1 with rustfmt+clippy, installs
 itself the first time you run `cargo` in the repo), and Node 24 LTS with
 npm (`ui/.nvmrc` pins the version; use `nvm use` if you have nvm).
 
@@ -48,9 +56,9 @@ npm run dev
 
 Open `http://localhost:5173` in a browser. You'll see a plain page with a
 toolbar saying "fluid", a disabled "Calculate" placeholder button, and
-italic grey placeholder text in the canvas area and the three side-panel
-sections (Inspector / JSON view / Issues panel). That greyed-out,
-unstyled look is expected — this task is plumbing, not the drawing tool.
+italic grey placeholder text in the canvas area, plus a side panel with
+three tabs (Inspector / JSON / Issues). That greyed-out, mostly unstyled
+look is expected — this task is plumbing, not the drawing tool.
 
 ## Step-by-step manual checks
 
@@ -60,18 +68,27 @@ unstyled look is expected — this task is plumbing, not the drawing tool.
    server successfully proxied the request to the separate Rust process.
 2. **UI shell renders.** Load `http://localhost:5173` in a browser.
    **Expected:** a one-line header "fluid" with a disabled Calculate
-   button and a "Drawing menu placeholder (T11)" button; the main area
-   shows "Palette placeholder (T9)" and "Canvas placeholder (T9)"; the
-   right-hand panel shows "Inspector placeholder (T10)", "JSON view
-   placeholder (T10)" and "Issues panel placeholder (T12)".
-3. **Engine crate has no web dependency.** Run `cargo tree -p
-   fluid-engine` in the repo root. **Expected:** the dependency tree
-   lists only `serde`, `serde_json`, `serde_path_to_error` and their own
-   sub-dependencies — no `axum`, no `tokio` anywhere.
-4. **Full automated checks pass.** Run the commands under "Tests and
-   lint" in `README.md`. **Expected:** every command exits 0, ending
-   with `cargo test --workspace` reporting 1 passed test (the API health
-   route) and `npm test` reporting 1 passed test (the App shell).
+   button and the non-interactive text "Drawing menu placeholder (T11)"
+   (a plain `div`, not a button); the main area shows "Palette
+   placeholder (T9)" and "Canvas placeholder (T9)"; the right-hand panel
+   shows the tabs Inspector, JSON, Issues with Inspector selected and
+   "Inspector placeholder (T10)" below.
+3. **Tabs switch.** Click **JSON**, then **Issues**, then **Inspector**.
+   **Expected:** exactly one panel is visible each time: "JSON view
+   placeholder (T10)", then "Issues panel placeholder (T12)", then
+   "Inspector placeholder (T10)" again.
+4. **Engine crate has no web dependency.** Run
+   `cargo tree --locked -p fluid-engine` in the repo root. **Expected:** the
+   normal tree lists only `serde`, `serde_json`, `serde_path_to_error`, and
+   a `[dev-dependencies]` section with `jsonschema` (test-only) — no `axum`,
+   no `tokio` anywhere. `cargo tree --locked -p fluid-engine -e all | grep -iE
+   "axum|tokio"` prints nothing.
+5. **Full automated checks pass.** Run the commands under "Tests and
+   lint" in `README.md`. **Expected:** every command exits 0;
+   `cargo test --workspace` reports 2 passed tests (the API health route
+   and the CI toolchain contract test) and `npm test` reports 6 passed tests
+   in 2 files (3 App shell/tab tests, 3 scaffold contract tests).
+   `npm audit` in `ui/` reports `found 0 vulnerabilities`.
 
 ## Files worth reading, in order
 
@@ -106,11 +123,18 @@ unstyled look is expected — this task is plumbing, not the drawing tool.
 - No browser end-to-end (Playwright) tests run in CI, by design (plan
   section 9) — manual browser checks are the tester's job for canvas-heavy
   tasks later (T9, T12, T13), not this one.
-- CI was not run from this draft PR before handoff (Actions minutes are a
-  limited budget); all five acceptance criteria were verified locally with
-  the exact commands CI runs, plus a locally-run AC3 proxy check. The
-  tester's own push will trigger the real CI run on this branch's head.
-- `ui/package-lock.json` pulls fresh npm registry metadata at review time;
-  if a transitive dependency publishes a breaking patch between now and
-  the tester's `npm ci`, that is outside this task's control — flag it as
-  a new finding rather than assuming this task is broken.
+- The final head of this round was pushed without `[skip ci]`, so the `ci`
+  job runs on it; see the PR for the run result. The live proxy check
+  (`curl` through Vite) and `cargo tree` are manual and are not part of CI;
+  the developer ran both locally on Rust 1.100.1 (health returned
+  `{"status":"ok"}`, HTTP 200; no axum/tokio in the engine tree).
+- `npm ci` installs exactly the versions in `ui/package-lock.json`; it does
+  not resolve newer transitive releases. Versions only change when someone
+  regenerates the lockfile.
+- Vitest 5 no longer pulls in Node type declarations implicitly, so
+  `ui/tsconfig.app.json` now lists `"node"` in `types` (the contract test uses
+  `node:fs`), and `ui/src/test/setup.ts` unmounts rendered trees after each
+  test (needed because `globals: false` disables automatic cleanup).
+- The `Cargo.lock` entries for `uuid` (now 1.29.3) and `idna_adapter` (now
+  1.2.2, which brings in the ICU crates) were un-pinned from the old 1.85.1
+  downgrades.

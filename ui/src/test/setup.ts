@@ -2,6 +2,14 @@
 // React Flow needs a ResizeObserver and DOMMatrix, which jsdom does not
 // implement; T9's canvas tests rely on these mocks.
 import '@testing-library/jest-dom/vitest';
+import { cleanup } from '@testing-library/react';
+import { afterEach } from 'vitest';
+
+// `globals: false` means Testing Library cannot auto-register its cleanup,
+// so unmount rendered trees between tests explicitly.
+afterEach(() => {
+  cleanup();
+});
 
 class ResizeObserverMock {
   observe() {}

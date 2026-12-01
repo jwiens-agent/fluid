@@ -33,3 +33,23 @@
   color: #888;
   font-style: italic;
 }
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid #ccc;
+}
+
+.tab {
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: none;
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+}
+
+.tab.active {
+  border-color: #ccc;
+  font-weight: bold;
+}

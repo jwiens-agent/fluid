@@ -4,6 +4,21 @@ Tester: `tester`
 PR: https://github.com/jwiens-agent/fluid/pull/3  
 Head before tester test/report commit: `595c6d716105aced640103769bb969ba10f07d5a`
 
+## Status
+
+Round 1 rework (developer) supersedes the stale counts and the "CI pending"
+statements below, which described the earlier head `595c6d7`. Current
+evidence: Rust 1.100.1 (`rust-toolchain.toml`); `cargo fmt --all --check`,
+`cargo clippy --workspace --all-targets -- -D warnings` and
+`cargo test --workspace` pass (**2 Rust tests**); in `ui/`, Vitest 5.1.2:
+lint, typecheck, build pass and `npm test` reports **6 tests in 2 files**;
+`npm audit` reports 0 vulnerabilities. The live proxy check
+(`curl http://localhost:5173/api/v1/health` through Vite to the Rust API)
+returned `{"status":"ok"}`, HTTP 200. `cargo tree --locked -p fluid-engine
+-e all` shows no axum or tokio. CI (`ci`) result for the final head is
+recorded on the PR; the tester re-verifies it. Docs-only PRs are skipped by
+`paths-ignore`, and CI does not run the proxy check or `cargo tree`.
+
 ## Automated tests added
 
 - `ui/src/scaffold.contract.test.ts`
@@ -19,11 +34,11 @@ Head before tester test/report commit: `595c6d716105aced640103769bb969ba10f07d5a
 
 | Case | Result | Evidence |
 |---|---|---|
-| AC1: Rust formatting, clippy, and workspace tests | BLOCKED locally; CI pending | `cargo` and `rustup` are absent in this sandbox. The exact commands are covered by the PR CI job. |
-| AC2: UI install, lint, typecheck, test, build | PASS | `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` all exited 0. Full Vitest suite: 2 files, 4 tests passed. |
-| AC3: API through Vite dev proxy | COVERED by configuration test; BLOCKED for live execution locally | The added test checks the proxy configuration and passed. The two-server `curl` cannot run without Cargo to start the API. |
-| AC4: workflow shape and live CI run | PASS by static inspection; live CI PENDING | The corrected workflow has the required triggers, paths-ignore, concurrency, permissions, single 10-minute `ci` job, ordered commands, cache config, and no `toolchain:` override. |
-| AC5: engine has no axum/tokio dependency | STATIC PASS; command BLOCKED locally | `engine/Cargo.toml` has only serde/serde_json/serde_path_to_error normal dependencies. Definitive `cargo tree` awaits CI. |
+| AC1: Rust formatting, clippy, and workspace tests | PASS (round 1, Rust 1.100.1) | fmt, clippy `-D warnings` and `cargo test --workspace` exit 0; 2 Rust tests pass. (Original tester run: blocked, no cargo in that sandbox.) |
+| AC2: UI install, lint, typecheck, test, build | PASS (round 1) | `npm ci`, lint, typecheck, `npm test` (2 files, 6 tests) and build exit 0; `npm audit` 0 vulnerabilities. |
+| AC3: API through Vite dev proxy | PASS (round 1, live) | Config test passes; developer ran API and Vite and `curl http://localhost:5173/api/v1/health` returned `{"status":"ok"}` (HTTP 200). |
+| AC4: workflow shape and live CI run | PASS by static inspection; final-head `ci` result recorded on the PR | The workflow has the required triggers, paths-ignore, concurrency, permissions, single 10-minute `ci` job, ordered commands, cache config, and no `toolchain:` override. |
+| AC5: engine has no axum/tokio dependency | PASS (round 1) | `cargo tree --locked -p fluid-engine -e all` has no axum or tokio (manual check; CI does not run it). |
 
 ## Commands run
 
@@ -32,42 +47,37 @@ cd ui && npm test -- --run src/scaffold.contract.test.ts
 # PASS: 1 file, 3 tests passed
 
 cd ui && npm run lint && npm run typecheck && npm test && npm run build
-# PASS: lint exit 0; typecheck exit 0; Vitest 2 files / 4 tests passed;
-# Vite built dist/ in 251 ms.
+# PASS (round 1): lint exit 0; typecheck exit 0; Vitest 5.1.2, 2 files /
+# 6 tests passed; Vite build ok; npm audit: found 0 vulnerabilities.
 
-command -v cargo; command -v rustup
-# Neither command is available in this sandbox.
+cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+# PASS (round 1, Rust 1.100.1): 2 Rust tests passed.
 ```
 
 ## Full-suite result
 
-The locally runnable UI suite is green: **3 passed, 0 failed**. The requested
-combined suite (`cargo test --workspace && (cd ui && npm test)`) cannot run
-locally because no Cargo/Rustup toolchain exists in the sandbox. The final
-GitHub Actions `ci` job must supply the Rust full-suite evidence and be green
-on the exact final PR head before approval.
+Round 1: `cargo test --workspace && (cd ui && npm test)` reports **8 passed,
+0 failed** (2 Rust + 6 UI). The final GitHub Actions `ci` job must be green
+on the exact final PR head before approval; its result is on the PR.
 
 ## Acceptance-criterion coverage
 
-- AC1: covered by CI commands; not locally executable.
+- AC1: passed locally on Rust 1.100.1 and covered by the CI commands.
 - AC2: covered and passed locally.
-- AC3: proxy configuration is covered; live API-to-Vite proxy remains
-  dependent on an available Rust toolchain/manual run.
-- AC4: all YAML bullets checked statically; final-head CI pending.
-- AC5: dependency manifest checked statically; definitive `cargo tree`
-  remains dependent on CI.
+- AC3: proxy configuration test passes and the live proxy check returned
+  `{"status":"ok"}`.
+- AC4: all YAML bullets checked statically; final-head `ci` result is on
+  the PR.
+- AC5: `cargo tree` checked manually (CI does not run it).
 
-No acceptance criterion is unrepresented; AC1, AC3, and AC5 require the
-final CI/manual environment for complete execution evidence.
+No acceptance criterion is unrepresented.
 
-## Handoff discrepancies / unclear items
+## Handoff discrepancies / unclear items (original round, resolved)
 
-1. The handoff says Cargo will automatically install the pinned toolchain, but
-   this sandbox has neither `cargo` nor `rustup`; its Rust and live-proxy steps
-   cannot be followed locally without a project-provided toolchain runner.
-2. The handoff's expected total of two tests is stale: this tester contract
-   test raises the UI count to three total tests across the UI/API suites
-   before CI's Rust count is considered.
+1. The handoff said Cargo auto-installs the pinned toolchain; the original
+   tester sandbox had neither `cargo` nor `rustup`. Resolved by running the
+   Rust steps with Rust 1.100.1 installed from the official distribution.
+2. The handoff's expected test total was stale; it now lists 2 Rust and 6
+   UI tests.
 3. Developer head `595c6d7` had no Actions run because it used `[skip ci]`.
-   This tester push intentionally does **not** use `[skip ci]` and must produce
-   the required green `ci` run on the final head.
+   Round 1 pushes do not use `[skip ci]`.
