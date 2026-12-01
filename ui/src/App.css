@@ -1,0 +1,55 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid #ccc;
+}
+
+.workspace {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.canvas.placeholder {
+  flex: 1;
+}
+
+.side-panel {
+  width: 320px;
+  border-left: 1px solid #ccc;
+  padding: 0.5rem;
+  overflow-y: auto;
+}
+
+.placeholder {
+  color: #888;
+  font-style: italic;
+}
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid #ccc;
+}
+
+.tab {
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: none;
+  padding: 0.25rem 0.75rem;
+  cursor: pointer;
+}
+
+.tab.active {
+  border-color: #ccc;
+  font-weight: bold;
+}

@@ -1,0 +1,22 @@
+[package]
+name = "fluid-api"
+version = "0.1.0"
+edition = "2024"
+description = "Thin axum HTTP wrapper around fluid-engine. No calculation logic."
+
+[lib]
+name = "fluid_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "fluid-api"
+path = "src/main.rs"
+
+[dependencies]
+fluid-engine = { path = "../engine" }
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
