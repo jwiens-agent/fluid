@@ -8,8 +8,8 @@ fn ci_uses_the_repository_pinned_rust_toolchain_file() {
     let workflow = include_str!("../../.github/workflows/ci.yml");
 
     assert!(
-        workflow.contains("uses: dtolnay/rust-toolchain@master"),
-        "CI must install Rust through the pinned-toolchain action"
+        workflow.contains("rustup show active-toolchain"),
+        "CI must install Rust from the rust-toolchain.toml pin"
     );
     assert!(
         !workflow.contains("toolchain:"),
