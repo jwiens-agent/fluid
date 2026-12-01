@@ -2,64 +2,71 @@
 
 Tester: `tester`  
 PR: https://github.com/jwiens-agent/fluid/pull/3  
-Head tested: `3cdc4cab644f7c74c197a3b6ebf2eeca0a1d10c2` (before this tester-test commit)
+Head before tester test/report commit: `595c6d716105aced640103769bb969ba10f07d5a`
 
-## Automated test added
+## Automated tests added
 
-- `api/tests/scaffold_contract.rs`
-  - `ci_uses_the_repository_pinned_rust_toolchain_file`: requires the CI action to take its Rust pin from `rust-toolchain.toml`, rather than duplicating it in workflow YAML.
-
-The focused command could not execute in this tester environment:
-
-```text
-$ cargo test -p fluid-api --test scaffold_contract -- --nocapture
-bash: line 7: cargo: command not found
-```
-
-The handoff's setup states that Rust is a prerequisite via rustup; it was not available in this sandbox. No host-level toolchain was installed because this task requires dependencies to stay in the project environment.
+- `ui/src/scaffold.contract.test.ts`
+  - checks the Vite `/api` proxy's `FLUID_API_URL` override, loopback default,
+    and `changeOrigin` setting;
+  - checks the Node 24 pin and all required UI verification scripts.
+- Existing regression test retained: `api/tests/scaffold_contract.rs` checks
+  that CI obtains the Rust toolchain from the repository pin without
+  duplicating a version in workflow YAML.
 
 ## Cases and results
 
 | Case | Result | Evidence |
 |---|---|---|
-| AC1: Rust formatting, clippy, and workspace tests | BLOCKED | `cargo` is absent (`bash: line 7: cargo: command not found`). |
-| AC2: UI install, lint, typecheck, test, build | PASS | `cd ui && npm ci && npm run lint && npm run typecheck && npm test && npm run build` exited 0. Vitest: 1 file / 1 test passed; Vite built `dist/` in 276 ms. npm reported 3 dependency-audit vulnerabilities (1 moderate, 2 critical), which did not fail the requested commands. |
-| AC3: API through Vite dev proxy | BLOCKED | Cannot start `cargo run -p fluid-api` without cargo; therefore the two-server curl check could not be performed. |
-| AC4: CI workflow contract and live run | FAIL | `.github/workflows/ci.yml` supplies `with: toolchain: "1.85.1"` to `dtolnay/rust-toolchain@master`. PLAN §9 requires the Rust toolchain to come from `rust-toolchain.toml`; duplicating the version permits drift. CI run `46756065611` (`ci`) failed in 43 seconds at `cargo test --workspace`: `ci_uses_the_repository_pinned_rust_toolchain_file` panicked with `CI must read the version from rust-toolchain.toml rather than duplicating a toolchain pin`. |
-| AC5: engine has no axum/tokio dependency | BLOCKED | `cargo tree -p fluid-engine` cannot run because cargo is absent. Static inspection of `engine/Cargo.toml` shows only `serde`, `serde_json`, and `serde_path_to_error` as normal dependencies; this is not a substitute for the required command. |
+| AC1: Rust formatting, clippy, and workspace tests | BLOCKED locally; CI pending | `cargo` and `rustup` are absent in this sandbox. The exact commands are covered by the PR CI job. |
+| AC2: UI install, lint, typecheck, test, build | PASS | `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` all exited 0. Full Vitest suite: 2 files, 3 tests passed. |
+| AC3: API through Vite dev proxy | COVERED by configuration test; BLOCKED for live execution locally | The added test checks the proxy configuration and passed. The two-server `curl` cannot run without Cargo to start the API. |
+| AC4: workflow shape and live CI run | PASS by static inspection; live CI PENDING | The corrected workflow has the required triggers, paths-ignore, concurrency, permissions, single 10-minute `ci` job, ordered commands, cache config, and no `toolchain:` override. |
+| AC5: engine has no axum/tokio dependency | STATIC PASS; command BLOCKED locally | `engine/Cargo.toml` has only serde/serde_json/serde_path_to_error normal dependencies. Definitive `cargo tree` awaits CI. |
 
 ## Commands run
 
 ```text
-cargo test -p fluid-api --test scaffold_contract -- --nocapture
-# failed: bash: line 7: cargo: command not found
+cd ui && npm test -- --run src/scaffold.contract.test.ts
+# PASS: 1 file, 2 tests passed
 
-cd ui && npm ci && npm run lint && npm run typecheck && npm test && npm run build
-# passed: 1 Vitest test passed; Vite build completed
+cd ui && npm run lint && npm run typecheck && npm test && npm run build
+# PASS: lint exit 0; typecheck exit 0; Vitest 2 files / 3 tests passed;
+# Vite built dist/ in 231 ms.
 
-gh run list --branch wt/t_3ae3bfe8 --limit 10 --json databaseId,name,status,conclusion,headSha,workflowName,createdAt,url
-# after tester-test push, run 46756065611 / check ci failed in 43s
-
-gh run view 46756065611 --log-failed
-# confirmed failure: ci_uses_the_repository_pinned_rust_toolchain_file at api/tests/scaffold_contract.rs:14:5
+command -v cargo; command -v rustup
+# Neither command is available in this sandbox.
 ```
 
 ## Full-suite result
 
-Partial locally: the UI suite passed (1/1). The requested combined full suite
-(`cargo test --workspace && (cd ui && npm test)`) cannot be run locally because
-cargo is unavailable. GitHub Actions did execute `cargo test --workspace`; the
-existing health test passed and the added workflow-contract test failed exactly
-as described above, so that run stopped before UI CI steps.
+The locally runnable UI suite is green: **3 passed, 0 failed**. The requested
+combined suite (`cargo test --workspace && (cd ui && npm test)`) cannot run
+locally because no Cargo/Rustup toolchain exists in the sandbox. The final
+GitHub Actions `ci` job must supply the Rust full-suite evidence and be green
+on the exact final PR head before approval.
 
 ## Acceptance-criterion coverage
 
-- Covered and passing: AC2.
-- Covered and failing: AC4 (workflow source inspection; regression test added but cannot compile here).
-- Not execution-covered in this environment: AC1, AC3, AC5, due to missing Rust toolchain.
+- AC1: covered by CI commands; not locally executable.
+- AC2: covered and passed locally.
+- AC3: proxy configuration is covered; live API-to-Vite proxy remains
+  dependent on an available Rust toolchain/manual run.
+- AC4: all YAML bullets checked statically; final-head CI pending.
+- AC5: dependency manifest checked statically; definitive `cargo tree`
+  remains dependent on CI.
+
+No acceptance criterion is unrepresented; AC1, AC3, and AC5 require the
+final CI/manual environment for complete execution evidence.
 
 ## Handoff discrepancies / unclear items
 
-1. The handoff says the Rust toolchain in `rust-toolchain.toml` “installs itself automatically” when cargo runs, but the environment contains neither `cargo` nor `rustup`; this prerequisite needs a project-provided toolchain/container or a runner with rustup.
-2. The handoff says CI reads the pin from `rust-toolchain.toml`, but `ci.yml` currently hard-codes `toolchain: "1.85.1"`.
-3. The handoff requires a green PR `ci` job; the tester-triggered run `46756065611` is red (`ci`, 52 seconds).
+1. The handoff says Cargo will automatically install the pinned toolchain, but
+   this sandbox has neither `cargo` nor `rustup`; its Rust and live-proxy steps
+   cannot be followed locally without a project-provided toolchain runner.
+2. The handoff's expected total of two tests is stale: this tester contract
+   test raises the UI count to three total tests across the UI/API suites
+   before CI's Rust count is considered.
+3. Developer head `595c6d7` had no Actions run because it used `[skip ci]`.
+   This tester push intentionally does **not** use `[skip ci]` and must produce
+   the required green `ci` run on the final head.
