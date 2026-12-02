@@ -300,12 +300,9 @@ describe('click selection through the dispatcher', () => {
     expect(st().selection).toEqual(['C1'])
   })
 
-  it('other tools do not run the default select behaviour (stubs do nothing)', () => {
+  it('the pipe tool does not run the default select behaviour (stub does nothing)', () => {
     st().setTool({ kind: 'pipe', draft: null })
     mount()
-    down(screen.getByTestId('node-C1'))
-    expect(st().selection).toEqual([])
-    st().setTool({ kind: 'place', object: 'coil' })
     down(screen.getByTestId('node-C1'))
     expect(st().selection).toEqual([])
   })
@@ -369,34 +366,6 @@ describe('hit testing and the keyboard guard', () => {
 })
 
 describe('palette', () => {
-  it.each([
-    ['Boiler', 'boiler'],
-    ['Chiller', 'chiller'],
-    ['Coil', 'coil'],
-    ['Junction', 'junction'],
-  ])('clicking %s adds a %s through addObject at integer grid coordinates', async (label, type) => {
-    const user = userEvent.setup()
-    mount()
-    await user.click(screen.getByRole('button', { name: label }))
-    const objs = type === 'junction' ? st().doc.nodes : st().doc.components
-    expect(objs).toHaveLength(1)
-    if (type !== 'junction') expect((objs[0] as unknown as { type: string }).type).toBe(type)
-    expect(Number.isInteger(objs[0].position.x) && Number.isInteger(objs[0].position.y)).toBe(true)
-    expect(Object.is(objs[0].position.x, -0)).toBe(false)
-    expect(st().selection).toEqual([objs[0].id])
-    expect(st().history.past).toHaveLength(1)
-    expect(screen.getByTestId(`node-${objs[0].id}`)).toBeInTheDocument()
-  })
-
-  it('a second click does not stack on the first object', async () => {
-    const user = userEvent.setup()
-    mount()
-    await user.click(screen.getByRole('button', { name: 'Boiler' }))
-    await user.click(screen.getByRole('button', { name: 'Boiler' }))
-    const [a, b] = st().doc.components
-    expect(a.position).not.toEqual(b.position)
-  })
-
   it('freeGridPoint rounds and nudges past taken points', () => {
     expect(freeGridPoint({ x: 1.4, y: 2.6 }, [])).toEqual({ x: 1, y: 3 })
     expect(freeGridPoint({ x: 1, y: 1 }, [{ x: 1, y: 1 }])).toEqual({ x: 2, y: 2 })

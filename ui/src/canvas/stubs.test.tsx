@@ -7,8 +7,6 @@ import { NO_POINTER_HANDLERS, type CanvasPointer, type Hit } from './gestureType
 import { handleKeyDown } from './keyboard'
 import { DraftLayer } from './pipe/DraftLayer'
 import { pipeGestures } from './pipe/pipeGestures'
-import { GhostLayer } from './place/GhostLayer'
-import { placeTool } from './place/placeTool'
 import { BoxOverlay } from './select/BoxOverlay'
 import { segmentGestures } from './select/segmentGestures'
 import { selectGestures } from './select/selectGestures'
@@ -30,7 +28,6 @@ describe('wave-5 stub modules', () => {
   it.each([
     ['selectGestures', selectGestures],
     ['segmentGestures', segmentGestures],
-    ['placeTool', placeTool],
     ['pipeGestures', pipeGestures],
   ])('%s: pointerDown returns false for every hit, move/up do nothing, the store is untouched', (_n, h) => {
     useFluidStore.getState().resetDocument(EMPTY_DOC)
@@ -49,7 +46,6 @@ describe('wave-5 stub modules', () => {
   })
 
   it.each([
-    ['GhostLayer', GhostLayer],
     ['DraftLayer', DraftLayer],
     ['BoxOverlay', BoxOverlay],
   ])('%s renders nothing', (_n, C) => {

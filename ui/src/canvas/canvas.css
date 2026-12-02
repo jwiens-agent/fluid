@@ -232,3 +232,34 @@
   color: var(--text-muted);
   text-decoration: underline;
 }
+
+/* Palette: the active tool's button. */
+.palette button[aria-pressed='true'] {
+  background: var(--control-active-bg);
+  color: var(--text-h);
+  font-weight: 600;
+  border-color: var(--accent);
+}
+
+/* Placement ghost (P2-T11): translucent, never takes pointer events. */
+.placement-ghost {
+  position: absolute;
+  box-sizing: border-box;
+  opacity: 0.55;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  text-transform: capitalize;
+  border: 2px dashed var(--node-outline);
+  border-radius: 4px;
+  background: var(--node-fill);
+  color: var(--node-text);
+}
+.placement-ghost.junction {
+  border-radius: 50%;
+}
+.placement-ghost.boiler { background: var(--fill-boiler); }
+.placement-ghost.chiller { background: var(--fill-chiller); }
+.placement-ghost.coil { background: var(--fill-coil); }
