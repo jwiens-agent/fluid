@@ -261,9 +261,9 @@ fn parse_system_rejects_non_json_with_a_system_level_issue() {
 
 #[test]
 fn malformed_json_reports_known_path_never_unknown_marker() {
-    let root = parse_v1("{oops").unwrap_err();
+    let root = parse_system("{oops").unwrap_err();
     assert!(root.message.contains("at `.`"), "{}", root.message);
-    let nested = parse_v1("{\"components\":[{oops").unwrap_err();
+    let nested = parse_system("{\"components\":[{oops").unwrap_err();
     assert!(
         nested.message.contains("at `components[0]`"),
         "{}",
@@ -278,7 +278,7 @@ fn malformed_json_reports_known_path_never_unknown_marker() {
         "null",
         "{\"components\":[{oops",
     ] {
-        let issue = parse_v1(body).unwrap_err();
+        let issue = parse_system(body).unwrap_err();
         assert!(!issue.message.contains('?'), "{body:?}: {}", issue.message);
     }
 }
@@ -728,23 +728,41 @@ fn end_of_input_accepts_a_complete_document_and_trailing_whitespace() {
 
 #[test]
 fn end_of_input_rejects_trailing_text_and_a_second_value() {
-    let doc = single_loop().to_string();
-    for (label, suffix) in [
-        ("trailing text", " garbage"),
-        ("trailing letter", "x"),
-        ("second object", "{}"),
-        ("second valid document", doc.as_str()),
-        ("second value after whitespace", "\n[1]"),
-        ("trailing comma", ","),
-    ] {
-        let body = format!("{doc}{suffix}");
-        assert_single_schema_violation(&body, label);
-        let issue = parse_v1(&body).unwrap_err();
-        assert!(
-            issue.message.contains("at `.`"),
-            "{label}: trailing input is reported at the document root: {}",
-            issue.message
-        );
+    let v1_doc = single_loop().to_string();
+    let v2_doc =
+        fs::read_to_string(schema_dir().join("examples/v2/valid/ac5-parallel-coils.json")).unwrap();
+    for (version, doc) in [("v1", v1_doc), ("v2", v2_doc)] {
+        let second_doc = doc.clone();
+        for (label, suffix) in [
+            ("trailing text", " garbage"),
+            ("trailing letter", "x"),
+            ("second object", "{}"),
+            ("second valid document", second_doc.as_str()),
+            ("second value after whitespace", "\n[1]"),
+            ("trailing comma", ","),
+        ] {
+            let label = format!("{version} {label}");
+            let body = format!("{doc}{suffix}");
+            assert_single_schema_violation(&body, &label);
+            // Through the public dispatch: the root path, and no field complaint.
+            let issue = parse_system(&body).unwrap_err();
+            assert!(
+                issue.message.contains("at `.`"),
+                "{label}: trailing input is reported at the document root: {}",
+                issue.message
+            );
+            for field in ["`from`", "`to`", "unknown field", "pipes["] {
+                assert!(
+                    !issue.message.contains(field),
+                    "{label}: must not blame a field ({field}): {}",
+                    issue.message
+                );
+            }
+            if version == "v1" {
+                let v1 = parse_v1(&body).unwrap_err();
+                assert!(v1.message.contains("at `.`"), "{label}: {}", v1.message);
+            }
+        }
     }
 }
 
@@ -755,7 +773,7 @@ fn syntax_errors_carry_a_path() {
     let broken = doc.replacen("\"x\":100", "\"x\":,", 1);
     assert_ne!(broken, doc, "the edit must hit the document");
     assert_single_schema_violation(&broken, "nested syntax error");
-    let nested = parse_v1(&broken).unwrap_err();
+    let nested = parse_system(&broken).unwrap_err();
     assert!(
         nested.message.contains("not valid JSON at `components[0]"),
         "{}",
@@ -765,11 +783,11 @@ fn syntax_errors_carry_a_path() {
     // Not tracked: the root path.
     for body in ["", "not json", "{", "{\"version\":"] {
         assert_single_schema_violation(body, body);
-        let issue = parse_v1(body).unwrap_err();
+        let issue = parse_system(body).unwrap_err();
         assert!(issue.message.contains("not valid JSON at `"), "{body:?}");
         assert!(issue.message.contains('`'), "{}", issue.message);
     }
-    let root = parse_v1("not json").unwrap_err();
+    let root = parse_system("not json").unwrap_err();
     assert!(root.message.contains("at `.`"), "{}", root.message);
 }
 

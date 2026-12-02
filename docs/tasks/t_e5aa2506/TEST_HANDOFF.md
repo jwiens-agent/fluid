@@ -14,7 +14,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace` ends with **223 tests passed, 0 failed**
+Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace` ends with **224 tests passed, 0 failed**
 (per binary: engine `contract` 48, `validation` 39, `flow` 28, `topology` 19, `validation_tester` 12, `unittests src/lib.rs` 11,
 `water` 10, `acceptance` 7, `validation_gating_tester` 7, `water_tester` 6, `mixing` 5, `round1_tester` 3, `flow_round1_tester` 2,
 `flow_tester` 2, `round2_tester` 1; api `http` 12, `live_binary_tester` 2, `v2_live_binary_tester` 8, `scaffold_contract` 1).
@@ -63,3 +63,8 @@ Acceptance criteria (AC) are from `docs/PLAN.md` task P2-T2.
 - The path for a bad value inside a component is `components[0]`, not `components[0].position.x`. serde loses deeper paths inside internally tagged enums; this is the same as in v1 and still names the component.
 - Files outside the card's Files list that I had to touch (mechanical): `engine/src/validate.rs` and `engine/src/solve.rs` (import path `model::v1`; solve.rs also sets `direction: AToB` on pipe results), `README.md` and `docs/SCHEMA.md` (health value and engine status text), `engine/tests/*.rs` (v1 import path). Flagged on the card.
 - CI: head must have green `ci`, `portability (macos)`, `portability (windows)`. If macOS is cancelled with "runner not acquired" that is GitHub capacity; block the card with kind `transient`.
+
+## Round 1 fix: trailing input after a valid document
+- Reproduction: POST the v1 AC5 fixture (`schema/examples/valid/ac5-parallel-coils.json`) followed by ` {}` to `/api/v1/calculate`. Expected: HTTP 422, one `schema_violation` whose message contains "at `.`" and does NOT mention `from` or "unknown field". Same for the v2 AC5 fixture plus ` {}`.
+- Automated: `trailing_input_after_a_valid_document_is_a_root_path_422_for_both_versions` (api/tests/http.rs), `end_of_input_rejects_trailing_text_and_a_second_value` and `syntax_errors_carry_a_path` (engine/tests/contract.rs, now through public `parse_system`, v1 and v2).
+- Full suite: 224 passed, 0 failed (223 plus the one new API test). CI to confirm: `ci` and `portability (windows)`; macOS is ignored by owner decision.

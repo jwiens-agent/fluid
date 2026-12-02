@@ -263,3 +263,23 @@ async fn content_type_is_not_required_or_checked() {
         .unwrap();
     assert_eq!(send(req).await.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn trailing_input_after_a_valid_document_is_a_root_path_422_for_both_versions() {
+    let v1 = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../schema/examples/valid/ac5-parallel-coils.json"),
+    )
+    .unwrap();
+    let v2 = v2_fixture("valid", "ac5-parallel-coils.json");
+    for (label, doc) in [("v1", v1), ("v2", v2)] {
+        let resp = send(post(format!("{doc} {{}}"))).await;
+        assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY, "{label}");
+        let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+        assert_single_schema_violation(&result);
+        let msg = &result.errors[0].message;
+        assert!(msg.contains("at `.`"), "{label}: {msg}");
+        assert!(!msg.contains("unknown field"), "{label}: {msg}");
+        assert!(!msg.contains("`from`"), "{label}: {msg}");
+    }
+}

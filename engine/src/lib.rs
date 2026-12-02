@@ -53,7 +53,11 @@ fn probe_version(json: &str) -> Option<i64> {
         #[serde(deserialize_with = "model::de_integral")]
         version: i64,
     }
-    serde_json::from_str::<Probe>(json).ok().map(|p| p.version)
+    // Only the first JSON value is read and there is no end-of-input check, so
+    // a valid v1 document followed by trailing text still dispatches to v1;
+    // `parse_doc` then reports the trailing input at the document root.
+    let mut de = serde_json::Deserializer::from_str(json);
+    Probe::deserialize(&mut de).ok().map(|p| p.version)
 }
 
 /// Parses one JSON document into `T`, reporting any structural failure as a

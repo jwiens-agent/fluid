@@ -12,7 +12,7 @@ This is the "front door" step only. The engine does not yet work out flow direct
 
 ```bash
 cd /Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_e5aa2506
-cargo test --workspace            # expect 223 passed, 0 failed
+cargo test --workspace            # expect 224 passed, 0 failed
 FLUID_ADDR=127.0.0.1:18080 cargo run -p fluid-api    # leave running in one terminal
 ```
 
@@ -44,3 +44,6 @@ Stop the server with Ctrl-C.
 - Running the old `release/v1` UI against this API was reasoned from its source (it ignores the result `version` and the new field), not run in a browser by me; the tester does this.
 - The JSON path for a bad value inside a component is `components[0]` (not deeper), as in v1.
 - I touched a few files beyond the card's list, all mechanical: `validate.rs`, `solve.rs` (imports), `README.md` and `docs/SCHEMA.md` (health value, status text), and the v1 import path in older engine tests.
+
+## Round 1 fix
+The version check now reads only the first JSON value, so a valid v1 document followed by extra text is still treated as v1 and reports "trailing input at `.`" instead of a misleading "unknown field `from`" error. Tests now check this through the public API for v1 and v2. Earlier wording about the browser v1 check and "no CI" is historical: the reviewer ran the browser case, and CI is judged on the final head. Suite is now 224 tests.
