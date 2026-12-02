@@ -25,19 +25,31 @@ limitations, 11 SPEC traceability table.
 | Node.js and npm | Node 24 LTS (`ui/.nvmrc` says `24`) | `node --version` |
 | A web browser | any current Chrome, Edge, Firefox or Safari | |
 
-Works on macOS, Linux and Windows. Memory is not a concern: the first
+Rust also needs a C linker. **macOS:** install the Xcode Command Line Tools
+once with `xcode-select --install`. **Windows:** install "Build Tools for
+Visual Studio" and tick **Desktop development with C++** (MSVC), and use
+PowerShell. **Linux:** `sudo apt install build-essential` or the equivalent.
+Works on macOS, Linux and Windows; where a Windows command differs, the
+PowerShell variant is shown. Memory is not a concern: the first
 `cargo build` stays well under 4 GB. The first Rust build takes a few
 minutes because it downloads and compiles the dependencies. Later runs are
 quick.
 
 ## 2. Install
 
+**Windows PowerShell:** type `npm.cmd` wherever this guide says `npm`
+(`npm.cmd ci`, `npm.cmd run dev`, `npm.cmd test`, and so on). Bare `npm` runs
+`npm.ps1`, which the default execution policy blocks. You do not need to change
+the policy.
+
 Run these once, in a terminal:
 
-```bash
+```
 git clone https://github.com/jwiens-agent/fluid.git
 cd fluid
-cd ui && npm ci && cd ..
+cd ui
+npm ci
+cd ..
 ```
 
 You are back in the repo root (`fluid/`). The Rust dependencies are fetched
@@ -50,7 +62,7 @@ You need two terminals, both opened in the `fluid/` folder.
 
 **Terminal 1: the engine** (calculation server on http://127.0.0.1:8080):
 
-```bash
+```
 cargo run -p fluid-api
 ```
 
@@ -58,8 +70,9 @@ Wait for the line `fluid-api listening on 127.0.0.1:8080`. Leave it running.
 
 **Terminal 2: the UI** (the drawing app on http://localhost:5173):
 
-```bash
-cd ui && npm run dev
+```
+cd ui
+npm run dev
 ```
 
 Wait for `Local: http://localhost:5173/`. Leave it running. (If port 5173 is
@@ -70,6 +83,13 @@ Check that the two are connected. In a third terminal:
 
 ```bash
 curl http://localhost:5173/api/v1/health
+```
+
+On Windows PowerShell use `curl.exe` (plain `curl` is a different command
+there):
+
+```powershell
+curl.exe http://localhost:5173/api/v1/health
 ```
 
 Expected: `{"status":"ok","engine_version":"0.1.0","schema_version":1}`. That
@@ -295,15 +315,21 @@ Build output goes to `target/` (Rust) and `ui/node_modules/`, `ui/dist/`
 
 These are the same checks CI runs. From the repo root:
 
-```bash
-cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+```
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
 Expected: no formatting or lint output, then **196 passed, 0 failed** across
 all test files.
 
-```bash
-cd ui && npm run lint && npm run typecheck && npm test && npm run build
+```
+cd ui
+npm run lint
+npm run typecheck
+npm test
+npm run build
 cd ..
 ```
 
@@ -316,14 +342,18 @@ finished build.
 
 | Problem | What to do |
 |---|---|
-| `failed to bind 127.0.0.1:8080: Address already in use` when starting the engine | Something is already on port 8080 (often an earlier engine). Stop it, or pick another port: `FLUID_ADDR=127.0.0.1:9000 cargo run -p fluid-api`. Then start the UI with the matching address: `cd ui && FLUID_API_URL=http://127.0.0.1:9000 npm run dev`. |
+| `failed to bind 127.0.0.1:8080: Address already in use` when starting the engine | Something is already on port 8080 (often an earlier engine). Stop it, or pick another port: `FLUID_ADDR=127.0.0.1:9000 cargo run -p fluid-api`. Then start the UI with the matching address: `cd ui`, then `FLUID_API_URL=http://127.0.0.1:9000 npm run dev`. **Windows PowerShell:** `$env:FLUID_ADDR="127.0.0.1:9000"; cargo run -p fluid-api`, then in `ui`: `$env:FLUID_API_URL="http://127.0.0.1:9000"; npm.cmd run dev` (cmd: `set FLUID_ADDR=127.0.0.1:9000` on its own line first). |
 | UI says port 5173 is in use | Vite then uses the next free port and prints it (for example 5174). Open the address it prints. Drawings are saved per address (section 7). |
-| Banner: "Engine not reachable" | The engine is not running or is on a different port. Start `cargo run -p fluid-api` in the repo root. Check with `curl http://127.0.0.1:8080/api/v1/health`. If you changed the engine port, restart the UI with `FLUID_API_URL` (above). |
+| Banner: "Engine not reachable" | The engine is not running or is on a different port. Start `cargo run -p fluid-api` in the repo root. Check with `curl http://127.0.0.1:8080/api/v1/health` (Windows PowerShell: `curl.exe`). If you changed the engine port, restart the UI with `FLUID_API_URL` (above). |
 | Banner: "The engine sent an unexpected reply" | Another program is answering on the engine port. Stop it, or move the engine with `FLUID_ADDR`. |
-| `npm ci` complains about the Node version, or the UI will not build | Use Node 24 LTS (`node --version`). With nvm: `cd ui && nvm install && nvm use` (it reads `ui/.nvmrc`). |
+| `npm ci` complains about the Node version, or the UI will not build | Use Node 24 LTS (`node --version`). **macOS/Linux with nvm:** `cd ui`, then `nvm install`, then `nvm use` (one per line; it reads `ui/.nvmrc`). **Windows:** install Node 24 LTS from nodejs.org, or with nvm-windows run `nvm install 24`, then `nvm use 24` (nvm-windows does not read `.nvmrc`). |
+| `linker 'cc' not found` or `xcrun: error` (macOS) | Run `xcode-select --install`, then retry. |
+| `linker 'link.exe' not found` (Windows) | Install Visual Studio C++ Build Tools with **Desktop development with C++**, then open a new PowerShell. |
+| `npm.ps1 cannot be loaded because running scripts is disabled on this system` (Windows PowerShell) | Use `npm.cmd` instead of `npm` (`npm.cmd ci`, `npm.cmd run dev`). Do not change the execution policy. |
+| `&&` is not a valid statement separator (Windows PowerShell 5.1) | Run the commands one per line, as shown above. |
 | `cargo` downloads a toolchain on first run, or says the toolchain is missing | Expected: `rust-toolchain.toml` pins Rust 1.100.1 and rustup installs it. You need internet access once. If `cargo` is not found at all, install rustup from https://rustup.rs and open a new terminal. |
 | First `cargo run` seems stuck | It is compiling the dependencies. Allow a few minutes the first time. |
-| The page is blank or errors in the console with `504 (Outdated Optimize Dep)` | A known quirk of the Vite dev server on a fresh browser profile. Reload once. If it persists, build and use the preview server instead (it has the same `/api` proxy): `cd ui && npm run build && npm run preview -- --port 4173`, and open http://localhost:4173. |
+| The page is blank or errors in the console with `504 (Outdated Optimize Dep)` | A known quirk of the Vite dev server on a fresh browser profile. Reload once. If it persists, build and use the preview server instead (it has the same `/api` proxy): `cd ui`, then `npm run build`, then `npm run preview -- --port 4173` (one per line; `npm.cmd` in Windows PowerShell), and open http://localhost:4173. If you changed the engine port, set `FLUID_API_URL` for the preview exactly as for `npm run dev`. |
 | My drawing disappeared | Drawings live in the browser (section 7). A different browser, profile, private window or address (5173 vs 4173) shows a different, probably empty, drawing. |
 | Calculate is greyed out | A field in the Inspector is invalid. Select each object and fix the red message. |
 | Numbers vanished | You edited the drawing after calculating. Press **Calculate** again. |
