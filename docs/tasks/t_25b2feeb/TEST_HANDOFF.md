@@ -14,7 +14,7 @@ cargo test --workspace
 Expected: fmt and clippy silent (clippy prints one pre-existing
 `unused dependency fluid-engine` warning for the `api` crate manifest; it is
 a warning, not an error, and is not part of T6). `cargo test --workspace`:
-**182 passed, 0 failed** (sum of every `test result:` line). That is 155 tests
+**182 passed, 0 failed** (pre-merge T6 snapshot; 196 after merging main, see OWNER_GUIDE) (sum of every `test result:` line). That is 155 tests
 from main plus 27 new: `acceptance.rs` 7, `mixing.rs` 4, `topology.rs` 16.
 Two existing tests in `engine/tests/contract.rs` were edited (see "Outside
 the card's file list").
@@ -115,4 +115,4 @@ Every test that calls `calculate` also validates the output against
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
-Expected: 182 passed, 0 failed. UI tests are unchanged by T6.
+Expected: 196 passed, 0 failed (182 before merging main). UI tests are unchanged by T6.

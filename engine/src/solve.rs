@@ -39,6 +39,24 @@ pub const CONVERGENCE_TOLERANCE: f64 = 1e-10;
 /// to get `series_dt_adjusted`.
 pub const SERIES_DT_WARNING_F: f64 = 0.01;
 
+/// Temperatures recomputed from enthalpy (Newton inverse) can miss an exact
+/// 32 F or 250 F bound by round-off. An excursion this small (F) is snapped to
+/// the bound before calling the strict water API; anything larger is a real
+/// out-of-range error.
+pub const T_ROUND_OFF_F: f64 = 1e-7;
+
+/// Snaps `t` to the supported 32–250 F range when it is outside by no more
+/// than [`T_ROUND_OFF_F`].
+fn snap_to_range(t: f64) -> f64 {
+    if t < 32.0 && 32.0 - t <= T_ROUND_OFF_F {
+        32.0
+    } else if t > 250.0 && t - 250.0 <= T_ROUND_OFF_F {
+        250.0
+    } else {
+        t
+    }
+}
+
 fn internal(message: &str) -> Vec<Issue> {
     vec![Issue::system(
         IssueCode::InternalError,
@@ -79,10 +97,11 @@ fn required_flow(graph: &Graph, coil: ComponentIdx, t_in: f64) -> Result<f64, Is
             ),
         ));
     };
-    let t_out = match mode {
+    let t_in = snap_to_range(t_in);
+    let t_out = snap_to_range(match mode {
         CoilMode::Heating => t_in - dt_f,
         CoilMode::Cooling => t_in + dt_f,
-    };
+    });
     let out_of_range = || {
         Issue::on_object(
             IssueCode::TemperatureOutOfRange,
@@ -117,8 +136,8 @@ fn required_flow(graph: &Graph, coil: ComponentIdx, t_in: f64) -> Result<f64, Is
 }
 
 /// Supply temperature of the source nearest upstream of a coil (fewest pipes
-/// back; ties go to the lowest component index). Validation guarantees one
-/// exists.
+/// back; ties go to the source whose id sorts first, byte-wise). Validation
+/// guarantees one exists.
 fn seed_temperature(graph: &Graph, coil: ComponentIdx) -> Option<f64> {
     let mut seen = vec![false; graph.pipes.len()];
     let mut queue: VecDeque<PipeIdx> = VecDeque::new();
@@ -129,6 +148,8 @@ fn seed_temperature(graph: &Graph, coil: ComponentIdx) -> Option<f64> {
     while !queue.is_empty() {
         level.clear();
         level.extend(queue.drain(..));
+        // Equal-depth ties: the source whose id sorts first (byte-wise), so the
+        // seed does not depend on the order components appear in the file.
         let mut best: Option<(ComponentIdx, f64)> = None;
         let mut next: Vec<PipeIdx> = Vec::new();
         for &p in &level {
@@ -136,7 +157,8 @@ fn seed_temperature(graph: &Graph, coil: ComponentIdx) -> Option<f64> {
                 Vertex::Component(c) => match graph.components[c].data {
                     ComponentData::Boiler { supply_temp_f }
                     | ComponentData::Chiller { supply_temp_f } => {
-                        if best.is_none_or(|(b, _)| c < b) {
+                        if best.is_none_or(|(b, _)| graph.components[c].id < graph.components[b].id)
+                        {
                             best = Some((c, supply_temp_f));
                         }
                     }

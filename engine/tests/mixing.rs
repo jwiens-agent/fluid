@@ -401,3 +401,26 @@ fn a_pass_through_junction_leaves_the_temperature_unchanged() {
     assert!((junction(&res, "J1").temp_f - 180.0).abs() < 1e-9);
     assert!((junction(&res, "J2").temp_f - 160.0).abs() < 1e-6);
 }
+
+#[test]
+fn mixed_scale_with_inlet_sum_above_1e9_stays_well_conditioned() {
+    // Same 1 : 1e6 flow ratio as above, scaled so the junction inlet sum is
+    // above 1e9 lb/hr. Without the sum-of-inlet-flows normalisation the
+    // junction row coefficients are ~1e9, a unit source row then falls below
+    // the 1e-9 relative pivot test and `linalg` reports the matrix singular.
+    let branches = [
+        Branch {
+            supply: 200.0,
+            flow: 2.0e3,
+            dt: 20.0,
+        },
+        Branch {
+            supply: 160.0,
+            flow: 2.0e9,
+            dt: 20.0,
+        },
+    ];
+    let got = check_converging(&branches, "mixed scale (>1e9)");
+    // Same mixed temperature as the 5 : 5e6 case.
+    assert!((got - 140.0).abs() < 1e-3);
+}

@@ -605,3 +605,62 @@ fn validation_errors_surface_as_invalid_with_empty_results() {
     assert_eq!(res.status, Status::Invalid);
     assert!(!res.errors.is_empty());
 }
+
+// ---------------------------------------------------------------------------
+// Coil outlets exactly on the 32 / 250 F bounds (inclusive range)
+// ---------------------------------------------------------------------------
+
+/// Boiler or chiller at `supply`, one coil with `dt`, in a single loop.
+fn bound_loop(source: &str, supply: f64, dt: f64, mode: &str) -> Value {
+    let src = if source == "boiler" {
+        boiler("S1", supply)
+    } else {
+        json!({"id": "S1", "type": "chiller", "position": {"x": 0, "y": 0},
+               "parameters": {"supply_temp_f": supply}})
+    };
+    doc(
+        vec![src, coil("C1", 50000.0, dt, mode)],
+        vec![],
+        vec![
+            pipe_json("P1", "S1.out", "C1.in"),
+            pipe_json("P2", "C1.out", "S1.in"),
+        ],
+    )
+}
+
+fn assert_out_of_range_on_c1(res: &CalculationResult, what: &str) {
+    assert_eq!(res.status, Status::Invalid, "{what}");
+    assert!(
+        res.errors
+            .iter()
+            .any(|e| e.code.as_str() == "temperature_out_of_range"
+                && e.object_id.as_deref() == Some("C1")),
+        "{what}: {:?}",
+        res.errors
+    );
+}
+
+#[test]
+fn heating_coil_outlet_exactly_32_f_solves() {
+    let (text, res) = run(&bound_loop("boiler", 52.0, 20.0, "heating"));
+    assert_eq!(res.status, Status::Ok, "{:?}", res.errors);
+    assert!((comp(&res, "C1").outlet_temp_f - 32.0).abs() < 1e-6);
+    assert_conservation(&text, &res, "32 F outlet");
+}
+
+#[test]
+fn cooling_coil_outlet_exactly_250_f_solves() {
+    let (text, res) = run(&bound_loop("chiller", 230.0, 20.0, "cooling"));
+    assert_eq!(res.status, Status::Ok, "{:?}", res.errors);
+    assert!((comp(&res, "C1").outlet_temp_f - 250.0).abs() < 1e-6);
+    assert_conservation(&text, &res, "250 F outlet");
+}
+
+#[test]
+fn coil_outlets_beyond_the_bounds_are_still_rejected() {
+    // dT 20.01 puts the outlet 0.01 F outside: far more than round-off.
+    let (_, res) = run(&bound_loop("boiler", 52.0, 20.01, "heating"));
+    assert_out_of_range_on_c1(&res, "heating, 31.99 F outlet");
+    let (_, res) = run(&bound_loop("chiller", 230.0, 20.01, "cooling"));
+    assert_out_of_range_on_c1(&res, "cooling, 250.01 F outlet");
+}
