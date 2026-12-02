@@ -32,7 +32,7 @@ pub fn parse_system(json: &str) -> Result<SystemDescription, Issue> {
     let result = match decoded {
         // One value must be the whole input: only whitespace may follow.
         Ok(desc) => de.end().map(|()| desc).map_err(|e| (".".to_owned(), e)),
-        Err(err) => Err((err.path().to_string(), err.into_inner())),
+        Err(err) => Err((known_path(err.path()), err.into_inner())),
     };
     result.map_err(|(path, inner)| {
         let message = if inner.is_data() {
@@ -48,6 +48,32 @@ pub fn parse_system(json: &str) -> Result<SystemDescription, Issue> {
         };
         Issue::system(IssueCode::SchemaViolation, message)
     })
+}
+
+/// Renders the JSON path of a parse error, dropping unknown segments (shown
+/// as `?` by `serde_path_to_error`). Falls back to `.` when nothing is known.
+fn known_path(path: &serde_path_to_error::Path) -> String {
+    use serde_path_to_error::Segment;
+    let mut out = String::new();
+    for seg in path.iter() {
+        match seg {
+            Segment::Seq { index } => out.push_str(&format!("[{index}]")),
+            Segment::Map { key } => {
+                if !out.is_empty() {
+                    out.push('.');
+                }
+                out.push_str(key);
+            }
+            Segment::Enum { variant } => {
+                if !out.is_empty() {
+                    out.push('.');
+                }
+                out.push_str(variant);
+            }
+            _ => {}
+        }
+    }
+    if out.is_empty() { ".".to_owned() } else { out }
 }
 
 /// Runs the full calculation on an already-parsed system description.

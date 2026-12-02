@@ -7,7 +7,7 @@ Branch `wt/t_b9d0f909` (card base: `feat/t7-api`). Files changed: `api/src/lib.r
 cd /Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_b9d0f909
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
-Expected: all green, **63 tests pass in total** (api: 8 in `tests/http.rs` + 1 in `scaffold_contract.rs` + 2 tester-added in `live_binary_tester.rs`; engine: 52). If you add tests, run `cargo fmt --all --check` first and update the counts.
+Expected: all green, **64 tests pass in total** (api: 8 in `tests/http.rs` + 1 in `scaffold_contract.rs` + 2 tester-added in `live_binary_tester.rs`; engine: 53). If you add tests, run `cargo fmt --all --check` first and update the counts.
 Only the api tests: `cargo test -p fluid-api --test http` -> 8 passed.
 
 ## Test cases (all automated in `api/tests/http.rs`, via `oneshot`)
@@ -15,7 +15,7 @@ Only the api tests: `cargo test -p fluid-api --test http` -> 8 passed.
 |---|---|---|---|
 | `health_returns_json_with_versions` | GET /api/v1/health | 200, Content-Type starts `application/json`, body parses as JSON with exactly keys `status:"ok"`, `engine_version:"0.1.0"`, `schema_version:1` | 3 |
 | `valid_fixtures_match_calculate_json` | POST each of the 6 `schema/examples/valid/*.json` | 200, JSON body equals `serde_json::to_value(fluid_engine::calculate_json(fixture))`; the fixture list is asserted so a new fixture forces a test update | 1 |
-| `malformed_json_is_422_with_path` | `{not json` | 422, one error, `schema_violation`, `object_id` null, message has a backticked path, `status:"invalid"`, `results` empty | 2 |
+| `malformed_json_is_422_with_path` | `{not json` | 422, one error, `schema_violation`, `object_id` null, message contains ``at `.` ``, `status:"invalid"`, `results` empty | 2 |
 | `unknown_field_is_422_with_json_path` | `invalid/unknown-field.json` | 422, single `schema_violation`, message names `components[0]` and `flow_gpm` | 2 |
 | `empty_and_non_utf8_bodies_are_422` | empty body; bytes `ff fe 00` | 422, single `schema_violation` | 2 |
 | `domain_errors_are_200_invalid` | `invalid/bad-version.json` | 200 with `status:"invalid"` (only structural failures are 422) | 2 (mapping) |

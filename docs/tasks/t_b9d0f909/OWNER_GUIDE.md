@@ -21,8 +21,8 @@ FLUID_ADDR=127.0.0.1:9000 cargo run -p fluid-api
 1. Start the server, open http://127.0.0.1:8080/api/v1/health in a browser. Expect the JSON above.
 2. `FLUID_ADDR=127.0.0.1:9000 cargo run -p fluid-api`: startup line shows port 9000 and health answers there.
 3. POST a fixture: `curl -i -X POST --data-binary @schema/examples/valid/single-loop.json http://127.0.0.1:8080/api/v1/calculate`. Expect 200 and a JSON body (an `internal_error` until T6).
-4. POST garbage: `curl -i -X POST -d '{oops' http://127.0.0.1:8080/api/v1/calculate`. Expect 422 and a message with a backticked path.
-5. Tests: `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`. Expect 63 passed (api 11, engine 52).
+4. POST garbage: `curl -i -X POST -d '{oops' http://127.0.0.1:8080/api/v1/calculate`. Expect 422 and a message containing ``at `.` `` (never `?`). Nested: `{"components":[{oops` reports `components[0]`.
+5. Tests: `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`. Expect 64 passed (api 11, engine 53).
 
 ## Files to read, in order
 1. `api/src/lib.rs`: the whole feature (router, handler, status mapping, 1 MB limit).
@@ -30,7 +30,7 @@ FLUID_ADDR=127.0.0.1:9000 cargo run -p fluid-api
 3. `api/Cargo.toml` / `Cargo.lock`: one dev-dependency added (see below).
 
 ## Known limits
-- The live-binary check (AC4) was only confirmed by startup log lines in the developer sandbox (which blocks `curl`). The tester runs the real requests.
+- The live-binary check (AC4) is complete: the tester and reviewer ran the real binary (default `127.0.0.1:8080`, `FLUID_ADDR` override, invalid address). Default bind was verified manually; the override and invalid-address cases are automated.
 - `serde_json` was added as a dev-dependency of `fluid-api` (tests only; already in the lockfile) because the health test must parse JSON. This bends the "no new dependencies, edit only api/src and api/tests/http.rs" instruction; flagged for the reviewer.
 - `engine_version` reports the api crate's version, which equals the engine's (0.1.0) but is not read from the engine crate.
 - A body that cannot be read for another reason gets 400 with the same shape (not in the plan's table).

@@ -108,7 +108,7 @@ async fn malformed_json_is_422_with_path() {
     let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
     assert_single_schema_violation(&result);
     assert!(
-        result.errors[0].message.contains('`'),
+        result.errors[0].message.contains("at `.`"),
         "{:?}",
         result.errors[0]
     );
