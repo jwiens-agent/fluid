@@ -7,8 +7,7 @@
  * proxy's 500/502/503/504 when the engine is down, a body that is not a
  * result) is thrown as a `CalculateError`.
  */
-import type { CalculationResult } from '../model/schema'
-import type { SystemDescription } from '../model/schemaV1'
+import type { CalculationResult, SystemDescription } from '../model/schema'
 
 export const CALCULATE_URL = '/api/v1/calculate'
 export const ENGINE_UNREACHABLE_MESSAGE =

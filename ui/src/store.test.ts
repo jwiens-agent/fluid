@@ -1,273 +1,458 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import Ajv2020 from 'ajv/dist/2020'
+// P2-T9 AC1: editor store tests. Every document action is one history entry and
+// clears `result`; selection, tool and the other actions are not history
+// entries; undo/redo restore `doc` exactly and bump `revision`; vanished ids
+// leave the selection.
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { CalculationResult } from './model/schema'
-import type { SystemDescription } from './model/schemaV1'
-import { serialize } from './model/serialize'
-import { useFluidStore } from './store'
+import { parseDrawing } from './model/checkDrawing'
+import type { CalculationResult, SystemDescription } from './model/schema'
+import { EMPTY_DOC, NOTICE_NO_ROOM, selectShownDoc, useFluidStore } from './store'
 
-const validate = new Ajv2020({ strict: true, allErrors: true }).compile(
-  JSON.parse(readFileSync(`${process.cwd()}/../schema/system-description.v1.schema.json`, 'utf8')),
-)
-const fixtureDir = `${process.cwd()}/../schema/examples/valid`
-const validFixtures: [string, SystemDescription][] = readdirSync(fixtureDir)
-  .filter((f) => f.endsWith('.json'))
-  .sort()
-  .map((f) => [f, JSON.parse(readFileSync(`${fixtureDir}/${f}`, 'utf8'))])
-const result: CalculationResult = { version: 2, status: 'ok', results: {}, errors: [], warnings: [] }
+const fixture = (name: string): SystemDescription => {
+  const r = parseDrawing(
+    JSON.parse(readFileSync(`${process.cwd()}/../schema/examples/v2/valid/${name}.json`, 'utf8')),
+  )
+  if ('message' in r) throw new Error(r.message)
+  return r.doc
+}
+const RESULT: CalculationResult = { version: 2, status: 'ok', results: {}, errors: [], warnings: [] }
 const st = () => useFluidStore.getState()
+const past = () => st().history.past.length
 
 beforeEach(() => {
-  st().clearDrawing()
-  st().setCalcState({ state: 'idle' })
+  st().resetDocument(EMPTY_DOC)
   st().setResult(null)
+  st().setCalcState({ state: 'idle' })
+  st().setTool({ kind: 'select' })
+  st().setGesture(null)
+  st().showNotice(null)
+  useFluidStore.setState({ clipboard: null })
 })
 
-function build() {
-  const b = st().addComponent('boiler', { x: 101, y: 203 })
-  const j = st().addJunction({ x: 310, y: 190 })
-  const c = st().addComponent('coil', { x: 400, y: 200 })
-  st().onConnect({ source: b, sourceHandle: 'out', target: j, targetHandle: null })
-  st().onConnect({ source: j, sourceHandle: null, target: c, targetHandle: 'in' })
-  return { b, j, c }
-}
-
-describe('store: ids and defaults', () => {
-  it('generates prefixed ids and never reuses a live id', () => {
-    const ids = [
-      st().addComponent('boiler', { x: 0, y: 0 }),
-      st().addComponent('boiler', { x: 0, y: 0 }),
-      st().addComponent('chiller', { x: 0, y: 0 }),
-      st().addComponent('coil', { x: 0, y: 0 }),
-      st().addJunction({ x: 0, y: 0 }),
-    ]
-    expect(ids).toEqual(['B1', 'B2', 'CH1', 'C1', 'J1'])
-    st().deleteObject('B1')
-    expect(st().addComponent('boiler', { x: 0, y: 0 })).toBe('B3')
-  })
-
-  it('pipe ids follow P<n>', () => {
-    build()
-    expect(st().edges.map((e) => e.id)).toEqual(['P1', 'P2'])
-  })
-
-  it('applies default parameters', () => {
-    st().addComponent('boiler', { x: 0, y: 0 })
-    st().addComponent('chiller', { x: 0, y: 0 })
-    st().addComponent('coil', { x: 0, y: 0 })
-    const doc = serialize(st().nodes, st().edges)
-    expect(doc.components.map((c) => c.parameters)).toEqual([
-      { supply_temp_f: 180 },
-      { supply_temp_f: 44 },
-      { load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
-    ])
-  })
-
-  it('snaps added positions to the grid', () => {
-    st().addComponent('boiler', { x: 109, y: 211 })
-    expect(st().nodes[0].position).toEqual({ x: 100, y: 220 })
+describe('initial state', () => {
+  it('starts with an empty v2 document and no history', () => {
+    expect(st().doc).toEqual({ version: 2, components: [], nodes: [], pipes: [] })
+    expect(st().history).toEqual({ past: [], future: [], coalesceKey: null })
+    expect(st().selection).toEqual([])
+    expect(st().tool).toEqual({ kind: 'select' })
+    expect(st().gesture).toBeNull()
+    expect(st().pointer).toBeNull()
+    expect(st().clipboard).toBeNull()
   })
 })
 
-describe('store: serialization of store-built drawings', () => {
-  it('passes the request schema', () => {
-    build()
-    st().updateParameters('C1', { load_btu_hr: 60000, mode: 'cooling' })
-    st().rename('B1', 'Main boiler')
-    const doc = serialize(st().nodes, st().edges)
-    expect(validate(doc), JSON.stringify(validate.errors)).toBe(true)
-    expect(doc.pipes).toHaveLength(2)
-    expect(doc.components.find((c) => c.id === 'B1')?.name).toBe('Main boiler')
-  })
+describe('document actions: one history entry each, result cleared', () => {
+  beforeEach(() => st().resetDocument(fixture('ac5-bent')))
 
-  it('an empty drawing serializes to empty arrays', () => {
-    expect(serialize(st().nodes, st().edges)).toEqual({ version: 1, components: [], nodes: [], pipes: [] })
-  })
-
-  it.each(validFixtures)('loadDocument(%s) then serialize passes the schema', (_n, doc) => {
-    st().loadDocument(doc)
-    expect(validate(serialize(st().nodes, st().edges))).toBe(true)
-  })
-})
-
-describe('store: connections', () => {
-  it('onConnect ignores invalid connections', () => {
-    const { b, c } = build()
-    st().onConnect({ source: b, sourceHandle: 'out', target: c, targetHandle: 'in' }) // both ports taken
-    st().onConnect({ source: c, sourceHandle: 'in', target: b, targetHandle: 'out' })
-    expect(st().edges).toHaveLength(2)
-  })
-
-  it('an ignored connection does not clear the result', () => {
-    const { b } = build()
-    st().setResult(result)
-    st().onConnect({ source: b, sourceHandle: 'out', target: b, targetHandle: 'in' })
-    expect(st().result).toBe(result)
-  })
-})
-
-describe('store: delete and result invalidation', () => {
-  it('clears selection when a cascade-removed pipe was selected (deleteObject)', () => {
-    const { b } = build()
-    st().select('P1')
-    st().deleteObject(b)
-    expect(st().edges.map((e) => e.id)).toEqual(['P2'])
-    expect(st().selectedId).toBeNull()
-  })
-
-  it('clears selection when a cascade-removed pipe was selected (remove change)', () => {
-    const { b } = build()
-    st().select('P1')
-    st().onNodesChange([{ type: 'remove', id: b }])
-    expect(st().selectedId).toBeNull()
-  })
-
-  it('keeps selection of an unrelated pipe when a node is deleted', () => {
-    const { b } = build()
-    st().select('P2')
-    st().deleteObject(b)
-    expect(st().selectedId).toBe('P2')
-  })
-
-  it('deleting a component removes its pipes', () => {
-    const { c } = build()
-    st().deleteObject(c)
-    expect(st().nodes.map((n) => n.id)).toEqual(['B1', 'J1'])
-    expect(st().edges.map((e) => e.id)).toEqual(['P1'])
-  })
-
-  it('deleting a junction removes its pipes; deleting a pipe keeps nodes', () => {
-    const { j } = build()
-    st().deleteObject('P1')
-    expect(st().edges.map((e) => e.id)).toEqual(['P2'])
-    expect(st().nodes).toHaveLength(3)
-    st().deleteObject(j)
-    expect(st().edges).toEqual([])
-  })
-
-  it('React Flow remove changes also drop attached pipes', () => {
-    const { b } = build()
-    st().onNodesChange([{ type: 'remove', id: b }])
-    expect(st().edges.map((e) => e.id)).toEqual(['P2'])
-  })
-
-  it('deleting the selected object clears the selection', () => {
-    const { c } = build()
-    st().select(c)
-    st().deleteObject(c)
-    expect(st().selectedId).toBeNull()
-  })
-
-  const actions: [string, () => void][] = [
-    ['addComponent', () => st().addComponent('coil', { x: 0, y: 0 })],
-    ['addJunction', () => st().addJunction({ x: 0, y: 0 })],
-    ['onConnect', () => st().onConnect({ source: 'J1', sourceHandle: null, target: 'J2', targetHandle: null })],
-    ['updateParameters', () => st().updateParameters('B1', { supply_temp_f: 150 })],
-    ['rename', () => st().rename('B1', 'x')],
-    ['deleteObject', () => st().deleteObject('C1')],
-    ['move end', () => st().onNodesChange([{ type: 'position', id: 'B1', position: { x: 40, y: 40 }, dragging: false }])],
-    ['node remove', () => st().onNodesChange([{ type: 'remove', id: 'C1' }])],
-    ['edge remove', () => st().onEdgesChange([{ type: 'remove', id: 'P1' }])],
-    ['loadDocument', () => st().loadDocument(validFixtures[0][1])],
+  const cases: [string, () => void][] = [
+    ['addObject', () => st().addObject('boiler', { x: 50, y: 50 })],
+    ['deleteSelection', () => (st().setSelection(['C1']), st().deleteSelection())],
+    ['updateParameters', () => st().updateParameters('C1', { load_btu_hr: 70000 })],
+    ['rename', () => st().rename('C1', 'Zone')],
+    ['setColor', () => st().setColor(['C1', 'P1'], '#8e4ec6')],
+    ['moveSelection', () => (st().setSelection(['C1']), st().moveSelection({ x: 1, y: 0 }))],
+    ['dragSegment', () => st().dragSegment({ pipeId: 'P1', index: 0 }, 1)],
+    ['cut', () => (st().setSelection(['C1']), st().cut())],
+    ['paste', () => (st().setSelection(['C1']), st().copy(), st().paste({ x: 60, y: 60 }))],
+    ['loadDocument', () => st().loadDocument(fixture('single-loop'))],
     ['clearDrawing', () => st().clearDrawing()],
   ]
-  it.each(actions)('%s clears result', (_n, act) => {
-    build()
-    st().addJunction({ x: 0, y: 0 }) // J2
-    st().setResult(result)
+
+  it.each(cases)('%s', (_name, act) => {
+    st().setResult(RESULT)
+    const before = past()
+    const prevDoc = st().doc
     act()
+    expect(past()).toBe(before + 1)
+    expect(st().history.past[before]).toBe(prevDoc)
+    expect(st().doc).not.toBe(prevDoc)
+    expect(st().result).toBeNull()
+    expect(st().history.future).toEqual([])
+  })
+
+  it('a document action clears redo', () => {
+    st().rename('C1', 'a')
+    st().undo()
+    expect(st().history.future).toHaveLength(1)
+    st().rename('C1', 'b')
+    expect(st().history.future).toEqual([])
+  })
+
+  it('pipeClick finishing a pipe is one undo step and clears result; earlier clicks are not steps', () => {
+    st().resetDocument(fixture('single-loop'))
+    st().setTool({ kind: 'pipe', draft: null })
+    st().setResult(RESULT)
+    const before = past()
+    st().pipeClick({ x: 50, y: 50 })
+    st().pipeClick({ x: 50, y: 56 })
+    expect(past()).toBe(before)
+    expect(st().result).toBe(RESULT)
+    st().pipeClick({ x: 56, y: 56 })
+    st().pipeEscape() // finishes with b open
+    expect(past()).toBe(before + 1)
+    expect(st().result).toBeNull()
+    expect(st().doc.pipes.at(-1)?.b).toBeUndefined()
+  })
+})
+
+describe('no-ops add no history entry and keep the result', () => {
+  beforeEach(() => st().resetDocument(fixture('ac5-bent')))
+
+  const noops: [string, () => void][] = [
+    ['deleteSelection with empty selection', () => st().deleteSelection()],
+    ['updateParameters with the same value', () => st().updateParameters('C1', { load_btu_hr: 60000 })],
+    ['updateParameters with an invalid value (refused)', () => st().updateParameters('C1', { dt_f: 0 })],
+    ['updateParameters on an unknown id', () => st().updateParameters('Z9', { dt_f: 1 })],
+    ['rename to the same name', () => st().rename('C1', 'Coil 1')],
+    ['setColor with the same colour', () => st().setColor(['C1'], '#0090ff')],
+    ['setColor on a junction', () => st().setColor(['J1'], '#0090ff')],
+    ['moveSelection with nothing selected', () => st().moveSelection({ x: 1, y: 1 })],
+    ['moveSelection past the drawing area (refused)', () => (st().setSelection(['C1']), st().moveSelection({ x: 2_000_000, y: 0 }))],
+    ['cut with no component selected', () => (st().setSelection(['J1']), st().cut())],
+    ['paste with an empty clipboard', () => st().paste({ x: 1, y: 1 })],
+    ['pipeClick while the pipe tool is off', () => st().pipeClick({ x: 1, y: 1 })],
+    ['undo with nothing to undo', () => st().undo()],
+    ['redo with nothing to redo', () => st().redo()],
+  ]
+
+  it.each(noops)('%s', (_name, act) => {
+    st().setResult(RESULT)
+    const doc = st().doc
+    const h = st().history
+    const rev = st().revision
+    act()
+    expect(st().doc).toBe(doc)
+    expect(st().history.past).toEqual(h.past)
+    expect(st().history.future).toEqual(h.future)
+    expect(st().result).toBe(RESULT)
+    expect(st().revision).toBe(rev)
+  })
+
+  it('clearDrawing on an empty drawing adds no history entry', () => {
+    st().resetDocument(EMPTY_DOC)
+    st().clearDrawing()
+    expect(past()).toBe(0)
+  })
+})
+
+describe('addObject', () => {
+  it('returns the new id, selects the new object and uses the next free id of its prefix', () => {
+    expect(st().addObject('boiler', { x: 5, y: 5 })).toBe('B1')
+    expect(st().addObject('boiler', { x: 15, y: 5 })).toBe('B2')
+    expect(st().addObject('chiller', { x: 25, y: 5 })).toBe('CH1')
+    expect(st().addObject('coil', { x: 35, y: 5 })).toBe('C1')
+    expect(st().addObject('junction', { x: 45, y: 5 })).toBe('J1')
+    expect(st().selection).toEqual(['J1'])
+    expect(st().doc.components.map((c) => c.id)).toEqual(['B1', 'B2', 'CH1', 'C1'])
+    expect(st().doc.components[0]).toEqual({
+      id: 'B1',
+      type: 'boiler',
+      position: { x: 5, y: 5 },
+      parameters: { supply_temp_f: 180 },
+    })
+    expect(past()).toBe(5)
+  })
+
+  it('refuses a position outside the drawing area: no object, no history, a notice', () => {
+    expect(st().addObject('coil', { x: 1_000_001, y: 0 })).toBe('')
+    expect(st().doc).toBe(EMPTY_DOC)
+    expect(past()).toBe(0)
+    expect(st().notice).toBe(NOTICE_NO_ROOM)
+  })
+})
+
+describe('undo and redo', () => {
+  it('restore doc exactly, bump revision and walk the whole history', () => {
+    st().resetDocument(fixture('ac5-bent'))
+    const d0 = st().doc
+    st().rename('C1', 'one')
+    const d1 = st().doc
+    st().setColor(['P1'], '#e5484d')
+    const d2 = st().doc
+    const rev = st().revision
+    st().undo()
+    expect(st().doc).toBe(d1)
+    expect(st().revision).toBe(rev + 1)
+    st().undo()
+    expect(st().doc).toBe(d0)
+    expect(JSON.stringify(st().doc)).toBe(JSON.stringify(fixture('ac5-bent')))
+    expect(st().revision).toBe(rev + 2)
+    st().redo()
+    st().redo()
+    expect(st().doc).toBe(d2)
+    expect(st().revision).toBe(rev + 4)
+    expect(st().history.future).toEqual([])
+  })
+
+  it('clears result', () => {
+    st().addObject('boiler', { x: 5, y: 5 })
+    st().setResult(RESULT)
+    st().undo()
+    expect(st().result).toBeNull()
+    st().setResult(RESULT)
+    st().redo()
     expect(st().result).toBeNull()
   })
 
-  const keep: [string, () => void][] = [
-    ['select', () => st().select('B1')],
-    ['select(null)', () => st().select(null)],
-    ['React Flow select change', () => st().onNodesChange([{ type: 'select', id: 'B1', selected: true }])],
-    ['edge select change', () => st().onEdgesChange([{ type: 'select', id: 'P1', selected: true }])],
-    ['drag in progress', () => st().onNodesChange([{ type: 'position', id: 'B1', position: { x: 40, y: 40 }, dragging: true }])],
-    ['dimensions', () => st().onNodesChange([{ type: 'dimensions', id: 'B1', dimensions: { width: 80, height: 40 } }])],
-    ['setFieldValidity', () => st().setFieldValidity('B1.supply_temp_f', 'bad')],
-    ['setCalcState', () => st().setCalcState({ state: 'running' })],
-  ]
-  it.each(keep)('%s keeps result', (_n, act) => {
-    build()
-    st().setResult(result)
-    act()
-    expect(st().result).toBe(result)
+  it('removes vanished ids from the selection', () => {
+    st().addObject('boiler', { x: 5, y: 5 })
+    st().addObject('coil', { x: 25, y: 5 })
+    st().setSelection(['B1', 'C1'])
+    st().undo() // C1 vanishes
+    expect(st().selection).toEqual(['B1'])
+    st().redo()
+    expect(st().selection).toEqual(['B1']) // not re-added
+    st().undo()
+    st().undo() // B1 vanishes too
+    expect(st().selection).toEqual([])
+  })
+
+  it('a deleted selection leaves the selection; undo does not bring it back', () => {
+    st().resetDocument(fixture('ac5-bent'))
+    st().setSelection(['C1', 'J1'])
+    st().deleteSelection()
+    expect(st().selection).toEqual([])
+    st().undo()
+    expect(st().selection).toEqual([])
+    expect(st().doc.components.map((c) => c.id)).toContain('C1')
+  })
+
+  it('cancels a gesture and drops a pipe draft', () => {
+    st().resetDocument(fixture('ac5-bent'))
+    st().rename('C1', 'x')
+    st().setGesture({ kind: 'move', delta: { x: 1, y: 0 } })
+    st().setTool({ kind: 'pipe', draft: { start: { kind: 'empty', point: { x: 1, y: 1 } }, points: [{ x: 1, y: 1 }] } })
+    st().undo()
+    expect(st().gesture).toBeNull()
+    expect(st().tool).toEqual({ kind: 'pipe', draft: null })
   })
 })
 
-describe('store: selection, validity, load, clear', () => {
-  it('select sets selectedId and node flags; React Flow select updates selectedId', () => {
-    const { b, c } = build()
-    st().select(b)
-    expect(st().selectedId).toBe(b)
-    expect(st().nodes.find((n) => n.id === b)?.selected).toBe(true)
-    st().onNodesChange([{ type: 'select', id: c, selected: true }])
-    expect(st().selectedId).toBe(c)
+describe('coalescing (Inspector field edits, E17)', () => {
+  beforeEach(() => st().resetDocument(fixture('ac5-bent')))
+
+  it('consecutive edits with the same key are one undo step; endCoalesce ends the session', () => {
+    st().updateParameters('C1', { load_btu_hr: 1 }, 'C1.load_btu_hr')
+    st().updateParameters('C1', { load_btu_hr: 12 }, 'C1.load_btu_hr')
+    st().updateParameters('C1', { load_btu_hr: 123 }, 'C1.load_btu_hr')
+    expect(past()).toBe(1)
+    st().endCoalesce()
+    st().updateParameters('C1', { load_btu_hr: 1234 }, 'C1.load_btu_hr')
+    expect(past()).toBe(2)
+    st().undo()
+    expect(st().doc.components.find((c) => c.id === 'C1')?.parameters).toMatchObject({ load_btu_hr: 123 })
+    st().undo()
+    expect(st().doc.components.find((c) => c.id === 'C1')?.parameters).toMatchObject({ load_btu_hr: 60000 })
+  })
+
+  it('a different key starts a new step', () => {
+    st().updateParameters('C1', { load_btu_hr: 5 }, 'C1.load_btu_hr')
+    st().updateParameters('C1', { dt_f: 5 }, 'C1.dt_f')
+    expect(past()).toBe(2)
+  })
+})
+
+describe('not undo steps', () => {
+  beforeEach(() => st().resetDocument(fixture('ac5-bent')))
+
+  it('selection, tool, gesture, pointer, notice, field validity, calc state and result add no history entry', () => {
+    st().select('C1')
+    st().selectAdd(['C2'])
+    st().selectRemove('C1')
+    st().setSelection(['B1', 'P1'])
+    st().select('P1', { pipeId: 'P1', index: 1 })
+    st().copy()
+    st().setTool({ kind: 'place', object: 'coil' })
+    st().setGesture({ kind: 'move', delta: { x: 1, y: 1 } })
+    st().setPointer({ x: 3, y: 4 })
+    st().showNotice('hello')
+    st().setFieldValidity('C1.dt_f', 'bad')
+    st().setCalcState({ state: 'running' })
+    st().setResult(RESULT)
+    expect(past()).toBe(0)
+    expect(st().history.future).toEqual([])
+    // and they keep the result (except setResult, which sets it)
+    expect(st().result).toBe(RESULT)
+    st().select('C2')
+    st().setSelection([])
+    expect(st().result).toBe(RESULT)
+  })
+
+  it('resetDocument replaces doc, empties history, bumps revision and keeps no stale state', () => {
+    st().rename('C1', 'x')
+    st().setSelection(['C1'])
+    st().setFieldValidity('C1.dt_f', 'bad')
+    const rev = st().revision
+    const doc = fixture('single-loop')
+    st().resetDocument(doc)
+    expect(st().doc).toBe(doc)
+    expect(st().history).toEqual({ past: [], future: [], coalesceKey: null })
+    expect(st().revision).toBe(rev + 1)
+    expect(st().selection).toEqual([])
+    expect(st().invalidFields).toEqual({})
+    expect(st().result).toBeNull()
+  })
+
+  it('loadDocument is undoable and clearDrawing is undoable', () => {
+    const before = st().doc
+    st().loadDocument(fixture('single-loop'))
+    expect(st().revision).toBeGreaterThan(0)
+    st().undo()
+    expect(st().doc).toBe(before)
+    st().clearDrawing()
+    expect(st().doc.components).toEqual([])
+    st().undo()
+    expect(st().doc).toBe(before)
+  })
+})
+
+describe('selection actions', () => {
+  beforeEach(() => st().resetDocument(fixture('ac5-bent')))
+
+  it('select replaces; selectAdd and setSelection keep ids unique in insertion order', () => {
+    st().select('C1')
+    expect(st().selection).toEqual(['C1'])
+    st().selectAdd(['C2', 'C1', 'J1'])
+    expect(st().selection).toEqual(['C1', 'C2', 'J1'])
+    st().selectRemove('C2')
+    expect(st().selection).toEqual(['C1', 'J1'])
+    st().setSelection(['J2', 'J2', 'B1'])
+    expect(st().selection).toEqual(['J2', 'B1'])
     st().select(null)
-    expect(st().selectedId).toBeNull()
+    expect(st().selection).toEqual([])
   })
 
-  it('setFieldValidity registers and clears messages', () => {
-    st().setFieldValidity('C1.dt_f', 'must be > 0')
-    expect(st().invalidFields).toEqual({ 'C1.dt_f': 'must be > 0' })
-    st().setFieldValidity('C1.dt_f', null)
-    expect(st().invalidFields).toEqual({})
+  it('a segment ref is kept only for a selected pipe with that segment', () => {
+    const ref = { pipeId: 'P1', index: 0 }
+    st().select('P1', ref)
+    expect(st().activeSegment).toEqual(ref)
+    st().select('P1', { pipeId: 'P1', index: 99 })
+    expect(st().activeSegment).toBeNull()
+    st().select('P1', ref)
+    st().selectAdd(['C1'])
+    expect(st().activeSegment).toEqual(ref)
+    st().setSelection(['C1'])
+    expect(st().activeSegment).toBeNull()
+  })
+})
+
+describe('copy, cut and paste', () => {
+  beforeEach(() => st().resetDocument(fixture('ac5-bent')))
+
+  it('copy fills the clipboard with components only and leaves the doc alone', () => {
+    st().setSelection(['C1', 'J1', 'P1'])
+    st().copy()
+    expect(st().clipboard?.map((c) => c.id)).toEqual(['C1'])
+    expect(past()).toBe(0)
+    st().setSelection(['J1'])
+    st().copy() // empty result leaves the clipboard unchanged
+    expect(st().clipboard?.map((c) => c.id)).toEqual(['C1'])
   })
 
-  it('rename with empty string removes the name; pipes can be renamed', () => {
-    build()
-    st().rename('B1', 'x')
-    st().rename('B1', '')
-    st().rename('P1', 'Supply')
-    const doc = serialize(st().nodes, st().edges)
-    expect(doc.components[0]).not.toHaveProperty('name')
-    expect(doc.pipes[0].name).toBe('Supply')
+  it('cut removes the components and their pipes in one step and fills the clipboard', () => {
+    st().setSelection(['C1'])
+    st().cut()
+    expect(st().clipboard?.map((c) => c.id)).toEqual(['C1'])
+    expect(st().doc.components.map((c) => c.id)).not.toContain('C1')
+    expect(st().doc.pipes.some((p) => p.a?.id === 'C1' || p.b?.id === 'C1')).toBe(false)
+    expect(past()).toBe(1)
+    expect(st().selection).toEqual([])
   })
 
-  it('updateParameters merges into the right node only', () => {
-    build()
-    st().updateParameters('C1', { dt_f: 12 })
-    const doc = serialize(st().nodes, st().edges)
-    expect(doc.components.find((c) => c.id === 'C1')?.parameters).toEqual({
-      load_btu_hr: 10000,
-      dt_f: 12,
-      mode: 'heating',
-    })
-    expect(doc.components.find((c) => c.id === 'B1')?.parameters).toEqual({ supply_temp_f: 180 })
+  it('paste adds copies with new ids, selects them, and repeated paste makes more', () => {
+    st().setSelection(['C1', 'C2'])
+    st().copy()
+    st().paste({ x: 60, y: 40 })
+    expect(st().selection).toEqual(['C4', 'C5'])
+    expect(past()).toBe(1)
+    st().paste({ x: 60, y: 40 })
+    expect(st().selection).toEqual(['C6', 'C7'])
+    expect(st().doc.components).toHaveLength(8)
   })
 
-  it('loadDocument replaces the drawing and resets selection and invalid fields', () => {
-    build()
-    st().select('B1')
-    st().setFieldValidity('x', 'bad')
-    st().loadDocument(validFixtures[0][1])
-    expect(st().selectedId).toBeNull()
-    expect(st().invalidFields).toEqual({})
-    expect(st().nodes).toHaveLength(
-      validFixtures[0][1].components.length + validFixtures[0][1].nodes.length,
+  it('paste outside the drawing area is refused with a notice', () => {
+    st().setSelection(['C1'])
+    st().copy()
+    st().paste({ x: 2_000_000, y: 0 })
+    expect(past()).toBe(0)
+    expect(st().notice).toBe(NOTICE_NO_ROOM)
+  })
+})
+
+describe('pipe tool actions', () => {
+  it('pipeClick shows a notice for a refusal and keeps the draft; pipeEscape with no draft turns the tool off', () => {
+    st().resetDocument(fixture('single-loop'))
+    st().setTool({ kind: 'pipe', draft: null })
+    st().pipeClick({ x: 80, y: 80 })
+    expect(st().tool.kind === 'pipe' && st().tool).toMatchObject({ draft: { points: [{ x: 80, y: 80 }] } })
+    st().pipeClick({ x: 80, y: 80 }) // the last point again
+    expect(st().notice).toBeTruthy()
+    st().pipeEscape() // draft with no segment: discarded
+    expect(st().tool).toEqual({ kind: 'pipe', draft: null })
+    expect(past()).toBe(0)
+    st().pipeEscape() // no draft: tool off
+    expect(st().tool).toEqual({ kind: 'select' })
+  })
+
+  it('replacing the document drops a pipe draft', () => {
+    st().setTool({ kind: 'pipe', draft: { start: { kind: 'empty', point: { x: 1, y: 1 } }, points: [{ x: 1, y: 1 }] } })
+    st().loadDocument(fixture('single-loop'))
+    expect(st().tool).toEqual({ kind: 'pipe', draft: null })
+  })
+})
+
+describe('selectShownDoc', () => {
+  beforeEach(() => st().resetDocument(fixture('ac5-bent')))
+
+  it('is the document itself with no gesture, a box gesture or a pointer move', () => {
+    expect(selectShownDoc(st())).toBe(st().doc)
+    st().setGesture({ kind: 'box', from: { x: 0, y: 0 }, to: { x: 1, y: 1 }, additive: false })
+    expect(selectShownDoc(st())).toBe(st().doc)
+  })
+
+  it('applies a move gesture from the original document, memoized, and never touches doc', () => {
+    st().setSelection(['C1'])
+    const doc = st().doc
+    st().setGesture({ kind: 'move', delta: { x: 3, y: 0 } })
+    const shown = selectShownDoc(st())
+    expect(shown).not.toBe(doc)
+    expect(shown.components.find((c) => c.id === 'C1')?.position.x).toBe(
+      (doc.components.find((c) => c.id === 'C1')?.position.x ?? 0) + 3,
+    )
+    expect(selectShownDoc(st())).toBe(shown)
+    expect(st().doc).toBe(doc)
+    expect(past()).toBe(0)
+    st().setGesture({ kind: 'move', delta: { x: 4, y: 0 } })
+    expect(selectShownDoc(st()).components.find((c) => c.id === 'C1')?.position.x).toBe(
+      (doc.components.find((c) => c.id === 'C1')?.position.x ?? 0) + 4,
     )
   })
 
-  it('clearDrawing empties everything but ids restart at 1', () => {
-    build()
-    st().clearDrawing()
-    expect(st().nodes).toEqual([])
-    expect(st().edges).toEqual([])
-    expect(st().addComponent('boiler', { x: 0, y: 0 })).toBe('B1')
+  it('applies a segment gesture', () => {
+    const doc = st().doc
+    st().setGesture({ kind: 'segment', ref: { pipeId: 'P1', index: 0 }, offset: 1 })
+    const shown = selectShownDoc(st())
+    expect(shown.pipes.find((p) => p.id === 'P1')?.route).not.toEqual(doc.pipes.find((p) => p.id === 'P1')?.route)
+    expect(st().doc).toBe(doc)
   })
+})
 
-  it('loaded ids are respected by later id generation', () => {
-    st().loadDocument({
-      version: 1,
-      components: [{ id: 'B7', type: 'boiler', position: { x: 0, y: 0 }, parameters: { supply_temp_f: 180 } }],
-      nodes: [],
-      pipes: [{ id: 'P4', from: { id: 'B7', port: 'out' }, to: { id: 'B7', port: 'in' } }],
-    })
-    expect(st().addComponent('boiler', { x: 0, y: 0 })).toBe('B8')
-    st().addJunction({ x: 0, y: 0 })
-    st().onConnect({ source: 'B8', sourceHandle: 'out', target: 'J1', targetHandle: null })
-    expect(st().edges.at(-1)?.id).toBe('P5')
+describe('pointer', () => {
+  it('setPointer ignores an unchanged point (no needless updates)', () => {
+    st().setPointer({ x: 1, y: 2 })
+    const first = st().pointer
+    st().setPointer({ x: 1, y: 2 })
+    expect(st().pointer).toBe(first)
+    st().setPointer(null)
+    expect(st().pointer).toBeNull()
+  })
+})
+
+describe('invalid fields', () => {
+  it('setFieldValidity registers and clears a message', () => {
+    st().setFieldValidity('C1.dt_f', 'Must be greater than 0.')
+    expect(st().invalidFields).toEqual({ 'C1.dt_f': 'Must be greater than 0.' })
+    st().setFieldValidity('C1.dt_f', null)
+    expect(st().invalidFields).toEqual({})
   })
 })

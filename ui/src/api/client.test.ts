@@ -1,10 +1,9 @@
 // T12 client tests with a mocked `fetch`: ok, invalid, 422, 413, network error.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CalculationResult } from '../model/schema'
-import type { SystemDescription } from '../model/schemaV1'
+import type { CalculationResult, SystemDescription } from '../model/schema'
 import { calculate, CalculateError, CALCULATE_URL, ENGINE_UNREACHABLE_MESSAGE } from './client'
 
-const DOC: SystemDescription = { version: 1, components: [], nodes: [], pipes: [] }
+const DOC: SystemDescription = { version: 2, components: [], nodes: [], pipes: [] }
 
 const ok: CalculationResult = {
   version: 2,

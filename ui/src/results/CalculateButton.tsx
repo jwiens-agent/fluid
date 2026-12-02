@@ -1,24 +1,23 @@
 /**
- * `CalculateButton.tsx`: sends the current drawing to the engine and stores
- * the result. Disabled while `invalidFields` is non-empty or a calculation is
- * running (section 6 of `docs/PLAN.md`). Also shows the status line and the
- * "engine not reachable" banner.
+ * `CalculateButton.tsx`: sends the current drawing (`doc`, the v2 document)
+ * to the engine and stores the result. Disabled while `invalidFields` is
+ * non-empty or a calculation is running (PLAN 16.2, section 6). Also shows
+ * the status line and the "engine not reachable" banner.
  */
 import { calculate, CalculateError, ENGINE_UNREACHABLE_MESSAGE } from '../api/client'
-import { serialize } from '../model/serialize'
-import { useFluidStore } from '../store'
+import { useFluidStore, type EditorStore } from '../store'
 import './results.css'
 
 export async function runCalculation(): Promise<void> {
   const store = useFluidStore.getState()
-  const sent = serialize(store.nodes, store.edges)
+  const sent = store.doc
   const sentJson = JSON.stringify(sent)
   store.setCalcState({ state: 'running' })
   try {
     const result = await calculate(sent)
     const now = useFluidStore.getState()
     // The drawing changed while the engine was working: the result is stale.
-    if (JSON.stringify(serialize(now.nodes, now.edges)) !== sentJson) {
+    if (now.doc !== sent && JSON.stringify(now.doc) !== sentJson) {
       now.setCalcState({ state: 'idle' })
       return
     }
@@ -34,7 +33,7 @@ export async function runCalculation(): Promise<void> {
   }
 }
 
-function statusText(running: boolean, result: ReturnType<typeof useFluidStore.getState>['result']): string {
+function statusText(running: boolean, result: EditorStore['result']): string {
   if (running) return 'Calculating…'
   if (!result) return ''
   const w = result.warnings.length

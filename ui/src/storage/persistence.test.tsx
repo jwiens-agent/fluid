@@ -1,8 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { serialize } from '../model/serialize'
-import { useFluidStore } from '../store'
+import { EMPTY_DOC, useFluidStore } from '../store'
 import { DrawingMenu, NEW_DRAWING_CONFIRM } from './DrawingMenu'
 import { AUTOSAVE_DEBOUNCE_MS, STORAGE_KEY, usePersistence } from './persistence'
 
@@ -12,65 +12,100 @@ function Harness() {
 }
 
 const GOOD = {
-  version: 1,
+  version: 2,
   components: [
-    { id: 'boiler1', type: 'boiler', position: { x: 40, y: 60 }, parameters: { supply_temp_f: 180 } },
+    { id: 'B1', type: 'boiler', position: { x: 4, y: 5 }, parameters: { supply_temp_f: 180 } },
     {
-      id: 'coil1',
+      id: 'C1',
       type: 'coil',
       name: 'AHU',
-      position: { x: 240, y: 60 },
+      color: '#0090ff',
+      position: { x: 20, y: 5 },
       parameters: { load_btu_hr: 100000, dt_f: 20, mode: 'heating' },
     },
   ],
   nodes: [],
-  pipes: [{ id: 'pipe1', from: { id: 'boiler1', port: 'out' }, to: { id: 'coil1', port: 'in' } }],
+  pipes: [
+    {
+      id: 'P1',
+      a: { id: 'B1', port: 'out' },
+      b: { id: 'C1', port: 'in' },
+      route: [
+        { x: 6, y: 5 },
+        { x: 18, y: 5 },
+      ],
+    },
+  ],
 }
 
+const st = () => useFluidStore.getState()
 const stored = () => window.localStorage.getItem(STORAGE_KEY)
 
 beforeEach(() => {
   window.localStorage.clear()
-  useFluidStore.getState().clearDrawing()
+  st().resetDocument(EMPTY_DOC)
 })
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
+describe('storage key', () => {
+  it('is fluid.drawing.v2 and the v1 key is never read or written in T9', () => {
+    expect(STORAGE_KEY).toBe('fluid.drawing.v2')
+    window.localStorage.setItem('fluid.drawing.v1', '{"version":1,"components":[],"nodes":[],"pipes":[]}')
+    render(<Harness />)
+    expect(st().doc).toBe(EMPTY_DOC)
+    expect(window.localStorage.getItem('fluid.drawing.v1')).toBe('{"version":1,"components":[],"nodes":[],"pipes":[]}')
+    expect(stored()).toBeNull()
+  })
+})
+
 describe('load on start', () => {
-  it('loads a valid stored drawing into the store without rewriting it', () => {
+  it('loads a valid stored drawing into the store without rewriting it, with an empty history', () => {
     const raw = JSON.stringify(GOOD)
     window.localStorage.setItem(STORAGE_KEY, raw)
     render(<Harness />)
-    const { nodes, edges } = useFluidStore.getState()
-    expect(nodes.map((n) => n.id)).toEqual(['boiler1', 'coil1'])
-    expect(edges.map((e) => e.id)).toEqual(['pipe1'])
-    expect(serialize(nodes, edges)).toEqual(GOOD)
+    expect(st().doc).toEqual(GOOD)
+    expect(st().history).toEqual({ past: [], future: [], coalesceKey: null })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(stored()).toBe(raw)
   })
 
   it('starts empty with no notice and writes nothing when storage is empty', () => {
     render(<Harness />)
-    expect(useFluidStore.getState().nodes).toEqual([])
+    expect(st().doc).toEqual(EMPTY_DOC)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(stored()).toBeNull()
+  })
+
+  it('a stale document in the store is replaced by the stored one (and history is emptied)', () => {
+    st().addObject('junction', { x: 1, y: 1 })
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(GOOD))
+    render(<Harness />)
+    expect(st().doc.nodes).toEqual([])
+    expect(st().history.past).toEqual([])
   })
 })
 
 describe('corrupted data', () => {
   const cases: [string, string][] = [
     ['unparseable JSON', '{not json'],
-    ['schema-invalid document', JSON.stringify({ version: 1, components: 'x', nodes: [], pipes: [] })],
-    ['version 2', JSON.stringify({ ...GOOD, version: 2 })],
+    ['schema-invalid document', JSON.stringify({ version: 2, components: 'x', nodes: [], pipes: [] })],
+    ['unsupported version', JSON.stringify({ ...GOOD, version: 3 })],
+    ['a route that does not start at its connector', JSON.stringify({ ...GOOD, pipes: [{ ...GOOD.pipes[0], route: [{ x: 0, y: 0 }, { x: 18, y: 0 }, { x: 18, y: 5 }] }] })],
+    ['a diagonal segment', JSON.stringify({ ...GOOD, pipes: [{ ...GOOD.pipes[0], route: [{ x: 6, y: 5 }, { x: 18, y: 6 }] }] })],
+    ['a dangling pipe end', JSON.stringify({ ...GOOD, pipes: [{ ...GOOD.pipes[0], b: { id: 'Z9', port: 'in' } }] })],
+    ['a fractional position', JSON.stringify({ ...GOOD, components: [{ ...GOOD.components[0], position: { x: 4.5, y: 5 } }, GOOD.components[1]] })],
+    ['an array', '[]'],
+    ['null', 'null'],
   ]
-  it.each(cases)('%s: starts empty, shows a notice, leaves storage untouched', async (_n, raw) => {
+  it.each(cases)('%s: starts empty, shows a notice, leaves storage untouched', (_n, raw) => {
     vi.useFakeTimers()
     window.localStorage.setItem(STORAGE_KEY, raw)
-    useFluidStore.getState().addJunction({ x: 0, y: 0 }) // stale state must be cleared
+    st().addObject('junction', { x: 1, y: 1 }) // stale state must be cleared
     render(<Harness />)
-    expect(useFluidStore.getState().nodes).toEqual([])
+    expect(st().doc).toEqual(EMPTY_DOC)
     expect(screen.getByRole('alert')).toBeInTheDocument()
     act(() => {
       vi.advanceTimersByTime(5000)
@@ -88,7 +123,7 @@ describe('corrupted data', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(stored()).toBe('{bad')
     act(() => {
-      useFluidStore.getState().addComponent('boiler', { x: 0, y: 0 })
+      st().addObject('boiler', { x: 0, y: 0 })
       vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS)
     })
     expect(JSON.parse(stored()!).components).toHaveLength(1)
@@ -96,11 +131,11 @@ describe('corrupted data', () => {
 })
 
 describe('autosave', () => {
-  it('saves serialize() 500 ms after a change, debounced', () => {
+  it('saves JSON.stringify(doc) 500 ms after a change, debounced', () => {
     vi.useFakeTimers()
     render(<Harness />)
     act(() => {
-      useFluidStore.getState().addComponent('boiler', { x: 0, y: 0 })
+      st().addObject('boiler', { x: 0, y: 0 })
     })
     act(() => {
       vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS - 1)
@@ -108,38 +143,54 @@ describe('autosave', () => {
     expect(stored()).toBeNull()
     // a second change restarts the window
     act(() => {
-      useFluidStore.getState().addJunction({ x: 20, y: 20 })
+      st().addObject('junction', { x: 2, y: 2 })
       vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS - 1)
     })
     expect(stored()).toBeNull()
     act(() => {
       vi.advanceTimersByTime(1)
     })
-    const { nodes, edges } = useFluidStore.getState()
-    expect(JSON.parse(stored()!)).toEqual(serialize(nodes, edges))
+    expect(stored()).toBe(JSON.stringify(st().doc))
     expect(JSON.parse(stored()!).nodes).toHaveLength(1)
+    expect(JSON.parse(stored()!).version).toBe(2)
   })
 
   it('does not save for selection-only changes', () => {
     vi.useFakeTimers()
     render(<Harness />)
     act(() => {
-      useFluidStore.getState().addComponent('boiler', { x: 0, y: 0 })
+      st().addObject('boiler', { x: 0, y: 0 })
       vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS)
     })
     window.localStorage.removeItem(STORAGE_KEY)
     act(() => {
-      useFluidStore.getState().select('boiler1')
+      st().select('B1')
+      st().setTool({ kind: 'pipe', draft: null })
+      st().setPointer({ x: 3, y: 3 })
       vi.advanceTimersByTime(2000)
     })
     expect(stored()).toBeNull()
+  })
+
+  it('saves after undo (the document changed back)', () => {
+    vi.useFakeTimers()
+    render(<Harness />)
+    act(() => {
+      st().addObject('boiler', { x: 0, y: 0 })
+      vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS)
+    })
+    act(() => {
+      st().undo()
+      vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS)
+    })
+    expect(JSON.parse(stored()!).components).toEqual([])
   })
 
   it('flushes a pending save on pagehide', () => {
     vi.useFakeTimers()
     render(<Harness />)
     act(() => {
-      useFluidStore.getState().addComponent('boiler', { x: 0, y: 0 })
+      st().addObject('boiler', { x: 0, y: 0 })
     })
     expect(stored()).toBeNull()
     window.dispatchEvent(new Event('pagehide'))
@@ -150,16 +201,15 @@ describe('autosave', () => {
     vi.useFakeTimers()
     const first = render(<Harness />)
     act(() => {
-      useFluidStore.getState().addComponent('boiler', { x: 0, y: 0 })
-      useFluidStore.getState().addComponent('coil', { x: 200, y: 0 })
+      st().addObject('boiler', { x: 0, y: 0 })
+      st().addObject('coil', { x: 10, y: 0 })
       vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS)
     })
-    const before = serialize(useFluidStore.getState().nodes, useFluidStore.getState().edges)
+    const before = JSON.stringify(st().doc)
     first.unmount()
-    useFluidStore.getState().clearDrawing()
+    st().resetDocument(EMPTY_DOC)
     render(<Harness />)
-    const s = useFluidStore.getState()
-    expect(serialize(s.nodes, s.edges)).toEqual(before)
+    expect(JSON.stringify(st().doc)).toBe(before)
   })
 
   it('survives a failing localStorage.setItem', () => {
@@ -170,35 +220,66 @@ describe('autosave', () => {
     })
     expect(() =>
       act(() => {
-        useFluidStore.getState().addComponent('boiler', { x: 0, y: 0 })
+        st().addObject('boiler', { x: 0, y: 0 })
         vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS)
       }),
     ).not.toThrow()
   })
 })
 
+describe('P2-8c: byte-identical reload (browser storage part)', () => {
+  const dir = `${process.cwd()}/../schema/examples/v2/valid`
+  it('ac5-bent: stored string → load → JSON.stringify(doc) is the identical string', () => {
+    const raw = JSON.stringify(JSON.parse(readFileSync(`${dir}/ac5-bent.json`, 'utf8')))
+    window.localStorage.setItem(STORAGE_KEY, raw)
+    render(<Harness />)
+    expect(JSON.stringify(st().doc)).toBe(raw)
+    expect(stored()).toBe(raw)
+  })
+
+  it('ac5-bent: a stored drawing survives edit → autosave → reload byte for byte', () => {
+    vi.useFakeTimers()
+    const raw = JSON.stringify(JSON.parse(readFileSync(`${dir}/ac5-bent.json`, 'utf8')))
+    window.localStorage.setItem(STORAGE_KEY, raw)
+    const first = render(<Harness />)
+    act(() => {
+      st().updateParameters('C1', { load_btu_hr: 61000 })
+      st().setColor(['P1'], '#8e4ec6')
+      vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS)
+    })
+    const saved = stored()!
+    expect(saved).toBe(JSON.stringify(st().doc))
+    first.unmount()
+    st().resetDocument(EMPTY_DOC)
+    render(<Harness />)
+    expect(JSON.stringify(st().doc)).toBe(saved)
+  })
+})
+
 describe('New drawing', () => {
-  async function setup() {
+  function setup() {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(GOOD))
     render(<Harness />)
     return userEvent.setup()
   }
 
   it('does nothing when the confirmation is declined', async () => {
-    const user = await setup()
+    const user = setup()
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await user.click(screen.getByRole('button', { name: 'New drawing' }))
     expect(confirm).toHaveBeenCalledWith(NEW_DRAWING_CONFIRM)
-    expect(useFluidStore.getState().nodes).toHaveLength(2)
+    expect(st().doc.components).toHaveLength(2)
     expect(JSON.parse(stored()!)).toEqual(GOOD)
   })
 
-  it('clears the drawing and saves the empty drawing when confirmed', async () => {
-    const user = await setup()
+  it('clears the drawing (undoable) and saves the empty drawing when confirmed', async () => {
+    const user = setup()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     await user.click(screen.getByRole('button', { name: 'New drawing' }))
-    expect(useFluidStore.getState().nodes).toEqual([])
-    expect(JSON.parse(stored()!)).toEqual({ version: 1, components: [], nodes: [], pipes: [] })
+    expect(st().doc.components).toEqual([])
+    expect(JSON.parse(stored()!)).toEqual({ version: 2, components: [], nodes: [], pipes: [] })
+    act(() => st().undo())
+    expect(st().doc.components).toHaveLength(2)
   })
 
   it('also clears the corrupted-data notice', async () => {

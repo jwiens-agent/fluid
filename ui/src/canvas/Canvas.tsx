@@ -1,137 +1,136 @@
 /**
- * `Canvas.tsx`: React Flow wired to the store, 20 px grid snapping, line
- * background, `isValidConnection` from `model/connections.ts` and the
- * Delete/Backspace keys (section 6 of `docs/PLAN.md`).
+ * `Canvas.tsx`: React Flow as a viewport only (PLAN 16.1, E10): pan (middle
+ * button), wheel zoom, the line background and the component/junction boxes.
+ * Node drag, connect, select, the delete key, keyboard moves and snapping are
+ * all switched off. Pipes, drafts, previews and the selection box are our own
+ * SVG in `<ViewportPortal>` above the nodes. All editing input goes through
+ * the dispatcher in `gestures.ts` in grid units.
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   Background,
   BackgroundVariant,
-  MarkerType,
   ReactFlow,
   ReactFlowProvider,
-  type Connection,
-  type DefaultEdgeOptions,
-  type Edge,
-  type NodeChange,
+  ViewportPortal,
+  type NodeTypes,
   type ReactFlowInstance,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { isValidConnection } from '../model/connections'
-import type { FluidNode, PipeEdge as PipeEdgeModel } from '../model/serialize'
-import { useFluidStore } from '../store'
-import { PipeEdge } from './edges/PipeEdge'
+import { GRID } from '../model/defaults'
+import { selectShownDoc, useFluidStore } from '../store'
+import { useTheme } from '../theme/theme'
+import { createDispatcher, installKeyboard, type PointerEventLike } from './gestures'
+import { Notice } from './Notice'
+import { toFlowNodes, type FlowNode } from './nodes'
 import { ComponentNode } from './nodes/ComponentNode'
 import { JunctionNode } from './nodes/JunctionNode'
-import { registerViewportCenter } from './viewport'
+import { DraftLayer } from './pipe/DraftLayer'
+import { GhostLayer } from './place/GhostLayer'
+import { PipeLayer } from './PipeLayer'
+import { BoxOverlay } from './select/BoxOverlay'
+import { registerViewportCentre } from './viewport'
 import './canvas.css'
 
-const NODE_TYPES = {
+const NODE_TYPES: NodeTypes = {
   boiler: ComponentNode,
   chiller: ComponentNode,
   coil: ComponentNode,
   junction: JunctionNode,
 }
-const EDGE_TYPES = { pipe: PipeEdge }
-const SNAP_GRID: [number, number] = [20, 20]
-const DELETE_KEYS = ['Backspace', 'Delete']
 
-/** Every stored pipe is drawn as a `pipe` step edge with an arrow at the target. */
-export const PIPE_EDGE_DEFAULTS: DefaultEdgeOptions = {
-  type: 'pipe',
-  markerEnd: { type: MarkerType.ArrowClosed },
-}
-
-const GRID = 20
-
-/** Round to the grid; `+ 0` turns -0 into 0. */
-const snap = (v: number) => Math.round(v / GRID) * GRID + 0
-
-/**
- * A junction has `origin: [0.5, 0.5]`, but React Flow snaps the absolute
- * top-left during a drag and only then adds the half-size offset, leaving the
- * stored centre 10 px off the grid. Round every junction position change so
- * the store always receives a multiple of 20 equal to the circle centre.
- */
-export function snapJunctionChanges(
-  changes: NodeChange<FluidNode>[],
-  nodes: FluidNode[],
-): NodeChange<FluidNode>[] {
-  const junctions = new Set(nodes.filter((n) => n.type === 'junction').map((n) => n.id))
-  return changes.map((c) =>
-    c.type === 'position' && c.position && junctions.has(c.id)
-      ? { ...c, position: { x: snap(c.position.x), y: snap(c.position.y) } }
-      : c,
-  )
-}
+const NO_EDGES: never[] = []
+const PAN_ON_DRAG = [1]
 
 function CanvasInner() {
-  const nodes = useFluidStore((s) => s.nodes)
-  const edges = useFluidStore((s) => s.edges)
-  const storeNodesChange = useFluidStore((s) => s.onNodesChange)
-  const onNodesChange = useCallback(
-    (changes: NodeChange<FluidNode>[]) =>
-      storeNodesChange(snapJunctionChanges(changes, useFluidStore.getState().nodes)),
-    [storeNodesChange],
-  )
-  const onEdgesChange = useFluidStore((s) => s.onEdgesChange)
-  const onConnect = useFluidStore((s) => s.onConnect)
+  const doc = useFluidStore(selectShownDoc)
+  const selection = useFluidStore((s) => s.selection)
+  const colorMode = useTheme((s) => s.resolved)
   const container = useRef<HTMLDivElement>(null)
-  useEffect(() => () => registerViewportCenter(null), [])
+  const rf = useRef<ReactFlowInstance<FlowNode> | null>(null)
 
-  // Display copies: junctions are centred on their grid point (per-node
-  // origin) and pipes get the pipe edge type with an arrow. The store keeps
-  // the plain document.
-  const shownNodes = useMemo(
+  const nodes = useMemo(() => toFlowNodes(doc, selection), [doc, selection])
+
+  const dispatcher = useMemo(
     () =>
-      nodes.map((n) =>
-        n.type === 'junction'
-          ? { ...n, origin: [0.5, 0.5] as [number, number], width: 20, height: 20 }
-          : { ...n, width: 80, height: 40 },
-      ),
-    [nodes],
-  )
-  const shownEdges = useMemo(() => edges.map((e) => ({ ...PIPE_EDGE_DEFAULTS, ...e })), [edges])
-
-  const valid = useCallback(
-    (c: Connection | Edge) => {
-      const s = useFluidStore.getState()
-      return isValidConnection(c, s.nodes, s.edges)
-    },
+      createDispatcher((clientX, clientY) => {
+        const p = rf.current?.screenToFlowPosition({ x: clientX, y: clientY }) ?? { x: 0, y: 0 }
+        return { x: p.x / GRID, y: p.y / GRID }
+      }),
     [],
   )
 
-  const onInit = useCallback((rf: ReactFlowInstance<FluidNode, PipeEdgeModel>) => {
-    registerViewportCenter(() => {
+  useEffect(() => installKeyboard(), [])
+  useEffect(() => () => registerViewportCentre(null), [])
+
+  const onInit = useCallback((instance: ReactFlowInstance<FlowNode>) => {
+    rf.current = instance
+    registerViewportCentre(() => {
       const r = container.current?.getBoundingClientRect()
-      return rf.screenToFlowPosition({
+      const p = instance.screenToFlowPosition({
         x: (r?.left ?? 0) + (r?.width ?? 0) / 2,
         y: (r?.top ?? 0) + (r?.height ?? 0) / 2,
       })
+      return { x: p.x / GRID, y: p.y / GRID }
     })
   }, [])
 
+  const onPointerDown = (e: React.PointerEvent) => {
+    // The canvas takes focus on every pointerdown (PLAN 16.12) and keeps it
+    // off the browser's text selection.
+    container.current?.focus({ preventScroll: true })
+    dispatcher.pointerDown(e as PointerEventLike)
+    if (e.button === 0) {
+      try {
+        container.current?.setPointerCapture?.(e.pointerId)
+      } catch {
+        /* capture is best effort */
+      }
+    }
+  }
+
   return (
-    <div className="canvas" ref={container} data-testid="canvas">
-      <ReactFlow<FluidNode, PipeEdgeModel>
-        nodes={shownNodes}
-        edges={shownEdges}
+    <div
+      className="canvas"
+      ref={container}
+      data-testid="canvas"
+      tabIndex={0}
+      onPointerDown={onPointerDown}
+      onPointerMove={(e) => dispatcher.pointerMove(e as PointerEventLike)}
+      onPointerUp={(e) => dispatcher.pointerUp(e as PointerEventLike)}
+      onPointerCancel={(e) => dispatcher.pointerUp(e as PointerEventLike)}
+      onPointerLeave={() => dispatcher.pointerLeave()}
+    >
+      <ReactFlow<FlowNode>
+        nodes={nodes}
+        edges={NO_EDGES}
         nodeTypes={NODE_TYPES}
-        edgeTypes={EDGE_TYPES}
-        defaultEdgeOptions={PIPE_EDGE_DEFAULTS}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        isValidConnection={valid}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        elementsSelectable={false}
+        nodesFocusable={false}
+        edgesFocusable={false}
+        panOnDrag={PAN_ON_DRAG}
+        selectionOnDrag={false}
+        selectionKeyCode={null}
+        multiSelectionKeyCode={null}
+        deleteKeyCode={null}
+        disableKeyboardA11y
+        zoomOnDoubleClick={false}
+        colorMode={colorMode}
         onInit={onInit}
-        snapToGrid
-        snapGrid={SNAP_GRID}
-        deleteKeyCode={DELETE_KEYS}
-        onPaneClick={() => useFluidStore.getState().select(null)}
         fitView={false}
+        proOptions={{ hideAttribution: false }}
       >
-        <Background variant={BackgroundVariant.Lines} gap={20} />
+        <Background variant={BackgroundVariant.Lines} gap={GRID} />
+        <ViewportPortal>
+          <PipeLayer />
+          <DraftLayer />
+          <GhostLayer />
+          <BoxOverlay />
+        </ViewportPortal>
       </ReactFlow>
+      <Notice />
     </div>
   )
 }

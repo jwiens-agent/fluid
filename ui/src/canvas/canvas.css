@@ -1,9 +1,14 @@
 .canvas {
+  --halo-outer: var(--text-h);
   flex: 1;
   min-width: 0;
   min-height: 0;
   position: relative;
   background: var(--canvas-bg);
+}
+
+.canvas:focus {
+  outline: none;
 }
 
 .canvas .react-flow {
@@ -36,10 +41,12 @@
 }
 
 .component-node {
+  --outline: var(--component-color, var(--node-outline));
+  position: relative;
   width: 80px;
   height: 40px;
   box-sizing: border-box;
-  border: 2px solid var(--node-outline);
+  border: 2px solid var(--outline);
   border-radius: 4px;
   background: var(--node-fill);
   color: var(--node-text);
@@ -49,7 +56,8 @@
   justify-content: center;
   font-size: 10px;
   line-height: 1.2;
-  overflow: hidden;
+  pointer-events: all;
+  cursor: default;
 }
 
 .component-node .node-type {
@@ -57,48 +65,75 @@
   text-transform: capitalize;
 }
 
+/* A component's colour applies to its outline and type label; the fill stays the theme's. */
+.component-node.colored .node-type {
+  color: var(--component-color);
+}
+
+.component-node .node-name {
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .component-node.boiler { background: var(--fill-boiler); }
 .component-node.chiller { background: var(--fill-chiller); }
 .component-node.coil { background: var(--fill-coil); }
-.component-node.selected,
-.junction-node.selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-ring);
-}
 
-.junction-node {
-  width: 20px;
-  height: 20px;
-  box-sizing: border-box;
-  border: 2px solid var(--node-outline);
-  border-radius: 50%;
-  background: var(--node-fill);
-}
-
-.fluid-handle {
+/* The two port anchors sit on grid points: centred on the left and right edge. */
+.port-dot {
+  position: absolute;
+  top: 50%;
   width: 8px;
   height: 8px;
+  margin-top: -4px;
+  box-sizing: border-box;
+  border-radius: 50%;
   background: var(--handle-fill);
   border: 1px solid var(--handle-ring);
+  pointer-events: none;
+}
+.port-dot.in { left: -5px; }
+.port-dot.out { right: -5px; }
+
+.junction-node {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: all;
+  border-radius: 50%;
 }
 
-.junction-node .fluid-handle {
-  width: 6px;
-  height: 6px;
+.junction-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pipe-default);
 }
 
-.pipe-edge-path {
-  stroke: var(--pipe-default);
-  stroke-width: 2;
-  fill: none;
+/* Selection: a two-tone halo (accent ring + contrasting outer line) that
+   shows whatever the object's colour. Errors/warnings: a dashed halo outside. */
+.component-node.selected,
+.junction-node.selected {
+  box-shadow: 0 0 0 3px var(--accent), 0 0 0 4px var(--halo-outer);
 }
 
-.react-flow__edge.selected .pipe-edge-path {
-  stroke: var(--accent);
+.component-node.has-error,
+.junction-node.has-error {
+  outline: 2px dashed var(--error);
+  outline-offset: 6px;
+}
+.component-node.has-warning,
+.junction-node.has-warning {
+  outline: 2px dashed var(--warning);
+  outline-offset: 6px;
 }
 
-/* Results / issue overlays (T12). The overlay sits outside the node box so
-   node size and handle positions are unchanged. */
+/* Results / issue overlays. The overlay sits outside the node box so node size is unchanged. */
 .node-result {
   position: absolute;
   top: 100%;
@@ -121,13 +156,44 @@
 
 .junction-result { margin-top: 4px; }
 
-.component-node.has-error,
-.junction-node.has-error { border-color: var(--error); box-shadow: 0 0 0 2px var(--error-ring); }
-.component-node.has-warning,
-.junction-node.has-warning { border-color: var(--warning); box-shadow: 0 0 0 2px var(--warning-ring); }
+/* Pipe layer (PipeLayer.tsx): SVG in flow px inside the viewport portal. */
+.pipe-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
 
-.react-flow__edge .pipe-edge-path.has-error { stroke: var(--error); stroke-width: 3; }
-.react-flow__edge .pipe-edge-path.has-warning { stroke: var(--warning); stroke-width: 3; }
+.pipe-path {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+.pipe-halo,
+.pipe-halo-outer,
+.pipe-issue {
+  fill: none;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+.pipe-halo { stroke: var(--accent); stroke-width: 6; }
+.pipe-halo-outer { stroke: var(--halo-outer); stroke-width: 8; }
+.pipe-issue { stroke-width: 12; stroke-dasharray: 6 4; opacity: 0.9; }
+.pipe-issue.has-error { stroke: var(--error); }
+.pipe-issue.has-warning { stroke: var(--warning); }
+
+/* Transparent segment hit paths: the only part of the layer that takes pointer events. */
+.pipe-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  stroke-linecap: butt;
+  pointer-events: stroke;
+  cursor: default;
+}
 
 .pipe-label {
   font-size: 10px;
@@ -137,6 +203,22 @@
   paint-order: stroke;
   pointer-events: none;
   font-variant-numeric: tabular-nums;
+}
+
+.canvas-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  z-index: 5;
+  max-width: calc(100% - 2rem);
+  padding: 0.4rem 0.75rem;
+  background: var(--error-bg);
+  color: var(--error-text);
+  border: 1px solid var(--error);
+  border-radius: 4px;
+  font-size: 0.85rem;
+  pointer-events: none;
 }
 
 /* React Flow attribution badge: themed, stays visible, >= 4.5:1 in both modes */

@@ -1,47 +1,27 @@
 /**
- * `JunctionNode.tsx`: a 20x20 dot drawn centred on a grid point. The Canvas
- * gives junction nodes `origin: [0.5, 0.5]` so the node position *is* that
- * grid point (section 6 of `docs/PLAN.md`). One target and one source
- * handle, both at the centre; the source sits on top so a drag starts a pipe.
- * After a calculation the mixed flow and temperature show below the dot.
+ * `JunctionNode.tsx`: a 20×20 box whose centre is the junction's grid point,
+ * drawn as a dot in `--pipe-default` (PLAN 16.1, 16.8). Display only; pointer
+ * input is handled by the canvas dispatcher from `data-node-id`. After a
+ * calculation the mixed flow and temperature show below the dot.
  */
-import { Handle, Position, type NodeProps } from '@xyflow/react'
-import type { FluidNode } from '../../model/serialize'
+import type { NodeProps } from '@xyflow/react'
 import { resultLines } from '../../results/format'
 import { issueClass, issueTooltip, useObjectResult } from '../../results/issues'
+import type { FlowNode } from '../nodes'
 import '../canvas.css'
 
-export function JunctionNode({ id, selected }: NodeProps<FluidNode>) {
-  // React Flow's right-handle class adds translate(50%, -50%) and `right: 0`;
-  // override all three so the source centre equals the target centre.
-  const centre = { top: '50%', left: '50%', right: 'auto', transform: 'translate(-50%, -50%)' }
+export function JunctionNode({ id, data }: NodeProps<FlowNode>) {
   const { result, issues } = useObjectResult(id)
   const outline = issueClass(issues)
   return (
     <>
       <div
-        className={`junction-node${selected ? ' selected' : ''}${outline ? ` ${outline}` : ''}`}
+        className={`junction-node${data.selected ? ' selected' : ''}${outline ? ` ${outline}` : ''}`}
         data-testid={`node-${id}`}
+        data-node-id={id}
         title={issueTooltip(issues)}
       >
-        <Handle
-          id="in"
-          type="target"
-          position={Position.Left}
-          className="fluid-handle"
-          style={centre}
-          aria-label="in"
-          title="in"
-        />
-        <Handle
-          id="out"
-          type="source"
-          position={Position.Right}
-          className="fluid-handle"
-          style={centre}
-          aria-label="out"
-          title="out"
-        />
+        <span className="junction-dot" />
       </div>
       {result && (
         <div className="node-result junction-result" data-testid={`result-${id}`}>

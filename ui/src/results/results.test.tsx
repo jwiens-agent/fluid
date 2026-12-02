@@ -4,64 +4,49 @@
 import { readFileSync } from 'node:fs'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useInternalNode, type EdgeProps } from '@xyflow/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Canvas } from '../canvas/Canvas'
-import { PipeEdge } from '../canvas/edges/PipeEdge'
 import { Inspector } from '../inspector/Inspector'
 import type { CalculationResult } from '../model/schema'
-import type { SystemDescription } from '../model/schemaV1'
-import { useFluidStore } from '../store'
+import { parseDrawing } from '../model/checkDrawing'
+import type { SystemDescription } from '../model/schema'
+import { EMPTY_DOC, useFluidStore } from '../store'
 import { CalculateButton } from './CalculateButton'
 import { IssuesPanel } from './IssuesPanel'
 
-vi.mock('@xyflow/react', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@xyflow/react')>()
-  return { ...actual, useInternalNode: vi.fn(actual.useInternalNode) }
-})
 
 const root = `${process.cwd()}/../schema/examples`
 const read = <T,>(p: string) => JSON.parse(readFileSync(`${root}/${p}`, 'utf8')) as T
-const AC5_DOC = read<SystemDescription>('valid/ac5-parallel-coils.json')
-const AC5_RESULT = read<CalculationResult>('results/ac5.result.json')
+const AC5_DOC = (() => {
+  const r = parseDrawing(read('v2/valid/ac5-parallel-coils.json'))
+  if ('message' in r) throw new Error(r.message)
+  return r.doc as SystemDescription
+})()
+const AC5_RESULT = read<CalculationResult>('v2/results/ac5.result.json')
 const INVALID_RESULT = read<CalculationResult>('results/invalid.result.json')
 const WARN_RESULT = read<CalculationResult>('results/ok-with-warnings.result.json')
 
 const store = () => useFluidStore.getState()
 
 beforeEach(() => {
-  store().clearDrawing()
+  store().resetDocument(EMPTY_DOC)
   store().setCalcState({ state: 'idle' })
 })
+/** Mount the canvas and wait for the pipe layer (it renders in React Flow's viewport portal). */
+async function pipeGroup(id: string): Promise<HTMLElement> {
+  render(<Canvas />)
+  await screen.findByTestId('pipe-layer')
+  return screen.getByTestId(`pipe-${id}`)
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function edgeProps(id: string): EdgeProps {
-  return {
-    id,
-    source: 'a',
-    target: 'b',
-    sourceX: 80,
-    sourceY: 20,
-    targetX: 200,
-    targetY: 100,
-    sourcePosition: 'right',
-    targetPosition: 'left',
-  } as unknown as EdgeProps
-}
-function renderEdge(id: string) {
-  vi.mocked(useInternalNode).mockImplementation(() => undefined)
-  return render(
-    <svg>
-      <PipeEdge {...edgeProps(id)} />
-    </svg>,
-  )
-}
 
 describe('result overlays (AC5 fixture result)', () => {
   beforeEach(() => {
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     store().setResult(AC5_RESULT)
   })
 
@@ -94,32 +79,32 @@ describe('result overlays (AC5 fixture result)', () => {
     )
   })
 
-  it('the overlay is outside the node box (node markup keeps its two handles)', () => {
+  it('the overlay is outside the node box (node markup keeps its two port dots)', () => {
     render(<Canvas />)
     const node = screen.getByTestId('node-B1')
-    expect(node.querySelectorAll('.react-flow__handle')).toHaveLength(2)
+    expect(node.querySelectorAll('.port-dot')).toHaveLength(2)
     expect(node.querySelector('.node-result')).toBeNull()
   })
 
-  it('a pipe carries a label with lb/hr, GPM and temperature', () => {
-    const { container } = renderEdge('P1')
-    expect(container.querySelector('text')?.textContent).toBe('8,151 lb/hr · 16.77 GPM · 180.0 F')
+  it('a pipe carries a label with lb/hr, GPM and temperature', async () => {
+    const g = await pipeGroup('P1')
+    expect(g.querySelector('text')?.textContent).toBe('8,151 lb/hr · 16.77 GPM · 180.0 F')
   })
 
-  it('every pipe of the AC5 result has a label', () => {
+  it('every pipe of the AC5 result has a label', async () => {
+    await pipeGroup('P1')
     for (const p of AC5_DOC.pipes) {
-      const { container, unmount } = renderEdge(p.id)
-      expect(container.querySelector('text')?.textContent).toMatch(/^[\d,]+ lb\/hr · \d[\d,]*\.\d\d GPM · \d+\.\d F$/)
-      unmount()
+      expect(screen.getByTestId(`pipe-${p.id}`).querySelector('text')?.textContent).toMatch(
+        /^[\d,]+ lb\/hr · \d[\d,]*\.\d\d GPM · \d+\.\d F$/,
+      )
     }
   })
 
-  it('no results are drawn without a result', () => {
+  it('no results are drawn without a result', async () => {
     store().setResult(null)
-    render(<Canvas />)
+    const g = await pipeGroup('P1')
     expect(document.querySelectorAll('.node-result')).toHaveLength(0)
-    const { container } = renderEdge('P1')
-    expect(container.querySelector('text')).toBeNull()
+    expect(g.querySelector('text')).toBeNull()
   })
 
   it('editing the drawing clears every displayed result', () => {
@@ -139,7 +124,7 @@ describe('result overlays (AC5 fixture result)', () => {
 
 describe('issue outlines and tooltips', () => {
   beforeEach(() => {
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
   })
 
   it('a node with an error gets a red outline and the message as tooltip, others do not', () => {
@@ -174,7 +159,7 @@ describe('issue outlines and tooltips', () => {
     expect(screen.getByTestId('node-C1')).not.toHaveClass('has-warning')
   })
 
-  it('a pipe with an error gets the red outline class and a tooltip', () => {
+  it('a pipe with an error gets the red outline class and a tooltip', async () => {
     store().setResult({
       ...INVALID_RESULT,
       errors: [
@@ -187,17 +172,17 @@ describe('issue outlines and tooltips', () => {
         },
       ],
     })
-    const { container } = renderEdge('P3')
-    expect(container.querySelector('path.pipe-edge-path')).toHaveClass('has-error')
-    expect(container.querySelector('title')?.textContent).toBe('Pipe P3: no water flows through this pipe.')
-    const other = renderEdge('P1')
-    expect(other.container.querySelector('path.pipe-edge-path')).not.toHaveClass('has-error')
+    const g = await pipeGroup('P3')
+    expect(g.querySelector('path.pipe-issue')).toHaveClass('has-error')
+    expect(g.querySelector('title')?.textContent).toBe('Pipe P3: no water flows through this pipe.')
+    const other = screen.getByTestId('pipe-P1')
+    expect(other.querySelector('path.pipe-issue')).toBeNull()
   })
 })
 
 describe('Inspector results and issues', () => {
   it('shows the formatted results of the selected object', () => {
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     store().setResult(AC5_RESULT)
     store().select('C1')
     render(<Inspector />)
@@ -210,7 +195,7 @@ describe('Inspector results and issues', () => {
   })
 
   it('shows the selected object\'s issues verbatim and nothing for other objects', () => {
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     store().setResult(INVALID_RESULT)
     store().select('C1')
     const { unmount } = render(<Inspector />)
@@ -227,7 +212,7 @@ describe('Inspector results and issues', () => {
   })
 
   it('shows nothing extra before a calculation', () => {
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     store().select('C1')
     render(<Inspector />)
     expect(screen.queryByRole('region', { name: 'Results' })).not.toBeInTheDocument()
@@ -246,7 +231,7 @@ describe('IssuesPanel', () => {
   })
 
   it('lists system-level issues first, then errors, then warnings, messages verbatim', () => {
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     store().setResult({
       version: 2,
       status: 'invalid',
@@ -269,7 +254,7 @@ describe('IssuesPanel', () => {
 
   it('clicking an issue selects its object; system-level issues are not clickable', async () => {
     const user = userEvent.setup()
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     store().setResult({
       ...INVALID_RESULT,
       errors: [
@@ -280,15 +265,14 @@ describe('IssuesPanel', () => {
     render(<IssuesPanel />)
     expect(screen.getAllByRole('button')).toHaveLength(2)
     await user.click(screen.getByRole('button', { name: /design dT must be greater/ }))
-    expect(store().selectedId).toBe('C1')
+    expect(store().selection).toEqual(['C1'])
     await user.click(screen.getByRole('button', { name: /the out port has no pipe/ }))
-    expect(store().selectedId).toBe('C2')
-    expect(store().nodes.find((n) => n.id === 'C2')?.selected).toBe(true)
+    expect(store().selection).toEqual(['C2'])
   })
 
   it('clicking an issue keeps the result (selection is not an edit)', async () => {
     const user = userEvent.setup()
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     store().setResult(INVALID_RESULT)
     render(<IssuesPanel />)
     await user.click(screen.getAllByRole('button')[0])
@@ -316,9 +300,9 @@ describe('CalculateButton', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Calculating…')
   })
 
-  it('sends serialize() of the drawing and stores the result', async () => {
+  it('sends doc (the v2 document, routes included) and stores the result', async () => {
     const user = userEvent.setup()
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     okFetch(AC5_RESULT)
     render(<CalculateButton />)
     await user.click(screen.getByRole('button', { name: 'Calculate' }))
@@ -328,6 +312,9 @@ describe('CalculateButton', () => {
     const sent = JSON.parse((f.mock.calls[0][1] as RequestInit).body as string) as SystemDescription
     expect(sent.components.map((c) => c.id).sort()).toEqual(['B1', 'C1', 'C2', 'C3'])
     expect(sent.pipes).toHaveLength(AC5_DOC.pipes.length)
+    expect(sent).toEqual(AC5_DOC)
+    expect(sent.version).toBe(2)
+    expect(sent.pipes.every((p) => p.route.length >= 2)).toBe(true)
     expect(store().calc.state).toBe('idle')
     expect(screen.getByRole('status')).toHaveTextContent('Calculated')
     expect(screen.getByRole('button', { name: 'Calculate' })).toBeEnabled()
@@ -336,7 +323,7 @@ describe('CalculateButton', () => {
 
   it('an invalid result is stored and summarised, with no banner', async () => {
     const user = userEvent.setup()
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     okFetch(INVALID_RESULT)
     render(<CalculateButton />)
     await user.click(screen.getByRole('button', { name: 'Calculate' }))
@@ -347,7 +334,7 @@ describe('CalculateButton', () => {
 
   it('a 422 shows its schema_violation as a system-level issue', async () => {
     const user = userEvent.setup()
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     okFetch(
       {
         version: 1,
@@ -371,7 +358,7 @@ describe('CalculateButton', () => {
 
   it('shows the engine-not-reachable banner when fetch fails, and clears it on success', async () => {
     const user = userEvent.setup()
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     store().setResult(AC5_RESULT)
     vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))))
     render(<CalculateButton />)
@@ -398,7 +385,7 @@ describe('CalculateButton', () => {
 
   it('drops a result that arrives after the drawing was edited', async () => {
     const user = userEvent.setup()
-    store().loadDocument(AC5_DOC)
+    store().resetDocument(AC5_DOC)
     let release!: (r: Response) => void
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((res) => (release = res))))
     render(<CalculateButton />)
