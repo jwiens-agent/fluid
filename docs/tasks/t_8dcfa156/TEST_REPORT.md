@@ -34,3 +34,20 @@ Uncovered: none.
 
 ## CI
 See the kanban verdict for the check results on the final head.
+
+## Round 1 re-verification (R-VALID) — tester
+
+Head under test: developer 59324f8 plus tester files only. New file: `ui/src/model/routing.rvalid.tester.test.ts` (7 tests, independent of the developer's boundary tests).
+
+| Case | Result |
+|---|---|
+| Fixtures are valid | pass |
+| 1. junction at 1,000,000 nudged +1 refused (same reference); -1 accepted at exact position | pass |
+| 2. boiler centre in range, out-port anchor would reach 1,000,001: refused; one step smaller accepted | pass |
+| 3. open segment drag at y=1,000,000: +1 refused, -1 accepted, route at y=999,999 | pass |
+| 4. coincident-end detour at the edge: nudge +1 refused; same layout at x=0 accepted | pass |
+| Refusal leaves input unmutated; mixed selection refused whole | pass |
+| Junction nudges in all four directions away from the edge still work | pass |
+
+Commands (in `ui/`): `npm run lint`, `npm run typecheck`, `npm test` (33 files, 792 tests passed, 0 failed), `npm run build` (ok).
+Criteria: all four reviewer reproductions are refused with the input returned unchanged; nudge, move and junction nudges still work for representable edits; no uncovered criteria. Handoff was clear. The first draft of my own tests misused the `moveObjects` delta argument (a point, not two numbers); that was my error, not the application's.
