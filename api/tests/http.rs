@@ -1,28 +1,201 @@
-//! Health-route test for `fluid-api`, using `tower::ServiceExt::oneshot` so
-//! no real port is bound (T1 acceptance test, section 11).
+//! HTTP tests for `fluid-api` using `tower::ServiceExt::oneshot`, so no real
+//! port is bound (T1 health test and T7 acceptance criteria 1-3).
 
+use axum::Router;
 use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::{Request, Response, StatusCode, header};
+use fluid_engine::result::{CalculationResult, IssueCode, Status};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
-#[tokio::test]
-async fn health_route_returns_ok() {
-    let app = fluid_api::app();
+fn post(body: impl Into<Body>) -> Request<Body> {
+    Request::builder()
+        .method("POST")
+        .uri("/api/v1/calculate")
+        .body(body.into())
+        .unwrap()
+}
 
-    let response = app
-        .oneshot(
-            Request::builder()
-                .uri("/api/v1/health")
-                .body(Body::empty())
-                .unwrap(),
-        )
+async fn send(req: Request<Body>) -> Response<Body> {
+    let app: Router = fluid_api::app();
+    app.oneshot(req).await.unwrap()
+}
+
+async fn body_bytes(resp: Response<Body>) -> Vec<u8> {
+    resp.into_body()
+        .collect()
         .await
+        .unwrap()
+        .to_bytes()
+        .to_vec()
+}
+
+fn assert_json_content_type(resp: &Response<Body>) {
+    let ct = resp
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .expect("content-type header")
+        .to_str()
         .unwrap();
+    assert!(ct.starts_with("application/json"), "content-type was {ct}");
+}
 
-    assert_eq!(response.status(), StatusCode::OK);
+fn assert_single_schema_violation(result: &CalculationResult) {
+    assert_eq!(result.status, Status::Invalid);
+    assert!(result.results.is_empty());
+    assert_eq!(result.errors.len(), 1);
+    assert_eq!(result.errors[0].code, IssueCode::SchemaViolation);
+    assert_eq!(result.errors[0].object_id, None);
+}
 
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    let body_str = String::from_utf8(body.to_vec()).unwrap();
-    assert!(body_str.contains("\"status\":\"ok\""));
+const VALID: &[&str] = &[
+    "ac5-parallel-coils",
+    "boiler-chiller-series",
+    "chiller-parallel",
+    "series-coils",
+    "single-loop",
+    "two-loops",
+];
+
+#[tokio::test]
+async fn health_returns_json_with_versions() {
+    let resp = send(
+        Request::builder()
+            .uri("/api/v1/health")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_json_content_type(&resp);
+
+    let v: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_eq!(v["status"], "ok");
+    assert_eq!(v["schema_version"], 1);
+    assert_eq!(v["engine_version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(v.as_object().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn valid_fixtures_match_calculate_json() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/examples/valid");
+    let mut seen = Vec::new();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|e| e != "json") {
+            continue;
+        }
+        let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+
+        let resp = send(post(text.clone())).await;
+        assert_eq!(resp.status(), StatusCode::OK, "{name}");
+        assert_json_content_type(&resp);
+        let got: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+        let want = serde_json::to_value(fluid_engine::calculate_json(&text)).unwrap();
+        assert_eq!(got, want, "{name}");
+        seen.push(name);
+    }
+    seen.sort();
+    assert_eq!(seen, VALID, "fixture set changed; update VALID");
+}
+
+#[tokio::test]
+async fn malformed_json_is_422_with_path() {
+    let resp = send(post("{not json")).await;
+    assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_json_content_type(&resp);
+    let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_single_schema_violation(&result);
+    assert!(
+        result.errors[0].message.contains("at `.`"),
+        "{:?}",
+        result.errors[0]
+    );
+}
+
+#[tokio::test]
+async fn unknown_field_is_422_with_json_path() {
+    let text = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../schema/examples/invalid/unknown-field.json"),
+    )
+    .unwrap();
+    let resp = send(post(text)).await;
+    assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_single_schema_violation(&result);
+    assert!(
+        result.errors[0].message.contains("components[0]")
+            && result.errors[0].message.contains("flow_gpm"),
+        "{}",
+        result.errors[0].message
+    );
+}
+
+#[tokio::test]
+async fn empty_and_non_utf8_bodies_are_422() {
+    for body in [Vec::new(), vec![0xff, 0xfe, 0x00]] {
+        let resp = send(post(body)).await;
+        assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+        assert_single_schema_violation(&result);
+    }
+}
+
+#[tokio::test]
+async fn domain_errors_are_200_invalid() {
+    let text = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../schema/examples/invalid/bad-version.json"),
+    )
+    .unwrap();
+    let resp = send(post(text)).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_eq!(result.status, Status::Invalid);
+}
+
+#[tokio::test]
+async fn body_over_1mb_is_413_and_exactly_1mb_is_not() {
+    let big = vec![b' '; fluid_api::MAX_BODY_BYTES + 1];
+    let resp = send(post(big)).await;
+    assert_eq!(resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_json_content_type(&resp);
+    let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_single_schema_violation(&result);
+    assert!(result.errors[0].message.contains("1 MB"));
+
+    // Over the limit with an honest Content-Length header too.
+    let big = vec![b'x'; 2 * fluid_api::MAX_BODY_BYTES];
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/calculate")
+        .header(header::CONTENT_LENGTH, big.len())
+        .body(Body::from(big))
+        .unwrap();
+    assert_eq!(send(req).await.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+    // Exactly at the limit is accepted by the transport (then fails as JSON).
+    let ok = vec![b' '; fluid_api::MAX_BODY_BYTES];
+    assert_eq!(
+        send(post(ok)).await.status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+}
+
+#[tokio::test]
+async fn content_type_is_not_required_or_checked() {
+    let text = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../schema/examples/valid/single-loop.json"),
+    )
+    .unwrap();
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/calculate")
+        .header(header::CONTENT_TYPE, "text/plain")
+        .body(Body::from(text))
+        .unwrap();
+    assert_eq!(send(req).await.status(), StatusCode::OK);
 }

@@ -189,6 +189,7 @@ dependencies = [
  "axum",
  "fluid-engine",
  "http-body-util",
+ "serde_json",
  "tokio",
  "tower",
 ]
