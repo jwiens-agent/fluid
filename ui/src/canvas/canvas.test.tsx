@@ -194,7 +194,7 @@ describe('React Flow is viewport-only (E10)', () => {
     const node = screen.getByTestId('node-C1')
     // React Flow's own click-select / delete / keyboard-move paths do nothing to our store.
     await user.click(screen.getByTestId('canvas'))
-    await user.keyboard('{Delete}{ArrowRight}{Backspace}')
+    await user.keyboard('{ArrowRight}') // empty selection: nothing to move
     fireEvent.mouseDown(node)
     fireEvent.mouseMove(node, { clientX: 100, clientY: 100 })
     fireEvent.mouseUp(node)
@@ -283,12 +283,12 @@ describe('click selection through the dispatcher', () => {
     expect(st().selection).toEqual([])
   })
 
-  it('a drag on empty canvas (moved ≥ 4 px) does not clear the selection', () => {
+  it('a drag on empty canvas (moved ≥ 4 px) is a box, not a click: Ctrl+drag keeps the selection', () => {
     st().setSelection(['C1'])
     mount()
     const pane = document.querySelector('.react-flow__pane') as Element
-    down(pane, { clientX: 10, clientY: 10 })
-    fireEvent.pointerUp(pane, { button: 0, clientX: 10 + CLICK_SLOP_PX, clientY: 10 })
+    down(pane, { clientX: 10, clientY: 10, ctrlKey: true })
+    fireEvent.pointerUp(pane, { button: 0, clientX: 10 + CLICK_SLOP_PX, clientY: 10, ctrlKey: true })
     expect(st().selection).toEqual(['C1'])
   })
 
@@ -357,15 +357,6 @@ describe('hit testing and the keyboard guard', () => {
     document.body.innerHTML = ''
   })
 
-  it('the stub keyboard handler does nothing: no arrow moves, no delete', async () => {
-    st().resetDocument(BENT)
-    st().setSelection(['C1'])
-    const user = userEvent.setup()
-    mount()
-    await user.click(screen.getByTestId('canvas'))
-    await user.keyboard('{ArrowRight}{Delete}')
-    expect(st().doc).toBe(BENT)
-  })
 })
 
 describe('palette', () => {
