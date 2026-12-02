@@ -1,0 +1,76 @@
+{
+  "version": 2,
+  "components": [
+    {
+      "id": "C1",
+      "type": "coil",
+      "position": {
+        "x": 7,
+        "y": 11
+      },
+      "parameters": {
+        "load_btu_hr": 60000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C2",
+      "type": "coil",
+      "position": {
+        "x": 22,
+        "y": 11
+      },
+      "parameters": {
+        "load_btu_hr": 30000,
+        "dt_f": 10,
+        "mode": "heating"
+      }
+    }
+  ],
+  "nodes": [],
+  "pipes": [
+    {
+      "id": "P1",
+      "a": {
+        "id": "C1",
+        "port": "out"
+      },
+      "b": {
+        "id": "C2",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 9,
+          "y": 11
+        },
+        {
+          "x": 20,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "a": {
+        "id": "C2",
+        "port": "out"
+      },
+      "b": {
+        "id": "C1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 24,
+          "y": 11
+        },
+        {
+          "x": 5,
+          "y": 11
+        }
+      ]
+    }
+  ]
+}

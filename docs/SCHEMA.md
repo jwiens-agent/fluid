@@ -1,20 +1,31 @@
-# System description schema and result contract (version 1)
+# System description schema and result contract (version 2)
 
 This is the human-readable description of the contract between the UI and the
-calculation engine. The machine-readable source of truth is:
+calculation engine. **Version 2 is the current contract.** Version 1 is
+described briefly in section 7, with its mapping to version 2. The
+machine-readable source of truth is:
 
 | File | What |
 |---|---|
-| [`schema/system-description.v1.schema.json`](../schema/system-description.v1.schema.json) | The request: a `SystemDescription` (JSON Schema draft 2020-12) |
-| [`schema/calculation-result.v1.schema.json`](../schema/calculation-result.v1.schema.json) | The response: a `CalculationResult` |
-| `schema/examples/valid/*.json` | Requests that pass the schema and parse in the engine |
-| `schema/examples/invalid/*.json` | Requests that must fail the schema; the engine never returns `status: "ok"` for them |
-| `schema/examples/results/*.json` | Sample responses that must pass the result schema |
+| [`schema/system-description.v2.schema.json`](../schema/system-description.v2.schema.json) | The request: a `SystemDescription` (JSON Schema draft 2020-12) |
+| [`schema/calculation-result.v2.schema.json`](../schema/calculation-result.v2.schema.json) | The response: a `CalculationResult` |
+| `schema/examples/v2/valid/*.json` | Requests that pass the schema and calculate to `status: "ok"` |
+| `schema/examples/v2/engine-invalid/*.json` | Requests that pass the schema, but the engine returns `status: "invalid"` with a specific code (section 6) |
+| `schema/examples/v2/invalid/*.json` | Requests that fail the schema |
+| `schema/examples/v2/results/*.json` | Sample responses that must pass the result schema |
 
-Both sides test against these files: Rust (`engine/tests/contract.rs`, using the
-`jsonschema` crate) and TypeScript (`ui/src/model/schema.test.ts`, using `ajv`).
-The Rust types are in `engine/src/model.rs` and `engine/src/result.rs`; the TS
-types are in `ui/src/model/schema.ts`. If you change one, change them all.
+The version 1 files (`schema/*.v1.schema.json`, `schema/examples/valid`,
+`invalid`, `results`) stay where they are and remain valid for v1 documents.
+
+Both sides test against these files: TypeScript (`ui/src/model/schema.v2.test.ts`
+for v2, `ui/src/model/schema.test.ts` for v1, using `ajv`) and, from P2-T2 on,
+Rust (`engine/tests/contract.rs`). The TS types are in `ui/src/model/schema.ts`
+(v2, plus the result and issue types) and `ui/src/model/schemaV1.ts` (the v1
+request types). If you change one, change them all.
+
+Status of the engine: the engine in this repository still implements version 1.
+P2-T2 makes it accept version 2 and P2-T3 makes it solve direction-free. This
+document is the contract those tasks implement.
 
 Units are US customary. The unit is part of every numeric field name: `_f`,
 `_btu_hr`, `_lb_hr`, `gpm`. Water only.
@@ -25,52 +36,70 @@ Units are US customary. The unit is part of every numeric field name: `_f`,
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "components": [
-    { "id": "B1", "type": "boiler", "name": "Boiler 1",
-      "position": { "x": 100, "y": 200 },
+    { "id": "B1", "type": "boiler", "name": "Boiler 1", "color": "#e5484d",
+      "position": { "x": 5, "y": 10 },
       "parameters": { "supply_temp_f": 180 } },
-    { "id": "C1", "type": "coil", "name": "AHU-1 HW coil",
-      "position": { "x": 400, "y": 200 },
+    { "id": "C1", "type": "coil",
+      "position": { "x": 20, "y": 10 },
       "parameters": { "load_btu_hr": 60000, "dt_f": 20, "mode": "heating" } }
   ],
-  "nodes": [ { "id": "J1", "position": { "x": 300, "y": 220 } } ],
+  "nodes": [ { "id": "J1", "position": { "x": 12, "y": 10 } } ],
   "pipes": [
-    { "id": "P1", "from": { "id": "B1", "port": "out" }, "to": { "id": "J1" } },
-    { "id": "P2", "from": { "id": "J1" }, "to": { "id": "C1", "port": "in" } }
+    { "id": "P1", "a": { "id": "B1", "port": "out" }, "b": { "id": "J1" },
+      "route": [ { "x": 7, "y": 10 }, { "x": 12, "y": 10 } ] },
+    { "id": "P2", "a": { "id": "C1", "port": "in" }, "b": { "id": "J1" },
+      "route": [ { "x": 18, "y": 10 }, { "x": 12, "y": 10 } ] },
+    { "id": "P3", "a": { "id": "J1" }, "color": "#0090ff",
+      "route": [ { "x": 12, "y": 10 }, { "x": 12, "y": 14 }, { "x": 15, "y": 14 } ] }
   ]
 }
 ```
+
+(`P3` has an open end: `b` is omitted.)
 
 ### 1.1 Top level
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
-| `version` | integer, must be `1` | yes | Schema version. Any other integer gives `unsupported_version`. Parsed as a signed 64-bit integer (see 1.7). |
+| `version` | integer, must be `2` | yes | Schema version. The engine also accepts `1` (section 7); any other value gives `unsupported_version`. Parsed as a signed 64-bit integer (see 1.8). |
 | `components` | array of component | yes | Boilers, chillers, coils. May be empty in the schema; an empty list gives `empty_system`. |
 | `nodes` | array of junction | yes | Junctions (pipe nodes). May be empty. |
-| `pipes` | array of pipe | yes | Directed pipes. May be empty. |
+| `pipes` | array of pipe | yes | Pipes. May be empty. A pipe has no flow direction in the request. |
 
 No other fields are allowed anywhere (`additionalProperties: false` on every
 object). An unknown field is a structural error.
 
-### 1.2 Ids and names
+### 1.2 Ids, names and colours
 
 | Field | Rule |
 |---|---|
 | `id` | String matching `^[A-Za-z][A-Za-z0-9_-]{0,63}$`. Unique across components, nodes and pipes together (the schema cannot express cross-array uniqueness; the engine reports `duplicate_id`). The UI generates `B<n>` boiler, `CH<n>` chiller, `C<n>` coil, `J<n>` junction, `P<n>` pipe, with `n` = 1 + the highest number in use for that prefix. |
 | `name` | Optional display label, at most 64 characters. Allowed on components, junctions and pipes. The engine ignores it. |
+| `color` | Optional, `^#[0-9a-f]{6}$` (lowercase `#rrggbb`). Allowed on components and pipes, **not** on junctions. Absent means the theme default. The engine ignores it (it checks only that it is a string; the schema checks the pattern). |
 
-### 1.3 Position
+### 1.3 Geometry: grid coordinates
 
-`position` is `{ "x": number, "y": number }` in canvas pixels. Required on
-components and nodes (not on pipes). The engine ignores it. The UI writes
-multiples of the grid size, 20.
+Every geometry value is an **integer grid coordinate**. One grid unit is 20 px
+on screen. The engine ignores all geometry.
+
+`position` is `{ "x": integer, "y": integer }`, each within -1,000,000 to
+1,000,000 (schema). It is required on components and nodes (not on pipes). The
+fields `x` (to the right) and `y` (downwards) are both required, and nothing
+else is allowed in a position. The engine parses positions and route points with
+the same integral-number rule as
+`version` (1.8): `3.0` is `3`, while `3.5` is a `schema_violation`.
+
+- **Component:** `position` is the **centre** of its 4x2-cell box. The box
+  spans x-2 to x+2 and y-1 to y+1 (80x40 px). Ports sit on grid points: `in` at
+  (x-2, y), `out` at (x+2, y).
+- **Junction:** `position` is its grid point, and also its anchor.
 
 ### 1.4 Components
 
-Every component has `id`, `type`, optional `name`, `position` and `parameters`.
-The `type` selects the allowed `parameters`:
+Every component has `id`, `type`, optional `name`, optional `color`,
+`position` and `parameters`. The `type` selects the allowed `parameters`:
 
 | `type` | `parameters` field | Type | Rule |
 |---|---|---|---|
@@ -84,58 +113,74 @@ All `parameters` fields are required, and no other parameter is allowed. An
 unknown `type` is a structural error.
 
 **Ports.** Every component has exactly two ports, `in` and `out`. For a boiler
-or chiller, `out` is supply and `in` is return.
+or chiller, `out` is supply and `in` is return. Each component port takes
+exactly one pipe. Branching happens only at junctions.
 
 ### 1.5 Nodes (junctions)
 
-A junction has `id`, optional `name` and `position`. It has no ports and no
-parameters. A pipe endpoint that refers to a junction has no `port` field.
+A junction has `id`, optional `name` and `position`. It has no ports, no
+parameters and no colour. A pipe end that refers to a junction has no `port`
+field.
 
 ### 1.6 Pipes
 
-| Field | Type | Meaning |
-|---|---|---|
-| `id` | id | Unique id. |
-| `name` | string, optional | Display label. |
-| `from` | endpoint | Where the pipe starts. Flow runs from `from` to `to`. |
-| `to` | endpoint | Where the pipe ends. |
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `id` | id | yes | Unique id. |
+| `name` | string | no | Display label. |
+| `color` | colour | no | Optional colour (1.2). |
+| `a` | pipe end | no | One end of the pipe. Omitted means an **open end**. |
+| `b` | pipe end | no | The other end. Omitted means an **open end**. |
+| `route` | array of position, at least 2 | yes | The pipe's path in grid points, from end `a` to end `b`, both ends included. |
 
-An endpoint is `{ "id": string, "port"?: "in" | "out" }`.
+The ends `a` and `b` have **no flow meaning**: the engine finds the flow
+direction (result field `direction`, section 2.2).
 
-Port rules:
+A pipe end is `{ "id": string, "port"?: "in" | "out" }`:
 
-- `from` must be a component `out` port or a junction. In the schema, `from.port`
-  may only be `"out"`.
-- `to` must be a component `in` port or a junction. In the schema, `to.port`
-  may only be `"in"`.
-- On a component end, `port` is required. On a junction end it must be absent.
-  The schema cannot check this (it does not know what the id refers to); the
-  engine reports it as `invalid_port`.
-- Each component port takes exactly one pipe. Branching happens only at
-  junctions.
+- On a **component** end, `port` is required, and it may be either port.
+  `{ a: C1.in, b: J1 }` and `{ a: J1, b: C1.in }` mean the same thing.
+- On a **junction** end, `port` must be absent.
+- The schema cannot check those two rules (it does not know what the id refers
+  to); the engine reports a violation as `invalid_port` (field `a` or `b`).
+- An omitted `a` or `b` is an open end. The engine reports it as
+  `pipe_open_end`. An explicit `null` is a `schema_violation` (omitted is not
+  `null`, 1.8).
 
-### 1.7 Two kinds of invalid input
+### 1.7 Route geometry invariants (G1 to G3)
+
+`route` is a polyline with at least 2 points (the schema checks the count). The
+**UI** additionally keeps these invariants, which neither the schema nor the
+engine checks:
+
+| # | Invariant |
+|---|---|
+| **G1** | Consecutive points differ in exactly one coordinate: every segment is horizontal or vertical and has non-zero length. |
+| **G2** | The route is normalized: no point sits between two collinear neighbours. The UI always writes normalized routes, and normalizes a hand-edited file on open, which is lossless. |
+| **G3** | `route[0]` equals the anchor of end `a` when `a` is connected, and `route[last]` equals the anchor of end `b` when `b` is connected. (Anchor: component `in` = (x-2, y), `out` = (x+2, y); junction = its `position`.) |
+
+An open end has no anchor, so G3 does not apply to it. The tests in
+`ui/src/model/schema.v2.test.ts` check G1 to G3 for every `valid` and
+`engine-invalid` fixture.
+
+Because the engine ignores geometry, a document that breaks G1 to G3 can still
+calculate. Two of the `invalid` fixtures (`route-one-point.json` and
+`bad-color.json`) fail the schema only on UI-only data, so the engine may
+calculate them.
+
+### 1.8 Two kinds of invalid input
 
 | Kind | Examples | What the engine does |
 |---|---|---|
-| **Structural** | Not JSON; trailing text or a second JSON value after the document; a JSON array where an object is required; an explicit `null` for `name` or `port`; a missing or mistyped field; an unknown field; an unknown `type`; a port name other than `in`/`out`; a non-integral or out-of-range `version` | `parse_system` rejects the whole document with **one** system-level `schema_violation` issue. The message includes the JSON path. HTTP 422. |
-| **Value** | A number out of range (`dt_f` 0, negative load, supply 300 F); bad references; bad ports; bad topology; `version` 2 or -1 | The document parses. Validation returns per-object issues. HTTP 200 with `status: "invalid"`. |
+| **Structural** | Not JSON; trailing text or a second JSON value after the document; a JSON array where an object is required; an explicit `null` for `name`, `port`, `a` or `b`; a missing or mistyped field; an unknown field (including a v1 `from`/`to` in a v2 document); an unknown `type`; a port name other than `in`/`out`; a non-integral or out-of-range `version` or coordinate | `parse_system` rejects the whole document with **one** system-level `schema_violation` issue. The message includes the JSON path. HTTP 422. |
+| **Value** | A number out of range (`dt_f` 0, negative load, supply 300 F); bad references; bad ports; open ends; bad topology; `version` 3 or -1 | The document parses. Validation returns per-object issues. HTTP 200 with `status: "invalid"`. |
 
 The JSON Schema also encodes the value constraints (`exclusiveMinimum`,
-`minimum`/`maximum`, the `from`/`to` port enums, `version` const 1). That is for
+`minimum`/`maximum`, the colour pattern, `version` const 2). That is for
 documentation and for the UI's tests. The schema is therefore *stricter* than
 the parser: for example `dt_f: 0` fails the schema but parses, and the engine
-reports it as `invalid_parameter` on that coil.
-
-Example structural message (`invalid/missing-parameters.json`):
-
-```
-The system description is not valid at `components[1]`: missing field `parameters` at line 25 column 3. Fix that field and try again.
-```
-
-The path points at the nearest component (`components[1]`), not at a field
-inside it, because component kinds are decoded through an internally tagged
-enum. The message still names the offending field.
+reports it as `invalid_parameter` on that coil. The schema's coordinate range
+and colour pattern are likewise UI-only checks.
 
 Parser rules that match the schema:
 
@@ -143,20 +188,19 @@ Parser rules that match the schema:
   or a second JSON value is one `schema_violation` at the document root (`.`).
   A JSON syntax error carries the closest JSON path, or `.` when none is known.
 - **Objects only.** Every object-shaped type (the document, `position`,
-  `parameters`, components, junctions, pipes, endpoints) must be a JSON object.
-  An array (a positional encoding such as `[100, 200]`) is a `schema_violation`.
-- **Omitted is not `null`.** `name` and `port` may be left out. An explicit
-  `null` is a `schema_violation`.
-- **`version` is a signed 64-bit integer (`i64`).** Any JSON number with an
-  integral value that fits in `i64` is accepted, so `1.0` is `1`. `2` and `-1`
-  parse and then give `unsupported_version` from validation. A fraction (`1.5`),
-  a string (`"1"`) or an integral value outside the `i64` range (for example
-  `9223372036854775808`) is a `schema_violation`. `version` is read as a
-  double, the same as in JavaScript, Ajv and the Rust schema validator, so a
-  spelling that rounds to an integer is that integer (for example,
-  `1.0000000000000001` is `1`). The `i64` range check applies after rounding:
-  `9223372036854775807.0` rounds to 2^63 and is a `schema_violation`, while
-  `-9223372036854775809` rounds to `i64::MIN` and gives `unsupported_version`.
+  `parameters`, components, junctions, pipes, pipe ends, route points) must be a
+  JSON object. An array (a positional encoding such as `[5, 10]`) is a
+  `schema_violation`.
+- **Omitted is not `null`.** `name`, `color`, `port`, `a` and `b` may be left
+  out. An explicit `null` is a `schema_violation`.
+- **Integral numbers.** `version` is a signed 64-bit integer (`i64`) and
+  coordinates are parsed by the same rule. Any JSON number with an integral
+  value that fits in `i64` is accepted, so `1.0` is `1` and `3.0` is `3`. A
+  fraction (`1.5`, `3.5`), a string (`"2"`) or an integral value outside the
+  `i64` range is a `schema_violation`. The value is read as a double, the same
+  as in JavaScript and Ajv, so a spelling that rounds to an integer is that
+  integer. A non-1, non-2 integer such as `3` or `-1` parses and then gives
+  `unsupported_version` from validation.
 
 ---
 
@@ -164,15 +208,14 @@ Parser rules that match the schema:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "status": "ok",
   "results": {
     "B1": { "kind": "boiler", "mass_flow_lb_hr": 8151.102, "gpm": 16.7734,
             "inlet_temp_f": 164.6938, "outlet_temp_f": 180.0, "load_btu_hr": 125000.0 },
-    "C1": { "kind": "coil", "mass_flow_lb_hr": 2994.925, "gpm": 6.163,
-            "inlet_temp_f": 180.0, "outlet_temp_f": 160.0, "load_btu_hr": 60000.0 },
     "J1": { "kind": "junction", "mass_flow_lb_hr": 8151.102, "temp_f": 180.0 },
-    "P1": { "kind": "pipe", "mass_flow_lb_hr": 8151.102, "gpm": 16.7734, "temp_f": 180.0 }
+    "P1": { "kind": "pipe", "direction": "a_to_b", "mass_flow_lb_hr": 8151.102,
+            "gpm": 16.7734, "temp_f": 180.0 }
   },
   "errors": [],
   "warnings": []
@@ -186,7 +229,7 @@ The body of every API response has this shape, including 422 and 413 (a single
 
 | Field | Type | Meaning |
 |---|---|---|
-| `version` | integer, always `1` | Schema version. |
+| `version` | integer, always `2` | Schema version. Always `2`, for both v1 and v2 requests. |
 | `status` | `"ok"` or `"invalid"` | `"ok"` if and only if `errors` is empty. |
 | `results` | object keyed by object id | On success: one entry for every component, junction and pipe. With `"invalid"` it is `{}`: no partial numbers are ever returned next to errors. |
 | `errors` | array of issue | Empty when `status` is `"ok"`, non-empty when `"invalid"`. Only error codes (section 3). |
@@ -194,6 +237,9 @@ The body of every API response has this shape, including 422 and 413 (a single
 
 The result schema enforces: `ok` implies `errors` is empty; `invalid` implies
 `results` is `{}` and `errors` is non-empty.
+
+`GET /api/v1/health` returns `"schema_version": 2`. The URL path `/api/v1/` is
+the API version and does not change.
 
 ### 2.2 Result entries (`results[id]`)
 
@@ -221,6 +267,7 @@ formatting in the UI.
 
 | Field | Unit | Meaning |
 |---|---|---|
+| `direction` | `"a_to_b"` or `"b_to_a"` | **Required.** `"a_to_b"` when water enters the pipe at end `a` and leaves at end `b`, otherwise `"b_to_a"`. For a v1 request, `a` is the v1 `from`. |
 | `mass_flow_lb_hr` | lb/hr | Mass flow. |
 | `gpm` | GPM | Volumetric flow at the pipe temperature. |
 | `temp_f` | F | Water temperature in the pipe. |
@@ -240,28 +287,31 @@ formatting in the UI.
 | `code` | string, closed enum | See the table below. Adding a code is a contract change. |
 | `message` | string | One plain-English sentence that names the object and says what to fix. The UI shows it verbatim. |
 | `object_id` | string or `null` | The object the UI highlights, or `null` for a system-level issue. |
-| `field` | string or `null` | Dotted path within that object (for example `parameters.dt_f`, `ports.in`, `from`), or `null`. |
-| `related_ids` | array of string | Other objects involved (for example the other coil in a series conflict). Always present, possibly empty. |
+| `field` | string or `null` | Dotted path within that object (for example `parameters.dt_f`, `ports.in`, `a`), or `null`. |
+| `related_ids` | array of string | Other objects involved (for example the two components of a direction conflict). Always present, possibly empty. |
 
 All five keys are always present in the JSON (nulls are written, not omitted).
 
 | Code | Severity | Attached to | Raised when |
 |---|---|---|---|
-| `schema_violation` | error | system | Body is not JSON, or structurally not a v1 description (HTTP 422) |
-| `unsupported_version` | error | system | `version` is not 1 |
+| `schema_violation` | error | system | Body is not JSON, or structurally not a v1 or v2 description (HTTP 422) |
+| `unsupported_version` | error | system | `version` is not 1 or 2 |
 | `empty_system` | error | system | No components |
 | `duplicate_id` | error | each duplicate | An id is used more than once |
 | `invalid_parameter` | error | component | Non-finite value, load ≤ 0, dT ≤ 0, supply temperature outside 32–250 F |
-| `unknown_reference` | error | pipe (`field`: `from`/`to`) | Endpoint id does not exist |
-| `invalid_port` | error | pipe | Port missing on a component end, present on a junction end, `from` on an `in` port, or `to` on an `out` port |
-| `invalid_pipe` | error | pipe | `from` and `to` are the same object |
+| `unknown_reference` | error | pipe (`field`: `a`/`b`) | End id does not exist |
+| `invalid_port` | error | pipe (`field`: `a`/`b`) | A component end has no `port`, or a junction end has one |
+| `invalid_pipe` | error | pipe | Both ends are the same object |
+| `pipe_open_end` | error | pipe (`field`: `a`/`b`) | An end is open. Message: "Pipe P7 has an open end; connect it to a connector, a junction or another pipe, or delete it." |
 | `port_unconnected` | error | component (`field`: `ports.in`/`ports.out`) | A component port has no pipe |
 | `port_multiple_pipes` | error | component (`related_ids`: the pipes) | A component port has more than one pipe |
-| `node_no_inlet` / `node_no_outlet` | error | junction | Junction has no incoming / outgoing pipe |
-| `no_source` | error | every object not reachable downstream of a source | Coil with no source, stream with no path to a source |
+| `junction_dead_end` | error | junction (`related_ids`: its pipes) | The junction has fewer than two pipes |
+| `direction_conflict` | error | each pipe of the stretch between two components whose ports disagree (`related_ids`: those two components) | For example, a pipe (or a chain through two-pipe junctions) joining two `out` ports or two `in` ports |
+| `node_no_inlet` / `node_no_outlet` | error | junction (`related_ids`: its pipes) | A branching junction where every attached stream is pushed out of it / into it by component ports, so it cannot balance (a junction that only receives flow) |
+| `no_source` | error | every object in a connected part of the drawing that contains no boiler or chiller | Connectivity, not direction |
 | `flow_undetermined` | error | each pipe of an undetermined stream | Flow split not fixed by any coil (parallel sources, bypass, decoupler) |
 | `flow_conflict` | error | the junctions/coils involved | Series coils needing different flows (beyond tolerance), or a junction mass balance that coil flows make impossible |
-| `reverse_flow` | error | pipe | Solved flow is negative (pipe drawn against the flow) |
+| `reverse_flow` | error | each pipe of a source stream (`related_ids`: its sources) | The mass balance needs flow to run backwards through a boiler or chiller |
 | `zero_flow` | error | pipe | Solved flow is zero (dead branch) |
 | `temperature_out_of_range` | error | object producing it | A computed temperature falls outside 32–250 F |
 | `not_converged` | error | system | Outer iteration did not converge in 50 iterations |
@@ -270,21 +320,29 @@ All five keys are always present in the JSON (nulls are written, not omitted).
 | `source_load_reversed` | warning | source | Boiler removing heat or chiller adding heat (for example two sources in series) |
 | `series_dt_adjusted` | warning | coil | Coil in series whose flow was set by an upstream coil; the message gives the actual dT when it differs from the input by more than 0.01 F |
 
-That is 20 error codes and 3 warning codes, 23 in all. In the result schema,
-`errors[].code` accepts only the error codes and `warnings[].code` only the
-warning codes.
+That is **23 error codes and 3 warning codes, 26 in all**. Version 1 had 20
+error codes and 3 warnings: v2 adds `pipe_open_end`, `junction_dead_end` and
+`direction_conflict`, and redefines `unsupported_version`, `invalid_port`,
+`unknown_reference`, `node_no_inlet`, `node_no_outlet`, `no_source` and
+`reverse_flow` for undirected pipes (the rows above are the v2 meanings). In the
+result schema, `errors[].code` accepts only the error codes and
+`warnings[].code` only the warning codes.
 
-`calculate` validates the system, iterates the flow and temperature solves
-until the coil flows settle (relative change < 1e-10, at most 50 iterations,
-otherwise `not_converged`), and returns the results of section 2 with any
-warnings. Any error gives `status: "invalid"` with empty `results`.
+Messages follow one rule: one plain-English sentence that names the object and
+says what to fix.
+
+`calculate` validates the system, finds the flow directions, iterates the flow
+and temperature solves until the coil flows settle (relative change < 1e-10, at
+most 50 iterations, otherwise `not_converged`), and returns the results of
+section 2 with any warnings. Any error gives `status: "invalid"` with empty
+`results`.
 
 ---
 
 ## 4. Tolerances
 
-Constants used by the engine (defined in `solve.rs` / `flow.rs` / `water.rs`
-by later tasks; listed here because they are part of the contract):
+Constants used by the engine (defined in `solve.rs` / `flow.rs` / `water.rs`;
+listed here because they are part of the contract):
 
 | Constant | Value |
 |---|---|
@@ -303,7 +361,7 @@ by later tasks; listed here because they are part of the contract):
 ## 5. Unit conversion constants
 
 The engine works internally in SI for the property equations and converts at
-the edges (`engine/src/units.rs`, task T3):
+the edges (`engine/src/units.rs`):
 
 | Quantity | Constant |
 |---|---|
@@ -317,25 +375,100 @@ the edges (`engine/src/units.rs`, task T3):
 
 ---
 
-## 6. Fixtures
+## 6. Fixtures (version 2)
+
+All v2 fixtures are in `schema/examples/v2/`. The six `valid` files that share a
+name with a v1 fixture are that v1 fixture migrated by the rules in section 7.
+
+### 6.1 `v2/valid/`: pass the schema and calculate to `status: "ok"`
 
 | Fixture | What it is |
 |---|---|
-| `valid/single-loop.json` | One boiler, one coil, two pipes, no junctions |
-| `valid/ac5-parallel-coils.json` | The acceptance case: boiler 180 F, three heating coils in parallel (60,000 BTU/hr dT 20; 40,000 dT 15; 25,000 dT 10) with supply and return junctions |
-| `valid/chiller-parallel.json` | Chiller 44 F, two cooling coils in parallel (120,000 dT 12; 60,000 dT 10) |
-| `valid/series-coils.json` | Boiler and two coils in series with consistent flows |
-| `valid/two-loops.json` | An independent boiler loop and chiller loop on one canvas |
-| `valid/boiler-chiller-series.json` | A boiler and a chiller in series in one loop with a cooling coil |
-| `invalid/dt-zero.json` | `dt_f` is 0 (value error) |
-| `invalid/negative-load.json` | `load_btu_hr` is negative (value error) |
-| `invalid/supply-temp-too-high.json` | `supply_temp_f` is 300 (value error) |
-| `invalid/pipe-from-in-port.json` | A pipe starts at an `in` port (value error, `invalid_port`) |
-| `invalid/pipe-to-out-port.json` | A pipe ends at an `out` port (value error, `invalid_port`) |
-| `invalid/bad-version.json` | `version` is 2 (value error, `unsupported_version`) |
-| `invalid/missing-parameters.json` | A coil has no `parameters` (structural) |
-| `invalid/unknown-field.json` | A boiler has an extra parameter `flow_gpm` (structural) |
-| `invalid/unknown-type.json` | A component has `type: "valve"` (structural) |
-| `results/ac5.result.json` | The AC5 result using the independent IAPWS-95 reference values (PLAN section 5), rounded to 3 decimals for flows and 4 for the rest |
-| `results/ok-with-warnings.result.json` | A successful result carrying two warnings |
-| `results/invalid.result.json` | An `invalid` result with two errors and empty `results` |
+| `v2/valid/single-loop.json` | One boiler, one coil, two pipes, no junctions |
+| `v2/valid/ac5-parallel-coils.json` | The acceptance case: boiler 180 F, three heating coils in parallel (60,000 BTU/hr dT 20; 40,000 dT 15; 25,000 dT 10) with supply and return junctions |
+| `v2/valid/chiller-parallel.json` | Chiller 44 F, two cooling coils in parallel (120,000 dT 12; 60,000 dT 10) |
+| `v2/valid/series-coils.json` | Boiler and two coils in series with consistent flows |
+| `v2/valid/two-loops.json` | An independent boiler loop and chiller loop on one canvas |
+| `v2/valid/boiler-chiller-series.json` | A boiler and a chiller in series in one loop with a cooling coil |
+| `v2/valid/ac5-backwards.json` | AC5 with every pipe's `a`/`b` swapped and its route reversed. Same physical drawing, so the engine gives the same flows, with every `direction` equal to `b_to_a` |
+| `v2/valid/ac5-bent.json` | AC5 with multi-bend routes and colours on some components and pipes |
+
+### 6.2 `v2/engine-invalid/`: pass the schema, engine returns `invalid`
+
+| Fixture | Expected code | What it is |
+|---|---|---|
+| `v2/engine-invalid/open-end.json` | `pipe_open_end` | A boiler and a coil in a loop, but pipe P2 has no `b` |
+| `v2/engine-invalid/two-out-ports.json` | `direction_conflict` | P1 joins the `out` port of boiler B1 to the `out` port of coil C1 |
+| `v2/engine-invalid/junction-only-receives.json` | `node_no_outlet` | Junction J1 has three pipes, and all three bring flow in (three `out` ports). The return junction J2 has the mirror problem, so `node_no_inlet` is also reported for it |
+| `v2/engine-invalid/junction-dead-end.json` | `junction_dead_end` | A working loop plus junction J2, which has only one pipe |
+| `v2/engine-invalid/parallel-sources-header.json` | `flow_undetermined` | Two boilers in parallel feeding one coil through headers: the split between the boilers is not fixed by any coil |
+| `v2/engine-invalid/no-source.json` | `no_source` | Two coils in a loop with no boiler or chiller |
+
+The expected code must be present in `errors`. The engine may report further
+issues for the same document when they are real (the table notes the one known
+case).
+
+### 6.3 `v2/invalid/`: fail the schema
+
+| Fixture | What is wrong |
+|---|---|
+| `v2/invalid/fractional-position.json` | A component `position.x` is `7.5`, not an integer |
+| `v2/invalid/route-one-point.json` | A `route` has one point (needs at least 2). UI-only data, so the engine may still calculate it |
+| `v2/invalid/bad-color.json` | A pipe `color` is `"red"`, not `#rrggbb`. UI-only data, so the engine may still calculate it |
+| `v2/invalid/color-on-junction.json` | A junction has a `color` (not allowed) |
+| `v2/invalid/null-end.json` | A pipe has `"b": null` (omit the end instead) |
+| `v2/invalid/v1-from-field.json` | A v2 document whose pipe still has a v1 `from` field |
+| `v2/invalid/unknown-field.json` | A boiler has an extra parameter `flow_gpm` |
+| `v2/invalid/bad-version-string.json` | `version` is the string `"2"` |
+
+As in v1, the engine never returns `status: "ok"` for these, with the two
+exceptions named above.
+
+### 6.4 `v2/results/`: pass the result schema
+
+| Fixture | What it is |
+|---|---|
+| `v2/results/ac5.result.json` | The AC5 result using the independent IAPWS-95 reference values (PLAN section 5), rounded to 3 decimals for flows and 4 for the rest, with `direction` on every pipe (all `a_to_b`) |
+| `v2/results/invalid.result.json` | An `invalid` result with the new codes `pipe_open_end`, `direction_conflict` and `junction_dead_end` and empty `results` |
+
+---
+
+## 7. Version 1
+
+Version 1 documents have directed pipes (`from`, `to`), pixel positions and no
+routes or colours. The v1 files are `schema/system-description.v1.schema.json`,
+`schema/calculation-result.v1.schema.json` and the fixtures in
+`schema/examples/valid`, `invalid` and `results`. They stay valid for v1
+documents, and the v1 TS request types are in `ui/src/model/schemaV1.ts`.
+
+How v1 maps to v2:
+
+| Where | What happens |
+|---|---|
+| Engine | A `version: 1` request is converted on parse (`from` becomes `a`, `to` becomes `b`, geometry is dropped) and solved direction-free. The result is always version 2 (`a` is the v1 `from`). |
+| UI, localStorage | The v1 key `fluid.drawing.v1` is migrated when `fluid.drawing.v2` is absent. The v1 key is never written or deleted. |
+| UI, Open file | A file with `version: 1` is migrated, validated, confirmed, then loaded. |
+
+**UI migration rules** (implemented in `ui/src/model/migrate.ts` by P2-T5; the
+v2 `valid` fixtures were written to these rules):
+
+1. `version` becomes 2. Ids, names, parameters and component order are kept.
+2. Component (v1 `position` = top-left in px): `x = round(px.x / 20) + 2`, `y = round(px.y / 20) + 1`.
+3. Junction (v1 `position` = centre in px): `x = round(px.x / 20)`, `y = round(px.y / 20)`.
+4. Pipe: `a` = v1 `from`, `b` = v1 `to` (ids and ports copied), `route = defaultRoute(anchor(a), anchor(b))`.
+5. `defaultRoute(p, q)`:
+   - If p and q share x or y: `[p, q]`.
+   - Otherwise: `normalize([p, (m, p.y), (m, q.y), q])` with `m = floor((p.x + q.x) / 2)`. This mirrors the v1 step edge.
+   - If `p == q`: the fixed detour `[p, (p.x+1, p.y), (p.x+1, p.y+1), (p.x, p.y+1), p]`, which keeps G1.
+6. No `color`. Never write `-0`.
+
+A v1 document with a broken reference (a pipe end whose id is not in the
+document) cannot be anchored. It is refused as a corrupted or invalid drawing,
+in the same way as a schema-invalid one.
+
+The v1 contract details that differ from v2: `version` const 1; each pipe has
+required `from` (component `out` port or junction) and `to` (component `in` port
+or junction); `position` is any number (pixels); there are no `route` or
+`color` fields; the error enum has 20 codes (no `pipe_open_end`,
+`junction_dead_end` or `direction_conflict`); pipe results have no `direction`;
+and the result `version` is 1.

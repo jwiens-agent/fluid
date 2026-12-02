@@ -9,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Canvas } from '../canvas/Canvas'
 import { PipeEdge } from '../canvas/edges/PipeEdge'
 import { Inspector } from '../inspector/Inspector'
-import type { CalculationResult, SystemDescription } from '../model/schema'
+import type { CalculationResult } from '../model/schema'
+import type { SystemDescription } from '../model/schemaV1'
 import { useFluidStore } from '../store'
 import { CalculateButton } from './CalculateButton'
 import { IssuesPanel } from './IssuesPanel'
@@ -247,7 +248,7 @@ describe('IssuesPanel', () => {
   it('lists system-level issues first, then errors, then warnings, messages verbatim', () => {
     store().loadDocument(AC5_DOC)
     store().setResult({
-      version: 1,
+      version: 2,
       status: 'invalid',
       results: {},
       errors: [

@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P7 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P7",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "direction_conflict",
+      "message": "Pipe P1 joins the out port of Boiler B1 to the out port of Coil C1; flip one of the two components so one port is an in port.",
+      "object_id": "P1",
+      "field": null,
+      "related_ids": [
+        "B1",
+        "C1"
+      ]
+    },
+    {
+      "code": "junction_dead_end",
+      "message": "Junction J2 has only one pipe; connect a second pipe to it or delete it.",
+      "object_id": "J2",
+      "field": null,
+      "related_ids": [
+        "P4"
+      ]
+    }
+  ],
+  "warnings": []
+}

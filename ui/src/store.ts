@@ -20,8 +20,8 @@ import type {
   ComponentType,
   Position,
   SourceParameters,
-  SystemDescription,
 } from './model/schema'
+import type { SystemDescription } from './model/schemaV1'
 import {
   deserialize,
   snapPosition,

@@ -65,7 +65,7 @@ describe('format', () => {
       '8,151 lb/hr',
       '164.7 F',
     ])
-    expect(pipeLabel({ kind: 'pipe', mass_flow_lb_hr: 8151.102, gpm: 16.7734, temp_f: 180 })).toBe(
+    expect(pipeLabel({ kind: 'pipe', direction: 'a_to_b', mass_flow_lb_hr: 8151.102, gpm: 16.7734, temp_f: 180 })).toBe(
       '8,151 lb/hr · 16.77 GPM · 180.0 F',
     )
   })

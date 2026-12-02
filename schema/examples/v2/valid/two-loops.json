@@ -1,0 +1,144 @@
+{
+  "version": 2,
+  "components": [
+    {
+      "id": "B1",
+      "type": "boiler",
+      "name": "Boiler 1",
+      "position": {
+        "x": 7,
+        "y": 6
+      },
+      "parameters": {
+        "supply_temp_f": 180
+      }
+    },
+    {
+      "id": "C1",
+      "type": "coil",
+      "name": "HW coil",
+      "position": {
+        "x": 22,
+        "y": 6
+      },
+      "parameters": {
+        "load_btu_hr": 60000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "CH1",
+      "type": "chiller",
+      "name": "Chiller 1",
+      "position": {
+        "x": 7,
+        "y": 21
+      },
+      "parameters": {
+        "supply_temp_f": 44
+      }
+    },
+    {
+      "id": "C2",
+      "type": "coil",
+      "name": "CHW coil",
+      "position": {
+        "x": 22,
+        "y": 21
+      },
+      "parameters": {
+        "load_btu_hr": 60000,
+        "dt_f": 10,
+        "mode": "cooling"
+      }
+    }
+  ],
+  "nodes": [],
+  "pipes": [
+    {
+      "id": "P1",
+      "a": {
+        "id": "B1",
+        "port": "out"
+      },
+      "b": {
+        "id": "C1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 9,
+          "y": 6
+        },
+        {
+          "x": 20,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "a": {
+        "id": "C1",
+        "port": "out"
+      },
+      "b": {
+        "id": "B1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 24,
+          "y": 6
+        },
+        {
+          "x": 5,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "a": {
+        "id": "CH1",
+        "port": "out"
+      },
+      "b": {
+        "id": "C2",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 9,
+          "y": 21
+        },
+        {
+          "x": 20,
+          "y": 21
+        }
+      ]
+    },
+    {
+      "id": "P4",
+      "a": {
+        "id": "C2",
+        "port": "out"
+      },
+      "b": {
+        "id": "CH1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 24,
+          "y": 21
+        },
+        {
+          "x": 5,
+          "y": 21
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluid.local/schema/system-description.v2.schema.json",
+  "title": "SystemDescription (version 2)",
+  "description": "The UI-to-engine request document: a hydronic system drawn as components, junctions (nodes) and undirected pipes with explicit grid geometry. US customary units; the unit is part of every numeric field name. See docs/SCHEMA.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "components", "nodes", "pipes"],
+  "properties": {
+    "version": {
+      "description": "Schema version. Must be 2. (The engine also accepts version 1; that is a different schema.)",
+      "type": "integer",
+      "const": 2
+    },
+    "components": {
+      "description": "Boilers, chillers and coils. Each has exactly two ports, 'in' and 'out'.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/boiler" },
+          { "$ref": "#/$defs/chiller" },
+          { "$ref": "#/$defs/coil" }
+        ]
+      }
+    },
+    "nodes": {
+      "description": "Junctions where pipes meet. No ports, no parameters.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/junction" }
+    },
+    "pipes": {
+      "description": "Pipes. A pipe has two ends, a and b, with no flow meaning; the engine solves the flow direction. An omitted end is an open end.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/pipe" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "Object id. Unique across components, nodes and pipes together (the schema cannot express uniqueness across arrays; the engine reports duplicate_id).",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "name": {
+      "description": "Optional display label. Ignored by the engine.",
+      "type": "string",
+      "maxLength": 64
+    },
+    "color": {
+      "description": "Optional colour, lowercase #rrggbb. Absent means the theme default. Ignored by the engine.",
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}$"
+    },
+    "gridInt": {
+      "description": "An integer grid coordinate (1 unit = 20 px on screen).",
+      "type": "integer",
+      "minimum": -1000000,
+      "maximum": 1000000
+    },
+    "position": {
+      "description": "A grid point. For a component: the centre of its 4x2-cell box (ports at x-2 for 'in' and x+2 for 'out'). For a junction: the junction point. Ignored by the engine.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "$ref": "#/$defs/gridInt" },
+        "y": { "$ref": "#/$defs/gridInt" }
+      }
+    },
+    "supplyParameters": {
+      "description": "Parameters of a boiler or chiller.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["supply_temp_f"],
+      "properties": {
+        "supply_temp_f": {
+          "description": "Supply water temperature in F, within the water property range 32..250.",
+          "type": "number",
+          "minimum": 32,
+          "maximum": 250
+        }
+      }
+    },
+    "coilParameters": {
+      "description": "Parameters of a coil.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["load_btu_hr", "dt_f", "mode"],
+      "properties": {
+        "load_btu_hr": {
+          "description": "Coil load in BTU/hr. Must be greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "dt_f": {
+          "description": "Design temperature difference across the coil in F. Must be greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "mode": {
+          "description": "heating: outlet = inlet - dT. cooling: outlet = inlet + dT.",
+          "type": "string",
+          "enum": ["heating", "cooling"]
+        }
+      }
+    },
+    "boiler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "position", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "boiler" },
+        "name": { "$ref": "#/$defs/name" },
+        "color": { "$ref": "#/$defs/color" },
+        "position": { "$ref": "#/$defs/position" },
+        "parameters": { "$ref": "#/$defs/supplyParameters" }
+      }
+    },
+    "chiller": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "position", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "chiller" },
+        "name": { "$ref": "#/$defs/name" },
+        "color": { "$ref": "#/$defs/color" },
+        "position": { "$ref": "#/$defs/position" },
+        "parameters": { "$ref": "#/$defs/supplyParameters" }
+      }
+    },
+    "coil": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "position", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "coil" },
+        "name": { "$ref": "#/$defs/name" },
+        "color": { "$ref": "#/$defs/color" },
+        "position": { "$ref": "#/$defs/position" },
+        "parameters": { "$ref": "#/$defs/coilParameters" }
+      }
+    },
+    "junction": {
+      "description": "A junction. No colour.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "position"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "position": { "$ref": "#/$defs/position" }
+      }
+    },
+    "pipeEnd": {
+      "description": "One end of a pipe: a component port (port required) or a junction (port absent). The schema cannot check that rule, because it does not know what the id refers to; the engine reports invalid_port. Either port may be used at either end.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "port": { "type": "string", "enum": ["in", "out"] }
+      }
+    },
+    "pipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "route"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "color": { "$ref": "#/$defs/color" },
+        "a": { "$ref": "#/$defs/pipeEnd" },
+        "b": { "$ref": "#/$defs/pipeEnd" },
+        "route": {
+          "description": "Grid points from end a to end b, including both ends. At least 2 points. The UI also keeps geometry invariants G1-G3 (docs/SCHEMA.md); the schema and the engine do not check them.",
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/position" }
+        }
+      }
+    }
+  }
+}
