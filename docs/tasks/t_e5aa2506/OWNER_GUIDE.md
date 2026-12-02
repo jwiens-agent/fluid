@@ -12,7 +12,7 @@ This is the "front door" step only. The engine does not yet work out flow direct
 
 ```bash
 cd /Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_e5aa2506
-cargo test --workspace            # expect 215 passed, 0 failed
+cargo test --workspace            # expect 223 passed, 0 failed
 FLUID_ADDR=127.0.0.1:18080 cargo run -p fluid-api    # leave running in one terminal
 ```
 

@@ -14,10 +14,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace` ends with **215 tests passed, 0 failed**
+Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace` ends with **223 tests passed, 0 failed**
 (per binary: engine `contract` 48, `validation` 39, `flow` 28, `topology` 19, `validation_tester` 12, `unittests src/lib.rs` 11,
 `water` 10, `acceptance` 7, `validation_gating_tester` 7, `water_tester` 6, `mixing` 5, `round1_tester` 3, `flow_round1_tester` 2,
-`flow_tester` 2, `round2_tester` 1; api `http` 12, `live_binary_tester` 2, `scaffold_contract` 1).
+`flow_tester` 2, `round2_tester` 1; api `http` 12, `live_binary_tester` 2, `v2_live_binary_tester` 8, `scaffold_contract` 1).
 If you add tests, update this count in the same push.
 
 ## Start the real API binary
