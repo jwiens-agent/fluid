@@ -29,7 +29,7 @@ Open the printed URL.
 6. `ui/src/canvas/canvas.test.tsx`, `stubs.test.tsx`: old tests adjusted (outside the card's file list; flagged).
 
 ## Tests
-`cd ui && npm run lint && npx tsc -b && npx vitest run && npm run build`: **963 tests in 39 files** pass.
+`cd ui && npm run lint && npx tsc -b && npx vitest run && npm run build`: **971 tests in 40 files** pass.
 
 ## Known limits
 - Esc handling for placement lives in the ghost layer (a window listener while placing) because `keyboard.ts` belongs to P2-T10.

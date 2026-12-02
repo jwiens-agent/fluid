@@ -8,7 +8,7 @@ cd ui
 npm ci
 npm run lint && npx tsc -b && npx vitest run && npm run build
 ```
-Expected: lint and typecheck clean, **963 tests in 39 files pass**, build succeeds. (Main had 38 files; this adds `ui/src/canvas/place/place.test.tsx`, 20 tests. The four old "click adds at viewport centre" palette tests and the two stub rows for `placeTool`/`GhostLayer` were replaced.)
+Expected: lint and typecheck clean, **971 tests in 40 files pass**, build succeeds. (Main had 38 files; this adds `place.test.tsx`, 20 tests, and the tester file `place.tester.test.tsx`, 8 tests. The four old "click adds at viewport centre" palette tests and the two stub rows for `placeTool`/`GhostLayer` were replaced.)
 
 Dev server for the browser checks: `npm run dev` in `ui/`, open the printed URL. For the Playwright run install Playwright and headless Chromium in /tmp (no repo dependency change).
 
@@ -26,7 +26,7 @@ Dev server for the browser checks: `npm run dev` in `ui/`, open the printed URL.
 - P2-8b: cases 1–4, 7. Junction same way: case 5. Pipe highlighted / component turns it off / Pipe cancels placement: case 6.
 
 ## Full suite
-`cd ui && npx vitest run` → 963 passed, 39 files.
+`cd ui && npx vitest run` → 971 passed, 40 files.
 
 ## Files outside the card's Files list (flagged)
 `ui/src/canvas/canvas.test.tsx` and `ui/src/canvas/stubs.test.tsx` (old viewport-centre palette tests and the stub rows for the now-real modules), and a few lines appended to `ui/src/canvas/canvas.css` (ghost and pressed-button styles; no hard-coded colours, theme test passes). Not touched: store.ts, ui/src/model/**, keyboard.ts, gestures.ts, Canvas.tsx.
