@@ -24,3 +24,8 @@ AC2, AC3 and the empty-selection hint are each covered. None uncovered.
 ## Handoff notes
 - Handoff steps were followable. Counts updated here to 200 / 14 files in TEST_HANDOFF.md, OWNER_GUIDE.md.
 - Observation (not a failure): switching to the JSON tab unmounts the Inspector, so a pending invalid draft is discarded and its `invalidFields` entry cleared.
+
+## Round 1 re-test (head 8a99a3c)
+- Name length case (65 chars, 65 emoji, maxlength=64, clamp bypass via fireEvent, ajv v1 schema on serialize()): PASS (Inspector.test.tsx). store.ts unchanged.
+- Commands in ui/: `npm ci && npm run lint && npm run typecheck && npm test && npm run build`: all clean; 201 tests / 14 files passed (counts unchanged, no new tester tests).
+- All AC (AC2 validation, AC3 JSON view, name-length decision) covered. No handoff issues.
