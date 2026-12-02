@@ -3,7 +3,7 @@
 //!
 //! Public API is fixed by T2 (section 2.3 of the plan) and implemented across
 //! T2–T6. `parse_system` and `calculate_json` are real as of T2; `calculate`
-//! is a stub until T6.
+//! is real as of T6.
 
 pub mod flow;
 pub mod graph;
@@ -78,16 +78,16 @@ fn known_path(path: &serde_path_to_error::Path) -> String {
 
 /// Runs the full calculation on an already-parsed system description.
 ///
-/// Never panics on any parsed input. Stub until T6: always returns
-/// `status: invalid` with one `internal_error`.
-pub fn calculate(_desc: &SystemDescription) -> CalculationResult {
-    CalculationResult::invalid(
-        vec![Issue::system(
-            IssueCode::InternalError,
-            "The solver is not implemented yet.",
-        )],
-        Vec::new(),
-    )
+/// Validates, then iterates (flow solve, temperature solve, coil flows) until
+/// the coil flows settle, then builds the result.
+///
+/// Never panics on any parsed input. Any error gives `status: invalid` with
+/// empty `results`; warnings are returned next to valid results.
+pub fn calculate(desc: &SystemDescription) -> CalculationResult {
+    match validate::validate(desc) {
+        Ok(graph) => solve::solve(&graph, solve::MAX_ITERATIONS),
+        Err(issues) => CalculationResult::invalid(issues, Vec::new()),
+    }
 }
 
 /// Convenience wrapper: parse then calculate in one call. A structural parse

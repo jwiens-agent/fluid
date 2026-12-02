@@ -91,8 +91,10 @@ async fn valid_fixtures_match_calculate_json() {
         let resp = send(post(text.clone())).await;
         assert_eq!(resp.status(), StatusCode::OK, "{name}");
         assert_json_content_type(&resp);
-        let got: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
-        let want = serde_json::to_value(fluid_engine::calculate_json(&text)).unwrap();
+        // Compare raw bytes: re-parsing floats without `float_roundtrip` can
+        // differ by 1 ULP.
+        let got = body_bytes(resp).await;
+        let want = serde_json::to_vec(&fluid_engine::calculate_json(&text)).unwrap();
         assert_eq!(got, want, "{name}");
         seen.push(name);
     }

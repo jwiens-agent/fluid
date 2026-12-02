@@ -541,14 +541,13 @@ fn engine_output_validates_against_the_result_schema() {
 }
 
 #[test]
-fn calculate_stub_reports_internal_error_for_a_parsed_system() {
+fn calculate_solves_a_parsed_valid_system() {
+    // T6 replaced the T2 stub: a valid system now gets real results.
     let (_, text, _) = fixtures("valid").into_iter().next().unwrap();
     let r = calculate(&parse_system(&text).unwrap());
-    assert_eq!(r.status, Status::Invalid);
-    assert!(r.results.is_empty());
-    assert_eq!(r.errors.len(), 1);
-    assert_eq!(r.errors[0].code, IssueCode::InternalError);
-    assert!(r.errors[0].message.contains("not implemented"));
+    assert_eq!(r.status, Status::Ok);
+    assert!(r.errors.is_empty());
+    assert!(!r.results.is_empty());
 }
 
 #[test]
@@ -716,10 +715,10 @@ fn end_of_input_accepts_a_complete_document_and_trailing_whitespace() {
     assert!(parse_system(&doc).is_ok());
     assert!(parse_system(&format!("{doc}\n")).is_ok());
     assert!(parse_system(&format!("  \t\r\n{doc} \r\n\t ")).is_ok());
-    // calculate_json reaches the stub: internal_error, not schema_violation.
+    // calculate_json parses it and solves it: no schema_violation.
     let result = calculate_json(&format!("{doc}\n\n"));
-    assert_eq!(result.errors.len(), 1);
-    assert_eq!(result.errors[0].code, IssueCode::InternalError);
+    assert_eq!(result.status, Status::Ok);
+    assert!(result.errors.is_empty());
 }
 
 #[test]
