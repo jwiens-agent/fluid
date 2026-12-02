@@ -9,7 +9,7 @@ cd ui
 npm ci
 npm test
 ```
-Expect 9 files, 124 tests passing (87 are new). There is nothing visible in `npm run dev` yet; T9 builds the canvas on this store.
+Expect 10 files, 144 tests passing (107 are new, 20 of them tester-added). There is nothing visible in `npm run dev` yet; T9 builds the canvas on this store.
 
 ## Manual checks
 1. `npx vitest run src/model/serialize.test.ts`: 18 pass. Round trip of all six example drawings is the key one.

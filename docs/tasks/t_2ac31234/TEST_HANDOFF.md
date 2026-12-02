@@ -10,7 +10,7 @@ npm ci
 ```
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint and typecheck silent; **9 test files, 124 tests passed** (37 existing + 87 new:
+Expected: lint and typecheck silent; **10 test files, 144 tests passed** (37 existing + 107 new, incl. 20 tester-added in `store.tester.test.ts`:
 connections 20, ids 5, serialize 18, store 44); build succeeds.
 
 Only `ui/src/model/{serialize,ids,defaults,connections}.ts`, `ui/src/store.ts` and their tests changed. `engine/**` untouched.
