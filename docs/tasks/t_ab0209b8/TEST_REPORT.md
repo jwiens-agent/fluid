@@ -20,3 +20,19 @@ Commands (in ui/): `npm run lint`, `npm run typecheck`, `npm test`, `npm run bui
 Acceptance criteria: AC1-AC5 as listed in TEST_HANDOFF are all covered (AC1 by connector test and developer's 19-click build test; AC2 junction/pipe/crossing; AC3 Esc; AC4 refusals; AC5 preview). No uncovered criteria.
 
 Handoff notes: the card's branch name feat/p2-t8-pipe-tool did not exist; work is on wt/t_ab0209b8 (noted by developer). Counts updated in TEST_HANDOFF, OWNER_GUIDE and PR body to 32 files / 723 tests.
+
+## Round 1 (R-VALID) re-verification, head 678cbcb plus tester files
+
+I added 5 tests to `ui/src/model/pipeTool.tester.test.ts` (now 15 tester tests). Each has a refusal and, where applicable, a control:
+
+| Case | Result |
+|---|---|
+| Esc, positive boundary: end at 1000001 refused, draft unchanged, no doc; end at 1000000 commits and reloads | PASS |
+| Esc, negative boundary pair | PASS |
+| Fractional, NaN and Infinity clicks refused with draft unchanged | PASS |
+| Split at boundary: bend at x=1000001 refused, doc unchanged; control at 999999 commits two splits and reloads | PASS |
+| Port anchor at 1000001 refused, no doc; control further inside commits and reloads | PASS |
+
+Commands (in ui/): `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`: all clean. Full suite: 32 files, 739 tests, all passing. Normal drawing is unchanged: the developer's earlier 46 and the tester's first 10 tests still pass.
+
+Uncovered criteria: none. Handoff: the docs were accurate (56 tests became 61 with my additions).

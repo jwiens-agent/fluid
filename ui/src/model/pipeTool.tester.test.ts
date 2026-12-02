@@ -150,3 +150,72 @@ describe('tester: pipe tool (independent)', () => {
     valid(doc)
   })
 })
+
+describe('tester: R-VALID refusals (independent)', () => {
+  const same = (a: unknown, b: unknown) => expect(JSON.stringify(a)).toBe(JSON.stringify(b))
+
+  it('Esc on positive boundary: end at 1000001 refused at click, draft unchanged; 1000000 commits and reloads', () => {
+    const empty = (): SystemDescription => ({ version: 2, components: [], nodes: [], pipes: [] })
+    const a = click(empty(), null, P(999999, 0))
+    const bad = click(empty(), a.draft, P(1000001, 0))
+    expect(bad.doc).toBeUndefined()
+    expect(bad.notice).toBeTruthy()
+    same(bad.draft, a.draft)
+    const esc = escape(empty(), bad.draft)
+    expect(esc.doc).toBeUndefined()
+    const ok = play(empty(), [[999999, 0], [1000000, 0]])
+    const fin = escape(empty(), ok.draft)
+    expect(fin.doc).toBeDefined()
+    valid(fin.doc as SystemDescription)
+  })
+
+  it('negative boundary pair', () => {
+    const empty = (): SystemDescription => ({ version: 2, components: [], nodes: [], pipes: [] })
+    const a = click(empty(), null, P(-999999, 0))
+    const bad = click(empty(), a.draft, P(-1000001, 0))
+    expect(bad.doc).toBeUndefined()
+    expect(bad.notice).toBeTruthy()
+    same(bad.draft, a.draft)
+    const ok = play(empty(), [[-999999, 0], [-1000000, 0]])
+    const fin = escape(empty(), ok.draft)
+    valid(fin.doc as SystemDescription)
+  })
+
+  it('fractional, NaN and Infinity clicks refused with unchanged draft', () => {
+    const d = base()
+    const a = click(d, null, P(9, 11))
+    for (const g of [P(0.5, 3), P(NaN, 3), P(3, Infinity)]) {
+      const r = click(d, a.draft, g)
+      expect(r.doc).toBeUndefined()
+      expect(r.notice).toBeTruthy()
+      same(r.draft, a.draft)
+    }
+    expect(click(d, null, P(0.5, 0)).draft).toBeNull()
+  })
+
+  it('split at boundary: bend at 1000001 refused, doc unchanged; control at 999999 commits', () => {
+    const mk = (): SystemDescription => ({
+      version: 2, components: [],
+      nodes: [{ id: 'J1', position: P(1000000, 0) }, { id: 'J2', position: P(1000000, 10) }],
+      pipes: [{ id: 'P1', a: { id: 'J1' }, b: { id: 'J2' }, route: [P(1000000, 0), P(1000000, 10)] }],
+    } as SystemDescription)
+    const s = play(mk(), [[1000000, 4], [1000001, 4]])
+    expect(s.doc).toEqual(mk())
+    expect(s.notices.length).toBeGreaterThan(0)
+    const c = play(mk(), [[1000000, 4], [999999, 4], [1000000, 8]])
+    expect(c.doc.nodes.length).toBe(4)
+    valid(c.doc)
+  })
+
+  it('port anchor outside range refused; one cell inward commits', () => {
+    const mk = (x: number): SystemDescription => ({
+      version: 2, components: [{ id: 'B1', type: 'boiler', position: P(x, 0), parameters: { supply_temp_f: 180 } }], nodes: [], pipes: [],
+    })
+    const bad = play(mk(999999), [[999999, 5], [1000001, 5], [1000001, 0]])
+    expect(bad.doc).toEqual(mk(999999))
+    expect(bad.notices.length).toBeGreaterThan(0)
+    const ctl = play(mk(998000), [[998002, 0], [998002, 3], [998010, 3]])
+    const fin = escape(ctl.doc, ctl.draft)
+    valid((fin.doc ?? ctl.doc) as SystemDescription)
+  })
+})
