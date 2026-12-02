@@ -25,7 +25,7 @@ Decisions worth your eye (all follow `docs/PLAN.md` section 2, and none changes 
 ```bash
 git fetch origin && git checkout wt/t_5ea4cedb && git pull
 cd ui && npm ci && cd ..
-cargo test --workspace            # expect 33 tests pass (31 in engine/tests/contract.rs)
+cargo test --workspace            # expect 36 tests pass (31 contract + 3 tester + 2 api)
 cd ui && npm test && cd ..        # expect 37 tests pass
 ```
 

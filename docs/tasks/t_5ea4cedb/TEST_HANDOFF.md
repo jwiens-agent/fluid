@@ -2,7 +2,7 @@
 
 Card: t_5ea4cedb. Branch: `wt/t_5ea4cedb`. Plan section: `docs/PLAN.md` section 11, T2. Contract described in `docs/SCHEMA.md`.
 
-Expected totals at the final head: **Rust 33 tests** (31 in `engine/tests/contract.rs` + 2 pre-existing api tests), **UI 37 tests** (29 in `ui/src/model/schema.test.ts`, 1 tester regression in `ui/src/model/schema.tester.test.ts`, + 7 pre-existing in 3 files). Zero failures, lint clean.
+Expected totals at the final head: **Rust 36 tests** (31 in `engine/tests/contract.rs`, 3 independent tester regressions in `engine/tests/round1_tester.rs`, + 2 pre-existing api tests), **UI 37 tests** (29 in `ui/src/model/schema.test.ts`, 1 tester regression in `ui/src/model/schema.tester.test.ts`, + 7 pre-existing in 3 files). Zero failures, lint clean.
 
 ## Setup (exactly as typed)
 
@@ -22,9 +22,9 @@ cargo test --workspace
 cd ui && npm run lint && npm run typecheck && npm test && npm run build && cd ..
 ```
 
-Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace`: `31 passed` for `tests/contract.rs`, `1 passed` for `api/tests/http.rs`, `1 passed` for `api/tests/scaffold_contract.rs`, 0 failed anywhere. `npm test`: `Test Files 5 passed (5)`, `Tests 37 passed (37)`. (Clippy prints a cargo warning "unused dependency `fluid-engine`" for the api crate: it comes from T1, exits 0, and T7 removes it.)
+Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace`: `31 passed` for `tests/contract.rs`, `3 passed` for `tests/round1_tester.rs`, `1 passed` for `api/tests/http.rs`, `1 passed` for `api/tests/scaffold_contract.rs`, 0 failed anywhere. `npm test`: `Test Files 5 passed (5)`, `Tests 37 passed (37)`. (Clippy prints a cargo warning "unused dependency `fluid-engine`" for the api crate: it comes from T1, exits 0, and T7 removes it.)
 
-Only these files may differ from main (check `git diff --stat origin/main...HEAD`): `schema/**`, `engine/src/{model,result,lib}.rs`, `engine/tests/contract.rs`, `ui/src/model/schema.ts`, `ui/src/model/schema.test.ts`, `docs/SCHEMA.md`, `docs/tasks/t_5ea4cedb/*`. Nothing in `engine/src/units.rs`, `water.rs`, `engine/tests/water.rs`, any `Cargo.toml`/`Cargo.lock`, or `package*.json` (acceptance: no new dependencies).
+Only these files may differ from main (check `git diff --stat origin/main...HEAD`): `schema/**`, `engine/src/{model,result,lib}.rs`, `engine/tests/contract.rs`, `engine/tests/round1_tester.rs`, `ui/src/model/schema.ts`, `ui/src/model/schema.test.ts`, `docs/SCHEMA.md`, `docs/tasks/t_5ea4cedb/*`. Nothing in `engine/src/units.rs`, `water.rs`, `engine/tests/water.rs`, any `Cargo.toml`/`Cargo.lock`, or `package*.json` (acceptance: no new dependencies).
 
 ## Test cases
 
