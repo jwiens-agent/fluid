@@ -151,10 +151,12 @@ Parser rules that match the schema:
   integral value that fits in `i64` is accepted, so `1.0` is `1`. `2` and `-1`
   parse and then give `unsupported_version` from validation. A fraction (`1.5`),
   a string (`"1"`) or an integral value outside the `i64` range (for example
-  `9223372036854775808`) is a `schema_violation`. Numbers are read as doubles
-  first, so an integer literal within 1024 of `-9223372036854775808` that is not
-  exactly representable (such as `-9223372036854775809`) rounds to that value and
-  is accepted as `i64::MIN`; it still gives `unsupported_version`.
+  `9223372036854775808`) is a `schema_violation`. `version` is read as a
+  double, the same as in JavaScript, Ajv and the Rust schema validator, so a
+  spelling that rounds to an integer is that integer (for example,
+  `1.0000000000000001` is `1`). The `i64` range check applies after rounding:
+  `9223372036854775807.0` rounds to 2^63 and is a `schema_violation`, while
+  `-9223372036854775809` rounds to `i64::MIN` and gives `unsupported_version`.
 
 ---
 

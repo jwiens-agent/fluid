@@ -116,7 +116,7 @@ pub struct CoilParameters {
 }
 
 /// Coil mode. Heating: outlet = inlet - dT. Cooling: outlet = inlet + dT.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CoilMode {
     /// The coil takes heat out of the water.
@@ -177,7 +177,7 @@ pub struct Endpoint {
 }
 
 /// A component port. A boiler or chiller's `out` is supply and `in` is return.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Port {
     /// Inlet port.
@@ -307,3 +307,49 @@ fn de_version<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
     }
     d.deserialize_any(V)
 }
+
+// ---------------------------------------------------------------------------
+// String-only enums. The derived enum `Deserialize` also accepts the
+// externally tagged object form (`{"out": null}`); the schema says these
+// fields are strings, so decode them with `deserialize_str` only.
+// ---------------------------------------------------------------------------
+
+macro_rules! string_enum_deserialize {
+    ($ty:ident, $expecting:literal, [$(($name:literal, $variant:ident)),+ $(,)?]) => {
+        impl<'de> Deserialize<'de> for $ty {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                struct V;
+                impl Visitor<'_> for V {
+                    type Value = $ty;
+                    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                        f.write_str($expecting)
+                    }
+                    fn visit_str<E: de::Error>(self, s: &str) -> Result<$ty, E> {
+                        match s {
+                            $($name => Ok($ty::$variant),)+
+                            _ => Err(E::unknown_variant(s, &[$($name),+])),
+                        }
+                    }
+                    fn visit_borrowed_str<E: de::Error>(self, s: &str) -> Result<$ty, E> {
+                        self.visit_str(s)
+                    }
+                    fn visit_string<E: de::Error>(self, s: String) -> Result<$ty, E> {
+                        self.visit_str(&s)
+                    }
+                }
+                deserializer.deserialize_str(V)
+            }
+        }
+    };
+}
+
+string_enum_deserialize!(
+    Port,
+    "a port name string (\"in\" or \"out\")",
+    [("in", In), ("out", Out)]
+);
+string_enum_deserialize!(
+    CoilMode,
+    "a coil mode string (\"heating\" or \"cooling\")",
+    [("heating", Heating), ("cooling", Cooling)]
+);

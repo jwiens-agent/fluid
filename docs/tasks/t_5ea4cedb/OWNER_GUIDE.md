@@ -25,7 +25,7 @@ Decisions worth your eye (all follow `docs/PLAN.md` section 2, and none changes 
 ```bash
 git fetch origin && git checkout wt/t_5ea4cedb && git pull
 cd ui && npm ci && cd ..
-cargo test --workspace            # expect 36 tests pass (31 contract + 3 tester + 2 api)
+cargo test --workspace            # expect 37 tests pass (32 contract + 3 tester + 2 api)
 cd ui && npm test && cd ..        # expect 37 tests pass
 ```
 
@@ -33,12 +33,13 @@ For the full CI-equivalent check: `cargo fmt --all --check && cargo clippy --wor
 
 ## Manual checks
 
-1. Run `cargo test -p fluid-engine --test contract -- --nocapture`. Expect `31 passed`.
+1. Run `cargo test -p fluid-engine --test contract -- --nocapture`. Expect `32 passed`.
 2. Open `schema/examples/results/ac5.result.json`. Expect boiler B1 at 8151.102 lb/hr, 16.7734 GPM, return 164.6938 F, load 125000. Those are the independent IAPWS-95 numbers from PLAN section 5 (I regenerated them with the Appendix A script, `iapws` 1.5.5).
 3. In `schema/examples/valid/ac5-parallel-coils.json` change one coil `"dt_f"` to `0`, then run `cargo test -p fluid-engine --test contract`. Expect `every_valid_fixture_passes_schema_and_parses` to fail. Undo with `git checkout schema/examples/valid/ac5-parallel-coils.json` (only that one file).
 4. Open `docs/SCHEMA.md` section 3 and compare the 23-row code table with PLAN section 2.5. They should match.
 5. Optional: try a broken document. Take the document `{"version":1,"components":[{"id":"B1","type":"valve","position":{"x":0,"y":0},"parameters":{}}],"nodes":[],"pipes":[]}` and pass it to `fluid_engine::parse_system` in a scratch test. Expect `schema_violation` with "unknown variant `valve`".
-6. Parser strictness: run `cargo test -p fluid-engine --test contract`. Expect `31 passed`, including `end_of_input_*`, `syntax_errors_carry_a_path`, `arrays_are_not_accepted_for_object_shaped_types`, `explicit_null_is_not_the_same_as_omission` and `version_*`. Trailing text or a second JSON value, an array for an object, `name: null` and `version` 1.5 or "1" are all rejected with one `schema_violation`; `version` 1.0, -1 and 2 parse.
+6. Parser strictness: run `cargo test -p fluid-engine --test contract`. Expect `32 passed`, including `end_of_input_*`, `syntax_errors_carry_a_path`, `arrays_are_not_accepted_for_object_shaped_types`, `enum_fields_accept_only_strings`, `explicit_null_is_not_the_same_as_omission` and `version_*`. Trailing text or a second JSON value, an array for an object, `name: null` and `version` 1.5 or "1" are all rejected with one `schema_violation`; `version` 1.0, -1 and 2 parse.
+7. String-only enums (round 2): run `cargo test -p fluid-engine --test contract enum_fields_accept_only_strings`. Expect `1 passed`. A port written as `{"out":null}` or `0`, or a coil mode written as `{"heating":null}`, is rejected with one `schema_violation`, the same as the schema does.
 
 ## Files worth reading in the diff, in order
 
@@ -59,6 +60,6 @@ For the full CI-equivalent check: `cargo fmt --all --check && cargo clippy --wor
 - `calculate` returns only the placeholder error until T6. The result fixtures show the intended shape, but nothing in T2 computes them. The `ac5.result.json` numbers come from the independent reference script, not from the engine.
 - The README is not updated: it is outside T2's allowed file list, and nothing a user runs has changed. T13 owns the final README.
 - No new dependencies were added (`Cargo.toml`, `Cargo.lock`, `package.json` untouched).
-- `version` is read as a signed 64-bit integer. An integer literal just below `-9223372036854775808` (for example `-9223372036854775809`) rounds to that minimum and is accepted. It is reported later as `unsupported_version`.
+- `version` is read as a double (as in JavaScript and Ajv), so a spelling that rounds to an integer is that integer (`1.0000000000000001` is `1`). The `i64` range check applies after rounding: `9223372036854775807.0` is a `schema_violation`, `-9223372036854775809` rounds to `i64::MIN` and later gives `unsupported_version`.
 - Not tested: HTTP behaviour (task T7) and any UI drawing behaviour (T8 onwards).
 - Environment note: I built with Rust 1.100.1 (the pinned toolchain) on Linux/arm64 in a container. I did not run on macOS; CI runs on ubuntu-latest.

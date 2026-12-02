@@ -802,6 +802,55 @@ fn arrays_are_not_accepted_for_object_shaped_types() {
 }
 
 #[test]
+fn enum_fields_accept_only_strings() {
+    let cases: Vec<(&str, Edit)> = vec![
+        (
+            "from.port as externally tagged object",
+            Box::new(|v| v["pipes"][0]["from"]["port"] = json!({"out": null})),
+        ),
+        (
+            "to.port as externally tagged object",
+            Box::new(|v| v["pipes"][0]["to"]["port"] = json!({"in": null})),
+        ),
+        (
+            "coil mode as externally tagged object",
+            Box::new(|v| v["components"][1]["parameters"]["mode"] = json!({"heating": null})),
+        ),
+        (
+            "port as number",
+            Box::new(|v| v["pipes"][0]["from"]["port"] = json!(0)),
+        ),
+        (
+            "unknown port string",
+            Box::new(|v| v["pipes"][0]["from"]["port"] = json!("left")),
+        ),
+        (
+            "unknown mode string",
+            Box::new(|v| v["components"][1]["parameters"]["mode"] = json!("warming")),
+        ),
+    ];
+    for (label, edit) in cases {
+        let mut doc = single_loop();
+        edit(&mut doc);
+        assert_schema_and_parser_both_reject(&doc, label);
+    }
+    // The error for an unknown string still names the allowed values.
+    let mut doc = single_loop();
+    doc["pipes"][0]["from"]["port"] = json!("left");
+    let msg = parse_system(&doc.to_string()).unwrap_err().message;
+    assert!(msg.contains("`in`") && msg.contains("`out`"), "{msg}");
+
+    // Strings still work, and an omitted port still parses.
+    assert!(parse_system(&single_loop().to_string()).is_ok());
+    let mut omitted = single_loop();
+    omitted["pipes"][0]["from"]
+        .as_object_mut()
+        .unwrap()
+        .remove("port");
+    assert!(parse_system(&omitted.to_string()).is_ok());
+}
+
+#[test]
 fn explicit_null_is_not_the_same_as_omission() {
     // Omitted is fine (the single-loop pipes carry no name; endpoints on
     // junctions carry no port).
