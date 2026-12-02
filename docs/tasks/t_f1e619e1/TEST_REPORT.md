@@ -65,3 +65,30 @@ Maxwell reported `ac6_mixing_temperature_holds_when_drawn_backwards` failing on 
 
 ## Uncovered criteria
 None new. Still not covered: the stage-4 `not_converged` exhaustion path end-to-end (developer-noted).
+
+---
+
+# Round 2 (change 3, invalid-port ends) — exact developer head 5a1f27d
+
+Toolchain: `/Users/jwiens/hermes-workspace/.rt` does not exist in the tester sandbox; used the sandbox's rustc/cargo 1.100.1 (`/root/.rustup/toolchains/1.100.1-aarch64-unknown-linux-gnu/bin`). The code diff 6f3294a..5a1f27d was read: `Resolved::BadPort(Vertex)`, a separate `conn.links` used only for union-find and `open_touched`; `ends`/`comp_in`/`comp_out`/`node_pipes` unchanged (valid bindings only). It matches the architect decision.
+
+New file `engine/tests/openend_port_tester.rs`, built on the real `schema/examples/v2/engine-invalid/open-end.json`:
+
+| Case | Result |
+|---|---|
+| stock open-end.json gives exactly `[pipe_open_end P2.b]` | PASS |
+| `pipes[1].a.port` removed gives exactly `[invalid_port P2.a, pipe_open_end P2.b]` | PASS |
+| control `pipes[1].a.id = "ZZ"` gives `unknown_reference P2.a, pipe_open_end P2.b, port_unconnected B1.in, port_unconnected C1.out` | PASS |
+| pipe id used as an end (`P1`) is `unknown_reference`, joins nothing, C1.out still reported | PASS |
+| bad port on the other pipe (P1.b port removed): `invalid_port P1.b` + `pipe_open_end P2.b`, no `port_unconnected` | PASS |
+| repro repeated 20 times gives identical issue lists | PASS |
+
+Developer's regression tests (3 in engine/tests/orient.rs, 2 in api/tests/http.rs through the real router) also pass.
+
+Commands (all from the worktree, PATH set to the toolchain bin):
+- `cargo fmt --check`: clean
+- `cargo clippy --workspace --all-targets -- -D warnings`: clean
+- `cargo test -p fluid-engine --test openend_port_tester`: 6 passed
+- `cargo test --workspace` run 3 times: 298 passed, 0 failed each time (292 developer + 6 tester)
+
+Acceptance mapping: decision change 3 / ACs for open-end (a)(b)(c), the stock fixture and earlier suppression tests are all covered. Uncovered: none. Unclear/wrong in handoff: none; the `.rt` toolchain path was absent in the sandbox (substituted as above). Docs checked: guide's warnings sentence and the open-end sentence match the decision verbatim.
