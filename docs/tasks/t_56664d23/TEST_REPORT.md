@@ -1,6 +1,20 @@
 # TEST_REPORT — P2-T4 Responsive layout and theme system (card t_56664d23, PR #19)
 
-Tested head: a84b198 (dev) + tester files. Verdict: **CHANGES REQUESTED** (one dark-mode readability defect).
+**LATEST VERDICT: PASS** — tested head f153f4e (`.storage-notice` fixed overlay) + tester files. Browser check **55/55**, unit **327/327**. CI result for the final head is recorded in the kanban verdict (`ci` and `portability (windows)`; macOS waived by the owner).
+
+### Latest round (f153f4e): corrupt-storage notice at 1024×640
+Commands: `cd ui && npm run lint && npx tsc -b && npm test && npm run build` (clean, 23 files / 327 tests); `npm run preview -- --port 4173`; `cd /tmp/pw && BASE=http://localhost:4173 CHROMIUM=/opt/playwright/chromium-1255/chrome-linux-arm64/chrome node docs/tasks/t_56664d23/tester/browser-check.mjs` → **55/55 passed** (41 earlier + 14 new). `fluid.drawing.v1` set to `{invalid-json`, reload, light and dark:
+| Case (each in light and dark) | Result |
+|---|---|
+| Notice box inside viewport (x16,y48 → r592,b137 of 1024×640) | PASS |
+| No page scrollbars; toolbar still 48px | PASS |
+| `elementFromPoint` at centre of New drawing / Dismiss returns that button (both in view) | PASS |
+| Raw `page.mouse.click` on Dismiss removes the notice | PASS |
+| Canvas bbox identical with and without notice (`[112,48,652,592]`) | PASS |
+
+Screenshots: `light-storage-notice.png`, `dark-storage-notice.png`. Note (not a defect): the overlay by design covers the top of the palette and the canvas top-left while shown, until dismissed. The earlier attribution defect (a84b198) was fixed in 2526c35 and passes in both modes.
+
+## Earlier round (a84b198, historical): CHANGES REQUESTED for the dark-mode attribution badge, since fixed
 
 ## Commands
 - `cd ui && npm ci && npm run lint && npx tsc -b && npm test && npm run build` → lint clean, tsc clean, **23 files / 327 tests passed**, build ok. (Matches the handoff; no new vitest files added by tester, so counts unchanged.)

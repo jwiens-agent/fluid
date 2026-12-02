@@ -144,6 +144,41 @@ for (const mode of ['light', 'dark']) {
     await page.context().close()
   }
 }
+// ---- corrupt storage notice at 1024x640 (architect required change 2)
+for (const mode of ['light', 'dark']) {
+  const ctx = await browser.newContext({ viewport: { width: 1024, height: 640 }, colorScheme: mode })
+  const page = await ctx.newPage()
+  await page.route('**/api/v1/calculate', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }))
+  await page.goto(BASE)
+  await page.evaluate(() => localStorage.setItem('fluid.drawing.v1', '{invalid-json'))
+  await page.reload()
+  await page.waitForSelector('.storage-notice')
+  const n = `notice ${mode} 1024x640`
+  const box = await page.evaluate(() => { const b = document.querySelector('.storage-notice').getBoundingClientRect(); return { x: b.x, y: b.y, r: b.right, b: b.bottom } })
+  const m = await metrics(page)
+  rec(`${n}: notice box inside viewport`, box.x >= 0 && box.y >= 0 && box.r <= m.iw && box.b <= m.ih, JSON.stringify(box))
+  rec(`${n}: no page scrollbars`, m.sw <= m.iw && m.sh <= m.ih && m.bsw <= m.iw && m.bsh <= m.ih, JSON.stringify(m))
+  rec(`${n}: toolbar still <=48`, m.toolbar <= 48.5, `${m.toolbar}`)
+  const centre = async (name) => page.evaluate((nm) => {
+    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === nm)
+    if (!btn) return null
+    const r = btn.getBoundingClientRect(); const x = r.x + r.width / 2; const y = r.y + r.height / 2
+    const hit = document.elementFromPoint(x, y)
+    return { x, y, hit: hit === btn || btn.contains(hit), inView: r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }
+  }, name)
+  const nd = await centre('New drawing'); const dm = await centre('Dismiss')
+  rec(`${n}: elementFromPoint at New drawing centre is the button`, !!nd?.hit && nd.inView, JSON.stringify(nd))
+  rec(`${n}: elementFromPoint at Dismiss centre is the button`, !!dm?.hit && dm.inView, JSON.stringify(dm))
+  const canvasBox = () => page.evaluate(() => { const b = document.querySelector('.react-flow').getBoundingClientRect(); return JSON.stringify([b.x, b.y, b.width, b.height]) })
+  const withNotice = await canvasBox()
+  await page.screenshot({ path: `${out}/${mode}-storage-notice.png` })
+  await page.mouse.click(dm.x, dm.y)
+  await page.waitForTimeout(250)
+  rec(`${n}: raw mouse click on Dismiss removes the notice`, (await page.locator('.storage-notice').count()) === 0)
+  const without = await canvasBox()
+  rec(`${n}: canvas bounding box identical with and without notice`, withNotice === without, `${withNotice} vs ${without}`)
+  await ctx.close()
+}
 await browser.close()
 console.log(`${res.filter(Boolean).length}/${res.length} passed`)
 process.exit(res.every(Boolean) ? 0 : 1)
