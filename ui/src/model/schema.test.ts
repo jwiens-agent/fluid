@@ -1,13 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import Ajv2020 from 'ajv/dist/2020'
 import { describe, expect, it } from 'vitest'
-import {
-  ERROR_CODES,
-  SCHEMA_VERSION,
-  WARNING_CODES,
-  type CalculationResult,
-  type SystemDescription,
-} from './schema'
+import { SCHEMA_VERSION, type SystemDescription } from './schemaV1'
+import type { CalculationResult } from './schema'
+
+// These are the version 1 contract tests: the v1 schemas and fixtures stay valid.
+// The v2 contract is tested in `schema.v2.test.ts`.
 
 // Vitest runs with cwd = ui/, the shared contract lives one level up.
 const schemaDir = `${process.cwd()}/../schema`
@@ -183,15 +181,16 @@ describe('issue codes', () => {
   type Def = { allOf: [unknown, { properties: { code: { enum: string[] } } }] }
   const defs = (resultSchema as { $defs: Record<string, Def> }).$defs
 
-  it('TS error codes equal the schema error enum', () => {
-    expect([...ERROR_CODES]).toEqual(defs.errorIssue.allOf[1].properties.code.enum)
-  })
-
-  it('TS warning codes equal the schema warning enum', () => {
-    expect([...WARNING_CODES]).toEqual(defs.warningIssue.allOf[1].properties.code.enum)
+  it('v1 error codes are the closed list of 20 and warning codes the closed list of 3', () => {
+    expect(defs.errorIssue.allOf[1].properties.code.enum).toHaveLength(20)
+    expect(defs.warningIssue.allOf[1].properties.code.enum).toHaveLength(3)
   })
 
   it('has 23 distinct codes in total', () => {
-    expect(new Set([...ERROR_CODES, ...WARNING_CODES]).size).toBe(23)
+    const all = [
+      ...defs.errorIssue.allOf[1].properties.code.enum,
+      ...defs.warningIssue.allOf[1].properties.code.enum,
+    ]
+    expect(new Set(all).size).toBe(23)
   })
 })

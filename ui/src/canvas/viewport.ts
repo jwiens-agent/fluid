@@ -3,7 +3,7 @@
  * shell, so outside React Flow's provider) ask the Canvas for the snapped
  * centre of the visible viewport, in flow coordinates.
  */
-import type { Position } from '../model/schema'
+import type { Position } from '../model/schemaV1'
 import { snapPosition } from '../model/serialize'
 
 type CenterFn = () => Position

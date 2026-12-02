@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import Ajv2020 from 'ajv/dist/2020'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { CalculationResult, SystemDescription } from './model/schema'
+import type { CalculationResult } from './model/schema'
+import type { SystemDescription } from './model/schemaV1'
 import { serialize } from './model/serialize'
 import { useFluidStore } from './store'
 
@@ -13,7 +14,7 @@ const validFixtures: [string, SystemDescription][] = readdirSync(fixtureDir)
   .filter((f) => f.endsWith('.json'))
   .sort()
   .map((f) => [f, JSON.parse(readFileSync(`${fixtureDir}/${f}`, 'utf8'))])
-const result: CalculationResult = { version: 1, status: 'ok', results: {}, errors: [], warnings: [] }
+const result: CalculationResult = { version: 2, status: 'ok', results: {}, errors: [], warnings: [] }
 const st = () => useFluidStore.getState()
 
 beforeEach(() => {

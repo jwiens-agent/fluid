@@ -1,13 +1,15 @@
 /**
- * TypeScript mirror of the JSON Schema contract in `schema/` (section 2 of
- * `docs/PLAN.md`, documented in `docs/SCHEMA.md`). The JSON Schemas are the
- * source of truth; `schema.test.ts` checks every shared fixture against them
- * with ajv, and checks the constants below against the schema enums.
+ * TypeScript mirror of the version 2 JSON Schema contract in `schema/`
+ * (section 14 of `docs/PLAN.md`, documented in `docs/SCHEMA.md`). The JSON
+ * Schemas are the source of truth; `schema.v2.test.ts` checks every shared v2
+ * fixture against them with ajv, and checks the constants below against the
+ * schema enums. The v1 request types are in `schemaV1.ts`; result and issue
+ * types are shared by both versions and live here.
  */
 
-/** The only schema version of both documents. */
-export type SchemaVersion = 1
-export const SCHEMA_VERSION: SchemaVersion = 1
+/** The current schema version of both documents. */
+export type SchemaVersion = 2
+export const SCHEMA_VERSION: SchemaVersion = 2
 
 // ---------------------------------------------------------------- request
 
@@ -15,10 +17,18 @@ export type ComponentType = 'boiler' | 'chiller' | 'coil'
 export type CoilMode = 'heating' | 'cooling'
 export type PortName = 'in' | 'out'
 
-export interface Position {
+/**
+ * A point in integer grid coordinates, 1 unit = 20 px, −1,000,000…1,000,000.
+ * A component's position is the centre of its 4x2-cell box; a junction's is
+ * its grid point.
+ */
+export interface GridPoint {
   x: number
   y: number
 }
+
+/** `#rrggbb`, lowercase. Absent on an object means the theme default. */
+export type Color = string
 
 export interface SourceParameters {
   /** Supply water temperature, F. 32 to 250. */
@@ -38,49 +48,56 @@ interface ObjectBase {
   id: string
   /** Optional display label, up to 64 characters. */
   name?: string
-  position: Position
+  /** Grid point (components: box centre). */
+  position: GridPoint
 }
 
-export interface BoilerComponent extends ObjectBase {
+interface ComponentBase extends ObjectBase {
+  /** Optional colour. The engine ignores it. */
+  color?: Color
+}
+
+export interface BoilerComponent extends ComponentBase {
   type: 'boiler'
   parameters: SourceParameters
 }
 
-export interface ChillerComponent extends ObjectBase {
+export interface ChillerComponent extends ComponentBase {
   type: 'chiller'
   parameters: SourceParameters
 }
 
-export interface CoilComponent extends ObjectBase {
+export interface CoilComponent extends ComponentBase {
   type: 'coil'
   parameters: CoilParameters
 }
 
 export type Component = BoilerComponent | ChillerComponent | CoilComponent
 
-/** A junction. No ports, no parameters. */
+/** A junction. No ports, no parameters, no colour. */
 export type Junction = ObjectBase
 
-/** Where a pipe starts: a component `out` port, or a junction (no port). */
-export interface FromEndpoint {
+/**
+ * One end of a pipe. `port` is required on a component end (either port) and
+ * absent on a junction end. The ends `a` and `b` have no flow meaning.
+ */
+export interface PipeEnd {
   id: string
-  port?: 'out'
-}
-
-/** Where a pipe ends: a component `in` port, or a junction (no port). */
-export interface ToEndpoint {
-  id: string
-  port?: 'in'
+  port?: PortName
 }
 
 export interface Pipe {
   id: string
   name?: string
-  from: FromEndpoint
-  to: ToEndpoint
+  color?: Color
+  /** An omitted end is an open end. An explicit `null` is not allowed. */
+  a?: PipeEnd
+  b?: PipeEnd
+  /** Grid points from end `a` to end `b`, both ends included. At least 2. */
+  route: GridPoint[]
 }
 
-/** The request document sent to the engine. */
+/** The v2 request document sent to the engine. */
 export interface SystemDescription {
   version: SchemaVersion
   components: Component[]
@@ -90,6 +107,7 @@ export interface SystemDescription {
 
 // ---------------------------------------------------------------- result
 
+/** The 23 v2 error codes, in schema order. */
 export const ERROR_CODES = [
   'schema_violation',
   'unsupported_version',
@@ -99,8 +117,11 @@ export const ERROR_CODES = [
   'unknown_reference',
   'invalid_port',
   'invalid_pipe',
+  'pipe_open_end',
   'port_unconnected',
   'port_multiple_pipes',
+  'junction_dead_end',
+  'direction_conflict',
   'node_no_inlet',
   'node_no_outlet',
   'no_source',
@@ -146,8 +167,12 @@ export interface JunctionResult {
   temp_f: number
 }
 
+/** `a_to_b`: water enters the pipe at end `a` and leaves at end `b`. */
+export type PipeDirection = 'a_to_b' | 'b_to_a'
+
 export interface PipeResult {
   kind: 'pipe'
+  direction: PipeDirection
   mass_flow_lb_hr: number
   gpm: number
   temp_f: number

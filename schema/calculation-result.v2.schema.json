@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluid.local/schema/calculation-result.v2.schema.json",
+  "title": "CalculationResult (version 2)",
+  "description": "The engine-to-UI response document. status is 'ok' if and only if errors is empty. With 'invalid', results is {}. See docs/SCHEMA.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "status", "results", "errors", "warnings"],
+  "properties": {
+    "version": { "type": "integer", "const": 2 },
+    "status": { "type": "string", "enum": ["ok", "invalid"] },
+    "results": {
+      "description": "Flat map keyed by object id. On success: one entry for every component, junction and pipe.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/objectResult" }
+    },
+    "errors": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/errorIssue" }
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/warningIssue" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "type": "object", "properties": { "status": { "const": "ok" } }, "required": ["status"] },
+      "then": { "type": "object", "properties": { "errors": { "type": "array", "maxItems": 0 } } }
+    },
+    {
+      "if": { "type": "object", "properties": { "status": { "const": "invalid" } }, "required": ["status"] },
+      "then": {
+        "type": "object",
+        "properties": {
+          "results": { "type": "object", "maxProperties": 0 },
+          "errors": { "type": "array", "minItems": 1 }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "componentResult": {
+      "description": "Result for a boiler, chiller or coil. For a source, inlet_temp_f is the return temperature and load_btu_hr is the heat added (boiler) or removed (chiller), positive when it does its normal job. For a coil, load_btu_hr is the input load. GPM basis: coil inlet temperature; source supply (outlet) temperature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "mass_flow_lb_hr", "gpm", "inlet_temp_f", "outlet_temp_f", "load_btu_hr"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["boiler", "chiller", "coil"] },
+        "mass_flow_lb_hr": { "type": "number" },
+        "gpm": { "type": "number" },
+        "inlet_temp_f": { "type": "number" },
+        "outlet_temp_f": { "type": "number" },
+        "load_btu_hr": { "type": "number" }
+      }
+    },
+    "junctionResult": {
+      "description": "Result for a junction: total throughput and the mixed outlet temperature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "mass_flow_lb_hr", "temp_f"],
+      "properties": {
+        "kind": { "const": "junction" },
+        "mass_flow_lb_hr": { "type": "number" },
+        "temp_f": { "type": "number" }
+      }
+    },
+    "pipeResult": {
+      "description": "Result for a pipe. gpm is at the pipe temperature. direction is a_to_b when water enters the pipe at end a and leaves at end b, otherwise b_to_a.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "direction", "mass_flow_lb_hr", "gpm", "temp_f"],
+      "properties": {
+        "kind": { "const": "pipe" },
+        "direction": { "type": "string", "enum": ["a_to_b", "b_to_a"] },
+        "mass_flow_lb_hr": { "type": "number" },
+        "gpm": { "type": "number" },
+        "temp_f": { "type": "number" }
+      }
+    },
+    "objectResult": {
+      "oneOf": [
+        { "$ref": "#/$defs/componentResult" },
+        { "$ref": "#/$defs/junctionResult" },
+        { "$ref": "#/$defs/pipeResult" }
+      ]
+    },
+    "issueBase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "object_id", "field", "related_ids"],
+      "properties": {
+        "code": { "type": "string" },
+        "message": { "type": "string", "minLength": 1 },
+        "object_id": { "description": "Object to highlight, or null for a system-level issue.", "type": ["string", "null"] },
+        "field": { "description": "Dotted path within that object, or null.", "type": ["string", "null"] },
+        "related_ids": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "errorIssue": {
+      "allOf": [
+        { "$ref": "#/$defs/issueBase" },
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "schema_violation",
+                "unsupported_version",
+                "empty_system",
+                "duplicate_id",
+                "invalid_parameter",
+                "unknown_reference",
+                "invalid_port",
+                "invalid_pipe",
+                "pipe_open_end",
+                "port_unconnected",
+                "port_multiple_pipes",
+                "junction_dead_end",
+                "direction_conflict",
+                "node_no_inlet",
+                "node_no_outlet",
+                "no_source",
+                "flow_undetermined",
+                "flow_conflict",
+                "reverse_flow",
+                "zero_flow",
+                "temperature_out_of_range",
+                "not_converged",
+                "internal_error"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "warningIssue": {
+      "allOf": [
+        { "$ref": "#/$defs/issueBase" },
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": ["mode_conflict", "source_load_reversed", "series_dt_adjusted"]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

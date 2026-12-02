@@ -1,0 +1,72 @@
+{
+  "version": 2,
+  "components": [
+    {
+      "id": "B1",
+      "type": "boiler",
+      "name": "Boiler 1",
+      "position": {
+        "x": 7,
+        "y": 11
+      },
+      "parameters": {
+        "supply_temp_f": 180
+      }
+    },
+    {
+      "id": "C1",
+      "type": "coil",
+      "name": "Coil 1",
+      "position": {
+        "x": 22,
+        "y": 11
+      },
+      "parameters": {
+        "load_btu_hr": 60000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    }
+  ],
+  "nodes": [],
+  "pipes": [
+    {
+      "id": "P1",
+      "a": {
+        "id": "B1",
+        "port": "out"
+      },
+      "b": {
+        "id": "C1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 9,
+          "y": 11
+        },
+        {
+          "x": 20,
+          "y": 11
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "a": {
+        "id": "C1",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 24,
+          "y": 11
+        },
+        {
+          "x": 28,
+          "y": 11
+        }
+      ]
+    }
+  ]
+}

@@ -4,7 +4,8 @@ import Ajv2020 from "ajv/dist/2020";
 import { beforeEach, describe, expect, it } from "vitest";
 import { isValidConnection } from "./model/connections";
 import { nextId } from "./model/ids";
-import type { CalculationResult, SystemDescription } from "./model/schema";
+import type { CalculationResult } from "./model/schema";
+import type { SystemDescription } from "./model/schemaV1";
 import { deserialize, serialize } from "./model/serialize";
 import { useFluidStore } from "./store";
 

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import Ajv2020 from 'ajv/dist/2020'
 import { describe, expect, it } from 'vitest'
 import { deserialize, serialize, snap, type FluidNode } from './serialize'
-import type { SystemDescription } from './schema'
+import type { SystemDescription } from './schemaV1'
 
 const schemaDir = `${process.cwd()}/../schema`
 const validate = new Ajv2020({ strict: true, allErrors: true }).compile(

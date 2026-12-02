@@ -13,7 +13,7 @@ import Ajv2020 from 'ajv/dist/2020'
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import schema from '../../../schema/system-description.v1.schema.json'
-import type { SystemDescription } from '../model/schema'
+import type { SystemDescription } from '../model/schemaV1'
 import { serialize } from '../model/serialize'
 import { useFluidStore } from '../store'
 

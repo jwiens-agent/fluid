@@ -6,16 +6,15 @@
  */
 import type { Edge, Node } from '@xyflow/react'
 import { GRID } from './defaults'
+import type { CoilParameters, SourceParameters } from './schema'
+import type { Position } from './schemaV1'
 import {
   SCHEMA_VERSION,
-  type CoilParameters,
   type Component,
   type Junction,
   type Pipe,
-  type Position,
-  type SourceParameters,
   type SystemDescription,
-} from './schema'
+} from './schemaV1'
 
 // `type` is made required so the union is discriminated (React Flow's is optional).
 export type BoilerNode = Node<{ name?: string; parameters: SourceParameters }, 'boiler'> & {
