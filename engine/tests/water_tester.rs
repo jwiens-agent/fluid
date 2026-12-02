@@ -43,9 +43,7 @@ fn tester_ac2_matches_iapws95_density_and_cp_reference_table() {
                 expected_density
             ) < 1e-4
         );
-        assert!(
-            relative_error(water::cp_btu_lb_f(temperature_f).unwrap(), expected_cp) < 1e-3
-        );
+        assert!(relative_error(water::cp_btu_lb_f(temperature_f).unwrap(), expected_cp) < 1e-3);
     }
 }
 
@@ -68,7 +66,10 @@ fn tester_ac4_enthalpy_is_strictly_increasing_across_fine_grid() {
     for step in 1..=4360 {
         let temperature_f = 32.0 + f64::from(step) * 0.05;
         let current = water::enthalpy_btu_lb(temperature_f).unwrap();
-        assert!(current > prior, "enthalpy did not increase at {temperature_f} F");
+        assert!(
+            current > prior,
+            "enthalpy did not increase at {temperature_f} F"
+        );
         prior = current;
     }
 }
@@ -98,10 +99,19 @@ fn tester_ac5_rejects_all_nonfinite_and_outside_inputs_but_accepts_boundaries() 
         f64::INFINITY,
         f64::NAN,
     ] {
-        assert_eq!(water::temperature_from_enthalpy_f(enthalpy), Err(OutOfRange));
+        assert_eq!(
+            water::temperature_from_enthalpy_f(enthalpy),
+            Err(OutOfRange)
+        );
     }
-    assert_eq!(water::temperature_from_enthalpy_f(min_enthalpy).unwrap(), 32.0);
-    assert_eq!(water::temperature_from_enthalpy_f(max_enthalpy).unwrap(), 250.0);
+    assert_eq!(
+        water::temperature_from_enthalpy_f(min_enthalpy).unwrap(),
+        32.0
+    );
+    assert_eq!(
+        water::temperature_from_enthalpy_f(max_enthalpy).unwrap(),
+        250.0
+    );
 }
 
 #[test]
