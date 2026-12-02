@@ -21,6 +21,10 @@ Open http://localhost:5173.
 5. In both modes check the side panel tabs, Calculate banner/Issues, node overlays and pipe labels are readable.
 
 Automated: `cd ui && npm run lint && npx tsc -b && npm test && npm run build` → 327 tests pass (31 new).
+6. Corrupt saved drawing: in the browser console run `localStorage.setItem('fluid.drawing.v1','{invalid-json')` and reload. Expect a themed notice floating just under the toolbar; the toolbar stays 48 px, the canvas does not move, and New drawing and Dismiss are clickable in both themes. Dismiss removes the notice.
+
+## Fix round 1
+The corrupt-storage notice used to grow inside the 48 px toolbar and clip its buttons. `.storage-notice` in `ui/src/App.css` is now a fixed overlay at `top: 48px` (CSS only; storage code untouched). Test counts unchanged: 327 pass.
 
 ## Files worth reading, in order
 1. `ui/src/theme/theme.ts` — the theme store, OS tracking, persistence.
