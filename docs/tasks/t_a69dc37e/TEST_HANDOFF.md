@@ -6,7 +6,7 @@ cd ui
 npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint/typecheck clean, **197 tests pass in 13 files** (41 new: validation 25, Inspector 13, JsonView 3), build succeeds.
+Expected: lint/typecheck clean, **200 tests pass in 14 files** (41 dev-new + 3 tester integration tests: validation 25, Inspector 13, JsonView 3), build succeeds.
 
 ## Automated cases
 | Case | Input | Expected | AC |

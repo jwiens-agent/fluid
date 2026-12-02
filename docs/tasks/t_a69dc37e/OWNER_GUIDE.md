@@ -7,7 +7,7 @@ The right-hand side panel now works. **Inspector** shows the selected object's i
 ```
 cd ui && npm ci && npm run dev
 ```
-Open the printed URL. Because the canvas (T9) is a separate task, you can't add components from the UI until T9 is merged. Until then, `npm test` is the check (197 tests, 13 files).
+Open the printed URL. Because the canvas (T9) is a separate task, you can't add components from the UI until T9 is merged. Until then, `npm test` is the check (200 tests, 14 files).
 
 ## Manual checks (once T9 is merged)
 1. Add a coil, click it: Inspector shows id `coil-1`, Load 10000, dT 20, mode heating. 
