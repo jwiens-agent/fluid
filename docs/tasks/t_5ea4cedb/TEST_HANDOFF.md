@@ -2,7 +2,7 @@
 
 Card: t_5ea4cedb. Branch: `wt/t_5ea4cedb`. Plan section: `docs/PLAN.md` section 11, T2. Contract described in `docs/SCHEMA.md`.
 
-Expected totals at the final head: **Rust 25 tests** (23 in `engine/tests/contract.rs` + 2 pre-existing api tests), **UI 37 tests** (29 in `ui/src/model/schema.test.ts`, 1 tester regression in `ui/src/model/schema.tester.test.ts`, + 7 pre-existing in 3 files). Zero failures, lint clean.
+Expected totals at the final head: **Rust 33 tests** (31 in `engine/tests/contract.rs` + 2 pre-existing api tests), **UI 37 tests** (29 in `ui/src/model/schema.test.ts`, 1 tester regression in `ui/src/model/schema.tester.test.ts`, + 7 pre-existing in 3 files). Zero failures, lint clean.
 
 ## Setup (exactly as typed)
 
@@ -22,7 +22,7 @@ cargo test --workspace
 cd ui && npm run lint && npm run typecheck && npm test && npm run build && cd ..
 ```
 
-Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace`: `23 passed` for `tests/contract.rs`, `1 passed` for `api/tests/http.rs`, `1 passed` for `api/tests/scaffold_contract.rs`, 0 failed anywhere. `npm test`: `Test Files 5 passed (5)`, `Tests 37 passed (37)`. (Clippy prints a cargo warning "unused dependency `fluid-engine`" for the api crate: it comes from T1, exits 0, and T7 removes it.)
+Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace`: `31 passed` for `tests/contract.rs`, `1 passed` for `api/tests/http.rs`, `1 passed` for `api/tests/scaffold_contract.rs`, 0 failed anywhere. `npm test`: `Test Files 5 passed (5)`, `Tests 37 passed (37)`. (Clippy prints a cargo warning "unused dependency `fluid-engine`" for the api crate: it comes from T1, exits 0, and T7 removes it.)
 
 Only these files may differ from main (check `git diff --stat origin/main...HEAD`): `schema/**`, `engine/src/{model,result,lib}.rs`, `engine/tests/contract.rs`, `ui/src/model/schema.ts`, `ui/src/model/schema.test.ts`, `docs/SCHEMA.md`, `docs/tasks/t_5ea4cedb/*`. Nothing in `engine/src/units.rs`, `water.rs`, `engine/tests/water.rs`, any `Cargo.toml`/`Cargo.lock`, or `package*.json` (acceptance: no new dependencies).
 
@@ -34,7 +34,7 @@ Only these files may differ from main (check `git diff --stat origin/main...HEAD
 - Also `serde_round_trip_of_every_valid_fixture_is_lossless` passes (parse then serialize equals the fixture; `100` and `100.0` count as equal numbers).
 
 ### AC2: invalid fixtures fail both schemas; structural ones give `schema_violation` with a path; value ones parse
-- Run: `cargo test -p fluid-engine --test contract invalid` (5 tests match the filter, all pass) and `npx vitest run src/model/schema.test.ts -t "request fixtures > invalid/"`.
+- Run: `cargo test -p fluid-engine --test contract invalid` (6 tests match the filter, all pass) and `npx vitest run src/model/schema.test.ts -t "request fixtures > invalid/"`.
 - Expected: all 9 fixtures in `schema/examples/invalid/` fail ajv (9 vitest tests named `invalid/<name> fails the request schema` pass) and Rust `every_invalid_fixture_fails_the_request_schema` passes.
 - `structural_invalid_fixtures_give_schema_violation_with_a_json_path` passes. By hand, the messages are:
   - `missing-parameters.json`: contains `` `components[1]` `` and "missing field `parameters`"
@@ -57,6 +57,23 @@ Only these files may differ from main (check `git diff --stat origin/main...HEAD
 
 ## Edge cases and failure paths
 
+Parser strictness (round 1 fix). Tests: `cargo test -p fluid-engine --test contract` names below; each rejected case must give `parse_system` an `Err` with code `schema_violation` and `calculate_json` `status: "invalid"` with exactly one error, `schema_violation`, never `internal_error`.
+
+| Input | Expected | Test |
+|---|---|---|
+| `single-loop.json` followed by `\n`, or by spaces/tabs/CRLF | Ok; `calculate_json` reaches the stub (`internal_error`) | `end_of_input_accepts_a_complete_document_and_trailing_whitespace` |
+| `single-loop.json` followed by `garbage`, `x`, `,`, `{}`, `\n[1]` or a second copy of the document | one `schema_violation`, message contains "at `.`" | `end_of_input_rejects_trailing_text_and_a_second_value` |
+| `"x":100` replaced by `"x":,` (nested syntax error); `""`, `not json`, `{`, `{"version":` | one `schema_violation`, message "not valid JSON at `<path>`": path starts `components[0]` for the nested case, `.` for `not json` | `syntax_errors_carry_a_path` |
+| `[1,[],[],[]]` as the document; array for `position`, source `parameters`, coil `parameters`, a junction, a pipe, a component, `from`, `to` | each fails the Rust JSON Schema validator and `parse_system` | `arrays_are_not_accepted_for_object_shaped_types` |
+| `name: null` (source, coil, pipe, junction), `port: null` (`from`, `to`); the same documents with the key omitted | null: fails schema and parser. Omitted: parses | `explicit_null_is_not_the_same_as_omission` |
+| the six value-invalid fixtures (`dt-zero`, `negative-load`, `pipe-from-in-port`, `pipe-to-out-port`, `supply-temp-too-high`, `bad-version`) | still parse | `value_invalid_fixtures_parse_with_the_strict_parser` |
+| `version`: `1`, `1.0`, `1e0`, `-1`, `2`, `0`, `-0.0`, `i64::MAX`, `i64::MIN` | parse; field is 1, 1, 1, -1, 2, 0, 0, `i64::MAX`, `i64::MIN` | `version_accepts_integral_numbers_that_fit_i64` |
+| `version`: `1.5`, `"1"`, `null`, `true`, `[1]`, `9223372036854775808`, `-9223372036854777856`, `1e30`, `18446744073709551616` | one `schema_violation` | `version_rejects_fractions_strings_and_values_outside_i64` |
+
+Known limit (documented in `docs/SCHEMA.md` 1.7): `-9223372036854775809` is read as a double first and rounds to `i64::MIN`, so it parses (and later gives `unsupported_version`). Not a defect to report.
+
+Earlier edge cases:
+
 | Input | Expected |
 |---|---|
 | `parse_system("")`, `"not json"`, `"{"`, `"null"`, `"[1,2,3]"` | `Err(Issue)` with `code` `schema_violation`, `object_id` null, non-empty message. For `"not json"` the message contains "not valid JSON". Test: `parse_system_rejects_non_json_with_a_system_level_issue`. |
@@ -67,9 +84,9 @@ Only these files may differ from main (check `git diff --stat origin/main...HEAD
 
 ## Mutation checks (optional but recommended)
 
-1. In `schema/examples/valid/ac5-parallel-coils.json` change a coil `dt_f` to `0`: `every_valid_fixture_passes_schema_and_parses` and the vitest `valid/ac5...` test must fail. Revert with `git checkout schema`.
-2. In `engine/src/result.rs` rename `NodeNoInlet`'s string in `as_str` (or its serde name): `issue_code_serializes_to_exactly_the_section_2_5_strings` must fail. Revert with `git checkout engine`.
-3. In `schema/calculation-result.v1.schema.json` delete `"mode_conflict"` from the warning enum: both `issue_codes_match_the_result_schema_enums_and_severity` and the vitest `TS warning codes` test must fail. Revert with `git checkout schema`.
+1. In `schema/examples/valid/ac5-parallel-coils.json` change a coil `dt_f` to `0`: `every_valid_fixture_passes_schema_and_parses` and the vitest `valid/ac5...` test must fail. Revert with `git checkout -- <the one file you edited>` (or run the mutation in a scratch copy of the repo), never the whole directory.
+2. In `engine/src/result.rs` rename `NodeNoInlet`'s string in `as_str` (or its serde name): `issue_code_serializes_to_exactly_the_section_2_5_strings` must fail. Revert with `git checkout engine/src/result.rs`.
+3. In `schema/calculation-result.v1.schema.json` delete `"mode_conflict"` from the warning enum: both `issue_codes_match_the_result_schema_enums_and_severity` and the vitest `TS warning codes` test must fail. Revert with `git checkout -- <the one file you edited>` (or run the mutation in a scratch copy of the repo), never the whole directory.
 
 ## Known notes for the tester
 

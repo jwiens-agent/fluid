@@ -28,25 +28,26 @@ use result::{CalculationResult, Issue, IssueCode};
 /// reports them per object.
 pub fn parse_system(json: &str) -> Result<SystemDescription, Issue> {
     let mut de = serde_json::Deserializer::from_str(json);
-    match serde_path_to_error::deserialize::<_, SystemDescription>(&mut de) {
-        Ok(desc) => Ok(desc),
-        Err(err) => {
-            let path = err.path().to_string();
-            let inner = err.into_inner();
-            let message = if inner.is_data() {
-                format!(
-                    "The system description is not valid at `{path}`: {inner}. \
-                     Fix that field and try again."
-                )
-            } else {
-                format!(
-                    "The request body is not valid JSON ({inner}). \
-                     Send a JSON system description."
-                )
-            };
-            Err(Issue::system(IssueCode::SchemaViolation, message))
-        }
-    }
+    let decoded = serde_path_to_error::deserialize::<_, SystemDescription>(&mut de);
+    let result = match decoded {
+        // One value must be the whole input: only whitespace may follow.
+        Ok(desc) => de.end().map(|()| desc).map_err(|e| (".".to_owned(), e)),
+        Err(err) => Err((err.path().to_string(), err.into_inner())),
+    };
+    result.map_err(|(path, inner)| {
+        let message = if inner.is_data() {
+            format!(
+                "The system description is not valid at `{path}`: {inner}. \
+                 Fix that field and try again."
+            )
+        } else {
+            format!(
+                "The request body is not valid JSON at `{path}` ({inner}). \
+                 Send exactly one JSON system description."
+            )
+        };
+        Issue::system(IssueCode::SchemaViolation, message)
+    })
 }
 
 /// Runs the full calculation on an already-parsed system description.

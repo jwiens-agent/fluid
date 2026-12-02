@@ -651,3 +651,267 @@ fn issue_codes_match_the_result_schema_enums_and_severity() {
     let distinct: BTreeSet<_> = IssueCode::ALL.iter().map(|c| c.as_str()).collect();
     assert_eq!(distinct.len(), 23);
 }
+
+// ---------------------------------------------------------------------------
+// Parser strictness (T2 round 1): end of input, object shapes, explicit null,
+// version semantics.
+// ---------------------------------------------------------------------------
+
+fn single_loop() -> Value {
+    fixtures("valid")
+        .into_iter()
+        .find(|f| f.0 == "single-loop.json")
+        .unwrap()
+        .2
+}
+
+/// Asserts that `calculate_json` reports exactly one system-level
+/// `schema_violation` (HTTP 422 material) and nothing else.
+fn assert_single_schema_violation(body: &str, label: &str) {
+    let issue = parse_system(body).expect_err(label);
+    assert_eq!(issue.code, IssueCode::SchemaViolation, "{label}");
+    assert!(issue.object_id.is_none(), "{label}");
+    let result = calculate_json(body);
+    assert_eq!(result.status, Status::Invalid, "{label}");
+    assert_eq!(result.errors.len(), 1, "{label}: {:?}", result.errors);
+    assert_eq!(result.errors[0].code, IssueCode::SchemaViolation, "{label}");
+    assert!(
+        result
+            .errors
+            .iter()
+            .all(|e| e.code != IssueCode::InternalError),
+        "{label}"
+    );
+    assert!(result.results.is_empty(), "{label}");
+    assert!(result.warnings.is_empty(), "{label}");
+}
+
+#[test]
+fn end_of_input_accepts_a_complete_document_and_trailing_whitespace() {
+    let doc = single_loop().to_string();
+    assert!(parse_system(&doc).is_ok());
+    assert!(parse_system(&format!("{doc}\n")).is_ok());
+    assert!(parse_system(&format!("  \t\r\n{doc} \r\n\t ")).is_ok());
+    // calculate_json reaches the stub: internal_error, not schema_violation.
+    let result = calculate_json(&format!("{doc}\n\n"));
+    assert_eq!(result.errors.len(), 1);
+    assert_eq!(result.errors[0].code, IssueCode::InternalError);
+}
+
+#[test]
+fn end_of_input_rejects_trailing_text_and_a_second_value() {
+    let doc = single_loop().to_string();
+    for (label, suffix) in [
+        ("trailing text", " garbage"),
+        ("trailing letter", "x"),
+        ("second object", "{}"),
+        ("second valid document", doc.as_str()),
+        ("second value after whitespace", "\n[1]"),
+        ("trailing comma", ","),
+    ] {
+        let body = format!("{doc}{suffix}");
+        assert_single_schema_violation(&body, label);
+        let issue = parse_system(&body).unwrap_err();
+        assert!(
+            issue.message.contains("at `.`"),
+            "{label}: trailing input is reported at the document root: {}",
+            issue.message
+        );
+    }
+}
+
+#[test]
+fn syntax_errors_carry_a_path() {
+    // Nested: the syntax error is inside components[0].position.
+    let doc = single_loop().to_string();
+    let broken = doc.replacen("\"x\":100", "\"x\":,", 1);
+    assert_ne!(broken, doc, "the edit must hit the document");
+    assert_single_schema_violation(&broken, "nested syntax error");
+    let nested = parse_system(&broken).unwrap_err();
+    assert!(
+        nested.message.contains("not valid JSON at `components[0]"),
+        "{}",
+        nested.message
+    );
+
+    // Not tracked: the root path.
+    for body in ["", "not json", "{", "{\"version\":"] {
+        assert_single_schema_violation(body, body);
+        let issue = parse_system(body).unwrap_err();
+        assert!(issue.message.contains("not valid JSON at `"), "{body:?}");
+        assert!(issue.message.contains('`'), "{}", issue.message);
+    }
+    let root = parse_system("not json").unwrap_err();
+    assert!(root.message.contains("at `.`"), "{}", root.message);
+}
+
+/// A negative document must fail the Rust JSON Schema validator and make
+/// `parse_system` (and `calculate_json`) return one `schema_violation`.
+fn assert_schema_and_parser_both_reject(doc: &Value, label: &str) {
+    assert!(
+        !request_schema().is_valid(doc),
+        "{label}: the request schema should reject it"
+    );
+    assert_single_schema_violation(&doc.to_string(), label);
+}
+
+#[test]
+fn arrays_are_not_accepted_for_object_shaped_types() {
+    // Whole document as a positional array.
+    assert_schema_and_parser_both_reject(&json!([1, [], [], []]), "document as array");
+
+    let cases: Vec<(&str, Edit)> = vec![
+        (
+            "positional position",
+            Box::new(|v| v["components"][0]["position"] = json!([100, 200])),
+        ),
+        (
+            "positional parameters (source)",
+            Box::new(|v| v["components"][0]["parameters"] = json!([180])),
+        ),
+        (
+            "positional parameters (coil)",
+            Box::new(|v| v["components"][1]["parameters"] = json!([60000, 20, "heating"])),
+        ),
+        (
+            "positional junction",
+            Box::new(|v| v["nodes"] = json!([["J1", {"x": 1, "y": 2}]])),
+        ),
+        (
+            "positional pipe",
+            Box::new(|v| v["pipes"][0] = json!(["P1", {"id": "B1"}, {"id": "C1"}])),
+        ),
+        (
+            "positional endpoint (from)",
+            Box::new(|v| v["pipes"][0]["from"] = json!(["B1", "out"])),
+        ),
+        (
+            "positional endpoint (to)",
+            Box::new(|v| v["pipes"][0]["to"] = json!(["C1", "in"])),
+        ),
+        (
+            "positional component",
+            Box::new(|v| v["components"][0] = json!(["B1", "boiler"])),
+        ),
+    ];
+    for (label, edit) in cases {
+        let mut doc = single_loop();
+        edit(&mut doc);
+        assert_schema_and_parser_both_reject(&doc, label);
+    }
+}
+
+#[test]
+fn explicit_null_is_not_the_same_as_omission() {
+    // Omitted is fine (the single-loop pipes carry no name; endpoints on
+    // junctions carry no port).
+    let mut omitted = single_loop();
+    omitted["components"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("name");
+    assert!(request_schema().is_valid(&omitted));
+    assert!(parse_system(&omitted.to_string()).is_ok());
+
+    let cases: Vec<(&str, Edit)> = vec![
+        (
+            "source name null",
+            Box::new(|v| v["components"][0]["name"] = Value::Null),
+        ),
+        (
+            "coil name null",
+            Box::new(|v| v["components"][1]["name"] = Value::Null),
+        ),
+        (
+            "pipe name null",
+            Box::new(|v| v["pipes"][0]["name"] = Value::Null),
+        ),
+        (
+            "junction name null",
+            Box::new(|v| {
+                v["nodes"] = json!([{"id": "J1", "name": null, "position": {"x": 1, "y": 2}}]);
+            }),
+        ),
+        (
+            "port null",
+            Box::new(|v| v["pipes"][0]["from"]["port"] = Value::Null),
+        ),
+        (
+            "port null (to)",
+            Box::new(|v| v["pipes"][0]["to"]["port"] = Value::Null),
+        ),
+    ];
+    for (label, edit) in cases {
+        let mut doc = single_loop();
+        edit(&mut doc);
+        assert_schema_and_parser_both_reject(&doc, label);
+    }
+}
+
+#[test]
+fn value_invalid_fixtures_parse_with_the_strict_parser() {
+    for name in [
+        "dt-zero",
+        "negative-load",
+        "pipe-from-in-port",
+        "pipe-to-out-port",
+        "supply-temp-too-high",
+        "bad-version",
+    ] {
+        let fx = fixtures("invalid");
+        let (_, text, _) = fx
+            .iter()
+            .find(|f| f.0 == format!("{name}.json"))
+            .unwrap_or_else(|| panic!("{name}"));
+        assert!(parse_system(text).is_ok(), "{name} must still parse");
+    }
+}
+
+#[test]
+fn version_accepts_integral_numbers_that_fit_i64() {
+    use fluid_engine::model::SCHEMA_VERSION;
+    assert_eq!(SCHEMA_VERSION, 1_i64);
+    for (literal, expected) in [
+        ("1", 1_i64),
+        ("1.0", 1),
+        ("1e0", 1),
+        ("-1", -1),
+        ("2", 2),
+        ("0", 0),
+        ("-0.0", 0),
+        ("9223372036854775807", i64::MAX),
+        ("-9223372036854775808", i64::MIN),
+    ] {
+        let doc = single_loop().to_string().replacen(
+            "\"version\":1",
+            &format!("\"version\":{literal}"),
+            1,
+        );
+        assert!(doc.contains(&format!("\"version\":{literal}")), "{literal}");
+        let desc = parse_system(&doc).unwrap_or_else(|e| panic!("{literal}: {}", e.message));
+        assert_eq!(desc.version, expected, "{literal}");
+    }
+}
+
+#[test]
+fn version_rejects_fractions_strings_and_values_outside_i64() {
+    for literal in [
+        "1.5",
+        "\"1\"",
+        "null",
+        "true",
+        "[1]",
+        "9223372036854775808",
+        "-9223372036854777856",
+        "1e30",
+        "18446744073709551616",
+    ] {
+        let doc = single_loop().to_string().replacen(
+            "\"version\":1",
+            &format!("\"version\":{literal}"),
+            1,
+        );
+        assert!(doc.contains(&format!("\"version\":{literal}")), "{literal}");
+        assert_single_schema_violation(&doc, literal);
+    }
+}

@@ -46,7 +46,7 @@ Units are US customary. The unit is part of every numeric field name: `_f`,
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
-| `version` | integer, must be `1` | yes | Schema version. Any other value gives `unsupported_version`. |
+| `version` | integer, must be `1` | yes | Schema version. Any other integer gives `unsupported_version`. Parsed as a signed 64-bit integer (see 1.7). |
 | `components` | array of component | yes | Boilers, chillers, coils. May be empty in the schema; an empty list gives `empty_system`. |
 | `nodes` | array of junction | yes | Junctions (pipe nodes). May be empty. |
 | `pipes` | array of pipe | yes | Directed pipes. May be empty. |
@@ -118,8 +118,8 @@ Port rules:
 
 | Kind | Examples | What the engine does |
 |---|---|---|
-| **Structural** | Not JSON; a missing or mistyped field; an unknown field; an unknown `type`; a port name other than `in`/`out` | `parse_system` rejects the whole document with **one** system-level `schema_violation` issue. The message includes the JSON path. HTTP 422. |
-| **Value** | A number out of range (`dt_f` 0, negative load, supply 300 F); bad references; bad ports; bad topology; `version` 2 | The document parses. Validation returns per-object issues. HTTP 200 with `status: "invalid"`. |
+| **Structural** | Not JSON; trailing text or a second JSON value after the document; a JSON array where an object is required; an explicit `null` for `name` or `port`; a missing or mistyped field; an unknown field; an unknown `type`; a port name other than `in`/`out`; a non-integral or out-of-range `version` | `parse_system` rejects the whole document with **one** system-level `schema_violation` issue. The message includes the JSON path. HTTP 422. |
+| **Value** | A number out of range (`dt_f` 0, negative load, supply 300 F); bad references; bad ports; bad topology; `version` 2 or -1 | The document parses. Validation returns per-object issues. HTTP 200 with `status: "invalid"`. |
 
 The JSON Schema also encodes the value constraints (`exclusiveMinimum`,
 `minimum`/`maximum`, the `from`/`to` port enums, `version` const 1). That is for
@@ -136,6 +136,25 @@ The system description is not valid at `components[1]`: missing field `parameter
 The path points at the nearest component (`components[1]`), not at a field
 inside it, because component kinds are decoded through an internally tagged
 enum. The message still names the offending field.
+
+Parser rules that match the schema:
+
+- **One document.** After the document only whitespace may follow. Trailing text
+  or a second JSON value is one `schema_violation` at the document root (`.`).
+  A JSON syntax error carries the closest JSON path, or `.` when none is known.
+- **Objects only.** Every object-shaped type (the document, `position`,
+  `parameters`, components, junctions, pipes, endpoints) must be a JSON object.
+  An array (a positional encoding such as `[100, 200]`) is a `schema_violation`.
+- **Omitted is not `null`.** `name` and `port` may be left out. An explicit
+  `null` is a `schema_violation`.
+- **`version` is a signed 64-bit integer (`i64`).** Any JSON number with an
+  integral value that fits in `i64` is accepted, so `1.0` is `1`. `2` and `-1`
+  parse and then give `unsupported_version` from validation. A fraction (`1.5`),
+  a string (`"1"`) or an integral value outside the `i64` range (for example
+  `9223372036854775808`) is a `schema_violation`. Numbers are read as doubles
+  first, so an integer literal within 1024 of `-9223372036854775808` that is not
+  exactly representable (such as `-9223372036854775809`) rounds to that value and
+  is accepted as `i64::MIN`; it still gives `unsupported_version`.
 
 ---
 

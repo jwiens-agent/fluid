@@ -10,18 +10,23 @@
 //! component kind uses internal tagging (`#[serde(tag = "type")]`) with one
 //! struct per kind. Every struct rejects unknown fields.
 
+use std::fmt;
+
+use serde::de::{self, Deserializer, Visitor};
 use serde::{Deserialize, Serialize};
 
 /// The only schema version this engine understands.
-pub const SCHEMA_VERSION: u64 = 1;
+pub const SCHEMA_VERSION: i64 = 1;
 
 /// A parsed, versioned system description: the engine's only input.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, remote = "Self")]
 pub struct SystemDescription {
     /// Schema version. Anything other than [`SCHEMA_VERSION`] is reported as
-    /// `unsupported_version` by validation, not by parsing.
-    pub version: u64,
+    /// `unsupported_version` by validation, not by parsing. Any JSON number
+    /// with an integral value that fits in `i64` is accepted (`1.0` is 1).
+    #[serde(deserialize_with = "de_version")]
+    pub version: i64,
     /// Boilers, chillers and coils.
     pub components: Vec<Component>,
     /// Junctions where pipes converge or diverge.
@@ -32,7 +37,7 @@ pub struct SystemDescription {
 
 /// Canvas position in pixels. Ignored by the engine.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, remote = "Self")]
 pub struct Position {
     /// Horizontal canvas position.
     pub x: f64,
@@ -54,12 +59,16 @@ pub enum Component {
 
 /// Fields of a boiler or chiller.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, remote = "Self")]
 pub struct SourceComponent {
     /// Unique object id.
     pub id: String,
     /// Optional display label. Ignored by the engine.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
     pub name: Option<String>,
     /// Canvas position. Ignored by the engine.
     pub position: Position,
@@ -69,7 +78,7 @@ pub struct SourceComponent {
 
 /// Parameters of a boiler or chiller.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, remote = "Self")]
 pub struct SourceParameters {
     /// Supply water temperature in F (valid 32..=250).
     pub supply_temp_f: f64,
@@ -77,12 +86,16 @@ pub struct SourceParameters {
 
 /// Fields of a coil.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, remote = "Self")]
 pub struct CoilComponent {
     /// Unique object id.
     pub id: String,
     /// Optional display label. Ignored by the engine.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
     pub name: Option<String>,
     /// Canvas position. Ignored by the engine.
     pub position: Position,
@@ -92,7 +105,7 @@ pub struct CoilComponent {
 
 /// Parameters of a coil.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, remote = "Self")]
 pub struct CoilParameters {
     /// Coil load in BTU/hr (must be > 0).
     pub load_btu_hr: f64,
@@ -114,12 +127,16 @@ pub enum CoilMode {
 
 /// A junction (pipe node): no ports, no parameters.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, remote = "Self")]
 pub struct Junction {
     /// Unique object id.
     pub id: String,
     /// Optional display label. Ignored by the engine.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
     pub name: Option<String>,
     /// Canvas position. Ignored by the engine.
     pub position: Position,
@@ -127,12 +144,16 @@ pub struct Junction {
 
 /// A directed pipe. Flow runs from `from` to `to`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, remote = "Self")]
 pub struct Pipe {
     /// Unique object id.
     pub id: String,
     /// Optional display label. Ignored by the engine.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
     pub name: Option<String>,
     /// Upstream end: a component `out` port or a junction.
     pub from: Endpoint,
@@ -142,12 +163,16 @@ pub struct Pipe {
 
 /// One end of a pipe.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, remote = "Self")]
 pub struct Endpoint {
     /// Id of the component or junction.
     pub id: String,
     /// Port on a component; absent on a junction.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
     pub port: Option<Port>,
 }
 
@@ -169,4 +194,116 @@ impl Component {
             Component::Coil(c) => &c.id,
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// Strict decoding helpers.
+//
+// Derived serde structs also accept a JSON array (positional fields) and turn
+// an explicit `null` on an `Option` into "absent". Neither matches the JSON
+// Schema, so the object-shaped types decode through `MapOnly` (map only) and
+// optional fields through `de_present` (omitted is fine, `null` is not).
+// Each object type derives with `remote = "Self"`, which makes the derive emit
+// inherent `deserialize` / `serialize` functions; the `object_only!` impls
+// below call them. (`Component` is internally tagged, which already needs a
+// map, so it needs no wrapper.)
+// ---------------------------------------------------------------------------
+
+/// Deserializer adapter that decodes any struct request as a JSON map only.
+struct MapOnly<D>(D);
+
+impl<'de, D: Deserializer<'de>> Deserializer<'de> for MapOnly<D> {
+    type Error = D::Error;
+
+    fn deserialize_any<V: Visitor<'de>>(self, v: V) -> Result<V::Value, Self::Error> {
+        self.0.deserialize_any(v)
+    }
+
+    fn deserialize_struct<V: Visitor<'de>>(
+        self,
+        _name: &'static str,
+        _fields: &'static [&'static str],
+        v: V,
+    ) -> Result<V::Value, Self::Error> {
+        self.0.deserialize_map(v)
+    }
+
+    fn deserialize_map<V: Visitor<'de>>(self, v: V) -> Result<V::Value, Self::Error> {
+        self.0.deserialize_map(v)
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+        bytes byte_buf option unit unit_struct newtype_struct seq tuple
+        tuple_struct enum identifier ignored_any
+    }
+}
+
+macro_rules! object_only {
+    ($($t:ident),+ $(,)?) => {$(
+        impl<'de> Deserialize<'de> for $t {
+            fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                $t::deserialize(MapOnly(d))
+            }
+        }
+        impl Serialize for $t {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                $t::serialize(self, s)
+            }
+        }
+    )+};
+}
+
+object_only!(
+    SystemDescription,
+    Position,
+    SourceComponent,
+    SourceParameters,
+    CoilComponent,
+    CoilParameters,
+    Junction,
+    Pipe,
+    Endpoint,
+);
+
+/// An optional field may be omitted, but an explicit `null` is an error.
+fn de_present<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(d).map(Some)
+}
+
+/// `version`: any JSON number with an integral value that fits in `i64`
+/// (`1.0` is `1`). Fractions, strings and out-of-range values are errors.
+fn de_version<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
+    struct V;
+    impl Visitor<'_> for V {
+        type Value = i64;
+
+        fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+            f.write_str("an integer that fits in a signed 64-bit value")
+        }
+
+        fn visit_i64<E: de::Error>(self, v: i64) -> Result<i64, E> {
+            Ok(v)
+        }
+
+        fn visit_u64<E: de::Error>(self, v: u64) -> Result<i64, E> {
+            i64::try_from(v).map_err(|_| E::custom("integer is outside the signed 64-bit range"))
+        }
+
+        fn visit_f64<E: de::Error>(self, v: f64) -> Result<i64, E> {
+            // -2^63 <= v < 2^63 is exactly the f64 range that converts to i64.
+            if v.fract() == 0.0
+                && (-9_223_372_036_854_775_808.0..9_223_372_036_854_775_808.0).contains(&v)
+            {
+                Ok(v as i64)
+            } else {
+                Err(E::invalid_value(de::Unexpected::Float(v), &self))
+            }
+        }
+    }
+    d.deserialize_any(V)
 }

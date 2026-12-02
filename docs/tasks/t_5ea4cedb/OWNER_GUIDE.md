@@ -9,7 +9,7 @@ T2 defines the one document the UI sends to the engine (the *system description*
 - Two JSON Schema files in `schema/` are the contract. They are language-neutral and readable.
 - Fifteen example files in `schema/examples/` (6 valid systems, 9 invalid ones) plus 3 example results. Both the Rust engine tests and the TypeScript UI tests run every one, so if either side drifts from the schema a test fails.
 - Rust types in the engine (`model.rs` for the request, `result.rs` for the response and the 23 issue codes) and matching TypeScript types in the UI.
-- `parse_system` and `calculate_json` now work. A structurally broken document (not JSON, missing field, unknown field, unknown component type) gives one `schema_violation` error that names the JSON path. `calculate` is still a placeholder that answers "The solver is not implemented yet." until task T6.
+- `parse_system` and `calculate_json` now work. A structurally broken document gives one `schema_violation` error that names the JSON path (or the document root `.`). Structural means: not JSON; anything after the document other than whitespace (trailing text, a second JSON value); a JSON array where an object is required (for example `position: [100, 200]`); an explicit `null` for `name` or `port` (leave them out instead); a missing, mistyped or unknown field; an unknown component type; a non-integral `version` such as `1.5` or `"1"`. `version` is read as a signed 64-bit integer: `1.0` counts as 1, and `2` or `-1` parse and are left for validation (T4) to report as `unsupported_version`. `calculate` is still a placeholder that answers "The solver is not implemented yet." until task T6.
 - `docs/SCHEMA.md` is the plain description of every field, unit, port rule, result field, GPM basis, issue code and tolerance.
 
 Decisions worth your eye (all follow `docs/PLAN.md` section 2, and none changes SPEC):
@@ -25,7 +25,7 @@ Decisions worth your eye (all follow `docs/PLAN.md` section 2, and none changes 
 ```bash
 git fetch origin && git checkout wt/t_5ea4cedb && git pull
 cd ui && npm ci && cd ..
-cargo test --workspace            # expect 25 tests pass (23 in engine/tests/contract.rs)
+cargo test --workspace            # expect 33 tests pass (31 in engine/tests/contract.rs)
 cd ui && npm test && cd ..        # expect 37 tests pass
 ```
 
@@ -33,11 +33,12 @@ For the full CI-equivalent check: `cargo fmt --all --check && cargo clippy --wor
 
 ## Manual checks
 
-1. Run `cargo test -p fluid-engine --test contract -- --nocapture`. Expect `23 passed`.
+1. Run `cargo test -p fluid-engine --test contract -- --nocapture`. Expect `31 passed`.
 2. Open `schema/examples/results/ac5.result.json`. Expect boiler B1 at 8151.102 lb/hr, 16.7734 GPM, return 164.6938 F, load 125000. Those are the independent IAPWS-95 numbers from PLAN section 5 (I regenerated them with the Appendix A script, `iapws` 1.5.5).
-3. In `schema/examples/valid/ac5-parallel-coils.json` change one coil `"dt_f"` to `0`, then run `cargo test -p fluid-engine --test contract`. Expect `every_valid_fixture_passes_schema_and_parses` to fail. Undo with `git checkout schema`.
+3. In `schema/examples/valid/ac5-parallel-coils.json` change one coil `"dt_f"` to `0`, then run `cargo test -p fluid-engine --test contract`. Expect `every_valid_fixture_passes_schema_and_parses` to fail. Undo with `git checkout schema/examples/valid/ac5-parallel-coils.json` (only that one file).
 4. Open `docs/SCHEMA.md` section 3 and compare the 23-row code table with PLAN section 2.5. They should match.
 5. Optional: try a broken document. Take the document `{"version":1,"components":[{"id":"B1","type":"valve","position":{"x":0,"y":0},"parameters":{}}],"nodes":[],"pipes":[]}` and pass it to `fluid_engine::parse_system` in a scratch test. Expect `schema_violation` with "unknown variant `valve`".
+6. Parser strictness: run `cargo test -p fluid-engine --test contract`. Expect `31 passed`, including `end_of_input_*`, `syntax_errors_carry_a_path`, `arrays_are_not_accepted_for_object_shaped_types`, `explicit_null_is_not_the_same_as_omission` and `version_*`. Trailing text or a second JSON value, an array for an object, `name: null` and `version` 1.5 or "1" are all rejected with one `schema_violation`; `version` 1.0, -1 and 2 parse.
 
 ## Files worth reading in the diff, in order
 
@@ -58,5 +59,6 @@ For the full CI-equivalent check: `cargo fmt --all --check && cargo clippy --wor
 - `calculate` returns only the placeholder error until T6. The result fixtures show the intended shape, but nothing in T2 computes them. The `ac5.result.json` numbers come from the independent reference script, not from the engine.
 - The README is not updated: it is outside T2's allowed file list, and nothing a user runs has changed. T13 owns the final README.
 - No new dependencies were added (`Cargo.toml`, `Cargo.lock`, `package.json` untouched).
+- `version` is read as a signed 64-bit integer. An integer literal just below `-9223372036854775808` (for example `-9223372036854775809`) rounds to that minimum and is accepted. It is reported later as `unsupported_version`.
 - Not tested: HTTP behaviour (task T7) and any UI drawing behaviour (T8 onwards).
 - Environment note: I built with Rust 1.100.1 (the pinned toolchain) on Linux/arm64 in a container. I did not run on macOS; CI runs on ubuntu-latest.
