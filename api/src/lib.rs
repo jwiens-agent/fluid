@@ -18,7 +18,7 @@ use fluid_engine::result::{CalculationResult, Issue, IssueCode};
 pub const MAX_BODY_BYTES: usize = 1024 * 1024;
 
 /// Version of the response schema reported by the health route.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Builds the application router.
 pub fn app() -> Router {
@@ -81,7 +81,8 @@ async fn calculate(body: Result<axum::body::Bytes, BytesRejection>) -> Response 
     (status, Json(result)).into_response()
 }
 
-/// True when the engine rejected the body as structurally not a v1 description.
+/// True when the engine rejected the body as structurally not a valid v1 or v2 description
+/// (the two accepted request schema versions).
 fn is_schema_violation(result: &CalculationResult) -> bool {
     matches!(result.errors.as_slice(), [e] if e.code == IssueCode::SchemaViolation)
 }

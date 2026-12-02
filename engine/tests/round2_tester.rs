@@ -1,7 +1,8 @@
 //! Independent tester regression coverage for T2 round 2 string-only enums.
 
+use fluid_engine::calculate_json;
+use fluid_engine::model::v1::parse_system;
 use fluid_engine::result::{IssueCode, Status};
-use fluid_engine::{calculate_json, parse_system};
 use serde_json::{Value, json};
 
 fn single_loop() -> Value {

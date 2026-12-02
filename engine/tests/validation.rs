@@ -8,8 +8,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use fluid_engine::graph::{ComponentData, Graph, ObjectRef, Vertex};
-use fluid_engine::model::{Component, SystemDescription};
-use fluid_engine::parse_system;
+use fluid_engine::model::v1::parse_system;
+use fluid_engine::model::v1::{Component, SystemDescription};
 use fluid_engine::result::{Issue, IssueCode};
 use fluid_engine::validate::validate;
 use serde_json::{Value, json};

@@ -7,10 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use fluid_engine::model::{Component, SystemDescription};
+use fluid_engine::model::v1::parse_system as parse_v1;
+use fluid_engine::model::v1::{Component, SystemDescription};
 use fluid_engine::result::{
-    CalculationResult, ComponentResult, Issue, IssueCode, JunctionResult, ObjectResult, PipeResult,
-    Severity, Status,
+    CalculationResult, ComponentResult, Direction, Issue, IssueCode, JunctionResult, ObjectResult,
+    PipeResult, Severity, Status,
 };
 use fluid_engine::{calculate, calculate_json, parse_system};
 use jsonschema::Validator;
@@ -38,7 +39,7 @@ fn request_schema() -> Validator {
 }
 
 fn result_schema() -> Validator {
-    validator("calculation-result.v1.schema.json")
+    validator("calculation-result.v2.schema.json")
 }
 
 /// `(file name without extension, raw text, parsed JSON)` for every `*.json`
@@ -108,7 +109,7 @@ fn every_valid_fixture_passes_schema_and_parses() {
     let schema = request_schema();
     for (name, text, value) in fixtures("valid") {
         assert_valid(&schema, &value, &name);
-        let desc = parse_system(&text).unwrap_or_else(|i| panic!("{name}: {}", i.message));
+        let desc = parse_v1(&text).unwrap_or_else(|i| panic!("{name}: {}", i.message));
         assert_eq!(desc.version, 1, "{name}");
         assert!(!desc.components.is_empty(), "{name}");
     }
@@ -117,12 +118,11 @@ fn every_valid_fixture_passes_schema_and_parses() {
 #[test]
 fn serde_round_trip_of_every_valid_fixture_is_lossless() {
     for (name, text, value) in fixtures("valid") {
-        let desc = parse_system(&text).unwrap();
+        let desc = parse_v1(&text).unwrap();
         let back = serde_json::to_value(&desc).unwrap();
         assert!(json_eq(&value, &back), "{name}: serialized form differs");
         // And the re-serialized text parses back to an equal model.
-        let again: SystemDescription =
-            parse_system(&serde_json::to_string(&desc).unwrap()).unwrap();
+        let again: SystemDescription = parse_v1(&serde_json::to_string(&desc).unwrap()).unwrap();
         assert_eq!(desc, again, "{name}");
     }
 }
@@ -131,7 +131,7 @@ fn serde_round_trip_of_every_valid_fixture_is_lossless() {
 fn ac5_fixture_has_the_section_5_inputs() {
     let text =
         fs::read_to_string(schema_dir().join("examples/valid/ac5-parallel-coils.json")).unwrap();
-    let desc = parse_system(&text).unwrap();
+    let desc = parse_v1(&text).unwrap();
     let mut coils = Vec::new();
     for c in &desc.components {
         match c {
@@ -193,7 +193,7 @@ fn structural_invalid_fixtures_give_schema_violation_with_a_json_path() {
     let all = fixtures("invalid");
     for (fixture, path_part) in STRUCTURAL {
         let (_, text, _) = all.iter().find(|f| f.0 == fixture).expect(fixture);
-        let issue = parse_system(text).expect_err(fixture);
+        let issue = parse_v1(text).expect_err(fixture);
         assert_eq!(issue.code, IssueCode::SchemaViolation, "{fixture}");
         assert!(
             issue.message.contains(path_part),
@@ -214,7 +214,7 @@ fn value_invalid_fixtures_still_parse() {
         if structural.contains(name.as_str()) {
             continue;
         }
-        parse_system(&text)
+        parse_v1(&text)
             .unwrap_or_else(|i| panic!("{name} should parse (value error), got: {}", i.message));
         count += 1;
     }
@@ -226,7 +226,7 @@ fn structural_error_messages_name_the_offending_field() {
     let all = fixtures("invalid");
     let msg = |fixture: &str| {
         let (_, text, _) = all.iter().find(|f| f.0 == fixture).unwrap();
-        parse_system(text).unwrap_err().message
+        parse_v1(text).unwrap_err().message
     };
     assert!(msg("missing-parameters.json").contains("parameters"));
     assert!(msg("unknown-field.json").contains("flow_gpm"));
@@ -246,12 +246,12 @@ fn engine_never_returns_ok_for_an_invalid_fixture() {
 #[test]
 fn parse_system_rejects_non_json_with_a_system_level_issue() {
     for body in ["", "not json", "{", "[1,2,3]", "null"] {
-        let issue = parse_system(body).expect_err(body);
+        let issue = parse_v1(body).expect_err(body);
         assert_eq!(issue.code, IssueCode::SchemaViolation, "{body:?}");
         assert!(issue.object_id.is_none());
         assert!(!issue.message.is_empty());
     }
-    let issue = parse_system("not json").unwrap_err();
+    let issue = parse_v1("not json").unwrap_err();
     assert!(
         issue.message.contains("not valid JSON"),
         "{}",
@@ -333,7 +333,7 @@ fn parse_system_rejects_mistyped_and_unknown_fields_everywhere() {
     for (label, edit) in cases {
         let mut doc = base.clone();
         edit(&mut doc);
-        let issue = parse_system(&doc.to_string()).expect_err(label);
+        let issue = parse_v1(&doc.to_string()).expect_err(label);
         assert_eq!(issue.code, IssueCode::SchemaViolation, "{label}");
     }
 }
@@ -387,10 +387,10 @@ fn request_schema_rejects_what_the_engine_reports_per_object() {
 
 #[test]
 fn required_result_fixtures_exist() {
-    let have = names(&fixtures("results"));
+    let have = names(&fixtures("v2/results"));
     assert!(have.contains("ac5.result.json"));
     assert!(
-        fixtures("results")
+        fixtures("v2/results")
             .iter()
             .any(|f| f.2["status"] == "invalid"),
         "need at least one invalid result fixture"
@@ -400,7 +400,7 @@ fn required_result_fixtures_exist() {
 #[test]
 fn every_result_fixture_passes_the_result_schema_and_the_rust_types() {
     let schema = result_schema();
-    for (name, text, value) in fixtures("results") {
+    for (name, text, value) in fixtures("v2/results") {
         assert_valid(&schema, &value, &name);
         let parsed: CalculationResult =
             serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
@@ -411,7 +411,7 @@ fn every_result_fixture_passes_the_result_schema_and_the_rust_types() {
 
 #[test]
 fn ac5_result_fixture_has_the_section_5_numbers() {
-    let (_, text, _) = fixtures("results")
+    let (_, text, _) = fixtures("v2/results")
         .into_iter()
         .find(|f| f.0 == "ac5.result.json")
         .unwrap();
@@ -431,7 +431,7 @@ fn ac5_result_fixture_has_the_section_5_numbers() {
     assert!((c1.mass_flow_lb_hr - 2994.925).abs() < 0.001);
     assert!((c1.gpm - 6.1630).abs() < 0.0001);
     // One result per object of the matching request fixture.
-    let req = parse_system(
+    let req = parse_v1(
         &fs::read_to_string(schema_dir().join("examples/valid/ac5-parallel-coils.json")).unwrap(),
     )
     .unwrap();
@@ -487,6 +487,7 @@ fn a_result_built_in_rust_passes_the_result_schema() {
     results.insert(
         "P1".to_owned(),
         ObjectResult::Pipe(PipeResult {
+            direction: Direction::AToB,
             mass_flow_lb_hr: 8151.1,
             gpm: 16.773,
             temp_f: 180.0,
@@ -553,7 +554,7 @@ fn calculate_solves_a_parsed_valid_system() {
 #[test]
 fn result_schema_enforces_status_rules_and_closed_codes() {
     let schema = result_schema();
-    let ok = json!({"version":1,"status":"ok","results":{},"errors":[],"warnings":[]});
+    let ok = json!({"version":2,"status":"ok","results":{},"errors":[],"warnings":[]});
     assert!(schema.is_valid(&ok));
 
     let issue = |code: &str| json!({"code":code,"message":"m","object_id":null,"field":null,"related_ids":[]});
@@ -569,7 +570,7 @@ fn result_schema_enforces_status_rules_and_closed_codes() {
     bad["status"] = json!("invalid");
     bad["errors"] = json!([issue("no_source")]);
     assert!(schema.is_valid(&bad));
-    bad["results"] = json!({"P1":{"kind":"pipe","mass_flow_lb_hr":1.0,"gpm":1.0,"temp_f":1.0}});
+    bad["results"] = json!({"P1":{"kind":"pipe","direction":"a_to_b","mass_flow_lb_hr":1.0,"gpm":1.0,"temp_f":1.0}});
     assert!(!schema.is_valid(&bad), "invalid with results");
 
     let mut bad = ok.clone();
@@ -586,18 +587,19 @@ fn result_schema_enforces_status_rules_and_closed_codes() {
     let mut bad = ok.clone();
     bad["results"] = json!({"X1":{"kind":"valve"}});
     assert!(!schema.is_valid(&bad), "unknown result kind");
-    bad["results"] = json!({"P1":{"kind":"pipe","mass_flow_lb_hr":1.0,"gpm":1.0}});
+    bad["results"] =
+        json!({"P1":{"kind":"pipe","direction":"a_to_b","mass_flow_lb_hr":1.0,"gpm":1.0}});
     assert!(!schema.is_valid(&bad), "missing temp_f");
 
     let mut bad = ok;
-    bad["version"] = json!(2);
+    bad["version"] = json!(1);
     assert!(!schema.is_valid(&bad), "wrong version");
 }
 
 // ------------------------------------------------------------- issue codes
 
 #[test]
-fn issue_code_serializes_to_exactly_the_section_2_5_strings() {
+fn issue_code_serializes_to_exactly_the_section_14_4_strings() {
     let expected = [
         "schema_violation",
         "unsupported_version",
@@ -607,8 +609,11 @@ fn issue_code_serializes_to_exactly_the_section_2_5_strings() {
         "unknown_reference",
         "invalid_port",
         "invalid_pipe",
+        "pipe_open_end",
         "port_unconnected",
         "port_multiple_pipes",
+        "junction_dead_end",
+        "direction_conflict",
         "node_no_inlet",
         "node_no_outlet",
         "no_source",
@@ -645,7 +650,7 @@ fn issue_code_serializes_to_exactly_the_section_2_5_strings() {
 
 #[test]
 fn issue_codes_match_the_result_schema_enums_and_severity() {
-    let schema = read_json(&schema_dir().join("calculation-result.v1.schema.json"));
+    let schema = read_json(&schema_dir().join("calculation-result.v2.schema.json"));
     let enum_of = |def: &str| -> BTreeSet<String> {
         schema["$defs"][def]["allOf"][1]["properties"]["code"]["enum"]
             .as_array()
@@ -668,11 +673,11 @@ fn issue_codes_match_the_result_schema_enums_and_severity() {
         .collect();
     assert_eq!(schema_errors, rust_errors);
     assert_eq!(schema_warnings, rust_warnings);
-    assert_eq!(rust_errors.len(), 20);
+    assert_eq!(rust_errors.len(), 23);
     assert_eq!(rust_warnings.len(), 3);
-    assert_eq!(IssueCode::ALL.len(), 23);
+    assert_eq!(IssueCode::ALL.len(), 26);
     let distinct: BTreeSet<_> = IssueCode::ALL.iter().map(|c| c.as_str()).collect();
-    assert_eq!(distinct.len(), 23);
+    assert_eq!(distinct.len(), 26);
 }
 
 // ---------------------------------------------------------------------------
@@ -691,7 +696,7 @@ fn single_loop() -> Value {
 /// Asserts that `calculate_json` reports exactly one system-level
 /// `schema_violation` (HTTP 422 material) and nothing else.
 fn assert_single_schema_violation(body: &str, label: &str) {
-    let issue = parse_system(body).expect_err(label);
+    let issue = parse_v1(body).expect_err(label);
     assert_eq!(issue.code, IssueCode::SchemaViolation, "{label}");
     assert!(issue.object_id.is_none(), "{label}");
     let result = calculate_json(body);
@@ -712,9 +717,9 @@ fn assert_single_schema_violation(body: &str, label: &str) {
 #[test]
 fn end_of_input_accepts_a_complete_document_and_trailing_whitespace() {
     let doc = single_loop().to_string();
-    assert!(parse_system(&doc).is_ok());
-    assert!(parse_system(&format!("{doc}\n")).is_ok());
-    assert!(parse_system(&format!("  \t\r\n{doc} \r\n\t ")).is_ok());
+    assert!(parse_v1(&doc).is_ok());
+    assert!(parse_v1(&format!("{doc}\n")).is_ok());
+    assert!(parse_v1(&format!("  \t\r\n{doc} \r\n\t ")).is_ok());
     // calculate_json parses it and solves it: no schema_violation.
     let result = calculate_json(&format!("{doc}\n\n"));
     assert_eq!(result.status, Status::Ok);
@@ -723,23 +728,41 @@ fn end_of_input_accepts_a_complete_document_and_trailing_whitespace() {
 
 #[test]
 fn end_of_input_rejects_trailing_text_and_a_second_value() {
-    let doc = single_loop().to_string();
-    for (label, suffix) in [
-        ("trailing text", " garbage"),
-        ("trailing letter", "x"),
-        ("second object", "{}"),
-        ("second valid document", doc.as_str()),
-        ("second value after whitespace", "\n[1]"),
-        ("trailing comma", ","),
-    ] {
-        let body = format!("{doc}{suffix}");
-        assert_single_schema_violation(&body, label);
-        let issue = parse_system(&body).unwrap_err();
-        assert!(
-            issue.message.contains("at `.`"),
-            "{label}: trailing input is reported at the document root: {}",
-            issue.message
-        );
+    let v1_doc = single_loop().to_string();
+    let v2_doc =
+        fs::read_to_string(schema_dir().join("examples/v2/valid/ac5-parallel-coils.json")).unwrap();
+    for (version, doc) in [("v1", v1_doc), ("v2", v2_doc)] {
+        let second_doc = doc.clone();
+        for (label, suffix) in [
+            ("trailing text", " garbage"),
+            ("trailing letter", "x"),
+            ("second object", "{}"),
+            ("second valid document", second_doc.as_str()),
+            ("second value after whitespace", "\n[1]"),
+            ("trailing comma", ","),
+        ] {
+            let label = format!("{version} {label}");
+            let body = format!("{doc}{suffix}");
+            assert_single_schema_violation(&body, &label);
+            // Through the public dispatch: the root path, and no field complaint.
+            let issue = parse_system(&body).unwrap_err();
+            assert!(
+                issue.message.contains("at `.`"),
+                "{label}: trailing input is reported at the document root: {}",
+                issue.message
+            );
+            for field in ["`from`", "`to`", "unknown field", "pipes["] {
+                assert!(
+                    !issue.message.contains(field),
+                    "{label}: must not blame a field ({field}): {}",
+                    issue.message
+                );
+            }
+            if version == "v1" {
+                let v1 = parse_v1(&body).unwrap_err();
+                assert!(v1.message.contains("at `.`"), "{label}: {}", v1.message);
+            }
+        }
     }
 }
 
@@ -860,17 +883,17 @@ fn enum_fields_accept_only_strings() {
     // The error for an unknown string still names the allowed values.
     let mut doc = single_loop();
     doc["pipes"][0]["from"]["port"] = json!("left");
-    let msg = parse_system(&doc.to_string()).unwrap_err().message;
+    let msg = parse_v1(&doc.to_string()).unwrap_err().message;
     assert!(msg.contains("`in`") && msg.contains("`out`"), "{msg}");
 
     // Strings still work, and an omitted port still parses.
-    assert!(parse_system(&single_loop().to_string()).is_ok());
+    assert!(parse_v1(&single_loop().to_string()).is_ok());
     let mut omitted = single_loop();
     omitted["pipes"][0]["from"]
         .as_object_mut()
         .unwrap()
         .remove("port");
-    assert!(parse_system(&omitted.to_string()).is_ok());
+    assert!(parse_v1(&omitted.to_string()).is_ok());
 }
 
 #[test]
@@ -883,7 +906,7 @@ fn explicit_null_is_not_the_same_as_omission() {
         .unwrap()
         .remove("name");
     assert!(request_schema().is_valid(&omitted));
-    assert!(parse_system(&omitted.to_string()).is_ok());
+    assert!(parse_v1(&omitted.to_string()).is_ok());
 
     let cases: Vec<(&str, Edit)> = vec![
         (
@@ -935,13 +958,13 @@ fn value_invalid_fixtures_parse_with_the_strict_parser() {
             .iter()
             .find(|f| f.0 == format!("{name}.json"))
             .unwrap_or_else(|| panic!("{name}"));
-        assert!(parse_system(text).is_ok(), "{name} must still parse");
+        assert!(parse_v1(text).is_ok(), "{name} must still parse");
     }
 }
 
 #[test]
 fn version_accepts_integral_numbers_that_fit_i64() {
-    use fluid_engine::model::SCHEMA_VERSION;
+    use fluid_engine::model::v1::SCHEMA_VERSION;
     assert_eq!(SCHEMA_VERSION, 1_i64);
     for (literal, expected) in [
         ("1", 1_i64),
@@ -960,7 +983,7 @@ fn version_accepts_integral_numbers_that_fit_i64() {
             1,
         );
         assert!(doc.contains(&format!("\"version\":{literal}")), "{literal}");
-        let desc = parse_system(&doc).unwrap_or_else(|e| panic!("{literal}: {}", e.message));
+        let desc = parse_v1(&doc).unwrap_or_else(|e| panic!("{literal}: {}", e.message));
         assert_eq!(desc.version, expected, "{literal}");
     }
 }
@@ -985,5 +1008,321 @@ fn version_rejects_fractions_strings_and_values_outside_i64() {
         );
         assert!(doc.contains(&format!("\"version\":{literal}")), "{literal}");
         assert_single_schema_violation(&doc, literal);
+    }
+}
+
+// ------------------------------------------------------------ version 2 (P2-T2)
+
+fn request_schema_v2() -> Validator {
+    validator("system-description.v2.schema.json")
+}
+
+/// The v2 fixtures whose only defect is UI-only data the engine ignores
+/// (docs/PLAN.md section 14), so the engine may calculate them.
+const ENGINE_MAY_CALCULATE: [&str; 2] = ["route-one-point.json", "bad-color.json"];
+
+#[test]
+fn every_v2_valid_fixture_passes_the_v2_schema_and_parses() {
+    let schema = request_schema_v2();
+    let fx = fixtures("v2/valid");
+    assert_eq!(fx.len(), 8, "v2/valid fixture set changed");
+    for (name, text, value) in fx {
+        assert_valid(&schema, &value, &name);
+        let desc = parse_system(&text).unwrap_or_else(|i| panic!("{name}: {}", i.message));
+        assert_eq!(desc.version, 2, "{name}");
+        // Lossless round trip through the v2 model.
+        let back = serde_json::to_value(&desc).unwrap();
+        assert!(json_eq(&value, &back), "{name}: serialized form differs");
+    }
+}
+
+#[test]
+fn every_v2_invalid_fixture_fails_the_v2_schema_and_is_never_ok() {
+    let schema = request_schema_v2();
+    let fx = fixtures("v2/invalid");
+    assert_eq!(fx.len(), 8, "v2/invalid fixture set changed");
+    for (name, text, value) in fx {
+        assert!(!schema.is_valid(&value), "{name} should fail the v2 schema");
+        let r = calculate_json(&text);
+        if !ENGINE_MAY_CALCULATE.contains(&name.as_str()) {
+            assert_eq!(r.status, Status::Invalid, "{name}: engine must not say ok");
+        }
+    }
+}
+
+#[test]
+fn structural_v2_fixtures_give_one_schema_violation_with_a_json_path() {
+    for (name, path_part) in [
+        ("fractional-position.json", "components[0]"),
+        ("null-end.json", "pipes"),
+        ("v1-from-field.json", "pipes"),
+        ("unknown-field.json", "components"),
+        ("color-on-junction.json", "nodes"),
+        ("bad-version-string.json", "version"),
+    ] {
+        let (_, text, _) = fixtures("v2/invalid")
+            .into_iter()
+            .find(|f| f.0 == name)
+            .unwrap();
+        let issue = parse_system(&text).expect_err(name);
+        assert_eq!(issue.code, IssueCode::SchemaViolation, "{name}");
+        assert_eq!(issue.object_id, None, "{name}");
+        assert!(
+            issue.message.contains(path_part),
+            "{name}: {}",
+            issue.message
+        );
+        let r = calculate_json(&text);
+        assert_eq!(r.errors.len(), 1, "{name}");
+        assert_eq!(r.errors[0].code, IssueCode::SchemaViolation, "{name}");
+    }
+}
+
+#[test]
+fn ui_only_v2_defects_are_ignored_by_the_engine() {
+    for name in ENGINE_MAY_CALCULATE {
+        let (_, text, _) = fixtures("v2/invalid")
+            .into_iter()
+            .find(|f| f.0 == name)
+            .unwrap();
+        assert!(parse_system(&text).is_ok(), "{name} must parse");
+    }
+}
+
+#[test]
+fn version_dispatch_converts_v1_and_keeps_v2() {
+    let v1_text = fixtures("valid")
+        .into_iter()
+        .find(|f| f.0 == "single-loop.json")
+        .unwrap()
+        .1;
+    let converted = parse_system(&v1_text).unwrap();
+    assert_eq!(converted.version, 1);
+    let v1_doc = parse_v1(&v1_text).unwrap();
+    assert_eq!(converted.pipes.len(), v1_doc.pipes.len());
+    for (p2, p1) in converted.pipes.iter().zip(&v1_doc.pipes) {
+        assert_eq!(p2.id, p1.id);
+        assert_eq!(p2.a.as_ref(), Some(&p1.from), "from becomes a");
+        assert_eq!(p2.b.as_ref(), Some(&p1.to), "to becomes b");
+        assert!(p2.route.is_empty(), "geometry is dropped");
+    }
+    // A v1 document must obey the v1 rules: a v2-shaped pipe is rejected.
+    let mut doc: Value = serde_json::from_str(&v1_text).unwrap();
+    doc["pipes"][0] = json!({"id":"P1","a":{"id":"B1","port":"out"},"b":{"id":"C1","port":"in"}});
+    assert_eq!(
+        parse_system(&doc.to_string()).unwrap_err().code,
+        IssueCode::SchemaViolation
+    );
+    // A v1-shaped pipe in a version 2 document is rejected too.
+    let mut doc: Value = serde_json::from_str(&v1_text).unwrap();
+    doc["version"] = json!(2);
+    assert_eq!(
+        parse_system(&doc.to_string()).unwrap_err().code,
+        IssueCode::SchemaViolation
+    );
+    // Version 3 parses as v2 and is an engine (value) error.
+    let mut doc: Value = fixtures("v2/valid")[0].2.clone();
+    doc["version"] = json!(3);
+    let r = calculate_json(&doc.to_string());
+    assert_eq!(r.status, Status::Invalid);
+    assert_eq!(r.errors[0].code, IssueCode::UnsupportedVersion);
+    assert!(r.errors[0].message.contains("versions 1 and 2"));
+    // Version 1.0 is the integer 1.
+    let mut doc: Value = serde_json::from_str(&v1_text).unwrap();
+    doc["version"] = json!(1.0);
+    assert_eq!(calculate_json(&doc.to_string()).status, Status::Ok);
+}
+
+#[test]
+fn coordinates_use_the_integral_rule() {
+    let base = || -> Value {
+        fixtures("v2/valid")
+            .into_iter()
+            .find(|f| f.0 == "single-loop.json")
+            .unwrap()
+            .2
+    };
+    let mut doc = base();
+    doc["components"][0]["position"]["x"] = json!(3.0);
+    assert!(parse_system(&doc.to_string()).is_ok(), "3.0 is 3");
+    let mut doc = base();
+    doc["components"][0]["position"]["x"] = json!(3.5);
+    let e = parse_system(&doc.to_string()).unwrap_err();
+    assert_eq!(e.code, IssueCode::SchemaViolation);
+    assert!(e.message.contains("components[0]"), "{}", e.message);
+    let mut doc = base();
+    doc["pipes"][0]["route"][0]["y"] = json!(0.25);
+    let e = parse_system(&doc.to_string()).unwrap_err();
+    assert!(e.message.contains("pipes[0].route[0].y"), "{}", e.message);
+}
+
+#[test]
+fn explicit_null_ends_and_unknown_fields_are_structural() {
+    let mut doc: Value = fixtures("v2/valid")
+        .into_iter()
+        .find(|f| f.0 == "single-loop.json")
+        .unwrap()
+        .2;
+    doc["pipes"][0]["a"] = Value::Null;
+    assert_eq!(
+        parse_system(&doc.to_string()).unwrap_err().code,
+        IssueCode::SchemaViolation
+    );
+}
+
+#[test]
+fn open_end_gives_pipe_open_end_with_field_b() {
+    let (_, text, _) = fixtures("v2/engine-invalid")
+        .into_iter()
+        .find(|f| f.0 == "open-end.json")
+        .unwrap();
+    let r = calculate_json(&text);
+    assert_eq!(r.status, Status::Invalid);
+    assert!(r.results.is_empty());
+    assert_eq!(r.errors.len(), 1, "{:?}", r.errors);
+    let e = &r.errors[0];
+    assert_eq!(e.code, IssueCode::PipeOpenEnd);
+    assert_eq!(e.object_id.as_deref(), Some("P2"));
+    assert_eq!(e.field.as_deref(), Some("b"));
+    assert!(
+        e.message.contains("Pipe P2 has an open end"),
+        "{}",
+        e.message
+    );
+    // An omitted `a` is reported with field `a`; both open gives two issues.
+    let mut doc: Value = serde_json::from_str(&text).unwrap();
+    doc["pipes"][1].as_object_mut().unwrap().remove("a");
+    let r = calculate_json(&doc.to_string());
+    let fields: Vec<_> = r.errors.iter().map(|e| e.field.clone().unwrap()).collect();
+    assert_eq!(fields, ["a", "b"]);
+}
+
+#[test]
+fn every_engine_invalid_fixture_is_invalid_and_matches_the_result_schema() {
+    // Exact codes arrive with the direction solve (P2-T3); here: invalid.
+    let schema = result_schema();
+    let fx = fixtures("v2/engine-invalid");
+    assert_eq!(fx.len(), 6, "v2/engine-invalid fixture set changed");
+    assert!(request_schema_v2().is_valid(&fx[0].2));
+    for (name, text, value) in fx {
+        assert_valid(&request_schema_v2(), &value, &name);
+        let r = calculate_json(&text);
+        assert_eq!(r.status, Status::Invalid, "{name}");
+        assert!(r.results.is_empty(), "{name}");
+        assert_valid(&schema, &serde_json::to_value(&r).unwrap(), &name);
+    }
+}
+
+#[test]
+fn v1_fixtures_calculate_to_the_same_numbers_as_the_v1_pipeline() {
+    for (name, text, _) in fixtures("valid") {
+        let via_bridge = calculate_json(&text);
+        let direct = fluid_engine::solve::calculate_with_max_iter(
+            &parse_v1(&text).unwrap(),
+            fluid_engine::solve::MAX_ITERATIONS,
+        );
+        assert_eq!(via_bridge.status, Status::Ok, "{name}");
+        assert_eq!(via_bridge, direct, "{name}");
+        assert_eq!(via_bridge.version, 2, "{name}");
+    }
+}
+
+#[test]
+fn v1_and_v2_ac5_match_the_section_5_numbers_within_half_a_percent() {
+    let close = |got: f64, want: f64| ((got - want) / want).abs() < 0.005;
+    for (dir, file) in [
+        ("valid", "ac5-parallel-coils.json"),
+        ("v2/valid", "ac5-parallel-coils.json"),
+        ("v2/valid", "ac5-bent.json"),
+    ] {
+        let (_, text, _) = fixtures(dir).into_iter().find(|f| f.0 == file).unwrap();
+        let r = calculate_json(&text);
+        assert_eq!(r.status, Status::Ok, "{dir}/{file}: {:?}", r.errors);
+        let ObjectResult::Boiler(b) = &r.results["B1"] else {
+            panic!("B1");
+        };
+        assert!(close(b.mass_flow_lb_hr, 8151.102), "{dir}/{file}");
+        assert!(close(b.gpm, 16.7734), "{dir}/{file}");
+        assert!(close(b.inlet_temp_f, 164.6938), "{dir}/{file}");
+        assert!(close(b.load_btu_hr, 125000.0), "{dir}/{file}");
+        let ObjectResult::Coil(c1) = &r.results["C1"] else {
+            panic!("C1");
+        };
+        assert!(close(c1.mass_flow_lb_hr, 2994.925), "{dir}/{file}");
+        let ObjectResult::Pipe(p) = &r.results["P1"] else {
+            panic!("P1");
+        };
+        assert_eq!(p.direction, Direction::AToB);
+    }
+}
+
+#[test]
+fn v2_valid_fixtures_that_flow_a_to_b_calculate_in_the_interim_bridge() {
+    // Interim bridge: `a` is read as upstream. `ac5-backwards` has every pipe
+    // reversed, so it needs the direction solve (P2-T3) and is invalid here.
+    for (name, text, _) in fixtures("v2/valid") {
+        let r = calculate_json(&text);
+        if name == "ac5-backwards.json" {
+            assert_eq!(r.status, Status::Invalid, "{name}");
+        } else {
+            assert_eq!(r.status, Status::Ok, "{name}: {:?}", r.errors);
+        }
+    }
+}
+
+#[test]
+fn bridge_reports_v2_end_names_and_the_open_end_wins() {
+    // C1.in on end `a` is rejected by the interim bridge with field `a`.
+    let mut doc: Value = fixtures("v2/valid")
+        .into_iter()
+        .find(|f| f.0 == "single-loop.json")
+        .unwrap()
+        .2;
+    let pipe = doc["pipes"][1].clone();
+    doc["pipes"][1] =
+        json!({"id": pipe["id"], "a": pipe["b"], "b": pipe["a"], "route": pipe["route"]});
+    let r = calculate_json(&doc.to_string());
+    assert_eq!(r.status, Status::Invalid);
+    assert!(
+        r.errors
+            .iter()
+            .filter(|e| e.code == IssueCode::InvalidPort)
+            .all(|e| matches!(e.field.as_deref(), Some("a" | "b"))),
+        "{:?}",
+        r.errors
+    );
+    assert!(r.errors.iter().any(|e| e.code == IssueCode::InvalidPort));
+}
+
+#[test]
+fn every_engine_output_validates_against_the_v2_result_schema() {
+    let schema = result_schema();
+    for dir in [
+        "valid",
+        "invalid",
+        "v2/valid",
+        "v2/engine-invalid",
+        "v2/invalid",
+    ] {
+        for (name, text, _) in fixtures(dir) {
+            let out = serde_json::to_value(calculate_json(&text)).unwrap();
+            assert_valid(&schema, &out, &format!("{dir}/{name}"));
+        }
+    }
+}
+
+#[test]
+fn v2_result_fixtures_pass_the_v2_result_schema_and_the_rust_types() {
+    let schema = result_schema();
+    for (name, text, value) in fixtures("v2/results") {
+        assert_valid(&schema, &value, &name);
+        let parsed: CalculationResult = serde_json::from_str(&text).unwrap();
+        assert_eq!(parsed.version, 2, "{name}");
+        assert!(json_eq(&value, &serde_json::to_value(&parsed).unwrap()));
+    }
+    // The v1 result fixtures are still valid against the frozen v1 schema.
+    let v1 = validator("calculation-result.v1.schema.json");
+    for (name, _, value) in fixtures("results") {
+        assert_valid(&v1, &value, &name);
     }
 }

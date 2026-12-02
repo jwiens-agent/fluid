@@ -15,14 +15,14 @@ pub enum Severity {
 }
 
 /// The closed set of issue codes. Adding a code is a contract change: update
-/// `schema/calculation-result.v1.schema.json`, `docs/SCHEMA.md` and
+/// `schema/calculation-result.v2.schema.json`, `docs/SCHEMA.md` and
 /// `ui/src/model/schema.ts` together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum IssueCode {
-    /// Body is not JSON, or structurally not a v1 description.
+    /// Body is not JSON, or structurally not a v1 or v2 description.
     SchemaViolation,
-    /// `version` is not 1.
+    /// `version` is not 1 or 2.
     UnsupportedVersion,
     /// No components.
     EmptySystem,
@@ -32,14 +32,20 @@ pub enum IssueCode {
     InvalidParameter,
     /// A pipe endpoint id does not exist.
     UnknownReference,
-    /// Port missing, misplaced or on the wrong end.
+    /// A component end has no port, or a junction end has one.
     InvalidPort,
-    /// A pipe's `from` and `to` are the same object.
+    /// Both ends of a pipe are the same object.
     InvalidPipe,
+    /// A pipe end is open (omitted).
+    PipeOpenEnd,
     /// A component port has no pipe.
     PortUnconnected,
     /// A component port has more than one pipe.
     PortMultiplePipes,
+    /// A junction has fewer than two pipes.
+    JunctionDeadEnd,
+    /// Component ports disagree along a stretch of pipe.
+    DirectionConflict,
     /// A junction has no incoming pipe.
     NodeNoInlet,
     /// A junction has no outgoing pipe.
@@ -69,8 +75,8 @@ pub enum IssueCode {
 }
 
 impl IssueCode {
-    /// Every code, in the order of the table in `docs/PLAN.md` section 2.5.
-    pub const ALL: [IssueCode; 23] = [
+    /// Every code, in the order of the table in `docs/SCHEMA.md` section 3.
+    pub const ALL: [IssueCode; 26] = [
         IssueCode::SchemaViolation,
         IssueCode::UnsupportedVersion,
         IssueCode::EmptySystem,
@@ -79,8 +85,11 @@ impl IssueCode {
         IssueCode::UnknownReference,
         IssueCode::InvalidPort,
         IssueCode::InvalidPipe,
+        IssueCode::PipeOpenEnd,
         IssueCode::PortUnconnected,
         IssueCode::PortMultiplePipes,
+        IssueCode::JunctionDeadEnd,
+        IssueCode::DirectionConflict,
         IssueCode::NodeNoInlet,
         IssueCode::NodeNoOutlet,
         IssueCode::NoSource,
@@ -107,8 +116,11 @@ impl IssueCode {
             IssueCode::UnknownReference => "unknown_reference",
             IssueCode::InvalidPort => "invalid_port",
             IssueCode::InvalidPipe => "invalid_pipe",
+            IssueCode::PipeOpenEnd => "pipe_open_end",
             IssueCode::PortUnconnected => "port_unconnected",
             IssueCode::PortMultiplePipes => "port_multiple_pipes",
+            IssueCode::JunctionDeadEnd => "junction_dead_end",
+            IssueCode::DirectionConflict => "direction_conflict",
             IssueCode::NodeNoInlet => "node_no_inlet",
             IssueCode::NodeNoOutlet => "node_no_outlet",
             IssueCode::NoSource => "no_source",
@@ -226,9 +238,22 @@ pub struct JunctionResult {
     pub temp_f: f64,
 }
 
+/// Flow direction of a pipe: `a_to_b` when water enters at end `a` and leaves
+/// at end `b` (for a v1 request `a` is `from`), otherwise `b_to_a`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    /// Water enters at `a` and leaves at `b`.
+    AToB,
+    /// Water enters at `b` and leaves at `a`.
+    BToA,
+}
+
 /// Result of a pipe.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PipeResult {
+    /// Which way the water runs relative to the request's `a`/`b` ends.
+    pub direction: Direction,
     /// Mass flow, lb/hr.
     pub mass_flow_lb_hr: f64,
     /// Volumetric flow at the pipe temperature, GPM.
@@ -253,11 +278,11 @@ pub enum ObjectResult {
     Pipe(PipeResult),
 }
 
-/// The full response of a calculation (version 1). The body of every API
+/// The full response of a calculation (version 2). The body of every API
 /// response has this shape.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CalculationResult {
-    /// Schema version, always 1.
+    /// Schema version, always 2.
     pub version: u64,
     /// `ok` iff `errors` is empty.
     pub status: Status,
@@ -273,7 +298,7 @@ impl CalculationResult {
     /// A successful result. `warnings` may be empty.
     pub fn ok(results: BTreeMap<String, ObjectResult>, warnings: Vec<Issue>) -> Self {
         CalculationResult {
-            version: 1,
+            version: 2,
             status: Status::Ok,
             results,
             errors: Vec::new(),
@@ -284,7 +309,7 @@ impl CalculationResult {
     /// A failed result: no results, the given errors, and any warnings.
     pub fn invalid(errors: Vec<Issue>, warnings: Vec<Issue>) -> Self {
         CalculationResult {
-            version: 1,
+            version: 2,
             status: Status::Invalid,
             results: BTreeMap::new(),
             errors,
