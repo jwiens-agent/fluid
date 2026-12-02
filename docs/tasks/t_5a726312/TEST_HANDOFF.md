@@ -1,6 +1,6 @@
 # T3 Water properties: tester handoff (card t_5a726312)
 
-Branch: `wt/t_5a726312`. Files changed: `engine/src/units.rs`, `engine/src/water.rs`, `engine/tests/water.rs` (+ docs). No dependency changes.
+Branch: `wt/t_5a726312`. Files changed: `engine/src/units.rs`, `engine/src/water.rs`, `engine/tests/water.rs`, plus tester-added `engine/tests/water_tester.rs` (+ docs). No dependency changes.
 
 ## Setup
 ```bash
@@ -9,7 +9,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
-Expected: fmt and clippy clean (one pre-existing cargo `unused_dependencies` warning for `serde_path_to_error` is a warning, not an error; T2 will use it). `cargo test --workspace`: **12 passed, 0 failed** (10 in `engine/tests/water.rs`, 1 api `http.rs`, 1 api `scaffold_contract.rs`).
+Expected: fmt and clippy clean (one pre-existing cargo `unused_dependencies` warning for `serde_path_to_error` is a warning, not an error; T2 will use it). `cargo test --workspace`: **18 passed, 0 failed** (10 in `engine/tests/water.rs`, 6 in tester-added `engine/tests/water_tester.rs`, 2 api tests: 1 api `http.rs`, 1 api `scaffold_contract.rs`).
 
 Run just T3: `cargo test -p fluid-engine --test water -- --nocapture` → 10 passed; prints `worst round-trip error: ~4.5e-13 F`.
 
@@ -30,6 +30,6 @@ Run just T3: `cargo test -p fluid-engine --test water -- --nocapture` → 10 pas
 ## Edge cases to check by reading
 - Boundary values 32 and 250 are accepted (inclusive).
 - NaN returns `Err(OutOfRange)` in all four functions.
-- Constraint: diff touches only the three allowed files plus `docs/tasks/t_5a726312/`: `git diff --stat origin/main...HEAD`.
+- Constraint: diff touches only the three allowed files, the tester-added `engine/tests/water_tester.rs`, plus `docs/tasks/t_5a726312/`: `git diff --stat origin/main...HEAD`.
 - No `Cargo.toml`/`Cargo.lock` change.
 - CI: the final head must show a green `ci` run.

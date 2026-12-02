@@ -11,10 +11,10 @@ cargo test -p fluid-engine --test water -- --nocapture
 ```
 
 ## Manual checks
-1. `cargo test --workspace` → 12 passed, 0 failed.
+1. `cargo test --workspace` → 18 passed, 0 failed (10 water, 6 water_tester, 2 api).
 2. The water-only run → 10 passed, and a line `worst round-trip error: ...e-13 F`.
 3. `cargo clippy --workspace --all-targets -- -D warnings` → no errors.
-4. `git diff --stat origin/main...HEAD` → only `engine/src/units.rs`, `engine/src/water.rs`, `engine/tests/water.rs` and files under `docs/tasks/t_5a726312/`.
+4. `git diff --stat origin/main...HEAD` → only `engine/src/units.rs`, `engine/src/water.rs`, `engine/tests/water.rs`, `engine/tests/water_tester.rs` (tester-added) and files under `docs/tasks/t_5a726312/`.
 
 ## Files worth reading, in order
 1. `engine/src/units.rs`: the section 2.2 constants and conversion helpers.
