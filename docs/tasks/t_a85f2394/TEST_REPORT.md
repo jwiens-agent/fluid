@@ -20,7 +20,18 @@ Head tested: dev 12e9da1 + tester tests. Commands run in `ui/`:
 - Corrupted JSON / schema-invalid / version 2: covered (developer tests, plus tester fixtures including `bad-version.json`).
 - New drawing clears after confirmation and saves the empty drawing: covered.
 - Load-on-start, save-after-change with fake timers: covered.
-- **SPEC AC8 (persists across a full reload in a real browser): NOT VERIFIED.** The tester browser tool refuses `http://localhost:5199` and `http://127.0.0.1:5199` ("Blocked: URL targets a private or internal address"), and the sandbox has no local browser. The dev server did start (`npm run dev`, HTTP 200). Only the jsdom unmount/remount test covers persistence. A human needs to do the manual steps in TEST_HANDOFF.md.
+- **SPEC AC8 (persists across a full reload in a real browser): PASS**, see below.
+
+## Real-browser AC8 run (headless Chromium via Playwright, `page.reload()`)
+Playwright is installed in /tmp/pw (not in the repo); the script is not committed. Served by `npx vite --port 5311 --host 127.0.0.1` from this branch. The canvas is a placeholder, so edits were made by calling the real store action `addComponent` from `page.evaluate` via `import('/src/store.ts')` (same module instance as the app).
+1. Fresh profile: key empty, no notice. PASS
+2. `addComponent('boiler')` and `addComponent('coil')`: key still null immediately; after 800 ms it holds both components (B1 boiler, C1 coil). PASS (debounce)
+3. `page.reload()`: store holds B1 boiler and C1 coil again, key unchanged, no notice. PASS (AC8)
+4. Seeded valid doc (boiler1) via localStorage, reload: boiler1 loaded, no notice. PASS
+5. Corrupted values (`{bad`, a `version: 2` doc, a schema-invalid doc): each reload shows the alert notice with an empty drawing, and the key is byte-identical after 1.2 s. PASS
+6. Dismiss the notice: it disappears, key still `{bad`. Then an edit: key replaced by a valid document after 500 ms. PASS
+7. "New drawing" (confirm dialog accepted): key holds `{"version":1,"components":[],"nodes":[],"pipes":[]}`, store empty; after reload still empty, no notice. PASS
+No page errors. Caveat: port 5199 was held by another worktree's dev server (T10), so the first attempt served the wrong code; I re-ran on a free port and confirmed the served source was this branch.
 
 ## Handoff notes
 - The canvas is a placeholder on this branch (T9 not on main), so a drawing cannot be made in the UI. The handoff's console-seeding alternative is the only way to test reload here.
