@@ -4,7 +4,7 @@ Dev head 0ee2353 + tester test file `ui/src/inspector/tester.integration.test.ts
 
 ## Commands (in ui/)
 - `npm run lint`, `npm run typecheck`, `npm run build`: clean.
-- `npm test` at dev head: 13 files / 197 passed. With tester tests: 14 files / 200 passed.
+- `npm test` at dev head: 13 files / 197 passed. With tester tests: 14 files / 200 passed (round 1 fix adds one name-length test: 201).
 
 ## Cases (tester, App shell level)
 | Case | AC | Result |

@@ -1,9 +1,15 @@
+import { readFileSync } from 'node:fs'
+import Ajv2020 from 'ajv/dist/2020'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Inspector } from './Inspector'
 import { useFluidStore } from '../store'
-import type { CoilNode } from '../model/serialize'
+import { serialize, type CoilNode } from '../model/serialize'
+
+const validateSchema = new Ajv2020({ strict: true, allErrors: true }).compile(
+  JSON.parse(readFileSync(`${process.cwd()}/../schema/system-description.v1.schema.json`, 'utf8')),
+)
 
 function coil(id: string): CoilNode {
   const n = useFluidStore.getState().nodes.find((x) => x.id === id)
@@ -34,6 +40,26 @@ describe('Inspector', () => {
     expect(screen.getByTestId('inspector-id')).toHaveTextContent(coilId)
     await user.type(screen.getByLabelText('Name'), 'AHU')
     expect(coil(coilId).data.name).toBe('AHU')
+  })
+
+  it('never stores a name longer than 64 characters and stays schema-valid', async () => {
+    const user = userEvent.setup()
+    act(() => useFluidStore.getState().select(coilId))
+    render(<Inspector />)
+    const input = screen.getByLabelText('Name')
+    expect(input).toHaveAttribute('maxlength', '64')
+    await user.clear(input)
+    await user.click(input)
+    await user.paste('a'.repeat(65))
+    expect(Array.from(coil(coilId).data.name)).toHaveLength(64)
+    // the onChange clamp holds even if maxLength is bypassed
+    fireEvent.change(input, { target: { value: 'b'.repeat(65) } })
+    expect(Array.from(coil(coilId).data.name)).toHaveLength(64)
+    // code points, not UTF-16 units
+    fireEvent.change(input, { target: { value: '😀'.repeat(65) } })
+    expect(Array.from(coil(coilId).data.name)).toHaveLength(64)
+    const doc = serialize(useFluidStore.getState().nodes, useFluidStore.getState().edges)
+    expect(validateSchema(doc), JSON.stringify(validateSchema.errors)).toBe(true)
   })
 
   it('commits a valid value and clears the invalid entry once fixed', async () => {

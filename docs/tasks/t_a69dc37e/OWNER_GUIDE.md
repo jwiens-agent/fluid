@@ -7,11 +7,11 @@ The right-hand side panel now works. **Inspector** shows the selected object's i
 ```
 cd ui && npm ci && npm run dev
 ```
-Open the printed URL. Because the canvas (T9) is a separate task, you can't add components from the UI until T9 is merged. Until then, `npm test` is the check (200 tests, 14 files).
+Open the printed URL. Because the canvas (T9) is a separate task, you can't add components from the UI until T9 is merged. Until then, `npm test` is the check (201 tests, 14 files).
 
 ## Manual checks (once T9 is merged)
-1. Add a coil, click it: Inspector shows id `coil-1`, Load 10000, dT 20, mode heating. 
-2. Type `0` in Load: red "Must be greater than 0.", value not saved. Type `15000`: message disappears. 
+1. Add a coil, click it: Inspector shows id `coil-1`, Load 10000, dT 20, mode heating.
+2. Type `0` in Load: red "Must be greater than 0.", value not saved. Type `15000`: message disappears.
 3. JSON tab: shows load 15000, and changes as you edit/move/connect. Copy puts it on the clipboard.
 4. Boiler supply `300`: error "Must be between 32 and 250 F."
 5. Click empty canvas: hint appears.
@@ -22,6 +22,9 @@ Open the printed URL. Because the canvas (T9) is a separate task, you can't add 
 3. `ui/src/json/JsonView.tsx`: `serialize()` pretty-print and Copy.
 4. `ui/src/inspector/*.test.ts(x)`, `ui/src/json/JsonView.test.tsx`: tests.
 5. `ui/src/App.test.tsx`: placeholder assertions updated.
+
+## Round 1 fix
+The Name field now stops at 64 characters (`NAME_MAX_LENGTH` in `inspector/validation.ts`, `maxLength` on the input, plus a code-point clamp before `rename()`), so a saved drawing always passes the v1 schema.
 
 ## Known limits
 - Not checked in a real browser (needs T9 canvas). Inspector results/issues sections arrive in T12.

@@ -7,6 +7,13 @@ export type NumericField = 'supply_temp_f' | 'load_btu_hr' | 'dt_f'
 
 export const SUPPLY_TEMP_MIN_F = 32
 export const SUPPLY_TEMP_MAX_F = 250
+/** Schema limit on `name`, counted in code points (schema maxLength). */
+export const NAME_MAX_LENGTH = 64
+
+/** Clamp a name to NAME_MAX_LENGTH code points. */
+export function clampName(value: string): string {
+  return Array.from(value).slice(0, NAME_MAX_LENGTH).join('')
+}
 
 export type FieldResult = { ok: true; value: number } | { ok: false; message: string }
 

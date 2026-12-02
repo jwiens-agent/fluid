@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react'
 import { useFluidStore } from '../store'
 import type { CoilMode } from '../model/schema'
 import './inspector.css'
-import { fieldKey, validateField, type NumericField } from './validation'
+import { NAME_MAX_LENGTH, clampName, fieldKey, validateField, type NumericField } from './validation'
 
 interface NumberFieldProps {
   objectId: string
@@ -92,7 +92,8 @@ function Details({ id }: { id: string }) {
           id="inspector-name"
           type="text"
           value={name}
-          onChange={(e) => rename(id, e.target.value)}
+          maxLength={NAME_MAX_LENGTH}
+          onChange={(e) => rename(id, clampName(e.target.value))}
         />
       </div>
       {node && (node.type === 'boiler' || node.type === 'chiller') && (

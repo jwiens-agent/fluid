@@ -6,7 +6,7 @@ cd ui
 npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint/typecheck clean, **200 tests pass in 14 files** (41 dev-new + 3 tester integration tests: validation 25, Inspector 13, JsonView 3), build succeeds.
+Expected: lint/typecheck clean, **201 tests pass in 14 files** (42 dev-new + 3 tester integration tests: validation 25, Inspector 14, JsonView 3), build succeeds.
 
 ## Automated cases
 | Case | Input | Expected | AC |
@@ -16,6 +16,7 @@ Expected: lint/typecheck clean, **200 tests pass in 14 files** (41 dev-new + 3 t
 | Inspector fix | after clearing Load type `25000` | message gone, `invalidFields` `{}`, store load 25000 | AC2 |
 | Supply temp | boiler, `300` then `200` | error "between 32 and 250 F", then committed 200 | AC2 |
 | Name / mode | type name `AHU`; select `cooling` | committed to store | AC2 |
+| Name length | paste 65 characters (also 65 emoji) into Name | input has `maxlength=64`; stored name has 64 code points; `serialize()` passes the v1 schema (ajv) | AC2 / schema contract |
 | Empty selection | nothing selected | text "Select a component, junction or pipe to edit it." | hint |
 | Stale entry | invalid field, then select another object | `invalidFields` becomes `{}` | AC2 |
 | JsonView | store actions: add, edit params, connect, rename, delete | `<pre>` text equals `JSON.stringify(serialize(nodes,edges),null,2)` after each | AC3 |
