@@ -7,7 +7,7 @@ import {
   WARNING_CODES,
   type CalculationResult,
   type PipeEnd,
-  type Position,
+  type GridPoint,
   type SystemDescription,
 } from './schema'
 import type { SystemDescription as SystemDescriptionV1 } from './schemaV1'
@@ -53,7 +53,7 @@ const validateResult = compile(resultSchema)
 // ------------------------------------------------------------ G1-G3 helper
 
 /** Anchor of a pipe end: component `in` = (x-2, y), `out` = (x+2, y), junction = position. */
-function anchorOf(doc: SystemDescription, end: PipeEnd): Position {
+function anchorOf(doc: SystemDescription, end: PipeEnd): GridPoint {
   const comp = doc.components.find((c) => c.id === end.id)
   if (comp) {
     const dx = end.port === 'in' ? -2 : 2
@@ -331,7 +331,7 @@ describe('migrated valid fixtures follow the PLAN 14.5 rules', () => {
 
   it('ac5-bent has routes with at least three bends and colours', () => {
     const d = fixture('valid', 'ac5-bent.json') as SystemDescription
-    const bends = (r: Position[]) => r.length - 2
+    const bends = (r: GridPoint[]) => r.length - 2
     expect(d.pipes.filter((p) => bends(p.route) >= 3).length).toBeGreaterThanOrEqual(4)
     expect(d.components.some((c) => c.color)).toBe(true)
     expect(d.pipes.some((p) => p.color)).toBe(true)
@@ -354,7 +354,7 @@ describe('geometry invariants G1-G3 (AC2)', () => {
 
   it('the helper detects each kind of violation', () => {
     const base = fixture('valid', 'single-loop.json') as SystemDescription
-    const withRoute = (route: Position[]) => {
+    const withRoute = (route: GridPoint[]) => {
       const d = clone(base)
       d.pipes[0].route = route
       return geometryProblems(d)

@@ -16,7 +16,6 @@ npm ci
 ## Full suite
 
 ```
-cd ui
 npm run lint && npm run typecheck && npm test && npm run build
 ```
 
@@ -60,3 +59,7 @@ Install Playwright and headless Chromium in `/tmp`, never in the repo. Run `cd u
 ## Known limit
 
 The engine fixtures (`engine-invalid`, and "valid calculates to ok") cannot be run against the engine yet: the engine accepts v2 only after P2-T2/P2-T3. P2-T2 and P2-T3 own those checks.
+
+## Round 1 fix checks (GridPoint)
+
+From the repo root: `grep -n "GridPoint" ui/src/model/schema.ts` shows the exported `GridPoint` used by `position` and `route`; `grep -n "Position" ui/src/model/schema.ts` prints nothing; `grep -n "export interface Position" ui/src/model/schemaV1.ts` finds the pixel-space type. Expected: the full suite still reports 23 files / 443 tests, and the v1 smoke above is unchanged.

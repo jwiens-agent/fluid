@@ -5,7 +5,13 @@
  * (`docs/SCHEMA.md`, "Version 1"). Result and issue types are shared and
  * come from `schema.ts`. Phase 2 (P2-T5) migrates v1 documents to v2.
  */
-import type { CoilParameters, Position, SourceParameters } from './schema'
+import type { CoilParameters, SourceParameters } from './schema'
+
+/** A canvas point in pixels. */
+export interface Position {
+  x: number
+  y: number
+}
 
 /** The schema version of a v1 request. */
 export type SchemaVersion = 1

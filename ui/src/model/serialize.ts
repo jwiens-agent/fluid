@@ -6,7 +6,8 @@
  */
 import type { Edge, Node } from '@xyflow/react'
 import { GRID } from './defaults'
-import type { CoilParameters, Position, SourceParameters } from './schema'
+import type { CoilParameters, SourceParameters } from './schema'
+import type { Position } from './schemaV1'
 import {
   SCHEMA_VERSION,
   type Component,

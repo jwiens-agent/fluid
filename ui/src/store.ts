@@ -18,10 +18,9 @@ import type {
   CalculationResult,
   CoilParameters,
   ComponentType,
-  Position,
   SourceParameters,
 } from './model/schema'
-import type { SystemDescription } from './model/schemaV1'
+import type { Position, SystemDescription } from './model/schemaV1'
 import {
   deserialize,
   snapPosition,

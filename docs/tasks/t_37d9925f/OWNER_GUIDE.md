@@ -35,8 +35,9 @@ npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-You should see 443 tests pass in 23 files (93 of them are new, in
-`src/model/schema.v2.test.ts`). To see the app is unchanged: `npm run dev`, open
+You should see 443 tests pass in 23 files (148 of them are new: 93 in
+`src/model/schema.v2.test.ts` and 55 independent tester tests in
+`src/model/schema.v2.tester.test.ts`). To see the app is unchanged: `npm run dev`, open
 the printed address, and use it as before (add a boiler and a coil, connect
 them, look at the JSON view). It shows `"version": 1`.
 
@@ -55,10 +56,10 @@ them, look at the JSON view). It shows `"version": 1`.
 2. `schema/system-description.v2.schema.json`: the request, machine-readable.
 3. `schema/calculation-result.v2.schema.json`: the result, with `direction` and the 23 error codes.
 4. `schema/examples/v2/`: the sample files (8 valid, 6 engine-invalid, 8 invalid, 2 results).
-5. `ui/src/model/schema.ts`: the version 2 TypeScript types and code lists.
-6. `ui/src/model/schemaV1.ts`: the old version 1 request types, moved out unchanged.
-7. `ui/src/model/schema.v2.test.ts`: checks fixtures against the schemas, the geometry rules, the code lists and that SCHEMA.md mentions everything.
-8. Small import edits in `ui/src/**` (v1 request types now come from `schemaV1`), and four test lines that now say `version: 2` / `direction` in result objects to satisfy the new result types.
+5. `ui/src/model/schema.ts`: the version 2 TypeScript types and code lists, including `GridPoint` (integer grid coordinates used for v2 `position` and `route`).
+6. `ui/src/model/schemaV1.ts`: the old version 1 request types, moved out unchanged, plus the pixel-space `Position` type (v1 only).
+7. `ui/src/model/schema.v2.test.ts` (and the tester's `schema.v2.tester.test.ts`): checks fixtures against the schemas, the geometry rules, the code lists and that SCHEMA.md mentions everything.
+8. Small import edits in `ui/src/**` (v1 request types and pixel `Position` now come from `schemaV1`), and four test lines that now say `version: 2` / `direction` in result objects to satisfy the new result types.
 
 ## Known limits and not tested
 

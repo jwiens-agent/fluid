@@ -18,11 +18,11 @@ export type CoilMode = 'heating' | 'cooling'
 export type PortName = 'in' | 'out'
 
 /**
- * A point. In a v2 request every coordinate is an integer grid coordinate
- * (1 unit = 20 px, between -1,000,000 and 1,000,000). A component's position
- * is the centre of its 4x2-cell box; a junction's is its grid point.
+ * A point in integer grid coordinates, 1 unit = 20 px, −1,000,000…1,000,000.
+ * A component's position is the centre of its 4x2-cell box; a junction's is
+ * its grid point.
  */
-export interface Position {
+export interface GridPoint {
   x: number
   y: number
 }
@@ -49,7 +49,7 @@ interface ObjectBase {
   /** Optional display label, up to 64 characters. */
   name?: string
   /** Grid point (components: box centre). */
-  position: Position
+  position: GridPoint
 }
 
 interface ComponentBase extends ObjectBase {
@@ -94,7 +94,7 @@ export interface Pipe {
   a?: PipeEnd
   b?: PipeEnd
   /** Grid points from end `a` to end `b`, both ends included. At least 2. */
-  route: Position[]
+  route: GridPoint[]
 }
 
 /** The v2 request document sent to the engine. */
