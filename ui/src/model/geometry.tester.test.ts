@@ -149,11 +149,6 @@ describe('tester: G2 normalization edge cases', () => {
 
 describe('tester: G1-G3 through parseDrawing', () => {
   const base = () => structuredClone(load('schema/examples/v2/valid/single-loop.json'))
-  const withRoute = (route: P[]) => {
-    const d = base()
-    d.pipes[0].route = route
-    return d
-  }
   it('diagonal is refused (G1)', () => {
     const d = base()
     const r = d.pipes[0].route
@@ -197,8 +192,9 @@ describe('tester: G1-G3 through parseDrawing', () => {
       expect(out.doc.pipes[0].route).toEqual([a, b])
     }
   })
-  it('route with one point is refused or detoured, never accepted raw', () => {
-    const out: any = parseDrawing(withRoute(R([0, 0])))
-    if (out.ok) expect(out.doc.pipes[0].route.length).toBeGreaterThanOrEqual(2)
+  it('a fully open pipe with a one-point route is refused by the schema', () => {
+    const out: any = parseDrawing({ version: 2, components: [], nodes: [], pipes: [{ id: 'P1', route: [P(0, 0)] }] })
+    expect(out.ok).toBe(false)
+    expect(out.message).toMatch(/route/)
   })
 })

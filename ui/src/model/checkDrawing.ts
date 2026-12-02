@@ -82,9 +82,15 @@ function checkV2(input: SystemDescription): { ok: true; doc: SystemDescription }
       }
     }
 
-    // G1: every segment horizontal or vertical (repeated points are removed by normalizing).
+    // G1: every segment non-zero and horizontal or vertical.
     const r = pipe.route
     for (let i = 1; i < r.length; i++) {
+      if (r[i].x === r[i - 1].x && r[i].y === r[i - 1].y) {
+        return {
+          ok: false,
+          message: `Pipe ${pipe.id}'s route repeats the point ${fmtPoint(r[i])}. Every segment must have non-zero length.`,
+        }
+      }
       if (r[i].x !== r[i - 1].x && r[i].y !== r[i - 1].y) {
         return {
           ok: false,
@@ -118,7 +124,31 @@ function checkV2(input: SystemDescription): { ok: true; doc: SystemDescription }
     // G2: normalize. Ends are kept, so G3 still holds.
     pipe.route = normalizeRoute(r)
   }
-  return { ok: true, doc }
+  return finalCheck(doc)
+}
+
+const RANGE = 'grid coordinates must be within -1,000,000 to 1,000,000'
+
+/** Name the object an ajv error points at, or null when it does not identify one. */
+function describeError(doc: SystemDescription, e: ErrorObject): string | null {
+  const m = /^\/(components|nodes|pipes)\/(\d+)(\/.*)?$/.exec(e.instancePath)
+  if (!m) return null
+  const obj = doc[m[1] as 'components' | 'nodes' | 'pipes'][Number(m[2])]
+  if (!obj) return null
+  if (m[1] === 'pipes') return `Pipe ${obj.id}'s route goes outside the drawing area (${RANGE}). Nothing was moved or clamped.`
+  const what = m[1] === 'nodes' ? 'Junction' : 'Component'
+  return `${what} ${obj.id} is outside the drawing area (${RANGE}).`
+}
+
+/** The final document must satisfy the v2 schema, or it could not be reopened (PLAN 16.15). */
+function finalCheck(doc: SystemDescription): { ok: true; doc: SystemDescription } | { ok: false; message: string } {
+  if (validateV2(doc)) return { ok: true, doc }
+  const errors = validateV2.errors ?? []
+  for (const e of errors) {
+    const m = describeError(doc, e)
+    if (m) return { ok: false, message: m }
+  }
+  return { ok: false, message: schemaMessage(errors) }
 }
 
 /** Validate and load a drawing. v1 documents are migrated (`migrated: true`). */

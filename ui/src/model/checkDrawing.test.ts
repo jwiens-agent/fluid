@@ -192,9 +192,11 @@ describe('parseDrawing: G2 normalization', () => {
     const r = parseDrawing(withRoute([{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 0, y: 0 }]))
     expect(routeOf(r)).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }, { x: 0, y: 0 }])
   })
-  it('repeated points are removed, not refused', () => {
-    const r = parseDrawing(withRoute([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 4 }]))
-    expect(routeOf(r)).toEqual([{ x: 0, y: 0 }, { x: 0, y: 4 }])
+  it('a repeated point is a G1 refusal naming the pipe and the point', () => {
+    const m = bad(withRoute([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 2, y: 0 }]))
+    expect(m).toContain('P9')
+    expect(m).toContain('(0, 0)')
+    expect(m).toMatch(/non-zero length/)
   })
   it('normalizing keeps a connected end on its anchor (G3 still holds)', () => {
     const d = small()
@@ -220,4 +222,45 @@ describe('parseDrawing: v1 problems', () => {
     v1.components[0].parameters.supply_temp_f = 999
     expect(bad(v1)).toMatch(/does not match the file format/)
   })
+})
+
+describe('parseDrawing: never returns a document that fails the v2 schema', () => {
+  const open = (route: { x: number; y: number }[]): SystemDescription => ({
+    version: 2, components: [], nodes: [], pipes: [{ id: 'P1', route }],
+  })
+  it('(a) a v1 junction at px (20000020, 0) is refused, naming J1', () => {
+    const v1 = clone(read('valid/single-loop.json')) as { nodes: unknown[] }
+    v1.nodes = [{ id: 'J1', position: { x: 20000020, y: 0 } }]
+    expect(bad(v1)).toMatch(/Junction J1/)
+  })
+  it('(b) a v1 component in range whose port anchor is out of range is refused', () => {
+    const v1 = clone(read('valid/single-loop.json')) as { components: { position: { x: number; y: number } }[] }
+    v1.components[0].position = { x: 19999960, y: 200 }
+    const m = bad(v1)
+    expect(m).toMatch(/P\d|B1/)
+    expect(m).toMatch(/outside the drawing area/)
+  })
+  it('(c) a detour that leaves the grid range is refused, naming P1', () => {
+    const m = bad(open([{ x: 1000000, y: 0 }, { x: 999999, y: 0 }, { x: 1000000, y: 0 }]))
+    expect(m).toContain('P1')
+    expect(m).toMatch(/outside the drawing area/)
+  })
+  it('(d) the same shape inside the range is accepted with an in-range detour', () => {
+    const r = parseDrawing(open([{ x: 999998, y: 0 }, { x: 999997, y: 0 }, { x: 999998, y: 0 }]))
+    expect(r.ok).toBe(true)
+  })
+  for (const dir of ['v2/valid', 'v2/engine-invalid', 'valid']) {
+    for (const name of names(dir)) {
+      it(`(e) save→open round trip of ${dir}/${name} is exact`, () => {
+        const first = parseDrawing(read(`${dir}/${name}`))
+        if ('message' in first) throw new Error(first.message)
+        const again = parseDrawing(JSON.parse(JSON.stringify(first.doc)))
+        expect(again.ok).toBe(true)
+        if (again.ok) {
+          expect(again.migrated).toBe(false)
+          expect(again.doc).toEqual(first.doc)
+        }
+      })
+    }
+  }
 })

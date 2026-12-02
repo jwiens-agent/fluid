@@ -16,12 +16,12 @@ cd ui
 npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: everything passes, 546 tests in 26 files (443 before, 103 new). There is no visible change in the app yet; these modules are used by later cards.
+Expected: everything passes, 614 tests in 27 files (443 before, 127 new from the developer, 44 new from the tester). There is no visible change in the app yet; these modules are used by later cards.
 
 ## Manual checks
 1. `npx vitest run src/model/migrate.test.ts` shows 13 passing tests. Six of them compare each old example file with its hand-written new version; they match exactly.
 2. `npx vitest run src/model/geometry.test.ts` shows 37 passing. The "crossings" group covers plus, T-touch, shared junction, self-crossing and overlap.
-3. `npx vitest run src/model/checkDrawing.test.ts` shows 53 passing. Look at the "refusals name the object" group for the readable messages.
+3. `npx vitest run src/model/checkDrawing.test.ts` shows 77 passing. Look at the "refusals name the object" group for the readable messages.
 4. Optional: in a scratch test, call `parseDrawing` on `schema/examples/valid/single-loop.json` (old format): you get `migrated: true`.
 
 ## Files worth reading, in order
@@ -35,3 +35,9 @@ Expected: everything passes, 546 tests in 26 files (443 before, 103 new). There 
 - The repo does not use TypeScript strict mode, so code reading a `parseDrawing` result must test `'message' in result` rather than `result.ok`.
 - `schema.v2.test.ts` keeps its own geometry helper for now.
 - CI (including the macOS and Windows jobs) is run on the pushed head; see the PR.
+
+## Round 1 fix (architect decision on the PR)
+
+- A route that repeats a point (a zero-length segment) is now refused, naming the pipe and the point. Editors still remove repeats internally.
+- `parseDrawing` now validates the final document against the v2 schema on every path. A drawing whose coordinates leave ±1,000,000 grid cells (after migration or after the default detour) is refused with a message naming the junction, component or pipe. Nothing is clamped or moved.
+- New tests: the five regression cases (a)-(e) plus a save→open round trip for every valid fixture.

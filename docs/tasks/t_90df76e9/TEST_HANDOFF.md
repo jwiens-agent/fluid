@@ -12,7 +12,7 @@ npm ci
 ```
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint and typecheck clean, build succeeds, **546 tests pass in 26 files** (443 existing + 103 new: geometry 37, migrate 13, checkDrawing 53).
+Expected: lint and typecheck clean, build succeeds, **614 tests pass in 27 files** (443 existing + 127 developer: geometry 37, migrate 13, checkDrawing 77 + 44 tester in geometry.tester.test.ts).
 
 Single files: `npx vitest run src/model/geometry.test.ts` (37), `migrate.test.ts` (13), `checkDrawing.test.ts` (53).
 
@@ -42,3 +42,8 @@ Single files: `npx vitest run src/model/geometry.test.ts` (37), `migrate.test.ts
 
 ## Known limits
 `schema.v2.test.ts` still uses its own G1-G3 helper (not in my Files list); swapping it for `checkDrawing` is for a later card.
+
+## Round 1 fix: extra cases
+- `checkDrawing.test.ts` "a repeated point is a G1 refusal": route (0,0),(0,0),(2,0) is refused; message contains `P9`, `(0, 0)`, `non-zero length`.
+- Group "never returns a document that fails the v2 schema": (a) v1 junction px (20000020,0) refused naming J1; (b) v1 component with out-of-range port anchor refused; (c) v2 route (1000000,0)→(999999,0)→(1000000,0) refused naming P1; (d) the same shape at 999998 accepted; (e) save→open round trip exact for every v2/valid, v2/engine-invalid and v1 valid fixture.
+- Tester suite: the one-point-route test now asserts schema refusal. Full suite: 614 tests in 27 files.
