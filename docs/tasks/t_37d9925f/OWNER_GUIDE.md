@@ -35,7 +35,7 @@ npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-You should see 388 tests pass in 22 files (93 of them are new, in
+You should see 443 tests pass in 23 files (93 of them are new, in
 `src/model/schema.v2.test.ts`). To see the app is unchanged: `npm run dev`, open
 the printed address, and use it as before (add a boiler and a coil, connect
 them, look at the JSON view). It shows `"version": 1`.

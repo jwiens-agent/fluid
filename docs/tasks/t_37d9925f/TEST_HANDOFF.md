@@ -21,7 +21,7 @@ npm run lint && npm run typecheck && npm test && npm run build
 ```
 
 Expected: lint and typecheck print no errors; `npm test` ends with
-`Test Files  22 passed (22)` and `Tests  388 passed (388)`, of which
+`Test Files  23 passed (23)` and `Tests  443 passed (443)` (includes the tester's 55 in `schema.v2.tester.test.ts`), of which
 `src/model/schema.v2.test.ts` is 93 tests; build prints `built in ...`.
 Engine tests are unchanged (no engine files in the diff: `git diff --stat main...HEAD -- engine` is empty).
 
