@@ -1,29 +1,28 @@
 /**
  * `usePersistence` hook: autosave/load behaviour against localStorage key
- * `fluid.drawing.v1` (section 6 of `docs/PLAN.md`).
+ * `fluid.drawing.v2` (PLAN 16.15, P2-T9).
  *
- * - On start the stored drawing is parsed, validated against the shared
- *   JSON Schema with ajv, and loaded through `loadDocument`.
- * - Unparseable, schema-invalid or other-version data starts an empty
- *   drawing, raises a dismissible notice, and leaves the stored value
- *   untouched until the user edits.
- * - Every document change (not selection) is saved, debounced 500 ms.
+ * - On start the stored drawing goes through `parseDrawing` (schema, ids,
+ *   geometry; a v1 document is migrated) and is installed with
+ *   `resetDocument`, which empties the history. Loading never writes.
+ * - Unreadable or invalid data starts an empty drawing, raises a dismissible
+ *   notice, and leaves the stored value untouched until the user edits.
+ * - Every document change (not selection) is saved as `JSON.stringify(doc)`,
+ *   debounced 500 ms, and flushed on `pagehide`.
+ *
+ * The `fluid.drawing.v1` fallback and file open/save come in P2-T16.
  */
-import Ajv2020 from 'ajv/dist/2020'
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import schema from '../../../schema/system-description.v1.schema.json'
-import type { SystemDescription } from '../model/schemaV1'
-import { serialize } from '../model/serialize'
-import { useFluidStore } from '../store'
+import { parseDrawing } from '../model/checkDrawing'
+import type { SystemDescription } from '../model/schema'
+import { EMPTY_DOC, useFluidStore } from '../store'
 
-export const STORAGE_KEY = 'fluid.drawing.v1'
+export const STORAGE_KEY = 'fluid.drawing.v2'
 export const AUTOSAVE_DEBOUNCE_MS = 500
 
 export const CORRUPTED_MESSAGE =
   'The saved drawing could not be read, so the app started with an empty drawing. The saved data is kept until you make an edit.'
-
-const validate = new Ajv2020({ strict: true, allErrors: true }).compile(schema as object)
 
 /** Notice state, shown by `DrawingMenu`. */
 export const useStorageNotice = create<{
@@ -51,13 +50,12 @@ export function readStoredDrawing(): LoadResult {
   } catch {
     return { status: 'corrupted' }
   }
-  if (!validate(parsed)) return { status: 'corrupted' }
-  return { status: 'loaded', doc: parsed as unknown as SystemDescription }
+  const r = parseDrawing(parsed)
+  return r.ok ? { status: 'loaded', doc: r.doc } : { status: 'corrupted' }
 }
 
 function currentJson(): string {
-  const { nodes, edges } = useFluidStore.getState()
-  return JSON.stringify(serialize(nodes, edges))
+  return JSON.stringify(useFluidStore.getState().doc)
 }
 
 /** Write the current drawing now. Returns false if the write failed. */
@@ -80,8 +78,7 @@ export function cancelPendingSave(): void {
 export function usePersistence(): void {
   useEffect(() => {
     const loaded = readStoredDrawing()
-    if (loaded.status === 'loaded') useFluidStore.getState().loadDocument(loaded.doc)
-    else useFluidStore.getState().clearDrawing()
+    useFluidStore.getState().resetDocument(loaded.status === 'loaded' ? loaded.doc : EMPTY_DOC)
     useStorageNotice.getState().setCorrupted(loaded.status === 'corrupted')
 
     let lastJson = currentJson()
@@ -100,9 +97,9 @@ export function usePersistence(): void {
     }
 
     const unsubscribe = useFluidStore.subscribe((s, prev) => {
-      if (s.nodes === prev.nodes && s.edges === prev.edges) return
-      const json = currentJson()
-      if (json === lastJson) return // selection or calc-only change
+      if (s.doc === prev.doc) return
+      const json = JSON.stringify(s.doc)
+      if (json === lastJson) return // nothing new to save
       lastJson = json
       if (timer !== null) clearTimeout(timer)
       timer = setTimeout(() => {

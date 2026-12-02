@@ -93,7 +93,9 @@ $env:FLUID_API_URL="http://127.0.0.1:9000"; npm.cmd run dev
 In Windows `cmd`, put `set FLUID_ADDR=127.0.0.1:9000` on its own line first.
 
 Your drawing is saved automatically in the browser (`localStorage`, key
-`fluid.drawing.v1`). **New drawing** in the toolbar clears it.
+`fluid.drawing.v2`). **New drawing** in the toolbar clears it. (Phase 2 work in
+progress: `main` is not owner-usable until wave 5 of `docs/PLAN.md` lands. Keep
+using `release/v1` until then.)
 
 ## Tests and lint (same as CI)
 

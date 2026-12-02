@@ -1,10 +1,12 @@
 /**
  * `Palette.tsx`: click Boiler / Chiller / Coil / Junction to add one at the
- * snapped centre of the visible viewport (section 6 of `docs/PLAN.md`).
+ * centre of the visible viewport (PLAN 16.2). P2-T9 keeps the v1 "add at
+ * viewport centre" behaviour through `addObject`; P2-T11 replaces it with
+ * pointer placement and the Pipe tool.
  */
-import { useFluidStore } from '../store'
 import type { ComponentType } from '../model/schema'
-import { freePosition, viewportCenter } from './viewport'
+import { useFluidStore } from '../store'
+import { freeGridPoint, viewportCentreGrid } from './viewport'
 import './canvas.css'
 
 const ITEMS: { kind: ComponentType | 'junction'; label: string }[] = [
@@ -17,12 +19,8 @@ const ITEMS: { kind: ComponentType | 'junction'; label: string }[] = [
 export function Palette() {
   const add = (kind: ComponentType | 'junction') => {
     const s = useFluidStore.getState()
-    const c = viewportCenter()
-    // Components are positioned by their top-left corner (80x40); centre them.
-    const centre = kind === 'junction' ? c : { x: c.x - 40, y: c.y - 20 }
-    const pos = freePosition(centre, s.nodes.map((n) => n.position))
-    if (kind === 'junction') s.addJunction(pos)
-    else s.addComponent(kind, pos)
+    const taken = [...s.doc.components, ...s.doc.nodes].map((o) => o.position)
+    s.addObject(kind, freeGridPoint(viewportCentreGrid(), taken))
   }
   return (
     <nav className="palette" aria-label="Palette">

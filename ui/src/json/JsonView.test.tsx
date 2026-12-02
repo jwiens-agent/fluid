@@ -1,54 +1,78 @@
+// P2-T9 AC4: the JSON view is `doc` and updates live.
+import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { JsonView } from './JsonView'
-import { serialize } from '../model/serialize'
-import { useFluidStore } from '../store'
+import { parseDrawing } from '../model/checkDrawing'
+import { EMPTY_DOC, useFluidStore } from '../store'
 
-function expected(): string {
-  const { nodes, edges } = useFluidStore.getState()
-  return JSON.stringify(serialize(nodes, edges), null, 2)
-}
+const st = () => useFluidStore.getState()
+const expected = () => JSON.stringify(st().doc, null, 2)
+const shown = () => screen.getByTestId('json-output').textContent
 
 beforeEach(() => {
-  useFluidStore.getState().clearDrawing()
+  st().resetDocument(EMPTY_DOC)
 })
 
 describe('JsonView', () => {
-  it('renders serialize() of an empty drawing', () => {
+  it('renders the v2 document of an empty drawing', () => {
     render(<JsonView />)
-    expect(screen.getByTestId('json-output').textContent).toBe(expected())
+    expect(shown()).toBe(expected())
+    expect(JSON.parse(shown()!)).toEqual({ version: 2, components: [], nodes: [], pipes: [] })
   })
 
-  it('renders the store state and updates after store actions', () => {
-    const s = useFluidStore.getState()
-    const boiler = s.addComponent('boiler', { x: 0, y: 0 })
-    const coil = s.addComponent('coil', { x: 200, y: 0 })
+  it('renders exactly doc, including routes, colours and open ends', () => {
+    const r = parseDrawing(
+      JSON.parse(readFileSync(`${process.cwd()}/../schema/examples/v2/valid/ac5-bent.json`, 'utf8')),
+    )
+    if ('message' in r) throw new Error(r.message)
+    st().resetDocument(r.doc)
     render(<JsonView />)
-    expect(screen.getByTestId('json-output').textContent).toBe(expected())
+    expect(shown()).toBe(JSON.stringify(r.doc, null, 2))
+    expect(shown()).toContain('"route"')
+    expect(shown()).toContain('"color": "#e5484d"')
+  })
+
+  it('updates live after store actions, undo and redo', () => {
+    const boiler = st().addObject('boiler', { x: 5, y: 5 })
+    const coil = st().addObject('coil', { x: 25, y: 5 })
+    render(<JsonView />)
+    expect(shown()).toBe(expected())
+    act(() => st().updateParameters(coil, { load_btu_hr: 42000 }))
+    expect(shown()).toContain('42000')
+    expect(shown()).toBe(expected())
     act(() => {
-      useFluidStore.getState().updateParameters(coil, { load_btu_hr: 42000 })
+      st().rename(coil, 'AHU-1')
+      st().setColor([boiler], '#8e4ec6')
     })
-    expect(screen.getByTestId('json-output').textContent).toContain('42000')
-    expect(screen.getByTestId('json-output').textContent).toBe(expected())
+    expect(shown()).toContain('AHU-1')
+    expect(shown()).toContain('#8e4ec6')
+    expect(shown()).toBe(expected())
+    act(() => st().undo())
+    expect(shown()).not.toContain('#8e4ec6')
+    expect(shown()).toBe(expected())
+    act(() => st().redo())
+    expect(shown()).toContain('#8e4ec6')
     act(() => {
-      useFluidStore.getState().onConnect({
-        source: boiler,
-        target: coil,
-        sourceHandle: 'out',
-        targetHandle: 'in',
-      })
-      useFluidStore.getState().rename(coil, 'AHU-1')
+      st().setSelection([coil])
+      st().deleteSelection()
     })
-    expect(screen.getByTestId('json-output').textContent).toContain('AHU-1')
-    expect(screen.getByTestId('json-output').textContent).toBe(expected())
-    act(() => useFluidStore.getState().deleteObject(coil))
-    expect(screen.getByTestId('json-output').textContent).toBe(expected())
+    expect(shown()).toBe(expected())
+    expect(shown()).not.toContain('AHU-1')
+  })
+
+  it('does not change for selection-only actions', () => {
+    st().addObject('boiler', { x: 5, y: 5 })
+    render(<JsonView />)
+    const before = shown()
+    act(() => st().select('B1'))
+    expect(shown()).toBe(before)
   })
 
   it('copies the JSON text', async () => {
     const user = userEvent.setup()
-    useFluidStore.getState().addComponent('chiller', { x: 0, y: 0 })
+    st().addObject('chiller', { x: 0, y: 0 })
     render(<JsonView />)
     const spy = vi.spyOn(navigator.clipboard, 'writeText')
     await user.click(screen.getByRole('button', { name: 'Copy' }))

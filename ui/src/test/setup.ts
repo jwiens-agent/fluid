@@ -35,3 +35,19 @@ if (typeof globalThis.DOMMatrixReadOnly === 'undefined') {
   globalThis.DOMMatrixReadOnly =
     DOMMatrixReadOnlyMock as unknown as typeof DOMMatrixReadOnly;
 }
+
+// jsdom has no PointerEvent, so Testing Library falls back to a plain Event
+// and drops `button`, `clientX`, `ctrlKey` and the other init fields. The
+// canvas dispatcher reads them, so tests need a real MouseEvent subclass.
+if (typeof globalThis.PointerEvent === 'undefined') {
+  class PointerEventMock extends MouseEvent {
+    pointerId: number;
+    pointerType: string;
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init);
+      this.pointerId = init.pointerId ?? 1;
+      this.pointerType = init.pointerType ?? 'mouse';
+    }
+  }
+  globalThis.PointerEvent = PointerEventMock as unknown as typeof PointerEvent;
+}

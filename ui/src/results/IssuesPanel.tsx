@@ -25,9 +25,11 @@ export function orderIssues(errors: Issue[], warnings: Issue[]): Row[] {
 export function IssuesPanel() {
   const result = useFluidStore((s) => s.result)
   const select = useFluidStore((s) => s.select)
-  const nodes = useFluidStore((s) => s.nodes)
-  const edges = useFluidStore((s) => s.edges)
-  const exists = (id: string) => nodes.some((n) => n.id === id) || edges.some((e) => e.id === id)
+  const doc = useFluidStore((s) => s.doc)
+  const exists = (id: string) =>
+    doc.components.some((c) => c.id === id) ||
+    doc.nodes.some((n) => n.id === id) ||
+    doc.pipes.some((p) => p.id === id)
 
   if (!result) {
     return <div className="issues-panel issues-empty">No calculation yet. Press Calculate.</div>
