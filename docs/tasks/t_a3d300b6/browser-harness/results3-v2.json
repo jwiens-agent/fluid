@@ -1,0 +1,62 @@
+[
+ [
+  "v2 P2-5 100 arrows junction-alone @k=0.50 sel=J1",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowLeft:-1,0\":18,\"ArrowUp:0,-1\":29,\"ArrowDown:0,1\":27,\"ArrowRight:1,0\":26}"
+ ],
+ [
+  "v2 P2-5 100 arrows component-alone @k=0.50 sel=B1",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowLeft:-1,0\":28,\"ArrowRight:1,0\":27,\"ArrowDown:0,1\":19,\"ArrowUp:0,-1\":26}"
+ ],
+ [
+  "v2 P2-5 100 arrows junctions-multi @k=0.50 sel=J1+J2+J3",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowLeft:-1,0\":66,\"ArrowRight:1,0\":90,\"ArrowDown:0,1\":69,\"ArrowUp:0,-1\":75}"
+ ],
+ [
+  "v2 P2-5 100 arrows mixed @k=0.50 sel=B1+C1+J1+J2",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowLeft:-1,0\":96,\"ArrowDown:0,1\":116,\"ArrowRight:1,0\":88,\"ArrowUp:0,-1\":100}"
+ ],
+ [
+  "v2 P2-5 100 arrows junction-alone @k=1.00 sel=J1",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowUp:0,-1\":27,\"ArrowLeft:-1,0\":22,\"ArrowRight:1,0\":28,\"ArrowDown:0,1\":23}"
+ ],
+ [
+  "v2 P2-5 100 arrows component-alone @k=1.00 sel=B1",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowUp:0,-1\":25,\"ArrowDown:0,1\":37,\"ArrowRight:1,0\":18,\"ArrowLeft:-1,0\":20}"
+ ],
+ [
+  "v2 P2-5 100 arrows junctions-multi @k=1.00 sel=J1+J2+J3",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowDown:0,1\":72,\"ArrowLeft:-1,0\":54,\"ArrowRight:1,0\":78,\"ArrowUp:0,-1\":96}"
+ ],
+ [
+  "v2 P2-5 100 arrows mixed @k=1.00 sel=B1+C1+J1+J2",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowLeft:-1,0\":76,\"ArrowRight:1,0\":112,\"ArrowUp:0,-1\":124,\"ArrowDown:0,1\":88}"
+ ],
+ [
+  "v2 P2-5 100 arrows junction-alone @k=2.00 sel=J1",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowDown:0,1\":25,\"ArrowRight:1,0\":25,\"ArrowUp:0,-1\":21,\"ArrowLeft:-1,0\":29}"
+ ],
+ [
+  "v2 P2-5 100 arrows component-alone @k=2.00 sel=B1",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowRight:1,0\":30,\"ArrowUp:0,-1\":20,\"ArrowDown:0,1\":21,\"ArrowLeft:-1,0\":29}"
+ ],
+ [
+  "v2 P2-5 100 arrows junctions-multi @k=2.00 sel=J1+J2+J3",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowRight:1,0\":90,\"ArrowUp:0,-1\":63,\"ArrowDown:0,1\":54,\"ArrowLeft:-1,0\":93}"
+ ],
+ [
+  "v2 P2-5 100 arrows mixed @k=2.00 sel=B1+C1+J1+J2",
+  true,
+  "bad=0 prevented=100/100 noScroll=true all-integer  tally={\"ArrowLeft:-1,0\":96,\"ArrowRight:1,0\":100,\"ArrowDown:0,1\":92,\"ArrowUp:0,-1\":112}"
+ ]
+]

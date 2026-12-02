@@ -8,7 +8,7 @@ cd ui
 npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint clean (0 warnings), typecheck clean, **991 tests pass in 40 files** (main was 950 in 38; +23 in `canvas/keyboard.test.tsx`, +21 in `canvas/select/select.test.tsx`, −3 removed stub-behaviour tests). Build succeeds.
+Expected: lint clean (0 warnings), typecheck clean, **1005 tests pass in 41 files** (main was 950 in 38; +23 in `canvas/keyboard.test.tsx`, +21 in `canvas/select/select.test.tsx`, +14 in the tester's `canvas/keyboard.tester.test.tsx`, −3 removed stub-behaviour tests). Build succeeds.
 
 Browser checks: `npm run dev` (API not needed for these). Install Playwright and headless Chromium in `/tmp`, never in the repo. Place objects by Palette buttons (junction/boiler/coil) or load an example.
 

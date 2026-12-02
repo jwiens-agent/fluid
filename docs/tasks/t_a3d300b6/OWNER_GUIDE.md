@@ -31,7 +31,7 @@ Open the printed URL. Add objects with the Palette buttons.
 6. `ui/src/canvas/stubs.test.tsx`, `canvas.test.tsx`: stub-era assertions updated.
 
 ## Tests
-`npm test` in `ui/`: 991 tests in 40 files (was 950 in 38: +23 keyboard, +21 select, −3 stub-era tests). Lint, typecheck and build are clean.
+`npm test` in `ui/`: 1005 tests in 41 files (was 950 in 38: +23 keyboard, +21 select, +14 tester keyboard tests in `canvas/keyboard.tester.test.tsx`, −3 stub-era tests). Lint, typecheck and build are clean.
 
 ## Known limits
 - jsdom cannot measure nodes or scroll, so real zoom levels, page scrolling, middle-drag pan and macOS Cmd are for the tester's real-browser run. The jsdom tests use a stand-in viewport and `metaKey` events.
