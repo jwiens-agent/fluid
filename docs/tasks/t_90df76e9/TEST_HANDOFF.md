@@ -18,7 +18,7 @@ Single files: `npx vitest run src/model/geometry.test.ts` (37), `migrate.test.ts
 
 ## Acceptance criteria and how to check them
 1. **migrateV1 equals the v2 fixtures** (AC1). `npx vitest run src/model/migrate.test.ts`. Six tests named `migrateV1(<name>) deep-equals v2/valid/<name>`, one per file in `schema/examples/valid/` (ac5-parallel-coils, boiler-chiller-series, chiller-parallel, series-coils, single-loop, two-loops). Each checks deep-equality and identical JSON text (key order). Manual: `migrateV1(JSON.parse(<v1 file>))` must equal the same-named file in `schema/examples/v2/valid/`.
-2. **normalize/defaultRoute satisfy G1/G2** (AC2). Test "property table: 100+ point pairs ..." in `geometry.test.ts` builds 252 pairs (including equal points and points one cell apart) and asserts both ends are kept, G1 and G2 hold. Hand check: `defaultRoute((0,0),(4,2))` = (0,0),(2,0),(2,2),(4,2); `defaultRoute((0,0),(5,2))` = (0,0),(2,0),(2,2),(5,2); equal points (3,3) = (3,3),(4,3),(4,4),(3,4),(3,3).
+2. **normalize/defaultRoute satisfy G1/G2** (AC2). Test "property table: 100+ point pairs ..." in `geometry.test.ts` builds 336 pairs (including equal points and points one cell apart) and asserts both ends are kept, G1 and G2 hold. Hand check: `defaultRoute((0,0),(4,2))` = (0,0),(2,0),(2,2),(4,2); `defaultRoute((0,0),(5,2))` = (0,0),(2,0),(2,2),(5,2); equal points (3,3) = (3,3),(4,3),(4,4),(3,4),(3,3).
 3. **parseDrawing** (AC3), `checkDrawing.test.ts`:
    - Accepts all 8 `v2/valid` and 6 `v2/engine-invalid` fixtures, result deep-equal (and same JSON text) to the input, `migrated: false`.
    - Rejects all 8 `v2/invalid` fixtures with a message.
