@@ -38,8 +38,8 @@ describe('App', () => {
   it('renders the shell with the toolbar, canvas and Inspector panel by default', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'fluid' })).toBeInTheDocument();
-    expect(screen.getByText('Canvas placeholder (T9)')).toBeInTheDocument();
-    expect(screen.getByText('Palette placeholder (T9)')).toBeInTheDocument();
+    expect(screen.getByTestId('canvas')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Palette' })).toBeInTheDocument();
     expect(screen.getByText(INSPECTOR_HINT)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
     expect(screen.queryByText('Issues panel placeholder (T12)')).not.toBeInTheDocument();
