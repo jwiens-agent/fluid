@@ -1,6 +1,6 @@
 /**
  * `Inspector.tsx`: the selected object's id, editable name and parameters
- * (section 6 of `docs/PLAN.md`). Results/issues are added in T12.
+ * (section 6 of `docs/PLAN.md`). After a calculation it also shows the object's results and issues.
  * Numeric fields keep a local draft string: a valid value is committed to
  * the store, an invalid one shows a message, is not committed and is
  * registered in `invalidFields`.
@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react'
 import { useFluidStore } from '../store'
 import type { CoilMode } from '../model/schema'
+import { ObjectResults } from '../results/ObjectResults'
 import './inspector.css'
 import { NAME_MAX_LENGTH, clampName, fieldKey, validateField, type NumericField } from './validation'
 
@@ -134,6 +135,7 @@ function Details({ id }: { id: string }) {
           </div>
         </>
       )}
+      <ObjectResults id={id} />
       <button type="button" className="inspector-delete" onClick={() => deleteObject(id)}>
         Delete
       </button>
