@@ -130,9 +130,11 @@ fn every_v1_and_valid_v2_fixture_calculates_ok_except_backwards() {
         let (st, r) = post(addr, &fixture(&format!("v2/valid/{n}")));
         assert_eq!(st, 200, "{n}");
         if n == "ac5-backwards.json" {
-            // Interim bridge: documented to be invalid until P2-T3.
-            assert_eq!(r["status"], "invalid", "{n}: {r}");
-            assert_eq!(r["errors"][0]["code"], "invalid_port", "{r}");
+            // Solved since P2-T3: every pipe runs b to a.
+            assert_eq!(r["status"], "ok", "{n}: {r}");
+            for p in ["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"] {
+                assert_eq!(r["results"][p]["direction"], "b_to_a", "{p}: {r}");
+            }
         } else {
             assert_eq!(r["status"], "ok", "v2 {n}: {r}");
         }

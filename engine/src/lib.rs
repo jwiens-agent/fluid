@@ -3,14 +3,14 @@
 //!
 //! The public API is fixed by P2-T2 (section 14.3 of the plan): requests are
 //! version 2 (undirected pipes) or version 1 (converted on parse), results are
-//! always version 2. Until P2-T3 lands, `calculate` is an interim bridge: it
-//! reads end `a` as the upstream end, runs the unchanged v1 pipeline and
-//! reports every pipe as `a_to_b`.
+//! always version 2. `calculate` finds every pipe's flow direction (section 15,
+//! module [`orient`]) and then runs the v1 directed solver.
 
 pub mod flow;
 pub mod graph;
 pub mod linalg;
 pub mod model;
+pub mod orient;
 pub mod result;
 pub mod solve;
 pub mod thermal;
@@ -19,7 +19,7 @@ pub mod validate;
 pub mod water;
 
 use model::{SystemDescription, v1};
-use result::{CalculationResult, Issue, IssueCode};
+use result::{CalculationResult, Direction, Issue, IssueCode, ObjectResult};
 use serde::Deserialize;
 
 /// Parses a system description JSON document into a [`SystemDescription`]
@@ -112,67 +112,109 @@ fn known_path(path: &serde_path_to_error::Path) -> String {
     if out.is_empty() { ".".to_owned() } else { out }
 }
 
+/// Most re-orientations after the first orientation (section 15.1, stage 4).
+const MAX_REORIENTATIONS: usize = 2;
+
 /// Runs the full calculation on an already-parsed system description.
 ///
-/// Interim bridge (P2-T2, replaced by the direction solve in P2-T3):
-/// - an unsupported `version` gives `unsupported_version`;
-/// - any open pipe end gives `status: invalid` with `pipe_open_end` issues;
-/// - otherwise `a` is read as `from` and `b` as `to`, the unchanged v1
-///   pipeline runs, and every pipe reports `direction: a_to_b`.
+/// The stages of section 15 of the plan: document and topology checks, the
+/// orientation solve (every pipe's flow direction), then the unchanged v1
+/// directed solver. `direction` on each pipe result is relative to the
+/// request's `a` and `b` ends.
 ///
 /// Never panics on any parsed input. Any error gives `status: invalid` with
 /// empty `results`; warnings are returned next to valid results.
 pub fn calculate(desc: &SystemDescription) -> CalculationResult {
-    let mut issues = Vec::new();
-    if !matches!(desc.version, 1 | 2) {
-        issues.push(unsupported_version(desc.version));
-    }
-    for pipe in &desc.pipes {
-        for (field, end) in [("a", &pipe.a), ("b", &pipe.b)] {
-            if end.is_none() {
-                issues.push(Issue::on_object(
-                    IssueCode::PipeOpenEnd,
-                    format!(
-                        "Pipe {} has an open end; connect it to a connector, a junction or \
-                         another pipe, or delete it.",
-                        pipe.id
-                    ),
-                    &pipe.id,
-                    Some(field),
-                ));
-            }
-        }
-    }
-    if issues.iter().any(|i| i.code == IssueCode::PipeOpenEnd) {
-        return CalculationResult::invalid(issues, Vec::new());
-    }
+    calculate_traced(desc, solve::MAX_ITERATIONS).0
+}
 
-    match validate::validate(&directed(desc)) {
-        Ok(_) if !issues.is_empty() => CalculationResult::invalid(issues, Vec::new()),
-        Ok(graph) => {
-            let mut result = solve::solve(&graph, solve::MAX_ITERATIONS);
-            for issue in result.errors.iter_mut().chain(result.warnings.iter_mut()) {
-                rename_ends(issue);
+/// [`calculate`] with the outer-iteration limit exposed, so tests can force
+/// `not_converged`. Applications should call [`calculate`].
+#[doc(hidden)]
+pub fn calculate_with_max_iter(desc: &SystemDescription, max_iter: usize) -> CalculationResult {
+    calculate_traced(desc, max_iter).0
+}
+
+/// [`calculate_with_max_iter`] that also returns how many times the flow
+/// directions were re-oriented in stage 4 (0 for almost every system). Tests
+/// use it to check that the re-orientation really ran.
+#[doc(hidden)]
+pub fn calculate_traced(desc: &SystemDescription, max_iter: usize) -> (CalculationResult, usize) {
+    let topo = match orient::analyze(desc) {
+        Ok(topo) => topo,
+        Err(issues) => return (CalculationResult::invalid(issues, Vec::new()), 0),
+    };
+    // Stage 3 starts from proxy flows `Q / dT`. If a pass of the iteration
+    // (stage 4) needs a pipe to run backwards, the orientation is redone with
+    // the coil flows of that pass, and the iteration continues from them.
+    let mut coil_flow = topo.proxy_flows();
+    let mut warm_start: Option<Vec<f64>> = None;
+    for attempt in 0..=MAX_REORIENTATIONS {
+        let upstream = match topo.orient(&coil_flow) {
+            Ok(upstream) => upstream,
+            Err(issues) => return (CalculationResult::invalid(issues, Vec::new()), attempt),
+        };
+        let graph = match validate::validate(&directed(desc, &upstream)) {
+            Ok(graph) => graph,
+            Err(issues) => return (internal_error(&issues), attempt),
+        };
+        match solve::solve_or_reverse(&graph, max_iter, warm_start.as_deref()) {
+            solve::Solved::Done(mut result) => {
+                set_directions(&mut result, desc, &upstream);
+                return (result, attempt);
             }
-            result
+            solve::Solved::Reversed { coil_flow: m, .. } if attempt < MAX_REORIENTATIONS => {
+                warm_start = Some(m.clone());
+                coil_flow = m;
+            }
+            solve::Solved::Reversed { .. } => break,
         }
-        Err(errors) => {
-            let mut errors: Vec<Issue> = errors
-                .into_iter()
-                .filter(|i| i.code != IssueCode::UnsupportedVersion)
-                .collect();
-            errors.splice(0..0, issues);
-            for issue in &mut errors {
-                rename_ends(issue);
-            }
-            CalculationResult::invalid(errors, Vec::new())
+    }
+    let result = CalculationResult::invalid(
+        vec![Issue::system(
+            IssueCode::NotConverged,
+            "The flow directions did not settle: the water balance keeps changing which way \
+             some pipes run. Check cross-connections between headers that carry almost no \
+             flow, and simplify the arrangement.",
+        )],
+        Vec::new(),
+    );
+    (result, MAX_REORIENTATIONS)
+}
+
+/// An `internal_error` for a directed system that stages 1 to 3 should have
+/// made valid, naming the first issue that was found.
+fn internal_error(issues: &[Issue]) -> CalculationResult {
+    let first = issues.first().map_or("none", |i| i.message.as_str());
+    CalculationResult::invalid(
+        vec![Issue::system(
+            IssueCode::InternalError,
+            format!(
+                "Internal error (the oriented system failed validation: {first}). \
+                 Please report this."
+            ),
+        )],
+        Vec::new(),
+    )
+}
+
+/// Reports every pipe's direction relative to the request's `a` and `b`.
+fn set_directions(result: &mut CalculationResult, desc: &SystemDescription, upstream: &[usize]) {
+    for (pipe, &up) in desc.pipes.iter().zip(upstream) {
+        if let Some(ObjectResult::Pipe(p)) = result.results.get_mut(&pipe.id) {
+            p.direction = if up == 0 {
+                Direction::AToB
+            } else {
+                Direction::BToA
+            };
         }
     }
 }
 
-/// The directed v1 form the core solver consumes: `a` is `from`, `b` is `to`.
-/// Callers have already rejected open ends.
-fn directed(desc: &SystemDescription) -> v1::SystemDescription {
+/// The directed v1 form the core solver consumes: each pipe runs from its
+/// upstream end (`upstream[p]`: 0 = `a`, 1 = `b`) to the other. Stages 1 to 3
+/// have already rejected open ends.
+fn directed(desc: &SystemDescription, upstream: &[usize]) -> v1::SystemDescription {
     use model::Component as C;
     let origin = v1::Position { x: 0.0, y: 0.0 };
     let end = |e: &Option<model::PipeEnd>| {
@@ -219,17 +261,22 @@ fn directed(desc: &SystemDescription) -> v1::SystemDescription {
         pipes: desc
             .pipes
             .iter()
-            .map(|p| v1::Pipe {
-                id: p.id.clone(),
-                name: p.name.clone(),
-                from: end(&p.a),
-                to: end(&p.b),
+            .zip(upstream)
+            .map(|(p, &up)| {
+                let (a, b) = (end(&p.a), end(&p.b));
+                let (from, to) = if up == 0 { (a, b) } else { (b, a) };
+                v1::Pipe {
+                    id: p.id.clone(),
+                    name: p.name.clone(),
+                    from,
+                    to,
+                }
             })
             .collect(),
     }
 }
 
-fn unsupported_version(version: i64) -> Issue {
+pub(crate) fn unsupported_version(version: i64) -> Issue {
     Issue::system(
         IssueCode::UnsupportedVersion,
         format!(
@@ -237,21 +284,6 @@ fn unsupported_version(version: i64) -> Issue {
              says version {version}. Set `version` to 2."
         ),
     )
-}
-
-/// The v1 core names pipe ends `from`/`to`; the v2 contract calls them `a`/`b`.
-fn rename_ends(issue: &mut Issue) {
-    match issue.field.as_deref() {
-        Some("from") => issue.field = Some("a".to_owned()),
-        Some("to") => issue.field = Some("b".to_owned()),
-        _ => {}
-    }
-    if issue.field.is_some() || issue.code == IssueCode::InvalidPipe {
-        issue.message = issue
-            .message
-            .replace("`from` end", "`a` end")
-            .replace("`to` end", "`b` end");
-    }
 }
 
 /// Convenience wrapper: parse then calculate in one call. A structural parse

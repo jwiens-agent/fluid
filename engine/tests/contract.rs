@@ -1199,7 +1199,7 @@ fn open_end_gives_pipe_open_end_with_field_b() {
 
 #[test]
 fn every_engine_invalid_fixture_is_invalid_and_matches_the_result_schema() {
-    // Exact codes arrive with the direction solve (P2-T3); here: invalid.
+    // The exact code of each fixture is asserted in `tests/direction.rs`; here: invalid.
     let schema = result_schema();
     let fx = fixtures("v2/engine-invalid");
     assert_eq!(fx.len(), 6, "v2/engine-invalid fixture set changed");
@@ -1216,14 +1216,14 @@ fn every_engine_invalid_fixture_is_invalid_and_matches_the_result_schema() {
 #[test]
 fn v1_fixtures_calculate_to_the_same_numbers_as_the_v1_pipeline() {
     for (name, text, _) in fixtures("valid") {
-        let via_bridge = calculate_json(&text);
+        let via_engine = calculate_json(&text);
         let direct = fluid_engine::solve::calculate_with_max_iter(
             &parse_v1(&text).unwrap(),
             fluid_engine::solve::MAX_ITERATIONS,
         );
-        assert_eq!(via_bridge.status, Status::Ok, "{name}");
-        assert_eq!(via_bridge, direct, "{name}");
-        assert_eq!(via_bridge.version, 2, "{name}");
+        assert_eq!(via_engine.status, Status::Ok, "{name}");
+        assert_eq!(via_engine, direct, "{name}");
+        assert_eq!(via_engine.version, 2, "{name}");
     }
 }
 
@@ -1257,22 +1257,19 @@ fn v1_and_v2_ac5_match_the_section_5_numbers_within_half_a_percent() {
 }
 
 #[test]
-fn v2_valid_fixtures_that_flow_a_to_b_calculate_in_the_interim_bridge() {
-    // Interim bridge: `a` is read as upstream. `ac5-backwards` has every pipe
-    // reversed, so it needs the direction solve (P2-T3) and is invalid here.
+fn every_v2_valid_fixture_calculates_ok() {
+    // Since P2-T3 the direction solve finds every pipe's direction, so the
+    // drawn-backwards fixture solves too (it was invalid in the P2-T2 bridge).
     for (name, text, _) in fixtures("v2/valid") {
         let r = calculate_json(&text);
-        if name == "ac5-backwards.json" {
-            assert_eq!(r.status, Status::Invalid, "{name}");
-        } else {
-            assert_eq!(r.status, Status::Ok, "{name}: {:?}", r.errors);
-        }
+        assert_eq!(r.status, Status::Ok, "{name}: {:?}", r.errors);
     }
 }
 
 #[test]
-fn bridge_reports_v2_end_names_and_the_open_end_wins() {
-    // C1.in on end `a` is rejected by the interim bridge with field `a`.
+fn a_pipe_drawn_from_in_port_to_junction_is_no_longer_invalid_port() {
+    // P2-T2 (interim bridge) rejected `C1.in` on end `a`. Either end may be
+    // either port now, so the swapped pipe solves, and runs `b_to_a`.
     let mut doc: Value = fixtures("v2/valid")
         .into_iter()
         .find(|f| f.0 == "single-loop.json")
@@ -1282,16 +1279,26 @@ fn bridge_reports_v2_end_names_and_the_open_end_wins() {
     doc["pipes"][1] =
         json!({"id": pipe["id"], "a": pipe["b"], "b": pipe["a"], "route": pipe["route"]});
     let r = calculate_json(&doc.to_string());
+    assert_eq!(r.status, Status::Ok, "{:?}", r.errors);
+    let id = pipe["id"].as_str().unwrap();
+    let ObjectResult::Pipe(p) = &r.results[id] else {
+        panic!("{id}");
+    };
+    assert_eq!(p.direction, Direction::BToA);
+}
+
+#[test]
+fn an_open_end_wins_over_other_document_errors_that_it_causes() {
+    // An open end leaves a port unconnected; only the open end is reported.
+    let doc: Value = fixtures("v2/engine-invalid")
+        .into_iter()
+        .find(|f| f.0 == "open-end.json")
+        .unwrap()
+        .2;
+    let r = calculate_json(&doc.to_string());
     assert_eq!(r.status, Status::Invalid);
-    assert!(
-        r.errors
-            .iter()
-            .filter(|e| e.code == IssueCode::InvalidPort)
-            .all(|e| matches!(e.field.as_deref(), Some("a" | "b"))),
-        "{:?}",
-        r.errors
-    );
-    assert!(r.errors.iter().any(|e| e.code == IssueCode::InvalidPort));
+    assert_eq!(r.errors.len(), 1, "{:?}", r.errors);
+    assert_eq!(r.errors[0].code, IssueCode::PipeOpenEnd);
 }
 
 #[test]
