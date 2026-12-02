@@ -99,11 +99,11 @@ jobs:
         run: |
           $PSVersionTable.PSVersion
           cd ui
-          npm ci
+          npm.cmd ci
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          npm test
+          npm.cmd test
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          npm run build
+          npm.cmd run build
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Start engine on port 9000 and UI, then health check (PowerShell 5.1)

@@ -35,3 +35,10 @@ cargo test --workspace
 - PLAN section 9 still states ci.yml has one job, Linux only, and describes portability as a separate workflow.
 
 Full suite: `cargo test --workspace` (196 pass) and `cd ui` then `npm test` (296 pass).
+
+## Round 1 changes (architect decision on PR #16)
+- Windows PowerShell 5.1 step in `portability.yml` now runs `npm.cmd ci`, `npm.cmd test`, `npm.cmd run build` (with `$LASTEXITCODE` checks). In the Windows job log confirm those three commands ran and passed (macOS still uses bare `npm`).
+- README and docs/OWNER_GUIDE.md: a Windows PowerShell note to type `npm.cmd`; the PowerShell port-change blocks use `npm.cmd run dev`; new troubleshooting row for `npm.ps1 cannot be loaded`; 504 preview recovery and nvm rows split into one command per line with the Windows alternative.
+- README "portability" paragraph states exactly what runs on macOS/Windows and that fmt/clippy/lint/typecheck run only in Linux `ci`.
+- Helper script `bash tests/portability/check_docs_vs_workflow.sh` now has 25 checks; expected: all PASS, exit 0.
+- Re-verify on the new exact head: `ci`, `portability (macos)`, `portability (windows)` all green; replace the final-head placeholder in TEST_REPORT.md with that evidence.

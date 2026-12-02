@@ -10,7 +10,7 @@ The docs said fluid works on macOS, Linux and Windows, but it had only been run 
 
 ## Manual checks
 1. Mac: `cd fluid`, then `cd ui`, `npm ci`, `cd ..`, `cargo run -p fluid-api`. Expected: `fluid-api listening on 127.0.0.1:8080`.
-2. Second terminal: `cd ui`, `npm run dev`; then `curl http://localhost:5173/api/v1/health`. Expected: `{"status":"ok",...}`.
+2. Second terminal: `cd ui`, `npm run dev` (Windows PowerShell: `npm.cmd run dev`). Leave both servers running and open a third terminal; there run `curl http://localhost:5173/api/v1/health` (`curl.exe` in Windows PowerShell). Expected: `{"status":"ok",...}`.
 3. Port change: `FLUID_ADDR=127.0.0.1:9000 cargo run -p fluid-api`, and `FLUID_API_URL=http://127.0.0.1:9000 npm run dev` in `ui`. Health check still says ok.
 4. On a Windows machine (optional): same with the PowerShell lines from the README.
 

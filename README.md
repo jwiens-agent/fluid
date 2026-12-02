@@ -26,6 +26,11 @@ Node 24 LTS with npm. Rust also needs a C linker:
 Commands below are shell-neutral (one per line, no `&&`) unless a macOS/Linux
 (bash/zsh) and a Windows (PowerShell) variant are shown.
 
+**Windows PowerShell:** type `npm.cmd` wherever this README says `npm`
+(`npm.cmd ci`, `npm.cmd run dev`, `npm.cmd test`, and so on). Bare `npm` runs
+`npm.ps1`, which the default execution policy blocks. You do not need to change
+the policy.
+
 ```
 git clone https://github.com/jwiens-agent/fluid.git
 cd fluid
@@ -82,7 +87,7 @@ FLUID_API_URL=http://127.0.0.1:9000 npm run dev
 $env:FLUID_ADDR="127.0.0.1:9000"; cargo run -p fluid-api
 # in the second terminal:
 cd ui
-$env:FLUID_API_URL="http://127.0.0.1:9000"; npm run dev
+$env:FLUID_API_URL="http://127.0.0.1:9000"; npm.cmd run dev
 ```
 
 In Windows `cmd`, put `set FLUID_ADDR=127.0.0.1:9000` on its own line first.
@@ -113,8 +118,12 @@ cd ..
 
 Expected: 296 UI tests pass (21 files). The last line returns to the repo root.
 
-The macOS and Windows commands above are checked on real runners by the
-`portability` workflow (`.github/workflows/portability.yml`) on every code PR.
+The `portability` workflow (`.github/workflows/portability.yml`) runs on every
+code PR on real macOS and Windows runners. On both it runs `cargo test`,
+`npm ci`, `npm test` and `npm run build` (`npm.cmd` in Windows PowerShell 5.1),
+then starts the engine on a changed port (9000) and the UI against it and checks
+the health endpoint. `cargo fmt`, `cargo clippy`, `npm run lint` and
+`npm run typecheck` run only in the Linux `ci` job.
 
 ## Status
 
