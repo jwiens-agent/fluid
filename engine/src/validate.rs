@@ -12,10 +12,18 @@
 //!    junction inlets and outlets. All issues from this stage are reported
 //!    together.
 //! 2. Graph checks: reachability downstream of a source (`no_source`). These
-//!    run only when stage 1 found nothing, because a missing pipe or a bad
-//!    reference would otherwise cascade into a `no_source` on everything
-//!    downstream of the gap. Fix the stage 1 issues and the stage 2 issues
-//!    (if any) appear next.
+//!    run unless stage 1 found a *topology* issue (`empty_system`,
+//!    `duplicate_id`, `unknown_reference`, `invalid_port`, `invalid_pipe`,
+//!    `port_unconnected`, `port_multiple_pipes`, `node_no_inlet`,
+//!    `node_no_outlet`), because a missing pipe or a bad reference would
+//!    cascade into a `no_source` on everything downstream of the gap.
+//!    `unsupported_version` and `invalid_parameter` do not affect
+//!    connectivity, so they do not suppress stage 2: their issues and any
+//!    `no_source` issues are returned together, stage 1 first. Fix the
+//!    topology issues and the `no_source` issues (if any) appear next.
+//!
+//! The graph (with upstream sources) is returned only when there are no
+//! issues at all.
 
 use std::collections::{HashMap, HashSet};
 
@@ -107,7 +115,10 @@ pub fn validate(desc: &SystemDescription) -> Result<Graph, Vec<Issue>> {
     }
     check_ports(desc, &conn, &mut issues);
 
-    if !issues.is_empty() {
+    // Stage 2 only needs a trustworthy topology. Bad parameter values or an
+    // unsupported version do not change connectivity, so they must not hide
+    // `no_source`; any topology issue might, so those do.
+    if issues.iter().any(|i| is_topology_issue(i.code)) {
         return Err(issues);
     }
 
@@ -120,6 +131,24 @@ pub fn validate(desc: &SystemDescription) -> Result<Graph, Vec<Issue>> {
         graph.components[c].upstream_sources = upstream_sources(&graph, c);
     }
     Ok(graph)
+}
+
+/// Issues that mean the connection graph cannot be trusted, so reachability
+/// is not checked. `unsupported_version` and `invalid_parameter` are not
+/// topology issues.
+fn is_topology_issue(code: IssueCode) -> bool {
+    matches!(
+        code,
+        IssueCode::EmptySystem
+            | IssueCode::DuplicateId
+            | IssueCode::UnknownReference
+            | IssueCode::InvalidPort
+            | IssueCode::InvalidPipe
+            | IssueCode::PortUnconnected
+            | IssueCode::PortMultiplePipes
+            | IssueCode::NodeNoInlet
+            | IssueCode::NodeNoOutlet
+    )
 }
 
 /// Ids must be unique across components, junctions and pipes together.

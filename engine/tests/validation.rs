@@ -592,6 +592,65 @@ fn reachability_waits_for_the_document_checks() {
 }
 
 #[test]
+fn parameter_errors_do_not_hide_no_source() {
+    // Valid single loop plus an isolated C9 -> J9 -> C9 loop with no source,
+    // and two bad parameter values elsewhere.
+    let d = doc(
+        vec![
+            boiler("B1", 300.0),
+            coil("C1", 1000.0, 0.0, "heating"),
+            heating("C9"),
+        ],
+        vec![junction("J9")],
+        vec![
+            pipe("P1", "B1.out", "C1.in"),
+            pipe("P2", "C1.out", "B1.in"),
+            pipe("P8", "C9.out", "J9"),
+            pipe("P9", "J9", "C9.in"),
+        ],
+    );
+    let issues = issues_of(&d);
+    let mut got: Vec<_> = with_code(&issues, IssueCode::InvalidParameter)
+        .iter()
+        .map(|i| (i.object_id.as_deref().unwrap(), i.field.as_deref().unwrap()))
+        .collect();
+    got.sort();
+    assert_eq!(
+        got,
+        [
+            ("B1", "parameters.supply_temp_f"),
+            ("C1", "parameters.dt_f")
+        ]
+    );
+    let mut ns: Vec<_> = with_code(&issues, IssueCode::NoSource)
+        .iter()
+        .map(|i| i.object_id.as_deref().unwrap())
+        .collect();
+    ns.sort();
+    assert_eq!(ns, ["C9", "J9", "P8", "P9"]);
+    assert_eq!(issues.len(), 6, "{issues:#?}");
+    // Stage 1 issues come first, then no_source.
+    assert_eq!(codes(&issues)[..2], [IssueCode::InvalidParameter; 2]);
+}
+
+#[test]
+fn version_error_does_not_hide_no_source() {
+    let mut d = doc(
+        vec![heating("C9")],
+        vec![junction("J9")],
+        vec![pipe("P8", "C9.out", "J9"), pipe("P9", "J9", "C9.in")],
+    );
+    d["version"] = json!(2);
+    let issues = issues_of(&d);
+    assert_eq!(with_code(&issues, IssueCode::UnsupportedVersion).len(), 1);
+    assert_eq!(
+        with_code(&issues, IssueCode::NoSource).len(),
+        4,
+        "{issues:#?}"
+    );
+}
+
+#[test]
 fn a_bad_pipe_does_not_cascade_into_port_errors_on_its_good_end() {
     // P2 has a bad `from` port but its `to` end (B1.in) is fine, so B1's
     // return port counts it and only P2 is reported.

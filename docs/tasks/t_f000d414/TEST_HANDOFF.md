@@ -17,11 +17,11 @@ cargo test --workspace
 Expected: fmt and clippy silent (the `unused dependency fluid-engine` note on
 `api/Cargo.toml` is a pre-existing cargo warning, not clippy); tests all pass.
 
-**Full suite: 103 tests pass, 0 fail** (api 2, engine contract 32, round1 3,
-round2 1, validation 37, water 10, water_tester 6, validation_tester 12 [tester-added]). T4 itself adds the 37 in
+**Full suite: 105 tests pass, 0 fail** (api 2, engine contract 32, round1 3,
+round2 1, validation 39, water 10, water_tester 6, validation_tester 12 [tester-added]). T4 itself adds the 39 in
 `engine/tests/validation.rs`.
 
-Run only T4: `cargo test -p fluid-engine --test validation` -> `37 passed`.
+Run only T4: `cargo test -p fluid-engine --test validation` -> `39 passed`.
 
 ## Public API under test
 
@@ -56,13 +56,20 @@ Each row is a test in `engine/tests/validation.rs`; run `cargo test -p fluid-eng
 | `ac5_parallel_...`, `series_coils_...`, `two_independent_loops_...`, `parallel_sources_with_own_coils_do_not_list_each_other`, `coil_in_series_after_another_coil_...` | fixtures and extra topologies | upstream lists as described in the test comments (no cross-contamination through return headers) | AC4 |
 | `every_message_names_the_object_and_says_how_to_fix_it`, `node_and_no_source_messages_...` | invalid documents of several kinds | every message contains the object id, ends with a full stop, and contains an instruction ("Set", "Connect", "Remove", ...) | AC5 |
 | `graph_gives_indexed_access_to_connections`, `graph_keeps_validated_parameters` | AC5 fixture | id lookups; each component's in/out pipe points back at it; junction inlets/outlets consistent; every pipe end accounted for once | build |
+| `parameter_errors_do_not_hide_no_source` | single loop + isolated C9/J9 loop (P8, P9); B1 supply 300, C1 dT 0 | exactly 2 `invalid_parameter` (B1 `parameters.supply_temp_f`, C1 `parameters.dt_f`) then `no_source` on C9, J9, P8, P9; 6 issues total | AC2 |
+| `version_error_does_not_hide_no_source` | version 2 plus an unfed C9/J9 loop | 1 `unsupported_version` and 4 `no_source` | AC2 |
 | `reachability_waits_for_the_document_checks`, `a_bad_pipe_does_not_cascade_...`, `validate_is_deterministic` | see test | see edge cases below | design |
 
 ## Edge cases and design points to check by hand (optional)
 
-- `no_source` runs only when the document checks found nothing. A broken
-  document therefore reports its port/reference problems first and the
-  `no_source` cascade only after those are fixed. Test: `reachability_waits_for_the_document_checks`.
+- `no_source` runs unless the document checks found a topology issue
+  (`empty_system`, `duplicate_id`, `unknown_reference`, `invalid_port`,
+  `invalid_pipe`, `port_unconnected`, `port_multiple_pipes`, `node_no_inlet`,
+  `node_no_outlet`). A missing pipe therefore reports its port problem first
+  and the `no_source` cascade only after it is fixed (test:
+  `reachability_waits_for_the_document_checks`). `invalid_parameter` and
+  `unsupported_version` do not suppress it (test:
+  `parameter_errors_do_not_hide_no_source`).
 - A pipe end that fails its checks is not counted against the component it
   touches, so one bad pipe gives one issue, not a chain.
 - `duplicate_id`: one issue per object that reuses an earlier object's id
@@ -77,4 +84,4 @@ Each row is a test in `engine/tests/validation.rs`; run `cargo test -p fluid-eng
 
 ## Full suite
 
-`cargo test --workspace` -> 103 passed, 0 failed.
+`cargo test --workspace` -> 105 passed, 0 failed.
