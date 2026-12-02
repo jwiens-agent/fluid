@@ -4,8 +4,8 @@ Commands (in `ui/`): `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, 
 
 ## Results
 - Developer suite (9 files / 124 tests): all pass.
-- Tester-added `ui/src/store.tester.test.ts` (20 tests, public entry points only): all pass.
-- Full suite: **10 files, 151 tests passed**; lint, typecheck and build clean.
+- Tester-added `ui/src/store.tester.test.ts` (25 tests, public entry points only; 5 added in round 1 for the architect fixes: exact ids, 64-char fallback via store, junction duplicate by node id, selection cleared on cascade via deleteObject and onNodesChange): all pass.
+- Full suite: **10 files, 156 tests passed**; lint, typecheck and build clean.
 
 ## Cases (all pass)
 | AC | Case |
@@ -22,3 +22,7 @@ None. CI result is recorded in the card verdict.
 
 ## Handoff notes
 Handoff was accurate and followable. Branch is `wt/t_2ac31234`, not `feat/t8-store` as in the card body (noted by developer). Counts updated in handoff, owner guide and PR body for the 20 added tests.
+
+## Round 1 re-test (head 4ea7e30 + tester tests)
+- Commands: `cd ui && npm run lint && npm run typecheck && npm test && npm run build` — all clean, 10 files / 156 tests passed.
+- Architect fixes verified: (1) B9007199254740992 -> B9007199254740993, 22-digit suffix, 64-char all-nines -> `B1` schema-valid; (2) reloaded null-handle J1->J2 rejects named-handle duplicate, J1->J3 accepted; (3) selected pipe cleared on end-node delete via both deleteObject and onNodesChange, unrelated pipe selection kept. No uncovered criteria; handoff was accurate.

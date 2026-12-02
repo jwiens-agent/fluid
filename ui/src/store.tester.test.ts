@@ -230,3 +230,94 @@ describe("tester: T8 acceptance criteria", () => {
     expect(s().result).toBe(fakeResult);
   });
 });
+
+describe("tester: T8 round-1 architect fixes (public entry points)", () => {
+  const junctionDoc = (): SystemDescription => ({
+    version: 1,
+    components: [],
+    nodes: [
+      { id: "J1", position: { x: 0, y: 0 } },
+      { id: "J2", position: { x: 100, y: 0 } },
+      { id: "J3", position: { x: 100, y: 100 } },
+    ],
+    pipes: [{ id: "P1", from: { id: "J1" }, to: { id: "J2" } }],
+  });
+
+  it("R1 ids: exact increment past 2^53 and 22-digit suffixes", () => {
+    expect(nextId("boiler", ["B9007199254740992"])).toBe("B9007199254740993");
+    expect(nextId("boiler", ["B1000000000000000000000"])).toBe(
+      "B1000000000000000000001",
+    );
+    expect(nextId("pipe", ["P99999999999999999999"])).toBe(
+      "P100000000000000000000",
+    );
+  });
+
+  it("R1 ids: 64-char all-nines id yields schema-valid unused fallback via store", () => {
+    const full = "B" + "9".repeat(63);
+    s().loadDocument({
+      version: 1,
+      components: [
+        {
+          id: full,
+          type: "boiler",
+          position: { x: 0, y: 0 },
+          parameters: { supply_temp_f: 180 },
+        } as never,
+      ],
+      nodes: [],
+      pipes: [],
+    });
+    const id = s().addComponent("boiler", { x: 100, y: 0 });
+    expect(id).toBe("B1");
+    expect(id).not.toBe(full);
+    const out = ser();
+    expect(validate(out), JSON.stringify(validate.errors)).toBe(true);
+    expect(new Set(out.components.map((c) => c.id)).size).toBe(2);
+  });
+
+  it("R2 connections: reloaded null-handle J1->J2 rejects named-handle duplicate, allows J1->J3", () => {
+    s().loadDocument(junctionDoc());
+    s().onConnect({
+      source: "J1",
+      target: "J2",
+      sourceHandle: "r",
+      targetHandle: "l",
+    });
+    expect(s().edges).toHaveLength(1);
+    s().onConnect({
+      source: "J1",
+      target: "J3",
+      sourceHandle: "r",
+      targetHandle: "l",
+    });
+    expect(s().edges).toHaveLength(2);
+    expect(
+      isValidConnection(
+        { source: "J1", target: "J2", sourceHandle: "b", targetHandle: "t" },
+        s().nodes,
+        s().edges,
+      ),
+    ).toBe(false);
+  });
+
+  it("R3 selection: deleting an end node via deleteObject clears a selected pipe", () => {
+    s().loadDocument(junctionDoc());
+    s().select("P1");
+    s().deleteObject("J2");
+    expect(s().edges).toHaveLength(0);
+    expect(s().selectedId).toBeNull();
+  });
+
+  it("R3 selection: onNodesChange removal clears a selected pipe; unrelated selection survives", () => {
+    const doc = junctionDoc();
+    doc.pipes.push({ id: "P2", from: { id: "J1" }, to: { id: "J3" } });
+    s().loadDocument(doc);
+    s().select("P1");
+    s().onNodesChange([{ id: "J2", type: "remove" }]);
+    expect(s().selectedId).toBeNull();
+    s().select("P2");
+    s().onNodesChange([{ id: "J2", type: "remove" }]);
+    expect(s().selectedId).toBe("P2");
+  });
+});
