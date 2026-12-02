@@ -1,13 +1,19 @@
 // T9 component tests: node handles, palette adds snapped nodes, pipe arrow.
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MarkerType, ReactFlowProvider, type EdgeProps } from '@xyflow/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { MarkerType, ReactFlowProvider, useInternalNode, type EdgeProps, type NodeChange } from '@xyflow/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FluidNode } from '../model/serialize'
 import { useFluidStore } from '../store'
-import { Canvas, PIPE_EDGE_DEFAULTS } from './Canvas'
+import { Canvas, PIPE_EDGE_DEFAULTS, snapJunctionChanges } from './Canvas'
 import { Palette } from './Palette'
-import { PipeEdge } from './edges/PipeEdge'
+import { PipeEdge, handleCentre } from './edges/PipeEdge'
 import { freePosition } from './viewport'
+
+vi.mock('@xyflow/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@xyflow/react')>()
+  return { ...actual, useInternalNode: vi.fn(actual.useInternalNode) }
+})
 
 function mount() {
   return render(
@@ -119,6 +125,94 @@ describe('PipeEdge', () => {
   it('canvas default edge options give every pipe the pipe type and an arrow', () => {
     expect(PIPE_EDGE_DEFAULTS.type).toBe('pipe')
     expect(PIPE_EDGE_DEFAULTS.markerEnd).toMatchObject({ type: MarkerType.ArrowClosed })
+  })
+
+  it('builds its path from the handle centres, not the handle-box outer edges', () => {
+    // Component A at (100,100): out handle is an 8px box whose outer right edge is x=180,
+    // centre x=176. B at (300,200): in handle box left edge x=300, centre x=304.
+    const mkNode = (x: number, y: number, kind: 'source' | 'target', hx: number) =>
+      ({
+        internals: {
+          positionAbsolute: { x, y },
+          handleBounds: {
+            [kind]: [{ id: kind === 'source' ? 'out' : 'in', x: hx, y: 16, width: 8, height: 8 }],
+          },
+        },
+      }) as unknown as ReturnType<typeof useInternalNode>
+    const nodes: Record<string, ReturnType<typeof useInternalNode>> = {
+      a: mkNode(100, 100, 'source', 72),
+      b: mkNode(300, 200, 'target', 0),
+    }
+    vi.mocked(useInternalNode).mockImplementation((id: string) => nodes[id])
+    const props = {
+      id: 'p',
+      source: 'a',
+      target: 'b',
+      sourceHandleId: 'out',
+      targetHandleId: 'in',
+      sourceX: 180, // outer edge as supplied by React Flow
+      sourceY: 120,
+      targetX: 300,
+      targetY: 220,
+      sourcePosition: 'right',
+      targetPosition: 'left',
+    } as unknown as EdgeProps
+    const { container } = render(
+      <svg>
+        <PipeEdge {...props} />
+      </svg>,
+    )
+    const d = (container.querySelector('path.react-flow__edge-path') as SVGPathElement).getAttribute('d')!
+    // centres: (100+72+4, 100+16+4) = (176,120) and (300+0+4, 200+16+4) = (304,220)
+    expect(d).toMatch(/^M176 120L/)
+    expect(d).toMatch(/304 220$/)
+    expect(handleCentre(nodes.a as never, 'source', 'out')).toEqual({ x: 176, y: 120 })
+    expect(handleCentre(undefined, 'source', 'out')).toBeNull()
+  })
+})
+
+describe('junction drag snapping', () => {
+  it('a drag-style position change (snapped top-left + half-size origin) lands on the grid', () => {
+    const j = useFluidStore.getState().addJunction({ x: 100, y: 100 })
+    mount()
+    // React Flow: top-left snapped to (360,480), then origin 0.5*20 added => (370,490).
+    const changes = [
+      { type: 'position', id: j, position: { x: 370, y: 490 }, dragging: true },
+    ] as NodeChange<FluidNode>[]
+    const out = snapJunctionChanges(changes, useFluidStore.getState().nodes)
+    expect(out[0]).toMatchObject({ position: { x: 380, y: 500 } })
+    // Through the store: intermediate (dragging) and final (release) updates.
+    act(() => useFluidStore.getState().onNodesChange(out))
+    const end = snapJunctionChanges(
+      [{ type: 'position', id: j, position: { x: -10, y: 10 }, dragging: false }] as NodeChange<FluidNode>[],
+      useFluidStore.getState().nodes,
+    )
+    act(() => useFluidStore.getState().onNodesChange(end))
+    const p = useFluidStore.getState().nodes[0].position
+    expect(p.x % 20 === 0 && p.y % 20 === 0).toBe(true)
+    expect(Object.is(p.x, -0)).toBe(false)
+  })
+
+  it('leaves component position changes untouched', () => {
+    const b = useFluidStore.getState().addComponent('boiler', { x: 0, y: 0 })
+    const changes = [
+      { type: 'position', id: b, position: { x: 33, y: 47 }, dragging: true },
+    ] as NodeChange<FluidNode>[]
+    expect(snapJunctionChanges(changes, useFluidStore.getState().nodes)).toEqual(changes)
+  })
+
+  it('both junction handles are centred identically', () => {
+    const id = useFluidStore.getState().addJunction({ x: 100, y: 100 })
+    mount()
+    const node = screen.getByTestId(`node-${id}`)
+    const inH = within(node).getByLabelText('in') as HTMLElement
+    const outH = within(node).getByLabelText('out') as HTMLElement
+    for (const h of [inH, outH]) {
+      expect(h.style.left).toBe('50%')
+      expect(h.style.top).toBe('50%')
+      expect(h.style.right).toBe('auto')
+      expect(h.style.transform).toBe('translate(-50%, -50%)')
+    }
   })
 })
 

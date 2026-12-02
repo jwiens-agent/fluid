@@ -13,6 +13,7 @@ import {
   type Connection,
   type DefaultEdgeOptions,
   type Edge,
+  type NodeChange,
   type ReactFlowInstance,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
@@ -41,10 +42,38 @@ export const PIPE_EDGE_DEFAULTS: DefaultEdgeOptions = {
   markerEnd: { type: MarkerType.ArrowClosed },
 }
 
+const GRID = 20
+
+/** Round to the grid; `+ 0` turns -0 into 0. */
+const snap = (v: number) => Math.round(v / GRID) * GRID + 0
+
+/**
+ * A junction has `origin: [0.5, 0.5]`, but React Flow snaps the absolute
+ * top-left during a drag and only then adds the half-size offset, leaving the
+ * stored centre 10 px off the grid. Round every junction position change so
+ * the store always receives a multiple of 20 equal to the circle centre.
+ */
+export function snapJunctionChanges(
+  changes: NodeChange<FluidNode>[],
+  nodes: FluidNode[],
+): NodeChange<FluidNode>[] {
+  const junctions = new Set(nodes.filter((n) => n.type === 'junction').map((n) => n.id))
+  return changes.map((c) =>
+    c.type === 'position' && c.position && junctions.has(c.id)
+      ? { ...c, position: { x: snap(c.position.x), y: snap(c.position.y) } }
+      : c,
+  )
+}
+
 function CanvasInner() {
   const nodes = useFluidStore((s) => s.nodes)
   const edges = useFluidStore((s) => s.edges)
-  const onNodesChange = useFluidStore((s) => s.onNodesChange)
+  const storeNodesChange = useFluidStore((s) => s.onNodesChange)
+  const onNodesChange = useCallback(
+    (changes: NodeChange<FluidNode>[]) =>
+      storeNodesChange(snapJunctionChanges(changes, useFluidStore.getState().nodes)),
+    [storeNodesChange],
+  )
   const onEdgesChange = useFluidStore((s) => s.onEdgesChange)
   const onConnect = useFluidStore((s) => s.onConnect)
   const container = useRef<HTMLDivElement>(null)

@@ -9,7 +9,9 @@ import type { FluidNode } from '../../model/serialize'
 import '../canvas.css'
 
 export function JunctionNode({ id, selected }: NodeProps<FluidNode>) {
-  const centre = { top: '50%', left: '50%' }
+  // React Flow's right-handle class adds translate(50%, -50%) and `right: 0`;
+  // override all three so the source centre equals the target centre.
+  const centre = { top: '50%', left: '50%', right: 'auto', transform: 'translate(-50%, -50%)' }
   return (
     <div className={`junction-node${selected ? ' selected' : ''}`} data-testid={`node-${id}`}>
       <Handle
@@ -26,7 +28,7 @@ export function JunctionNode({ id, selected }: NodeProps<FluidNode>) {
         type="source"
         position={Position.Right}
         className="fluid-handle"
-        style={{ ...centre, right: 'auto' }}
+        style={centre}
         aria-label="out"
         title="out"
       />

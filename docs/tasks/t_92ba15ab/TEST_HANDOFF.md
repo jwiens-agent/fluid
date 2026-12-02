@@ -13,7 +13,7 @@ npm test
 npm run build
 ```
 
-Expected: lint and typecheck print no errors; `npm test` reports **11 test files, 170 tests passed** (156 before T9 + 14 new in `src/canvas/canvas.test.tsx`); build succeeds.
+Expected: lint and typecheck print no errors; `npm test` reports **12 test files, 178 tests passed** (156 before T9 + 14 canvas + 4 tester + 4 round-1 fix tests); build succeeds.
 
 ## Browser steps (AC1-AC4) against `npm run dev`
 
@@ -31,9 +31,17 @@ Open the URL Vite prints (normally http://localhost:5173/). The engine API is no
 4. Click a node, press Delete (try Backspace too). Expected: the node disappears.
 
 ### AC2: grid snapping
-1. Drag a node to an arbitrary place and release. Expected: its wrapper transform in devtools is `translate(Xpx, Ypx)` with X and Y both multiples of 20. Drag a few more times; always multiples of 20.
-2. Hover/inspect the `in` and `out` handles: the `in` handle centre is at (X, Y+20) and `out` at (X+80, Y+20), both multiples of 20. The junction's centre is the grid point (wrapper transform + 10).
-3. Pipe ends land on those handle centres (visual check against the grid background lines).
+Four different things are measured here; do not mix them up (zoom 1, no pan):
+- **Wrapper position**: `.react-flow__node` `style="transform: translate(Xpx, Ypx)"` = the node's top-left. For a junction this is stored position minus 10.
+- **Stored position**: the node's `position` in the store/document. Components: equals the wrapper position. Junctions: equals the visible circle centre (wrapper + 10). Read it via React DevTools or by wrapper + 10 for junctions (the JSON tab is T10).
+- **Handle centre**: centre of the `.react-flow__handle` element (`getBoundingClientRect`, centre = left + width/2, top + height/2, converted to flow coordinates). Component `in` = (X, Y+20), `out` = (X+80, Y+20). Junction `in` and `out` must both equal the junction centre.
+- **SVG path endpoints**: the first (`M x y`) and last coordinates of each pipe's `path.react-flow__edge-path` `d` attribute.
+
+Steps:
+1. Drag a component (B1, C1) several times to arbitrary places and release. Expected: wrapper X and Y multiples of 20.
+2. Drag a junction (J1) several times, also holding the mouse mid-drag and reading the wrapper. Expected: stored position (wrapper + 10) is a multiple of 20 on both axes at every release; the visible circle centre equals it.
+3. Measure both handle centres of every node. Expected: each is a multiple of 20 on both axes; the two junction handle centres are identical.
+4. For each pipe, read the `d` attribute. Expected: it starts exactly at the source handle centre and ends exactly at the target handle centre (multiples of 20), and the arrowhead is at the target end.
 
 ### AC3: invalid connections refused
 Place a boiler, a chiller, two coils and a junction. For each, drag and release, and expected result is that no pipe appears:
@@ -60,10 +68,13 @@ Record what you did and saw for each AC.
 | second palette click | new node not at the same position, still snapped |
 | `freePosition` | snaps (13,27) to (20,20); nudges to (40,40) if (20,20) is taken |
 | `PipeEdge` | renders a path with `marker-end` equal to the supplied marker |
+| `PipeEdge` handle centres | with mocked internal nodes the path `d` starts at `M176 120` and ends at `304 220` (handle centres), not the supplied outer edges (180 / 300) |
+| junction drag snapping | drag-style change (370,490) is rounded to (380,500); release at (-10,10) stores multiples of 20 and no `-0`; component changes are untouched |
+| junction handles | `in` and `out` both `left/top 50%`, `right: auto`, `translate(-50%, -50%)` |
 | `PIPE_EDGE_DEFAULTS` | type `pipe`, `markerEnd` type ArrowClosed |
 | store wiring | delete removes node, its pipe, and its DOM node |
 
-Full suite: `cd ui && npm test` -> 170 passed.
+Full suite: `cd ui && npm test` -> 178 passed (12 files).
 
 ## Edge cases / notes
 - Placeholder assertions in `src/App.test.tsx` for the canvas/palette were updated (they asserted "Canvas placeholder (T9)" / "Palette placeholder (T9)"). The side-panel and scaffold tests were not touched and still pass.
