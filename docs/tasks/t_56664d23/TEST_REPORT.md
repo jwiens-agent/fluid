@@ -38,3 +38,9 @@ P2-1 (three sizes, no scrollbars, live resize, no jump): covered. P2-11 theme (d
 
 ## CI
 PR #19 at the time of this report (a84b198): `ci` pass, `portability (windows)` pass, `portability (macos)` pending. Final CI on the tester head is recorded in the verdict.
+
+## Re-test at dev head 2526c35 (attribution fix)
+- `cd ui && npm run lint`, `tsc --noEmit`, `npm run build`: clean. `vitest run`: 23 files, 327 passed.
+- `browser-check.mjs` against `vite preview --port 4174`: **41/41 pass**. Attribution contrast is 6.90:1 (light) and 7.50:1 (dark), badge still visible. Earlier defect fixed.
+- Screenshots in this folder were regenerated in both modes.
+- No uncovered criteria; no new handoff issues.
