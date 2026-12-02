@@ -35,3 +35,13 @@ All covered by cases above. Uncovered: none. Not verifiable from Linux: that the
 - The card body (one-off triggers) was overridden by the owner comment (permanent check); handoff and workflow follow the comment, which is fine.
 - The tester's new script touches `tests/`, so this push re-triggers `portability` (not covered by paths-ignore). Expected.
 - Environment note: `/tmp` in the sandbox is a 512M tmpfs and filled up; unrelated to the code.
+
+## Round 1 re-verification (dev head 629ac86)
+- PASS `bash tests/portability/check_docs_vs_workflow.sh`: 25/25 PASS (includes npm.cmd pwsh-step patterns, no bare `npm ci` in pwsh step, OWNER_GUIDE npm.cmd note, ci.yml unchanged vs main, no app code changed).
+- PASS Diff 6eaeb39..629ac86 reviewed against required changes 1-6: npm.cmd note in README and OWNER_GUIDE and in PowerShell cells; workflow uses `npm.cmd ci/test/run build` with `$LASTEXITCODE` checks; 504 row and nvm row split (Windows alternative, nvm-windows does not read .nvmrc); README states exact portability scope and that fmt/clippy/lint/typecheck are Linux-only; task OWNER_GUIDE check 2 uses a third terminal; PR body has a Verification section with run ids/durations and labels 109de42 as earlier.
+- PASS Windows PS 5.1 log (run 46869232965, job 143418671659): `npm.cmd ci` (added 298 packages), `npm.cmd test` (vitest 21 files, 296 passed), `npm.cmd run build` (built in 1.45s) ran; each followed by the `$LASTEXITCODE` check.
+- CI on 629ac86 (dev head): ci 40s success; portability (macos) 1m49s success; portability (windows) 1m49s success.
+- Full Rust/UI suites not rerun: the diff since the last full run touches only docs, portability.yml and the helper script (verified by the script's app-code check).
+
+## Final head CI
+See the checks listed below, filled in after the CI wait on the pushed head.
