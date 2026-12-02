@@ -149,12 +149,17 @@ pub fn calculate_traced(desc: &SystemDescription, max_iter: usize) -> (Calculati
     // the coil flows of that pass, and the iteration continues from them.
     let mut coil_flow = topo.proxy_flows();
     let mut warm_start: Option<Vec<f64>> = None;
+    // Stage 4 sees the document in id order (section 15.4), so its result
+    // cannot depend on the order of the records. `order[s]` is the request
+    // index of the component at sorted position `s`; coil flows are converted
+    // between the two indexings explicitly, component by component.
+    let order = sorted_component_order(desc);
     for attempt in 0..=MAX_REORIENTATIONS {
         let upstream = match topo.orient(&coil_flow) {
             Ok(upstream) => upstream,
             Err(issues) => return (CalculationResult::invalid(issues, Vec::new()), attempt),
         };
-        let graph = match validate::validate(&directed(desc, &upstream)) {
+        let graph = match validate::validate(&directed(desc, &upstream, &order)) {
             Ok(graph) => graph,
             Err(issues) => return (internal_error(&issues), attempt),
         };
@@ -163,11 +168,36 @@ pub fn calculate_traced(desc: &SystemDescription, max_iter: usize) -> (Calculati
                 set_directions(&mut result, desc, &upstream);
                 return (result, attempt);
             }
-            solve::Solved::Reversed { coil_flow: m, .. } if attempt < MAX_REORIENTATIONS => {
-                warm_start = Some(m.clone());
-                coil_flow = m;
+            solve::Solved::Reversed {
+                issues,
+                coil_flow: m,
+            } => {
+                // A free stream (no component) whose sense was guessed wrong
+                // is re-oriented, whatever else went wrong in the same pass;
+                // that `reverse_flow` never reaches the response. Reversals of
+                // source streams alone are re-oriented too, so that stage 3
+                // reports them with the sources named. Any other mix is
+                // returned as it is, with the sources named on its
+                // source-stream `reverse_flow` issues (section 14.4).
+                let free_reversal = issues.iter().any(|i| {
+                    i.code == IssueCode::ReverseFlow
+                        && i.object_id
+                            .as_deref()
+                            .is_some_and(|id| topo.is_free_pipe(id))
+                });
+                let only_reversals = issues.iter().all(|i| i.code == IssueCode::ReverseFlow);
+                if !(free_reversal || only_reversals) {
+                    let issues = name_sources(&topo, issues);
+                    return (CalculationResult::invalid(issues, Vec::new()), attempt);
+                }
+                if attempt == MAX_REORIENTATIONS {
+                    break;
+                }
+                for (s, &c) in order.iter().enumerate() {
+                    coil_flow[c] = m[s];
+                }
+                warm_start = Some(m);
             }
-            solve::Solved::Reversed { .. } => break,
         }
     }
     let result = CalculationResult::invalid(
@@ -180,6 +210,30 @@ pub fn calculate_traced(desc: &SystemDescription, max_iter: usize) -> (Calculati
         Vec::new(),
     );
     (result, MAX_REORIENTATIONS)
+}
+
+/// Request indices of the components in id order (byte order of the id).
+fn sorted_component_order(desc: &SystemDescription) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..desc.components.len()).collect();
+    order.sort_by(|&a, &b| desc.components[a].id().cmp(desc.components[b].id()));
+    order
+}
+
+/// Names the sources of the stream on every `reverse_flow` issue on a pipe of
+/// a source stream (section 14.4).
+fn name_sources(topo: &orient::Topology<'_>, mut issues: Vec<Issue>) -> Vec<Issue> {
+    for issue in &mut issues {
+        if issue.code == IssueCode::ReverseFlow
+            && issue.related_ids.is_empty()
+            && let Some(sources) = issue
+                .object_id
+                .as_deref()
+                .and_then(|id| topo.source_stream_sources(id))
+        {
+            issue.related_ids = sources;
+        }
+    }
+    issues
 }
 
 /// An `internal_error` for a directed system that stages 1 to 3 should have
@@ -214,7 +268,15 @@ fn set_directions(result: &mut CalculationResult, desc: &SystemDescription, upst
 /// The directed v1 form the core solver consumes: each pipe runs from its
 /// upstream end (`upstream[p]`: 0 = `a`, 1 = `b`) to the other. Stages 1 to 3
 /// have already rejected open ends.
-fn directed(desc: &SystemDescription, upstream: &[usize]) -> v1::SystemDescription {
+fn directed(
+    desc: &SystemDescription,
+    upstream: &[usize],
+    comp_order: &[usize],
+) -> v1::SystemDescription {
+    let mut node_order: Vec<usize> = (0..desc.nodes.len()).collect();
+    node_order.sort_by(|&a, &b| desc.nodes[a].id.cmp(&desc.nodes[b].id));
+    let mut pipe_order: Vec<usize> = (0..desc.pipes.len()).collect();
+    pipe_order.sort_by(|&a, &b| desc.pipes[a].id.cmp(&desc.pipes[b].id));
     use model::Component as C;
     let origin = v1::Position { x: 0.0, y: 0.0 };
     let end = |e: &Option<model::PipeEnd>| {
@@ -225,10 +287,9 @@ fn directed(desc: &SystemDescription, upstream: &[usize]) -> v1::SystemDescripti
     };
     v1::SystemDescription {
         version: v1::SCHEMA_VERSION,
-        components: desc
-            .components
+        components: comp_order
             .iter()
-            .map(|c| match c {
+            .map(|&c| match &desc.components[c] {
                 C::Boiler(s) => v1::Component::Boiler(v1::SourceComponent {
                     id: s.id.clone(),
                     name: s.name.clone(),
@@ -249,20 +310,18 @@ fn directed(desc: &SystemDescription, upstream: &[usize]) -> v1::SystemDescripti
                 }),
             })
             .collect(),
-        nodes: desc
-            .nodes
+        nodes: node_order
             .iter()
-            .map(|j| v1::Junction {
-                id: j.id.clone(),
-                name: j.name.clone(),
+            .map(|&j| v1::Junction {
+                id: desc.nodes[j].id.clone(),
+                name: desc.nodes[j].name.clone(),
                 position: origin,
             })
             .collect(),
-        pipes: desc
-            .pipes
+        pipes: pipe_order
             .iter()
-            .zip(upstream)
-            .map(|(p, &up)| {
+            .map(|&i| {
+                let (p, up) = (&desc.pipes[i], upstream[i]);
                 let (a, b) = (end(&p.a), end(&p.b));
                 let (from, to) = if up == 0 { (a, b) } else { (b, a) };
                 v1::Pipe {

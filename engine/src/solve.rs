@@ -218,7 +218,7 @@ pub(crate) fn solve_or_reverse(
         Err(Failure {
             issues,
             coil_flow: Some(coil_flow),
-        }) if issues.iter().all(|i| i.code == IssueCode::ReverseFlow) => {
+        }) if issues.iter().any(|i| i.code == IssueCode::ReverseFlow) => {
             Solved::Reversed { issues, coil_flow }
         }
         Err(failure) => Solved::Done(CalculationResult::invalid(failure.issues, Vec::new())),

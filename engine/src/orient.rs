@@ -118,7 +118,9 @@ struct Connections {
     node_pipes: Vec<Vec<(PipeIdx, usize)>>,
     /// Resolved ends and ports per pipe (both `Some` when fully valid).
     ends: Vec<[Option<Vertex>; 2]>,
-    open_ends: usize,
+    /// Objects at the resolved end of every pipe that has an open end: the
+    /// connected parts containing them may be missing a pipe on purpose.
+    open_touched: Vec<Vertex>,
 }
 
 /// Runs stages 1 and 2. Returns the [`Topology`] when no stage produced an
@@ -286,16 +288,12 @@ fn check_pipes(
         comp_out: vec![Vec::new(); desc.components.len()],
         node_pipes: vec![Vec::new(); desc.nodes.len()],
         ends: vec![[None, None]; desc.pipes.len()],
-        open_ends: 0,
+        open_touched: Vec::new(),
     };
     for (i, pipe) in desc.pipes.iter().enumerate() {
         let a = resolve_end(index, pipe, A, issues);
         let b = resolve_end(index, pipe, B, issues);
-        for r in [&a, &b] {
-            if matches!(r, Resolved::Open) {
-                conn.open_ends += 1;
-            }
-        }
+        let has_open = [&a, &b].iter().any(|r| matches!(r, Resolved::Open));
         if let (Resolved::Ok(va, _), Resolved::Ok(vb, _)) = (&a, &b)
             && va == vb
         {
@@ -326,6 +324,10 @@ fn check_pipes(
                 (Vertex::Component(_), None) => {}
                 (Vertex::Junction(j), _) => conn.node_pipes[j].push((i, end)),
             }
+        }
+        if has_open {
+            conn.open_touched
+                .extend(conn.ends[i].iter().flatten().copied());
         }
     }
     conn
@@ -406,10 +408,40 @@ fn resolve_end(
 
 /// One pipe per component port; every junction at least two pipes.
 ///
-/// When any pipe has an open end, an unconnected port or a dead-end junction
-/// is usually just the other side of that open end, so those two checks wait
-/// until the open ends are fixed.
+/// A component port with no pipe, or a junction with fewer than two, is
+/// usually just the other side of an open pipe end. So those two checks skip
+/// objects in the same connected part (joined through pipes; open and
+/// unresolved ends join nothing) as a pipe with an open end. Unrelated parts
+/// are still checked.
 fn check_ports(desc: &SystemDescription, conn: &Connections, issues: &mut Vec<Issue>) {
+    let nc = desc.components.len();
+    let vidx = |v: Vertex| match v {
+        Vertex::Component(c) => c,
+        Vertex::Junction(j) => nc + j,
+    };
+    let mut parent: Vec<usize> = (0..nc + desc.nodes.len()).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    for [a, b] in &conn.ends {
+        if let (Some(a), Some(b)) = (a, b) {
+            let (ra, rb) = (find(&mut parent, vidx(*a)), find(&mut parent, vidx(*b)));
+            parent[ra] = rb;
+        }
+    }
+    let mut touched = vec![false; parent.len()];
+    for &v in &conn.open_touched {
+        let r = find(&mut parent, vidx(v));
+        touched[r] = true;
+    }
+    let mut near_open_end = |v: Vertex| {
+        let r = find(&mut parent, vidx(v));
+        touched[r]
+    };
     let pipe_ids =
         |ps: &[PipeIdx]| -> Vec<String> { ps.iter().map(|&p| desc.pipes[p].id.clone()).collect() };
     for (c, comp) in desc.components.iter().enumerate() {
@@ -426,7 +458,7 @@ fn check_ports(desc: &SystemDescription, conn: &Connections, issues: &mut Vec<Is
             };
             match pipes.len() {
                 1 => {}
-                0 if conn.open_ends > 0 => {}
+                0 if near_open_end(Vertex::Component(c)) => {}
                 0 => issues.push(Issue::on_object(
                     IssueCode::PortUnconnected,
                     format!(
@@ -451,11 +483,8 @@ fn check_ports(desc: &SystemDescription, conn: &Connections, issues: &mut Vec<Is
             }
         }
     }
-    if conn.open_ends > 0 {
-        return;
-    }
     for (j, node) in desc.nodes.iter().enumerate() {
-        if conn.node_pipes[j].len() < 2 {
+        if conn.node_pipes[j].len() < 2 && !near_open_end(Vertex::Junction(j)) {
             let pipes: Vec<PipeIdx> = conn.node_pipes[j].iter().map(|&(p, _)| p).collect();
             issues.push(
                 Issue::on_object(
@@ -794,6 +823,30 @@ impl Topology<'_> {
         conflicts.sort_by(|x, y| x.object_id.cmp(&y.object_id));
         issues.extend(conflicts);
         self.streams = streams;
+    }
+
+    /// Whether the pipe with this id is in a stream with no component (a free
+    /// stream, whose flow sense is unknown until the water balance is solved).
+    pub(crate) fn is_free_pipe(&self, id: &str) -> bool {
+        self.desc
+            .pipes
+            .iter()
+            .position(|p| p.id == id)
+            .is_some_and(|p| self.streams[self.stream_of[p]].kind == Kind::Free)
+    }
+
+    /// The boilers and chillers on the stream of the pipe with this id, when
+    /// it is a source stream (sources but no coil).
+    pub(crate) fn source_stream_sources(&self, id: &str) -> Option<Vec<String>> {
+        let p = self.desc.pipes.iter().position(|p| p.id == id)?;
+        let stream = &self.streams[self.stream_of[p]];
+        (stream.kind == Kind::Source).then(|| {
+            stream
+                .comps
+                .iter()
+                .map(|&(_, c, _)| self.desc.components[c].id().to_owned())
+                .collect()
+        })
     }
 
     /// The pipes of a stream in id order, so reports do not depend on the walk.

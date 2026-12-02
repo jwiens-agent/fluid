@@ -207,7 +207,9 @@ fn pipe_open_end_names_the_end_and_wins_over_the_ports_it_leaves_free() {
     let mut d = loop_doc();
     d["pipes"][1] = json!({"id": "P2", "route": [{"x": 0, "y": 0}, {"x": 1, "y": 0}]});
     let r = run(&d);
-    only_code(&r, IssueCode::PipeOpenEnd);
+    assert_eq!(r.status, Status::Invalid);
+    // The open pipe touches nothing, so the two ports it left free are in no
+    // connected part with an open end: they are reported too (section 15.1).
     assert_eq!(
         on(&r, IssueCode::PipeOpenEnd),
         [
@@ -215,6 +217,62 @@ fn pipe_open_end_names_the_end_and_wins_over_the_ports_it_leaves_free() {
             ("P2".into(), Some("b".into()))
         ]
     );
+    assert_eq!(
+        on(&r, IssueCode::PortUnconnected),
+        [
+            ("B1".into(), Some("ports.in".into())),
+            ("C1".into(), Some("ports.out".into()))
+        ]
+    );
+    assert_eq!(r.errors.len(), 4, "{:#?}", r.errors);
+}
+
+/// A valid loop, a disconnected coil with no pipes, an isolated junction, and
+/// the open-end fixture as a separate part: the open end silences only its own
+/// part. (Architect ruling on PR #26.)
+#[test]
+fn open_end_suppression_is_scoped_to_its_connected_part() {
+    let mut d = loop_doc();
+    d["components"].as_array_mut().unwrap().extend([
+        coil("CX", 1000.0, 10.0),
+        boiler("B2"),
+        coil("C2", 1000.0, 10.0),
+    ]);
+    d["nodes"].as_array_mut().unwrap().push(node("JX"));
+    d["pipes"]
+        .as_array_mut()
+        .unwrap()
+        .extend([pipe("Q1", "B2.out", "C2.in"), open_b("Q2", "C2.out")]);
+    let r = run(&d);
+    assert_eq!(r.status, Status::Invalid);
+    assert_eq!(
+        on(&r, IssueCode::PipeOpenEnd),
+        [("Q2".into(), Some("b".into()))]
+    );
+    // B2.in is the other side of the open end: suppressed.
+    assert_eq!(
+        on(&r, IssueCode::PortUnconnected),
+        [
+            ("CX".into(), Some("ports.in".into())),
+            ("CX".into(), Some("ports.out".into()))
+        ]
+    );
+    assert_eq!(on(&r, IssueCode::JunctionDeadEnd), [("JX".into(), None)]);
+    assert_eq!(r.errors.len(), 4, "{:#?}", r.errors);
+}
+
+/// A junction in the same part as an open end is not reported as a dead end.
+#[test]
+fn a_dead_end_junction_next_to_an_open_end_is_suppressed() {
+    let mut d = loop_doc();
+    d["nodes"].as_array_mut().unwrap().push(node("JX"));
+    d["pipes"][1] = open_b("P2", "C1.out");
+    d["pipes"]
+        .as_array_mut()
+        .unwrap()
+        .push(pipe("P3", "B1.in", "JX"));
+    let r = run(&d);
+    only_code(&r, IssueCode::PipeOpenEnd);
 }
 
 #[test]

@@ -29,10 +29,7 @@ pipe (document checks, topology checks, then a mass balance on the undirected
 streams), runs the unchanged v1 numerics on the oriented system, and always
 answers with version 2. A pipe may be drawn either way round: `direction` says
 which way the water runs. The calculation stops at the first stage that finds
-an error and reports every error of that stage. One cascade is suppressed: while
-any pipe has an open end, `port_unconnected` and `junction_dead_end` are not
-reported (they are usually the other side of the open end). This document is
-the contract.
+an error and reports every error of that stage. One cascade is suppressed: a component port with no pipe (`port_unconnected`) or a junction with fewer than two pipes (`junction_dead_end`) is not reported when it is connected, through pipes, to a pipe with an open end, because it is usually the other side of that open end. This document is the contract.
 
 Units are US customary. The unit is part of every numeric field name: `_f`,
 `_btu_hr`, `_lb_hr`, `gpm`. Water only.

@@ -17,13 +17,13 @@ cargo test --workspace --no-fail-fast
 
 Do not run any installer. No `ui/` file changed, so there is no npm step.
 
-**Expected full-suite count: 269 passed, 0 failed** (224 on main + 45 new: `engine/tests/orient.rs` 26, `engine/tests/direction.rs` 18, `engine/tests/contract.rs` 49 instead of 48). Sum the `test result` lines to check:
+**Expected full-suite count: 287 passed, 0 failed** (round-1 fix head; 269 was the first developer head and 281 the reviewed head 1c0055d, which added the tester files. The 269 was: 224 on main + 45 new: `engine/tests/orient.rs` 26, `engine/tests/direction.rs` 18, `engine/tests/contract.rs` 49 instead of 48. Round 1 added 2 tests in `orient.rs`, 3 in `direction.rs` and 1 in `api/tests/direction_live_binary_tester.rs`). Sum the `test result` lines to check:
 
 ```
 cargo test --workspace --no-fail-fast 2>&1 | grep 'test result' | awk '{p+=$4; f+=$6} END {print "passed",p,"failed",f}'
 ```
 
-Expected output: `passed 269 failed 0`.
+Expected output: `passed 287 failed 0`.
 
 ## Real API binary
 
@@ -44,7 +44,7 @@ curl -s -X POST -H 'content-type: application/json' --data @<file> http://127.0.
 ### TC1: AC5 drawn backwards gives the v1 numbers (criteria 1, P2-9)
 Input: `schema/examples/v2/valid/ac5-backwards.json` (every pipe's `a`/`b` swapped), then `ac5-parallel-coils.json` and `ac5-bent.json` in the same folder, and the v1 `schema/examples/valid/ac5-parallel-coils.json`.
 Expected, for all four: `status: "ok"`, no warnings, B1 mass flow 8151.102 lb/hr (within 0.5 %: 8110.3 to 8191.9), B1 inlet 164.6938 F, B1 load 125000, C1/C2/C3 flows 2994.925 / 2661.556 / 2494.621 lb/hr (each within 0.5 %). The four results are identical to 1e-12 (relative). Every pipe result has `direction`: `b_to_a` for all of P1..P8 in `ac5-backwards`, `a_to_b` for all of P1..P8 in the other three.
-Automated: `cargo test -p fluid-engine --test direction the_three_ac5_variants ac5_backwards`.
+Automated: `cargo test -p fluid-engine --test direction the_three_ac5_variants`, then `cargo test -p fluid-engine --test direction ac5_backwards`.
 
 ### TC2: AC6 mixing and the chiller case (criterion 1)
 Run `cargo test -p fluid-engine --test mixing` (all pass, unchanged) and `cargo test -p fluid-engine --test direction ac6_mixing_and_the_chiller_case_still_match`.
@@ -67,7 +67,7 @@ Automated: `cargo test -p fluid-engine --test direction every_engine_invalid_fix
 ### TC4: more direction conflicts (criterion 4)
 - A pipe joining boiler `out` to coil `out` directly: `direction_conflict` on that pipe, related `["B1","C1"]`.
 - The same through a two-pipe junction (B1.out - J1 - C1.out): `direction_conflict` on **both** pipes of the stretch.
-Automated: `cargo test -p fluid-engine --test direction a_pipe_joining a_direction_conflict_through`.
+Automated: `cargo test -p fluid-engine --test direction a_pipe_joining`, then `cargo test -p fluid-engine --test direction a_direction_conflict_through`.
 
 ### TC5: a source stream forced backwards (criterion 4)
 Boiler B1 feeding header J1 with C1 (20000 BTU/hr, dT 20 = 1000 lb/hr) and a recirculating coil C2 (30000 BTU/hr, dT 10 = 3000 lb/hr): the boiler would have to carry -2000 lb/hr. Expected: only `reverse_flow`, on P1 and P4, `related_ids` `["B1"]`. Same result for a v1 and a v2 document.
@@ -122,3 +122,31 @@ No test of the v1 core changed (`flow.rs`, `validation.rs`, `topology.rs`, `mixi
 - The re-orientation limit (2) is only exercised by the near-balanced case; there is no test that reaches the `not_converged` outcome of stage 4 (it needs a system whose real flows never settle).
 - No UI check (this task does not touch `ui/`).
 - CI: the final head needs green `ci` and `portability (windows)`. `portability (macos)` is ignored by owner decision.
+
+## Round 1 fix (architect decision on PR #26): extra test cases
+
+Setup is unchanged. Run each command on its own.
+
+### TC-R1: stage-4 determinism (reviewer finding 1)
+- `cargo test -p fluid-engine --test direction the_recirculation_case_is_identical_under_the_reviewers_two_orders`. The reviewer's recirculation topology (C3 39900 BTU/hr at 20 F, tiny coil CR on Jb) in the order `[P1..P8,X,R1,R2]` and `[P7,P6,X,P4,P2,P3,R1,P8,R2,P5,P1]`: both `ok`, serialized `results` exactly equal. Before the fix the second order gave `not_converged`.
+- `cargo test -p fluid-engine --test direction random_record_orders_and_end_swaps_give_bit_identical_results`. 60 seeded random permutations of components, nodes and pipes with random end swaps, for the C3 79950 BTU/hr, 40 F case and the recirculation case: serialized `results` exactly equal (`direction` read against the base document's ends).
+- The live API test is `cargo test -p fluid-api --test direction_live_binary_tester pipe_order_does_not_change_a_stage_four_solve`: the same two pipe orders through the real binary, both `ok`, equal `results`.
+
+### TC-R2: stage-4 sign failures (finding 2)
+`cargo test -p fluid-engine --test direction a_free_reversal_does_not_leak_next_to_an_unrelated_zero_flow`. The 79950/40 loop plus a disconnected copy (ids with `_2`, C3 79929.90259624072 BTU/hr). Expected: `status: invalid`, empty `results`, exactly one error: `zero_flow` on `X_2`; no `reverse_flow` anywhere; same in 20 seeded record orders. The first loop alone is `ok`.
+
+### TC-R3: scoped open-end suppression (finding 3)
+- `cargo test -p fluid-engine --test orient open_end_suppression_is_scoped_to_its_connected_part`: a valid loop, a coil `CX` with no pipes, an isolated junction `JX`, and a separate part with an open end (`Q2`, field `b`). Expected exactly four errors: `pipe_open_end` on Q2, `port_unconnected` on CX (`ports.in`, `ports.out`), `junction_dead_end` on JX. The free port next to the open end (B2.in) is not reported.
+- `cargo test -p fluid-engine --test orient a_dead_end_junction_next_to_an_open_end_is_suppressed`: only `pipe_open_end`.
+- `cargo test -p fluid-engine --test orient pipe_open_end_names_the_end`: `open-end.json` shape gives exactly one `pipe_open_end` with field `b`.
+
+### TC-R4: SCHEMA.md
+`docs/SCHEMA.md` status paragraph: the two "One cascade is suppressed" sentences read exactly as the architect's text. No other SCHEMA.md change.
+
+### Changed expectations added in round 1
+| Test | Was | Now | Why |
+|---|---|---|---|
+| `contract.rs::open_end_gives_pipe_open_end_with_field_b` (second half, both ends of P2 open) | only the two `pipe_open_end` issues | the two `pipe_open_end` issues plus `port_unconnected` on the ports the pipe left free | A pipe with both ends open touches nothing, so those ports are in no connected part with an open end; the scoped rule reports them. The first half (`open-end.json`) is unchanged. |
+| `orient.rs::pipe_open_end_names_the_end_and_wins_over_the_ports_it_leaves_free` (both-ends-open half) | `only_code(PipeOpenEnd)` | `pipe_open_end` a, b plus `port_unconnected` B1.in, C1.out | Same reason. |
+
+No exact-v1 assertion needed relaxing: the numeric comparison tests pass unchanged with the sorted stage-4 input.

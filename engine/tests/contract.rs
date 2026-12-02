@@ -1190,11 +1190,26 @@ fn open_end_gives_pipe_open_end_with_field_b() {
         e.message
     );
     // An omitted `a` is reported with field `a`; both open gives two issues.
+    // (The object the pipe was attached at `a` now has an unpiped port. That
+    // is in no connected part with an open end, so it is reported as well:
+    // section 15.1 scopes the suppression to connected parts.)
     let mut doc: Value = serde_json::from_str(&text).unwrap();
     doc["pipes"][1].as_object_mut().unwrap().remove("a");
     let r = calculate_json(&doc.to_string());
-    let fields: Vec<_> = r.errors.iter().map(|e| e.field.clone().unwrap()).collect();
+    let fields: Vec<_> = r
+        .errors
+        .iter()
+        .filter(|e| e.code == IssueCode::PipeOpenEnd)
+        .map(|e| e.field.clone().unwrap())
+        .collect();
     assert_eq!(fields, ["a", "b"]);
+    assert!(
+        r.errors
+            .iter()
+            .all(|e| matches!(e.code, IssueCode::PipeOpenEnd | IssueCode::PortUnconnected)),
+        "{:?}",
+        r.errors
+    );
 }
 
 #[test]

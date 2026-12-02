@@ -576,3 +576,56 @@ fn reversed_source_stream_is_reverse_flow_not_a_crash() {
         assert_junction_balance(&d, &r);
     }
 }
+
+/// The reviewer's order-dependence reproduction (PR #26): a recirculation coil
+/// on a nearly balanced cross-connection. Permuting only the pipe order must
+/// not change the answer; before the stage-4 fix the second order gave
+/// `not_converged`.
+#[test]
+fn pipe_order_does_not_change_a_stage_four_solve() {
+    let (addr, _g) = start();
+    let mut pipes = std::collections::BTreeMap::new();
+    for (id, a, b) in [
+        ("P1", "B1.out", "Ja"),
+        ("P2", "Ja", "C1.in"),
+        ("P3", "C1.out", "Jr"),
+        ("P4", "Ja", "C2.in"),
+        ("P5", "C2.out", "Jb"),
+        ("P6", "Jr", "B1.in"),
+        ("P7", "Jb", "C3.in"),
+        ("P8", "C3.out", "Jr"),
+        ("X", "Ja", "Jb"),
+        ("R1", "Jb", "CR.in"),
+        ("R2", "CR.out", "Jb"),
+    ] {
+        pipes.insert(id, pipe(id, a, b));
+    }
+    let build = |order: &[&str]| {
+        doc(
+            vec![
+                boiler("B1", 180.0),
+                coil("C1", 60000.0, 20.0),
+                coil("C2", 40000.0, 20.0),
+                coil("C3", 39900.0, 20.0),
+                coil("CR", 100.0, 0.0001),
+            ],
+            vec![junction("Ja"), junction("Jb"), junction("Jr")],
+            order.iter().map(|id| pipes[id].clone()).collect(),
+        )
+    };
+    let natural = post(
+        addr,
+        &build(&[
+            "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "X", "R1", "R2",
+        ]),
+    );
+    let permuted = post(
+        addr,
+        &build(&[
+            "P7", "P6", "X", "P4", "P2", "P3", "R1", "P8", "R2", "P5", "P1",
+        ]),
+    );
+    assert_eq!(natural["status"], "ok", "{natural}");
+    assert_eq!(permuted["status"], "ok", "{permuted}");
+    assert_eq!(natural["results"], permuted["results"]);
+}

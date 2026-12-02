@@ -1124,3 +1124,202 @@ fn two_hundred_coils_in_parallel_with_mixed_ends_in_under_a_second() {
     assert!(elapsed.as_secs_f64() < 1.0, "took {elapsed:?}");
     assert_conservation(&parse_system(&text).unwrap(), &r, "200 coils");
 }
+
+// ---------------------------------------------------------------------------
+// Stage-4 determinism and sign failures (architect decision on PR #26)
+// ---------------------------------------------------------------------------
+
+/// The reviewer's topology, ids suffixed with `sfx`: `B1.out -> Ja`; branches
+/// `Ja -> C1 -> Jr` and `Ja -> C2 -> Jb -> C3 -> Jr`; `Jr -> B1.in`; and the
+/// free pipe `X: Ja -> Jb`. The eight non-X pipes are `P1..P8` in the order
+/// B1.out->Ja, Ja->C1.in, C1.out->Jr, Ja->C2.in, C2.out->Jb, Jr->B1.in,
+/// Jb->C3.in, C3.out->Jr. With `recirc`, a tiny coil `CR` recirculates Jb
+/// through pipes `R1` and `R2`.
+fn reviewer_parts(sfx: &str, c3: (f64, f64), recirc: bool) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
+    let b = B { v: 2 };
+    let n = |s: &str| format!("{s}{sfx}");
+    let mut components = vec![
+        b.boiler(&n("B1"), 180.0),
+        b.coil(&n("C1"), 60_000.0, 20.0, "heating"),
+        b.coil(&n("C2"), 40_000.0, 20.0, "heating"),
+        b.coil(&n("C3"), c3.0, c3.1, "heating"),
+    ];
+    let nodes = vec![b.node(&n("Ja")), b.node(&n("Jb")), b.node(&n("Jr"))];
+    // Suffix the object id of an end spec, keeping its port.
+    let e = |spec: &str| match spec.split_once('.') {
+        Some((id, port)) => format!("{}.{port}", n(id)),
+        None => n(spec),
+    };
+    let p = |id: &str, a: &str, c: &str| b.pipe(&n(id), &e(a), &e(c));
+    let mut pipes = vec![
+        p("P1", "B1.out", "Ja"),
+        p("P2", "Ja", "C1.in"),
+        p("P3", "C1.out", "Jr"),
+        p("P4", "Ja", "C2.in"),
+        p("P5", "C2.out", "Jb"),
+        p("P6", "Jr", "B1.in"),
+        p("P7", "Jb", "C3.in"),
+        p("P8", "C3.out", "Jr"),
+        p("X", "Ja", "Jb"),
+    ];
+    if recirc {
+        components.push(b.coil(&n("CR"), 100.0, 0.0001, "heating"));
+        pipes.push(p("R1", "Jb", "CR.in"));
+        pipes.push(p("R2", "CR.out", "Jb"));
+    }
+    (components, nodes, pipes)
+}
+
+fn reviewer_doc(c3: (f64, f64), recirc: bool) -> Value {
+    let (c, n, p) = reviewer_parts("", c3, recirc);
+    B { v: 2 }.doc(c, n, p)
+}
+
+/// Pipes of `d` in the order given by `ids`.
+fn with_pipe_order(d: &Value, ids: &[&str]) -> Value {
+    let mut d = d.clone();
+    let all = pipes_mut(&mut d);
+    let mut ordered = Vec::new();
+    for id in ids {
+        let at = all.iter().position(|p| p["id"] == *id).unwrap();
+        ordered.push(all.remove(at));
+    }
+    assert!(all.is_empty(), "order must name every pipe");
+    *all = ordered;
+    d
+}
+
+/// Deterministic xorshift for the seeded permutations.
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    fn shuffle<T>(&mut self, v: &mut [T]) {
+        for i in (1..v.len()).rev() {
+            v.swap(i, (self.next() % (i as u64 + 1)) as usize);
+        }
+    }
+}
+
+/// The reviewer's order failure: a recirculation coil with an almost zero
+/// temperature change makes the stage-4 iteration hypersensitive to summation
+/// order. Both orders must now give the same answer, bit for bit.
+#[test]
+fn the_recirculation_case_is_identical_under_the_reviewers_two_orders() {
+    let d = reviewer_doc((39_900.0, 20.0), true);
+    let natural = with_pipe_order(
+        &d,
+        &[
+            "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "X", "R1", "R2",
+        ],
+    );
+    let permuted = with_pipe_order(
+        &d,
+        &[
+            "P7", "P6", "X", "P4", "P2", "P3", "R1", "P8", "R2", "P5", "P1",
+        ],
+    );
+    let (a, b) = (run(&natural), run(&permuted));
+    assert_eq!(a.status, Status::Ok, "{:?}", a.errors);
+    assert_eq!(b.status, Status::Ok, "{:?}", b.errors);
+    assert_eq!(
+        serde_json::to_value(&a.results).unwrap(),
+        serde_json::to_value(&b.results).unwrap(),
+        "pipe order changed the numbers"
+    );
+}
+
+/// Results with each pipe's direction expressed against the base document's
+/// ends: `swapped[id]` says the document has that pipe's ends swapped.
+fn canonical_results(res: &CalculationResult, swapped: &BTreeMap<String, bool>) -> Value {
+    let mut v = serde_json::to_value(&res.results).unwrap();
+    for (id, s) in swapped {
+        if *s {
+            let dir = &mut v[id]["direction"];
+            *dir = json!(match dir.as_str().unwrap() {
+                "a_to_b" => "b_to_a",
+                _ => "a_to_b",
+            });
+        }
+    }
+    v
+}
+
+/// Seeded random permutations of components, nodes and pipes with random end
+/// swaps: the serialized results are exactly equal, not just close.
+#[test]
+fn random_record_orders_and_end_swaps_give_bit_identical_results() {
+    for (what, d) in [
+        ("79950/40", reviewer_doc((79_950.0, 40.0), false)),
+        ("recirculation", reviewer_doc((39_900.0, 20.0), true)),
+    ] {
+        let base = run(&d);
+        assert_eq!(base.status, Status::Ok, "{what}: {:?}", base.errors);
+        let none = BTreeMap::new();
+        let want = canonical_results(&base, &none);
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+        for round in 0..60 {
+            let mut p = d.clone();
+            rng.shuffle(p["components"].as_array_mut().unwrap());
+            rng.shuffle(p["nodes"].as_array_mut().unwrap());
+            rng.shuffle(pipes_mut(&mut p));
+            let picks: Vec<bool> = (0..pipes_mut(&mut p).len())
+                .map(|_| rng.next().is_multiple_of(2))
+                .collect();
+            let (p, swapped) = swap_ends(&p, |i| picks[i]);
+            let swapped: BTreeMap<String, bool> = pipes_mut(&mut p.clone())
+                .iter()
+                .zip(swapped)
+                .map(|(pipe, s)| (pipe["id"].as_str().unwrap().to_owned(), s))
+                .collect();
+            let res = run(&p);
+            assert_eq!(res.status, Status::Ok, "{what} #{round}: {:?}", res.errors);
+            assert_eq!(
+                canonical_results(&res, &swapped),
+                want,
+                "{what} #{round}: results depend on the record order"
+            );
+        }
+    }
+}
+
+/// Two loops with disjoint ids. The first solves alone (C3 79950 at 40 F); in
+/// the second the real seeded flows of C2 and C3 are equal, so its free pipe
+/// `X_2` carries no flow.
+fn two_loops() -> Value {
+    let (mut c, mut n, mut p) = reviewer_parts("", (79_950.0, 40.0), false);
+    let (c2, n2, p2) = reviewer_parts("_2", (79_929.902_596_240_72, 40.0), false);
+    c.extend(c2);
+    n.extend(n2);
+    p.extend(p2);
+    B { v: 2 }.doc(c, n, p)
+}
+
+/// A free-stream reversal fixed by re-orientation must not leak as
+/// `reverse_flow` next to an unrelated real `zero_flow` (section 14.4).
+#[test]
+fn a_free_reversal_does_not_leak_next_to_an_unrelated_zero_flow() {
+    let alone = reviewer_doc((79_950.0, 40.0), false);
+    assert_eq!(run(&alone).status, Status::Ok);
+    let r = run(&two_loops());
+    assert_eq!(r.status, Status::Invalid);
+    assert!(r.results.is_empty());
+    assert_eq!(
+        codes(&r),
+        [(IssueCode::ZeroFlow, Some("X_2".to_owned()))],
+        "{:#?}",
+        r.errors
+    );
+    // The same answer in any record order.
+    let mut rng = Rng(7);
+    for _ in 0..20 {
+        let mut d = two_loops();
+        rng.shuffle(d["components"].as_array_mut().unwrap());
+        rng.shuffle(pipes_mut(&mut d));
+        assert_eq!(codes(&run(&d)), codes(&r));
+    }
+}
