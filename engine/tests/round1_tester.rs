@@ -10,16 +10,21 @@ use serde_json::{Value, json};
 
 fn single_loop() -> Value {
     serde_json::from_str(
-        &fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/examples/valid/single-loop.json"))
-            .unwrap(),
+        &fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/examples/valid/single-loop.json"),
+        )
+        .unwrap(),
     )
     .unwrap()
 }
 
 fn request_schema() -> Validator {
     let schema: Value = serde_json::from_str(
-        &fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/system-description.v1.schema.json"))
-            .unwrap(),
+        &fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../schema/system-description.v1.schema.json"),
+        )
+        .unwrap(),
     )
     .unwrap();
     jsonschema::draft202012::new(&schema).unwrap()
@@ -34,7 +39,12 @@ fn assert_structural_rejection(body: &str, label: &str) {
     assert_eq!(result.status, Status::Invalid, "{label}");
     assert_eq!(result.errors.len(), 1, "{label}: {:#?}", result.errors);
     assert_eq!(result.errors[0].code, IssueCode::SchemaViolation, "{label}");
-    assert!(result.errors.iter().all(|e| e.code != IssueCode::InternalError));
+    assert!(
+        result
+            .errors
+            .iter()
+            .all(|e| e.code != IssueCode::InternalError)
+    );
 }
 
 #[test]
@@ -42,10 +52,7 @@ fn parser_requires_exactly_one_document_and_reports_a_path() {
     let document = single_loop().to_string();
     assert!(parse_system(&format!(" \t{document}\r\n")).is_ok());
 
-    for (label, suffix) in [
-        ("trailing text", "garbage"),
-        ("second value", "\n{}"),
-    ] {
+    for (label, suffix) in [("trailing text", "garbage"), ("second value", "\n{}")] {
         let body = format!("{document}{suffix}");
         assert_structural_rejection(&body, label);
         assert!(parse_system(&body).unwrap_err().message.contains("at `.`"));
@@ -87,19 +94,31 @@ fn parser_matches_schema_for_object_shapes_and_explicit_nulls() {
     cases.push(("port null", port));
 
     for (label, case) in cases {
-        assert!(!schema.is_valid(&case), "{label} must fail the request schema");
+        assert!(
+            !schema.is_valid(&case),
+            "{label} must fail the request schema"
+        );
         assert_structural_rejection(&case.to_string(), label);
     }
 
     let mut omitted = single_loop();
-    omitted["components"][0].as_object_mut().unwrap().remove("name");
-    assert!(parse_system(&omitted.to_string()).is_ok(), "omitted name is allowed");
+    omitted["components"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("name");
+    assert!(
+        parse_system(&omitted.to_string()).is_ok(),
+        "omitted name is allowed"
+    );
 
     let value_invalid = fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/examples/invalid/dt-zero.json"),
     )
     .unwrap();
-    assert!(parse_system(&value_invalid).is_ok(), "value errors remain parseable");
+    assert!(
+        parse_system(&value_invalid).is_ok(),
+        "value errors remain parseable"
+    );
 }
 
 #[test]
