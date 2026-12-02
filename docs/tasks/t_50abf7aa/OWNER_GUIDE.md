@@ -14,12 +14,12 @@ npm run lint && npm run typecheck && npm test && npm run build
 ```
 
 ## Manual checks
-1. `npm test` → **33 files, 729 tests passed** (647 existing + 65 developer + 17 tester).
+1. `npm test` → **33 files, 745 tests passed** (647 existing + 81 developer + 17 tester).
 2. `npx vitest run src/model/history` → 12 pass. This includes "250 commits keep the latest 200" and "undo × n then redo × n returns exactly the same JSON".
-3. `npx vitest run src/model/clipboard` → 16 pass. Includes paste centring on the target and ids continuing each type's numbering (B2, C3, C4...).
+3. `npx vitest run src/model/clipboard` → 25 pass. Includes paste centring on the target and ids continuing each type's numbering (B2, C3, C4...).
 4. `npx vitest run src/model/selection` → 15 pass. Includes the "fully inside" box rule (a long pipe passing through a box is not grabbed).
-5. `npx vitest run src/model/ops` → 22 pass. Includes "every result passes the drawing validator and keeps key order".
-6. `git diff --stat main` shows only the eight files below plus `docs/tasks/t_50abf7aa/`.
+5. `npx vitest run src/model/ops` → 29 pass. Includes "every result passes the drawing validator and keeps key order".
+6. `git diff --stat main...HEAD` (three dots) shows only the nine model/test files (`history`, `ops`, `selection`, `clipboard` and their tests, plus `p2t6.tester.test.ts`) and `docs/tasks/t_50abf7aa/`.
 
 ## Files worth reading, in order
 1. `ui/src/model/history.ts` — snapshot undo/redo, 200-step limit, coalescing.
@@ -39,3 +39,11 @@ npm run lint && npm run typecheck && npm test && npm run build
 - No UI or store wiring yet (P2-T9). Move/route logic is P2-T7, pipe tool is P2-T8.
 - History is in memory only; the Inspector's coalescing key is supplied by the caller.
 - Not tested in a browser: nothing here renders.
+
+## Round 1 fix: documents that cannot be reopened (ruling R-VALID)
+The review found that some edits at the extremes produced a drawing the loader would reject after autosave (a junction past ±1,000,000, a boiler at 251 °F, a coil with `dt_f` 0, a non-finite load, a paste that lands out of range). Now every document-producing function ends with a check that the result passes `parseDrawing` (after a JSON round trip). If not, the edit is **refused, never repaired**:
+- `addObject` and `pasteComponents` return `null` (a paste is refused as a whole, nothing clamped, no ids consumed).
+- `updateParameters`, `rename`, `setColor`, `deleteObjects` return the same document they were given, so the store records no history entry.
+- `rename` now counts code points (64 emoji are fine), matching the schema.
+
+Manual check: `npx vitest run src/model/ops src/model/clipboard` → 54 pass, including the boundary tests (control accepted, one step further refused) and the op-sequence test that checks `parseDrawing` after every op.

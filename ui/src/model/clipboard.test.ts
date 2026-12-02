@@ -190,3 +190,48 @@ describe('pasteComponents', () => {
     mustParse(r.doc)
   })
 })
+
+describe('pasteComponents R-VALID boundary (refused as a whole, never clamped)', () => {
+  const pair = (): { doc: SystemDescription; clip: Component[] } => {
+    const doc: SystemDescription = {
+      version: 2,
+      components: [
+        { id: 'C1', type: 'coil', position: { x: 0, y: 0 }, parameters: { load_btu_hr: 5000, dt_f: 15, mode: 'cooling' } },
+        { id: 'C2', type: 'coil', position: { x: 20, y: 20 }, parameters: { load_btu_hr: 5000, dt_f: 15, mode: 'cooling' } },
+      ],
+      nodes: [],
+      pipes: [],
+    }
+    return { doc, clip: copyComponents(doc, ['C1', 'C2'])! }
+  }
+  const cases: Array<[string, number, number, boolean]> = [
+    ['+x control', 999_990, 0, true],
+    ['+x refused', 999_995, 0, false],
+    ['+y control', 0, 999_990, true],
+    ['+y refused', 0, 999_995, false],
+    ['-x control', -999_990, 0, true],
+    ['-x refused', -999_995, 0, false],
+    ['-y control', 0, -999_990, true],
+    ['-y refused', 0, -999_995, false],
+  ]
+  for (const [label, x, y, ok] of cases) {
+    it(label, () => {
+      const { doc, clip } = pair()
+      const before = JSON.stringify(doc)
+      const r = pasteComponents(doc, clip, { x, y })
+      expect(JSON.stringify(doc)).toBe(before)
+      if (ok) {
+        expect(r).not.toBeNull()
+        mustParse(r!.doc)
+        expect(r!.ids).toEqual(['C3', 'C4'])
+      } else {
+        expect(r).toBeNull()
+      }
+    })
+  }
+  it('a refused paste consumes no ids: the next accepted paste still gets C3, C4', () => {
+    const { doc, clip } = pair()
+    expect(pasteComponents(doc, clip, { x: 999_995, y: 0 })).toBeNull()
+    expect(pasteComponents(doc, clip, { x: 50, y: 50 })!.ids).toEqual(['C3', 'C4'])
+  })
+})

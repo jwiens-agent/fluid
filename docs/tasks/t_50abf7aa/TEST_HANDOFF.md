@@ -15,9 +15,9 @@ npm ci
 cd ui
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint and typecheck clean; **33 test files, 729 tests pass** (647 before this task + 65 developer tests + 17 tester tests in `p2t6.tester.test.ts`; developer: history 12, ops 22, selection 15, clipboard 16); build succeeds.
+Expected: lint and typecheck clean; **33 test files, 745 tests pass** (647 before this task + 81 developer tests + 17 tester tests in `p2t6.tester.test.ts`; developer: history 12, ops 29, selection 15, clipboard 25); build succeeds.
 
-Run only the new tests: `npx vitest run src/model/history src/model/ops src/model/selection src/model/clipboard` → 65 pass.
+Run only the new tests: `npx vitest run src/model/history src/model/ops src/model/selection src/model/clipboard` → 81 pass.
 
 CI to confirm on the head: `ci` and `portability (windows)` green. `portability (macos)` is ignored (owner decision).
 
@@ -76,3 +76,12 @@ Every op result is passed through `parseDrawing`, and the parsed doc must serial
 - Paste with negative coordinates and a clipboard of one component (centre = its own position).
 - `setColor` on a pipe id and a junction id together.
 - Deliberate decisions (not in the plan text; flag if you disagree): Shift beats Ctrl on a click; zero-area box selects nothing; over-long names and invalid colours are refused as no-ops; cut/copy return `null` (not empty arrays) when no component is selected.
+
+## Round 1 fix: R-VALID boundary tests (new)
+Expected: refused ops return `null` (`addObject`, `pasteComponents`) or the identical input `doc` reference (`updateParameters`, `rename`, `setColor`, `deleteObjects`); controls pass `parseDrawing`.
+1. Paste of components at x=0/20 (and y=0/20): target ±999,990 accepted; ±999,995 refused (null), on x and y. A refused paste consumes no ids (next accepted paste gets C3, C4). (`clipboard.test.ts`, 9 tests)
+2. `addObject` junction and coil at ±1,000,000 on x and y accepted; ±1,000,001 refused (null).
+3. `updateParameters`: `supply_temp_f` 32/250 accepted, 31.99/251 refused; `dt_f` 0.01 accepted, 0/−1 refused; `load_btu_hr` 0, ±Infinity, NaN, `'5000'` refused (same doc).
+4. `rename` with 64 astral characters accepted, 65 refused.
+5. Op sequence over three fixtures, including boundary attempts: `parseDrawing` ok and canonical JSON after every op.
+Full suite expected: **33 files, 745 tests pass**. Also re-run the reviewer's three reproductions; all must now be refused.

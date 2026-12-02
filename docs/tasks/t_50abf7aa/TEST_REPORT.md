@@ -7,7 +7,7 @@ Verified head: 1b670bb (local == origin) plus tester files only.
 cd ui && npm run lint && npm run typecheck && npm test && npm run build
 npx vitest run src/model/p2t6.tester
 ```
-Results: lint clean, typecheck clean, build OK. Full suite **33 files, 729 tests pass** (712 on developer head + 17 tester tests). Developer's 65 tests all pass.
+(Round 1 fix: 745 tests on the new head; see below.) Results: lint clean, typecheck clean, build OK. Full suite **33 files, 729 tests pass** (712 on developer head + 17 tester tests). Developer's 65 tests all pass.
 
 ## Independent tests (`ui/src/model/p2t6.tester.test.ts`, 17 cases, all PASS)
 - History: empty undo/redo is null; 250 real `addObject` commits keep 200, undo x200 matches each JSON snapshot, redo x200 restores exactly; coalesced steps undo as one and redo restores, and a same-key commit after redo does not merge; commit after undo clears redo, `endCoalesce` splits, no-op commit returns same history.

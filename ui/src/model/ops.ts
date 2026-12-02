@@ -10,6 +10,7 @@
  *   pipe      `id, name, color, a, b, route`
  * Optional keys are omitted, never set to undefined or null.
  */
+import { parseDrawing } from './checkDrawing'
 import { defaultParameters } from './defaults'
 import { nextId } from './ids'
 import type {
@@ -95,6 +96,14 @@ export function allIds(doc: SystemDescription): string[] {
   return usedIds(doc)
 }
 
+/**
+ * R-VALID gate: true when the document still passes `parseDrawing` after a
+ * JSON round trip (what autosave and reopen do). Private to this module.
+ */
+function reopens(next: SystemDescription): boolean {
+  return parseDrawing(JSON.parse(JSON.stringify(next))).ok
+}
+
 function withDoc(
   doc: SystemDescription,
   parts: Partial<Pick<SystemDescription, 'components' | 'nodes' | 'pipes'>>,
@@ -109,26 +118,33 @@ function withDoc(
 
 /**
  * Add a component (default parameters, no name) or a junction centred on the
- * grid point `at`. The id is the next free one for its prefix.
+ * grid point `at`. The id is the next free one for its prefix. Returns null
+ * (nothing added) when the result would not pass `parseDrawing`, for example
+ * a position outside ±1,000,000.
  */
 export function addObject(
   doc: SystemDescription,
   object: ComponentType | 'junction',
   at: GridPoint,
-): { doc: SystemDescription; id: string } {
+): { doc: SystemDescription; id: string } | null {
+  let id: string
+  let next: SystemDescription
   if (object === 'junction') {
-    const id = nextId('junction', usedIds(doc))
-    return { doc: withDoc(doc, { nodes: [...doc.nodes, makeJunction({ id, position: at })] }), id }
+    id = nextId('junction', usedIds(doc))
+    next = withDoc(doc, { nodes: [...doc.nodes, makeJunction({ id, position: at })] })
+  } else {
+    id = nextId(object, usedIds(doc))
+    const comp = makeComponent({ id, type: object, position: at, parameters: defaultParameters(object) })
+    next = withDoc(doc, { components: [...doc.components, comp] })
   }
-  const id = nextId(object, usedIds(doc))
-  const comp = makeComponent({ id, type: object, position: at, parameters: defaultParameters(object) })
-  return { doc: withDoc(doc, { components: [...doc.components, comp] }), id }
+  return reopens(next) ? { doc: next, id } : null
 }
 
 /**
  * Delete components, junctions and pipes by id. Every pipe with an end on a
  * deleted component or junction goes too (cascade). Unknown ids are ignored.
- * Returns the same document when nothing is deleted.
+ * Returns the same document when nothing is deleted or when the result would
+ * not pass `parseDrawing`.
  */
 export function deleteObjects(doc: SystemDescription, ids: Iterable<string>): SystemDescription {
   const gone = new Set(ids)
@@ -144,17 +160,20 @@ export function deleteObjects(doc: SystemDescription, ids: Iterable<string>): Sy
     const out = items.filter((o) => !objectIds.has(o.id))
     return out.length === items.length ? items : out
   }
-  return withDoc(doc, {
+  const next = withDoc(doc, {
     components: keep(doc.components),
     nodes: keep(doc.nodes),
     pipes: pipes.length === doc.pipes.length ? doc.pipes : pipes,
   })
+  return reopens(next) ? next : doc
 }
 
 /**
  * Apply a parameter patch to one component. Keys keep their order; unknown
  * keys for the component's type and `undefined` values are ignored. Same
- * document when the component is missing or nothing changes.
+ * document when the component is missing, nothing changes, or the result
+ * would not pass `parseDrawing` (for example supply_temp_f 251, dt_f 0, or a
+ * non-finite load).
  */
 export function updateParameters(doc: SystemDescription, id: string, patch: ParameterPatch): SystemDescription {
   const idx = doc.components.findIndex((c) => c.id === id)
@@ -170,34 +189,37 @@ export function updateParameters(doc: SystemDescription, id: string, patch: Para
   }
   if (!changed) return doc
   const updated = makeComponent({ ...comp, parameters: next as unknown as Component['parameters'] })
-  return withDoc(doc, { components: doc.components.map((c, i) => (i === idx ? updated : c)) })
+  const out = withDoc(doc, { components: doc.components.map((c, i) => (i === idx ? updated : c)) })
+  return reopens(out) ? out : doc
 }
 
 /**
  * Set or clear (empty string) the display name of a component, junction or
- * pipe. A name longer than 64 characters would break the schema and is
- * refused (same document). Same document when nothing changes.
+ * pipe. A name longer than 64 characters (code points) or any other result
+ * that would not pass `parseDrawing` is refused (same document). Same
+ * document when nothing changes.
  */
 export function rename(doc: SystemDescription, id: string, name: string): SystemDescription {
-  if (name.length > MAX_NAME_LENGTH) return doc
+  if (Array.from(name).length > MAX_NAME_LENGTH) return doc
+  const gate = (next: SystemDescription): SystemDescription => (reopens(next) ? next : doc)
   const next = name === '' ? undefined : name
   const comp = doc.components.find((c) => c.id === id)
   if (comp) {
     if (comp.name === next) return doc
     const updated = makeComponent({ ...comp, name: next })
-    return withDoc(doc, { components: doc.components.map((c) => (c === comp ? updated : c)) })
+    return gate(withDoc(doc, { components: doc.components.map((c) => (c === comp ? updated : c)) }))
   }
   const node = doc.nodes.find((n) => n.id === id)
   if (node) {
     if (node.name === next) return doc
     const updated = makeJunction({ ...node, name: next })
-    return withDoc(doc, { nodes: doc.nodes.map((n) => (n === node ? updated : n)) })
+    return gate(withDoc(doc, { nodes: doc.nodes.map((n) => (n === node ? updated : n)) }))
   }
   const pipe = doc.pipes.find((p) => p.id === id)
   if (pipe) {
     if (pipe.name === next) return doc
     const updated = makePipe({ ...pipe, name: next })
-    return withDoc(doc, { pipes: doc.pipes.map((p) => (p === pipe ? updated : p)) })
+    return gate(withDoc(doc, { pipes: doc.pipes.map((p) => (p === pipe ? updated : p)) }))
   }
   return doc
 }
@@ -205,7 +227,8 @@ export function rename(doc: SystemDescription, id: string, name: string): System
 /**
  * Set a colour (`#rrggbb`, lowercase) on the listed components and pipes, or
  * remove it with `null`. Junctions and unknown ids are ignored. An invalid
- * colour string is refused (same document). Same document when nothing changes.
+ * colour string, or a result that would not pass `parseDrawing`, is refused
+ * (same document). Same document when nothing changes.
  */
 export function setColor(doc: SystemDescription, ids: Iterable<string>, color: Color | null): SystemDescription {
   if (color !== null && !COLOR_RE.test(color)) return doc
@@ -222,5 +245,7 @@ export function setColor(doc: SystemDescription, ids: Iterable<string>, color: C
   }
   const components = recolor<Component>(doc.components, (c) => makeComponent(c))
   const pipes = recolor<Pipe>(doc.pipes, (p) => makePipe(p))
-  return components === doc.components && pipes === doc.pipes ? doc : withDoc(doc, { components, pipes })
+  if (components === doc.components && pipes === doc.pipes) return doc
+  const result = withDoc(doc, { components, pipes })
+  return reopens(result) ? result : doc
 }

@@ -21,7 +21,7 @@ describe('addObject', () => {
   it('adds a component with defaults, the next id, centred at the point', () => {
     const doc = fixture('ac5-bent')
     const before = JSON.stringify(doc)
-    const r = addObject(doc, 'coil', { x: 3, y: -4 })
+    const r = addObject(doc, 'coil', { x: 3, y: -4 })!
     expect(JSON.stringify(doc)).toBe(before)
     const c = r.doc.components.at(-1)!
     expect(c.id).toBe(r.id)
@@ -39,7 +39,7 @@ describe('addObject', () => {
     let doc: SystemDescription = { version: 2, components: [], nodes: [], pipes: [] }
     const ids: string[] = []
     for (const o of ['boiler', 'boiler', 'chiller', 'coil', 'junction', 'junction', 'coil'] as const) {
-      const r = addObject(doc, o, { x: ids.length * 5, y: 0 })
+      const r = addObject(doc, o, { x: ids.length * 5, y: 0 })!
       doc = r.doc
       ids.push(r.id)
     }
@@ -54,11 +54,11 @@ describe('addObject', () => {
       nodes: [],
       pipes: [{ id: 'J7', route: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }],
     }
-    expect(addObject(doc, 'junction', { x: 0, y: 0 }).id).toBe('J8')
+    expect(addObject(doc, 'junction', { x: 0, y: 0 })!.id).toBe('J8')
   })
 
   it('does not write -0', () => {
-    const r = addObject({ version: 2, components: [], nodes: [], pipes: [] }, 'junction', { x: -0, y: -0 })
+    const r = addObject({ version: 2, components: [], nodes: [], pipes: [] }, 'junction', { x: -0, y: -0 })!
     expect(Object.is(r.doc.nodes[0].position.x, 0)).toBe(true)
     expect(JSON.stringify(r.doc)).not.toContain('-0')
   })
@@ -245,14 +245,105 @@ describe('every op output passes parseDrawing and keeps key order', () => {
   it('chain of ops over every valid fixture', () => {
     for (const name of ['ac5-bent', 'ac5-backwards', 'single-loop', 'two-loops', 'series-coils']) {
       let doc = fixture(name)
-      doc = addObject(doc, 'boiler', { x: 50, y: 50 }).doc
-      doc = addObject(doc, 'junction', { x: 60, y: 50 }).doc
+      doc = addObject(doc, 'boiler', { x: 50, y: 50 })!.doc
+      doc = addObject(doc, 'junction', { x: 60, y: 50 })!.doc
       doc = rename(doc, doc.components[0].id, 'A')
       doc = setColor(doc, [doc.components[0].id, doc.pipes[0].id], '#30a46c')
       doc = updateParameters(doc, doc.components.at(-1)!.id, { supply_temp_f: 150 })
       mustParse(doc)
       doc = deleteObjects(doc, [doc.components[0].id])
       mustParse(doc)
+    }
+  })
+})
+
+describe('R-VALID gate at the model boundary', () => {
+  const empty = (): SystemDescription => ({ version: 2, components: [], nodes: [], pipes: [] })
+  const withParts = (): SystemDescription => {
+    let d = addObject(empty(), 'boiler', { x: 0, y: 0 })!.doc
+    d = addObject(d, 'coil', { x: 10, y: 0 })!.doc
+    return d
+  }
+
+  it('addObject: junction and coil at ±1,000,000 accepted, ±1,000,001 refused (null)', () => {
+    for (const kind of ['junction', 'coil'] as const) {
+      for (const [x, y] of [[1_000_000, 0], [-1_000_000, 0], [0, 1_000_000], [0, -1_000_000]]) {
+        const r = addObject(empty(), kind, { x, y })
+        expect(r, `${kind} ${x},${y}`).not.toBeNull()
+        mustParse(r!.doc)
+      }
+      for (const [x, y] of [[1_000_001, 0], [-1_000_001, 0], [0, 1_000_001], [0, -1_000_001]]) {
+        expect(addObject(empty(), kind, { x, y }), `${kind} ${x},${y}`).toBeNull()
+      }
+    }
+  })
+
+  it('updateParameters: supply_temp_f 32 and 250 accepted; 31.99 and 251 refused', () => {
+    const doc = withParts()
+    for (const v of [32, 250]) {
+      const r = updateParameters(doc, 'B1', { supply_temp_f: v })
+      expect(r).not.toBe(doc)
+      mustParse(r)
+    }
+    for (const v of [31.99, 251]) expect(updateParameters(doc, 'B1', { supply_temp_f: v })).toBe(doc)
+  })
+
+  it('updateParameters: dt_f 0.01 accepted; 0 and -1 refused', () => {
+    const doc = withParts()
+    const ok = updateParameters(doc, 'C1', { dt_f: 0.01 })
+    expect(ok).not.toBe(doc)
+    mustParse(ok)
+    for (const v of [0, -1]) expect(updateParameters(doc, 'C1', { dt_f: v })).toBe(doc)
+  })
+
+  it('updateParameters: load_btu_hr positive accepted; 0, Infinity, NaN, string refused', () => {
+    const doc = withParts()
+    mustParse(updateParameters(doc, 'C1', { load_btu_hr: 1 }))
+    for (const v of [0, Infinity, -Infinity, NaN, '5000']) {
+      expect(updateParameters(doc, 'C1', { load_btu_hr: v as unknown as number })).toBe(doc)
+    }
+  })
+
+  it('rename: 64 astral characters accepted (code points), 65 refused', () => {
+    const doc = withParts()
+    const ok = rename(doc, 'B1', '😀'.repeat(64))
+    expect(ok).not.toBe(doc)
+    mustParse(ok)
+    expect(rename(doc, 'B1', '😀'.repeat(65))).toBe(doc)
+  })
+
+  it('setColor and deleteObjects keep the same-document refusal for bad input', () => {
+    const doc = withParts()
+    expect(setColor(doc, ['B1'], '#12345')).toBe(doc)
+    mustParse(setColor(doc, ['B1'], '#123456'))
+    mustParse(deleteObjects(doc, ['B1']))
+  })
+
+  it('op sequence: parseDrawing ok after every op, including attempts at the boundary', () => {
+    for (const name of ['ac5-bent', 'single-loop', 'two-loops']) {
+      let doc = fixture(name)
+      const step = (next: SystemDescription | { doc: SystemDescription } | null): void => {
+        if (next === null) return
+        doc = 'doc' in next ? next.doc : next
+        mustParse(doc)
+      }
+      step(addObject(doc, 'boiler', { x: 1_000_000, y: -1_000_000 }))
+      step(addObject(doc, 'junction', { x: 1_000_001, y: 0 })) // refused
+      step(addObject(doc, 'coil', { x: -1_000_001, y: 5 })) // refused
+      step(addObject(doc, 'chiller', { x: -1_000_000, y: 0 }))
+      const coil = doc.components.find((c) => c.type === 'coil')
+      const boiler = doc.components.find((c) => c.type === 'boiler')!
+      step(updateParameters(doc, boiler.id, { supply_temp_f: 251 }))
+      step(updateParameters(doc, boiler.id, { supply_temp_f: 250 }))
+      if (coil) {
+        step(updateParameters(doc, coil.id, { dt_f: 0 }))
+        step(updateParameters(doc, coil.id, { load_btu_hr: Infinity }))
+        step(updateParameters(doc, coil.id, { load_btu_hr: 1234 }))
+      }
+      step(rename(doc, boiler.id, 'x'.repeat(65)))
+      step(rename(doc, boiler.id, 'Plant'))
+      step(setColor(doc, [boiler.id], '#abcdef'))
+      step(deleteObjects(doc, [boiler.id]))
     }
   })
 })

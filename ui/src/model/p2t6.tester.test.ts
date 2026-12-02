@@ -34,7 +34,7 @@ describe('tester: history', () => {
     let h: History = emptyHistory()
     const snaps: string[] = [J(doc)]
     for (let i = 0; i < 250; i++) {
-      const next = addObject(doc, 'coil', { x: i, y: -i }).doc
+      const next = addObject(doc, 'coil', { x: i, y: -i })!.doc
       h = commit(h, doc, next)
       doc = next
       snaps.push(J(doc))
@@ -81,17 +81,17 @@ describe('tester: history', () => {
 
   it('commit after undo drops redo; endCoalesce splits steps; no-op commit keeps history', () => {
     const a = load('single-loop')
-    const b = addObject(a, 'coil', { x: 0, y: 0 }).doc
-    const c = addObject(b, 'coil', { x: 4, y: 0 }).doc
+    const b = addObject(a, 'coil', { x: 0, y: 0 })!.doc
+    const c = addObject(b, 'coil', { x: 4, y: 0 })!.doc
     let h = commit(commit(emptyHistory(), a, b, 'k'), b, c, 'k')
     expect(h.past.length).toBe(1)
     h = endCoalesce(h)
-    const d = addObject(c, 'coil', { x: 8, y: 0 }).doc
+    const d = addObject(c, 'coil', { x: 8, y: 0 })!.doc
     h = commit(h, c, d, 'k')
     expect(h.past.length).toBe(2)
     const u = undo(h, d)!
     expect(canRedo(u.history)).toBe(true)
-    const e = addObject(u.doc, 'chiller', { x: 0, y: 8 }).doc
+    const e = addObject(u.doc, 'chiller', { x: 0, y: 8 })!.doc
     const h3 = commit(u.history, u.doc, e)
     expect(h3.future).toEqual([])
     expect(commit(h3, e, e)).toBe(h3)
@@ -104,7 +104,7 @@ describe('tester: ops over every v2 fixture', () => {
       const orig = load(n)
       const snap = J(orig)
       let d = orig
-      const added = addObject(d, 'junction', { x: 100, y: 100 })
+      const added = addObject(d, 'junction', { x: 100, y: 100 })!
       d = added.doc
       roundTrips(d)
       const comp = orig.components[0]

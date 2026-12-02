@@ -2,6 +2,7 @@
  * Internal clipboard (SPEC R2, PLAN E14, 16.10). Holds deep copies of the
  * selected components only. Pure.
  */
+import { parseDrawing } from './checkDrawing'
 import { allIds, deleteObjects, makeComponent } from './ops'
 import { nextId } from './ids'
 import type { Component, GridPoint, SystemDescription } from './schema'
@@ -38,7 +39,9 @@ export function cutComponents(
  * = at − c. Each copy gets the next free id of its type (applied in order, so
  * ids increase in document order) and keeps its parameters, name and colour.
  * Copies are unconnected. Returns the new document and the new ids (the new
- * selection), or null for an empty clipboard.
+ * selection), or null for an empty clipboard. Also null when the result would
+ * not pass `parseDrawing` (a copy would land outside ±1,000,000): the whole
+ * paste is refused, nothing is clamped or shifted, and no ids are consumed.
  */
 export function pasteComponents(
   doc: SystemDescription,
@@ -59,13 +62,13 @@ export function pasteComponents(
     used.push(id)
     added.push(makeComponent({ ...c, id, position: { x: c.position.x + dx, y: c.position.y + dy } }))
   }
-  return {
-    doc: {
-      version: doc.version,
-      components: [...doc.components, ...added],
-      nodes: doc.nodes,
-      pipes: doc.pipes,
-    },
-    ids: added.map((c) => c.id),
+  const next: SystemDescription = {
+    version: doc.version,
+    components: [...doc.components, ...added],
+    nodes: doc.nodes,
+    pipes: doc.pipes,
   }
+  // R-VALID gate: refuse the whole paste if the result would not reopen.
+  if (!parseDrawing(JSON.parse(JSON.stringify(next))).ok) return null
+  return { doc: next, ids: added.map((c) => c.id) }
 }
