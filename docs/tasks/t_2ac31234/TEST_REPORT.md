@@ -5,7 +5,7 @@ Commands (in `ui/`): `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, 
 ## Results
 - Developer suite (9 files / 124 tests): all pass.
 - Tester-added `ui/src/store.tester.test.ts` (20 tests, public entry points only): all pass.
-- Full suite: **10 files, 144 tests passed**; lint, typecheck and build clean.
+- Full suite: **10 files, 151 tests passed**; lint, typecheck and build clean.
 
 ## Cases (all pass)
 | AC | Case |

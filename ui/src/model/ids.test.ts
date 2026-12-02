@@ -29,4 +29,18 @@ describe('nextId', () => {
   it('does not reuse a deleted id while a higher one is live', () => {
     expect(nextId('pipe', ['P2'])).toBe('P3')
   })
+
+  it('increments suffixes beyond the safe-integer range exactly', () => {
+    expect(nextId('boiler', ['B9007199254740992'])).toBe('B9007199254740993')
+    expect(nextId('boiler', ['B1000000000000000000000'])).toBe('B1000000000000000000001')
+  })
+
+  it('falls back to the smallest unused n when max + 1 exceeds 64 chars', () => {
+    const full = 'B' + '9'.repeat(63)
+    expect(full).toHaveLength(64)
+    const id = nextId('boiler', [full, 'B1', 'B2'])
+    expect(id).toBe('B3')
+    expect(id).toMatch(/^[A-Za-z][A-Za-z0-9]{0,63}$/)
+    expect(nextId('boiler', [full])).toBe('B1')
+  })
 })

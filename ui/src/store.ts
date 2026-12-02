@@ -91,8 +91,13 @@ export const useFluidStore = create<FluidStore>((set, get) => ({
       }
       let edges = s.edges
       if (removed.size) {
-        edges = edges.filter((e) => !removed.has(e.source) && !removed.has(e.target))
-        if (selectedId && removed.has(selectedId)) selectedId = null
+        const gone = new Set(removed)
+        edges = edges.filter((e) => {
+          const cascade = removed.has(e.source) || removed.has(e.target)
+          if (cascade) gone.add(e.id)
+          return !cascade
+        })
+        if (selectedId && gone.has(selectedId)) selectedId = null
       }
       return {
         nodes: applyNodeChanges(changes, s.nodes),
@@ -176,12 +181,16 @@ export const useFluidStore = create<FluidStore>((set, get) => ({
     }),
 
   deleteObject: (id) =>
-    set((s) => ({
-      nodes: s.nodes.filter((n) => n.id !== id),
-      edges: s.edges.filter((e) => e.id !== id && e.source !== id && e.target !== id),
-      selectedId: s.selectedId === id ? null : s.selectedId,
-      result: null,
-    })),
+    set((s) => {
+      const gone = new Set([id])
+      for (const e of s.edges) if (e.source === id || e.target === id) gone.add(e.id)
+      return {
+        nodes: s.nodes.filter((n) => n.id !== id),
+        edges: s.edges.filter((e) => !gone.has(e.id)),
+        selectedId: s.selectedId && gone.has(s.selectedId) ? null : s.selectedId,
+        result: null,
+      }
+    }),
 
   // Selection is not a document change: result is kept.
   select: (id) =>

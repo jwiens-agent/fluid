@@ -10,8 +10,8 @@ npm ci
 ```
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint and typecheck silent; **10 test files, 144 tests passed** (37 existing + 107 new, incl. 20 tester-added in `store.tester.test.ts`:
-connections 20, ids 5, serialize 18, store 44); build succeeds.
+Expected: lint and typecheck silent; **10 test files, 151 tests passed** (37 existing + 114 new, incl. 20 tester-added in `store.tester.test.ts`:
+connections 22, ids 7, serialize 18, store 47); build succeeds.
 
 Only `ui/src/model/{serialize,ids,defaults,connections}.ts`, `ui/src/store.ts` and their tests changed. `engine/**` untouched.
 
@@ -24,7 +24,7 @@ Run one file: `npx vitest run src/model/serialize.test.ts` (etc.).
 | 2 | serialize output passes ajv (strict, draft 2020-12) for fixtures and for drawings built with store actions | `serialize.test.ts` "passes the request schema" (6); `store.test.ts` "store-built drawings" | pass |
 | 3 | Positions snap to multiples of 20 on deserialize and serialize (input 109,-11 -> 100,-20; 31,29.9 -> 40,20; +7/-6 jitter re-snapped on serialize; no -0) | `serialize.test.ts` "snaps positions", "snap never yields -0"; `store.test.ts` "snaps added positions" | pass |
 | 4 | Ids: B/CH/C/J/P prefixes, 1 + highest in use, never a live id, C vs CH independent, loaded ids respected | `ids.test.ts` (5), `store.test.ts` "ids and defaults", "loaded ids are respected" | pass |
-| 5 | Connection truth table: out->in, out->junction, junction->in, junction->junction valid; wrong handle, no handle, self, unknown/missing node, second pipe on a used port, duplicate junction pipe invalid | `connections.test.ts` (20) | pass |
+| 5 | Connection truth table: out->in, out->junction, junction->in, junction->junction valid; wrong handle, no handle, self, unknown/missing node, second pipe on a used port, duplicate junction pipe invalid | `connections.test.ts` (22) | pass |
 | 6 | Deleting a component (or junction) removes its pipes; every doc-changing action clears `result` (11 actions); selection, drag-in-progress, dimensions, field validity, calc state do not | `store.test.ts` "delete and result invalidation" | pass |
 
 Defaults (boiler 180, chiller 44, coil 10000/20/heating): `store.test.ts` "applies default parameters".

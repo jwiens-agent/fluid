@@ -10,6 +10,24 @@ const nodes: ConnNode[] = [
 ]
 const none: ConnEdge[] = []
 
+describe('duplicate pipes ignore junction handles', () => {
+  const nodes3: ConnNode[] = [...nodes, { id: 'J3', type: 'junction' }]
+  // As reloaded from a document: junction pipes carry null handles.
+  const reloaded: ConnEdge[] = [{ source: 'J1', target: 'J2', sourceHandle: null, targetHandle: null }]
+
+  it('rejects a named-handle J1 -> J2 when a null-handle J1 -> J2 exists', () => {
+    expect(
+      isValidConnection({ source: 'J1', target: 'J2', sourceHandle: 'r', targetHandle: 'l' }, nodes3, reloaded),
+    ).toBe(false)
+  })
+
+  it('still allows branching J1 -> J3 and the reverse J2 -> J1', () => {
+    const c = { source: 'J1', target: 'J3', sourceHandle: 'r', targetHandle: 'l' }
+    expect(isValidConnection(c, nodes3, reloaded)).toBe(true)
+    expect(isValidConnection({ source: 'J2', target: 'J1' }, nodes3, reloaded)).toBe(true)
+  })
+})
+
 describe('isValidConnection truth table', () => {
   const cases: [string, Parameters<typeof isValidConnection>[0], boolean][] = [
     ['component out -> component in', { source: 'B1', sourceHandle: 'out', target: 'C1', targetHandle: 'in' }, true],

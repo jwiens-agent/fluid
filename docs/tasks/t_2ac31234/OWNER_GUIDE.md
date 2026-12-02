@@ -9,12 +9,12 @@ cd ui
 npm ci
 npm test
 ```
-Expect 10 files, 144 tests passing (107 are new, 20 of them tester-added). There is nothing visible in `npm run dev` yet; T9 builds the canvas on this store.
+Expect 10 files, 151 tests passing (114 are new, 20 of them tester-added). There is nothing visible in `npm run dev` yet; T9 builds the canvas on this store.
 
 ## Manual checks
 1. `npx vitest run src/model/serialize.test.ts`: 18 pass. Round trip of all six example drawings is the key one.
-2. `npx vitest run src/store.test.ts`: 44 pass. Covers ids, defaults, delete-removes-pipes, and that result is cleared by every edit but not by selecting.
-3. `npx vitest run src/model/connections.test.ts`: 20 pass, the truth table of allowed pipes.
+2. `npx vitest run src/store.test.ts`: 47 pass. Covers ids, defaults, delete-removes-pipes, and that result is cleared by every edit but not by selecting.
+3. `npx vitest run src/model/connections.test.ts`: 22 pass, the truth table of allowed pipes.
 
 ## Files to read, in order
 1. `ui/src/model/serialize.ts`: node/edge types, `serialize`, `deserialize`, grid snapping.
@@ -27,5 +27,11 @@ Expect 10 files, 144 tests passing (107 are new, 20 of them tester-added). There
 ## Decisions and limits
 - Nodes use `type` `boiler|chiller|coil|junction` and handle ids `in`/`out`; junctions use no handle id. T9 should follow that. Pipe endpoint ports are derived from node type, not from handle ids.
 - `deleteObject` and React Flow remove changes both delete attached pipes.
-- Name length (64) and parameter ranges are not enforced in the store; the Inspector (T11) validates.
+- Name length (64) and parameter ranges are not enforced in the store; the Inspector (T10) validates.
 - Not tested: real React Flow in a browser (T9).
+
+## Round 1 fixes (architect decision on PR #6)
+
+- Ids: suffix increment is now exact (BigInt). If max + 1 would pass the 64-character schema limit, the smallest unused number is used instead.
+- Connections: a pipe between the same two junctions (same direction) is a duplicate regardless of handle ids.
+- Store: deleting a node, by either path, clears the selection if it was the node or one of its removed pipes.

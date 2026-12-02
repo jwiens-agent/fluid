@@ -106,6 +106,28 @@ describe('store: connections', () => {
 })
 
 describe('store: delete and result invalidation', () => {
+  it('clears selection when a cascade-removed pipe was selected (deleteObject)', () => {
+    const { b } = build()
+    st().select('P1')
+    st().deleteObject(b)
+    expect(st().edges.map((e) => e.id)).toEqual(['P2'])
+    expect(st().selectedId).toBeNull()
+  })
+
+  it('clears selection when a cascade-removed pipe was selected (remove change)', () => {
+    const { b } = build()
+    st().select('P1')
+    st().onNodesChange([{ type: 'remove', id: b }])
+    expect(st().selectedId).toBeNull()
+  })
+
+  it('keeps selection of an unrelated pipe when a node is deleted', () => {
+    const { b } = build()
+    st().select('P2')
+    st().deleteObject(b)
+    expect(st().selectedId).toBe('P2')
+  })
+
   it('deleting a component removes its pipes', () => {
     const { c } = build()
     st().deleteObject(c)

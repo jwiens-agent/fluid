@@ -51,8 +51,10 @@ export function isValidConnection(
     // A component port takes at most one pipe.
     if (!srcIsJ && e.source === c.source && esh === sh) return false
     if (!dstIsJ && e.target === c.target && eth === th) return false
-    // No duplicate pipe between the same endpoints (junction pairs included).
-    if (e.source === c.source && e.target === c.target && esh === sh && eth === th) return false
+    // No duplicate pipe between the same directed endpoints. Handles are
+    // visual only at junctions, so compare node ids; component handles are
+    // already fixed by direction (out/in).
+    if (e.source === c.source && e.target === c.target) return false
   }
   return true
 }
