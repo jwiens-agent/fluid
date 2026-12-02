@@ -47,3 +47,37 @@ AC1 (add, move, delete, connect), AC2 (snap), AC3, AC4: covered by the browser r
 
 ## CI
 See the verdict on the card (checked after push with `gh pr checks`).
+
+---
+
+# Round 1 re-check (head 8535267, dev fixes 1-5)
+
+## Commands
+```
+cd ui && npm run lint && npx tsc -b && npm test && npm run build
+```
+Result: lint and typecheck clean, `12 files, 178 tests passed`, build ok. No new Vitest files were added this round: the developer's 4 new cases (junction drag snap through `snapJunctionChanges`, handle CSS centring, PipeEdge `M` start at handle centre) cover change items 1-4 at unit level, so counts in the docs (12 / 178) stay correct.
+
+## Real Chromium re-check (Playwright headless Chromium, real mouse events, Vite dev server)
+Script: `docs/tasks/t_92ba15ab/evidence/chromium_recheck.js`; screenshot `evidence/chromium_recheck.png`. Zoom 1, no pan; coordinates converted to flow space.
+
+| Check | Result |
+|---|---|
+| Drag B1, CH1, C1 six times each (odd offsets): wrapper X/Y multiples of 20 after every release | pass (e.g. B1 -> (20,120), (60,80); C1 -> (440,160), (400,220)) |
+| Drag J1 six times, sampled mid-drag and at release: stored position (wrapper+10) multiple of 20 at both | pass (mid-drag (300,340), (300,320), (320,300), (280,340)...; release (260,320)) |
+| J1 visible circle centre equals stored position (wrapper+10) | pass |
+| J1 `in` and `out` handle centres identical and equal to the circle centre | pass (both (260,320)) |
+| Component handle centres: in = (X,Y+20), out = (X+80,Y+20), on the 20 grid | pass (B1 in (0,100) out (80,100)) |
+| Pipe `d` start/end equal source/target handle centres | pass: P1 `M80 100 ... 260 320` (B1 out -> J1), P2 `M260 320 ... 400 200` (J1 out -> C1 in) |
+| `marker-end` arrowclosed present on every pipe; arrow at target end | pass |
+| Invalid duplicate target (CH1 out -> C1 in, port used) refused | pass, 2 edges only |
+
+Off-grid findings: 0.
+
+## Observations (not failures)
+- The pipe now ends at the handle centre, so the arrowhead tip sits under the 8 px target `in` dot and is only partly visible at a component target. That is a consequence of requirement 3 as written.
+- Junction still must be grabbed away from its centre/right (handles overlay the circle); drags starting at the right edge, 2 px inside, worked. Unchanged from the earlier observation.
+- Dev claimed it could not browser-verify; the tester did here.
+
+## Coverage
+Required changes 1-5 each covered: 1 (browser + junction drag unit test), 2 (browser + handle CSS unit test), 3 (browser + PipeEdge unit test), 4 (the Vitest cases exist), 5 (docs counts 12 / 178 match the suite, AC2 steps separate the four measurements). Uncovered: none.
