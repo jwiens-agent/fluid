@@ -36,3 +36,4 @@ Automated: `cd ui && npm run lint && npx tsc -b && npm test && npm run build` â†
 - Orange swatch is `#ed5f00` (not the plan's example `#f76b15`) because the original failed 3:1 on white.
 - React Flow's own controls/background use the theme through CSS variables only; `colorMode` is P2-T9.
 - I also removed a duplicated overlay block in `canvas.css` (identical copy).
+- Attribution badge (`.react-flow__attribution`) is themed in canvas.css: --bg background, --text-muted text (â‰¥4.5:1 in both modes), still visible.

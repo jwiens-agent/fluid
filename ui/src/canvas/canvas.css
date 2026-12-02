@@ -138,3 +138,15 @@
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
+
+/* React Flow attribution badge: themed, stays visible, >= 4.5:1 in both modes */
+.react-flow__attribution {
+  background: var(--bg);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+}
+.react-flow__attribution a {
+  color: var(--text-muted);
+  text-decoration: underline;
+}
