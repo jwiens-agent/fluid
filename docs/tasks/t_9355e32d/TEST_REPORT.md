@@ -45,3 +45,13 @@ All covered by cases above. Uncovered: none. Not verifiable from Linux: that the
 
 ## Final head CI
 See the checks listed below, filled in after the CI wait on the pushed head.
+
+## Round 1 re-verification (dev head 629ac86)
+- PASS `bash tests/portability/check_docs_vs_workflow.sh`: 25/25 PASS (npm.cmd pwsh-step patterns, no bare `npm ci` in pwsh step, OWNER_GUIDE npm.cmd note, ci.yml unchanged vs main, no app code changed).
+- PASS Diff 6eaeb39..629ac86 checked against required changes 1-6: npm.cmd note and PowerShell cells in README and OWNER_GUIDE; workflow uses `npm.cmd ci/test/run build` with `$LASTEXITCODE` checks; 504 and nvm rows split (Windows alternative, nvm-windows does not read .nvmrc); README states exact portability scope and Linux-only fmt/clippy/lint/typecheck; task OWNER_GUIDE check 2 uses a third terminal; PR body has Verification section with run ids and durations, 109de42 labelled earlier.
+- PASS Windows PS 5.1 log (run 46869232965, job 143418671659): `npm.cmd ci` (298 packages), `npm.cmd test` (vitest 21 files, 296 tests passed), `npm.cmd run build` (built in 1.45s), each followed by the `$LASTEXITCODE` check.
+- CI on dev head 629ac86: ci 40s success; portability (macos) 1m49s success; portability (windows) 1m49s success.
+- Full Rust/UI suites not rerun: the diff since the last full run touches only docs, portability.yml and the helper script.
+
+## Final head CI
+The tester push adds only this report; CI results for that head are in the verdict.
