@@ -156,7 +156,7 @@ engine checks:
 | # | Invariant |
 |---|---|
 | **G1** | Consecutive points differ in exactly one coordinate: every segment is horizontal or vertical and has non-zero length. |
-| **G2** | The route is normalized: no point sits between two collinear neighbours. The UI always writes normalized routes, and normalizes a hand-edited file on open, which is lossless. |
+| **G2** | The route is normalized: no two consecutive segments are both horizontal or both vertical. This rules out a straight run through a redundant point, such as (0,0)→(1,0)→(3,0), and a route that doubles back on itself, such as (0,0)→(3,0)→(1,0). Normalizing keeps both end points and repeatedly removes repeated points and the middle point of each such pair of segments, so these examples become (0,0)→(3,0) and (0,0)→(1,0). If only one point is left (both ends at the same place), the route becomes the `defaultRoute` detour (section 7, rule 5). The UI always writes normalized routes, and normalizes a hand-edited file on open. Normalizing never changes `a`, `b` or the end points, so the calculation is unchanged. The only drawing it can remove is a stub where the route doubles back over itself. |
 | **G3** | `route[0]` equals the anchor of end `a` when `a` is connected, and `route[last]` equals the anchor of end `b` when `b` is connected. (Anchor: component `in` = (x-2, y), `out` = (x+2, y); junction = its `position`.) |
 
 An open end has no anchor, so G3 does not apply to it. The tests in
