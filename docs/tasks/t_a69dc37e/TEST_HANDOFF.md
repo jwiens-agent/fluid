@@ -6,7 +6,7 @@ cd ui
 npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint/typecheck clean, **201 tests pass in 14 files** (42 dev-new + 3 tester integration tests: validation 25, Inspector 14, JsonView 3), build succeeds.
+Expected: lint/typecheck clean, **252 tests pass in 18 files on the merged head (main + T10)**; T10 alone contributed 201 in 14 files (42 dev-new + 3 tester integration tests: validation 25, Inspector 14, JsonView 3), build succeeds.
 
 ## Automated cases
 | Case | Input | Expected | AC |
@@ -33,4 +33,4 @@ The canvas is T9 (not in this branch), so nodes cannot be created from the UI he
 ## Note
 `src/App.test.tsx` assertions changed only because the Inspector/JSON placeholder text was replaced.
 
-- Round 1 CI note: `main` now has T11 persistence (App mount resets/loads the drawing), so `tester.integration.test.tsx` seeds its coil after render. On the merge with main the full suite is 230 tests; on the branch alone 201.
+- Round 1 CI note: `main` now has T11 persistence (App mount resets/loads the drawing), so `tester.integration.test.tsx` seeds its coil after render. After merging main (T9 canvas) the full suite is 252 tests in 18 files.

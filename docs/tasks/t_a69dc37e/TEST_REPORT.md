@@ -29,3 +29,7 @@ AC2, AC3 and the empty-selection hint are each covered. None uncovered.
 - Name length case (65 chars, 65 emoji, maxlength=64, clamp bypass via fireEvent, ajv v1 schema on serialize()): PASS (Inspector.test.tsx). store.ts unchanged.
 - Commands in ui/: `npm ci && npm run lint && npm run typecheck && npm test && npm run build`: all clean; 201 tests / 14 files passed (counts unchanged, no new tester tests).
 - All AC (AC2 validation, AC3 JSON view, name-length decision) covered. No handoff issues.
+
+## Integration (merge of main 5cf4757 into branch)
+- Merged origin/main; only conflict was ui/src/App.test.tsx, resolved keeping T9 canvas/palette assertions and T10 Inspector hint assertions.
+- ui/: lint, typecheck, test, build clean; 252 tests / 18 files passed.
