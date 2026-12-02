@@ -26,4 +26,4 @@ Open the printed URL. You will see a "New drawing" button in the top bar.
 - A pending save is flushed on `pagehide`; a hard crash within 500 ms loses that edit.
 - Schema validation does not check cross-references (a pipe pointing to a missing node); the engine reports those.
 - Real-browser reload (AC8) was not run by the developer (localhost blocked in the browser tool); covered by a remount test only.
-- Tests: 170 total in `ui/`, 14 new.
+- Tests: 185 total in `ui/` (170 developer, 15 tester-added in `persistence.fixtures.tester.test.tsx`); 14 of the developer tests are new in this card.

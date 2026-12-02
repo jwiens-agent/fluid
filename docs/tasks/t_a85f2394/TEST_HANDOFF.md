@@ -8,11 +8,11 @@ cd ui
 npm ci
 ```
 
-## Full suite (expected: 11 files, 170 tests pass; 14 of them new in `src/storage/persistence.test.tsx`)
+## Full suite (expected: 12 files, 185 tests pass; 14 developer tests in `src/storage/persistence.test.tsx` plus 15 tester tests in `persistence.fixtures.tester.test.tsx`)
 ```
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Storage tests only: `npx vitest run src/storage` (expected 14 passed).
+Storage tests only: `npx vitest run src/storage` (expected 29 passed).
 
 ## Automated cases (all in persistence.test.tsx)
 | Case | Expected | Criterion |
