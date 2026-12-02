@@ -486,7 +486,7 @@ T1 creates every module file listed above as a stub: a Rust file with a doc comm
 
 ## 8. Running locally
 
-Prerequisites: Rust via rustup (the pinned toolchain installs automatically), Node 24 LTS with npm. Works on macOS, Linux and Windows. Peak memory during the first `cargo build` is well under 4 GB, comfortable on a 16 GB machine.
+Prerequisites: Rust via rustup (the pinned toolchain installs automatically), Node 24 LTS with npm, plus a C linker (macOS: Xcode Command Line Tools via `xcode-select --install`; Windows: Visual Studio C++ Build Tools, "Desktop development with C++", run from PowerShell; Linux: build-essential). Works on macOS, Linux and Windows; README.md gives bash and PowerShell variants where commands differ. Peak memory during the first `cargo build` is well under 4 GB, comfortable on a 16 GB machine.
 
 ```bash
 # terminal 1: engine API on http://127.0.0.1:8080
@@ -510,6 +510,7 @@ cd ui && npm run lint && npm run typecheck && npm test && npm run build
 - `concurrency: { group: "ci-${{ github.event.pull_request.number || github.ref }}", cancel-in-progress: true }`.
 - `permissions: contents: read`.
 - Exactly one job, named `ci`, `runs-on: ubuntu-latest`, `timeout-minutes: 10`. No matrix, no other OS, no separate gate job.
+- Separate workflow, owner-approved: `.github/workflows/portability.yml` is a permanent cross-platform check that runs alongside `ci` on every code PR (same `paths-ignore`, plus `workflow_dispatch`). Jobs: macos-latest (bash) and windows-latest (pwsh, plus a Windows PowerShell 5.1 step). They run the documented test, build, start-engine and health-check commands (fmt/clippy/lint stay in `ci`). The macOS and Windows jobs must be green before merge. It does not change any rule for `ci.yml`.
 - Steps, in order:
   1. checkout
   2. Rust toolchain from `rust-toolchain.toml`

@@ -16,32 +16,76 @@ Water only, US units, runs entirely on your machine.
 
 Prerequisites: Git, Rust via [rustup](https://rustup.rs) (the toolchain pinned
 in `rust-toolchain.toml` installs automatically on the first `cargo` run), and
-Node 24 LTS with npm.
+Node 24 LTS with npm. Rust also needs a C linker:
 
-```bash
+- **macOS:** Xcode Command Line Tools: run `xcode-select --install` once.
+- **Windows:** Visual Studio C++ Build Tools (MSVC): install "Build Tools for
+  Visual Studio" and tick **Desktop development with C++**. Use PowerShell.
+- **Linux:** a C compiler, e.g. `sudo apt install build-essential`.
+
+Commands below are shell-neutral (one per line, no `&&`) unless a macOS/Linux
+(bash/zsh) and a Windows (PowerShell) variant are shown.
+
+```
 git clone https://github.com/jwiens-agent/fluid.git
 cd fluid
-cd ui && npm ci && cd ..
+cd ui
+npm ci
+cd ..
 ```
 
-Then start the two halves, each in its own terminal, both in the `fluid/`
-folder:
+Then start the two halves, each in its own terminal, both opened in the
+`fluid/` folder:
 
-```bash
+```
 # terminal 1: engine API on http://127.0.0.1:8080
-cargo run -p fluid-api            # FLUID_ADDR=127.0.0.1:9000 to change
+cargo run -p fluid-api
 ```
+
+```
+# terminal 2: UI on http://localhost:5173 (proxies /api to the engine)
+cd ui
+npm run dev
+```
+
+Check the connection. Plain `curl` is `Invoke-WebRequest` in Windows
+PowerShell 5.1, so use `curl.exe` there:
 
 ```bash
-# terminal 2: UI on http://localhost:5173 (proxies /api to the engine)
-cd ui && npm run dev              # FLUID_API_URL=http://127.0.0.1:9000 if the engine port changed
+# macOS / Linux (bash, zsh)
+curl http://localhost:5173/api/v1/health
 ```
 
-Check the connection with `curl http://localhost:5173/api/v1/health`
-(expected: `{"status":"ok","engine_version":"0.1.0","schema_version":1}`),
-then open <http://localhost:5173>. The first `cargo run` compiles the
+```powershell
+# Windows (PowerShell)
+curl.exe http://localhost:5173/api/v1/health
+```
+
+Expected: `{"status":"ok","engine_version":"0.1.0","schema_version":1}`. Then open
+<http://localhost:5173>. The first `cargo run` compiles the
 dependencies and takes a few minutes. The first calculation to try is the
 boiler with three parallel coils in section 4 of the owner guide.
+
+**Different engine port** (default 8080): set `FLUID_ADDR` for the engine and
+`FLUID_API_URL` for the UI.
+
+```bash
+# macOS / Linux (bash, zsh)
+FLUID_ADDR=127.0.0.1:9000 cargo run -p fluid-api
+# in the second terminal:
+cd ui
+FLUID_API_URL=http://127.0.0.1:9000 npm run dev
+```
+
+```powershell
+# Windows (PowerShell)
+$env:FLUID_ADDR="127.0.0.1:9000"; cargo run -p fluid-api
+# in the second terminal:
+cd ui
+$env:FLUID_API_URL="http://127.0.0.1:9000"; npm run dev
+```
+
+In Windows `cmd`, put `set FLUID_ADDR=127.0.0.1:9000` on its own line first.
 
 Your drawing is saved automatically in the browser (`localStorage`, key
 `fluid.drawing.v1`). **New drawing** in the toolbar clears it.
@@ -50,18 +94,27 @@ Your drawing is saved automatically in the browser (`localStorage`, key
 
 From the repo root:
 
-```bash
-cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+```
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
 ```
 
 Expected: 196 Rust tests pass.
 
-```bash
-cd ui && npm run lint && npm run typecheck && npm test && npm run build
+```
+cd ui
+npm run lint
+npm run typecheck
+npm test
+npm run build
+cd ..
 ```
 
-Expected: 296 UI tests pass (21 files). Run `cd ..` afterwards to return to the
-repo root.
+Expected: 296 UI tests pass (21 files). The last line returns to the repo root.
+
+The macOS and Windows commands above are checked on real runners by the
+`portability` workflow (`.github/workflows/portability.yml`) on every code PR.
 
 ## Status
 

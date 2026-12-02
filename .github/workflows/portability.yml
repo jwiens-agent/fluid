@@ -1,0 +1,124 @@
+name: portability
+
+# Owner-approved permanent cross-platform check: the documented macOS and
+# Windows commands. Runs alongside `ci` (Linux) on every code PR; fmt, clippy
+# and lint are skipped here because `ci` covers them.
+on:
+  pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+concurrency:
+  group: "portability-${{ github.event.pull_request.number || github.ref }}"
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: portability (macos)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ui/.nvmrc
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: cargo test
+        run: cargo test --workspace
+
+      - name: ui install, test, build
+        run: |
+          cd ui
+          npm ci
+          npm test
+          npm run build
+
+      - name: Start engine on port 9000 and UI, then health check
+        run: |
+          FLUID_ADDR=127.0.0.1:9000 cargo run -p fluid-api > engine.log 2>&1 &
+          cd ui
+          FLUID_API_URL=http://127.0.0.1:9000 npm run dev > ../ui.log 2>&1 &
+          cd ..
+          for i in $(seq 1 60); do
+            out=$(curl -s http://localhost:5173/api/v1/health || true)
+            echo "attempt $i: $out"
+            case "$out" in *'"status":"ok"'*) exit 0 ;; esac
+            sleep 2
+          done
+          cat engine.log ui.log
+          exit 1
+
+  windows:
+    name: portability (windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain from rust-toolchain.toml
+        run: |
+          rustup show active-toolchain
+          if ($LASTEXITCODE -ne 0) { rustup toolchain install }
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ui/.nvmrc
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: cargo test
+        run: cargo test --workspace
+
+      - name: ui install, test, build (PowerShell 5.1, one command per line)
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion
+          cd ui
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Start engine on port 9000 and UI, then health check (PowerShell 5.1)
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion
+          $env:FLUID_ADDR="127.0.0.1:9000"; Start-Process cargo -ArgumentList "run","-p","fluid-api" -RedirectStandardOutput engine.log -RedirectStandardError engine.err.log
+          cd ui
+          $env:FLUID_API_URL="http://127.0.0.1:9000"; Start-Process npm.cmd -ArgumentList "run","dev" -RedirectStandardOutput ..\ui.log -RedirectStandardError ..\ui.err.log
+          cd ..
+          for ($i = 1; $i -le 60; $i++) {
+            $out = curl.exe -s http://localhost:5173/api/v1/health
+            Write-Host "attempt ${i}: $out"
+            if ("$out" -match '"status":"ok"') { exit 0 }
+            Start-Sleep -Seconds 2
+          }
+          Get-Content engine.log, engine.err.log, ui.log, ui.err.log
+          exit 1
