@@ -162,3 +162,72 @@ describe.each(fixtures)('property: $name', ({ name, doc }) => {
     }
   })
 })
+
+/** R-VALID: shift every fixture to the edge of the range; each step is refused unchanged or stays valid. */
+describe.each(fixtures)('boundary property: $name', ({ name, doc }) => {
+  const seed = [...name].reduce((a, c) => a * 31 + c.charCodeAt(0), 11)
+  const M = 1_000_000
+  const shifted = (sx: number, sy: number): SystemDescription => {
+    const d = clone(doc)
+    const sh = (p: GridPoint): void => {
+      p.x += sx
+      p.y += sy
+    }
+    d.components.forEach((c) => sh(c.position))
+    d.nodes.forEach((n) => sh(n.position))
+    d.pipes.forEach((p) => p.route.forEach(sh))
+    return d
+  }
+  const maxAbs = (d: SystemDescription): [number, number] => {
+    const pts = [...d.components.map((c) => c.position), ...d.nodes.map((n) => n.position), ...d.pipes.flatMap((p) => p.route)]
+    return [Math.max(...pts.map((p) => p.x)), Math.max(...pts.map((p) => p.y))]
+  }
+
+  const minAbs = (d: SystemDescription): [number, number] => {
+    const pts = [...d.components.map((c) => c.position), ...d.nodes.map((n) => n.position), ...d.pipes.flatMap((p) => p.route)]
+    return [Math.min(...pts.map((p) => p.x)), Math.min(...pts.map((p) => p.y))]
+  }
+
+  it('300 random steps from near the +limit corner: always === prev or valid; refusals change nothing', () => {
+    const [mx, my] = maxAbs(doc)
+    const rand = rng(seed)
+    let d = shifted(M - mx - 1, M - my - 1)
+    expect(parseDrawing(clone(d)).ok).toBe(true)
+    const ids = [...d.components.map((c) => c.id), ...d.nodes.map((n) => n.id)]
+    let refused = 0
+    for (let step = 0; step < 300; step++) {
+      const prev = d
+      const snapshot = clone(prev)
+      if (rand() < 0.6) {
+        const sel = ids.filter(() => rand() < 0.5)
+        d = moveObjects(prev, sel, { x: Math.floor(rand() * 5) - 2, y: Math.floor(rand() * 5) - 2 })
+      } else {
+        const pipe = prev.pipes[Math.floor(rand() * prev.pipes.length)]
+        d = dragSegment(prev, { pipeId: pipe.id, index: Math.floor(rand() * (pipe.route.length - 1)) }, Math.floor(rand() * 5) - 2)
+      }
+      expect(prev).toEqual(snapshot) // input never mutated
+      if (d === prev) refused++
+      else {
+        const parsed = parseDrawing(clone(d))
+        expect(parsed.ok).toBe(true)
+        if (parsed.ok) expect(parsed.doc).toEqual(d)
+      }
+    }
+    expect(refused).toBeGreaterThan(0)
+  })
+
+  it('every nudge from the +limit and -limit corners is valid or refused as the same reference', () => {
+    const [mx, my] = maxAbs(doc)
+    const [mnx, mny] = minAbs(doc)
+    const ids = [...doc.components.map((c) => c.id), ...doc.nodes.map((n) => n.id)]
+    for (const start of [shifted(M - mx, M - my), shifted(-M - mnx, -M - mny)]) {
+      for (const id of ids) {
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+          const out = moveObjects(start, [id], { x: dx, y: dy })
+          expect(parseDrawing(clone(start)).ok).toBe(true)
+          if (out !== start) expect(parseDrawing(clone(out)).ok).toBe(true)
+        }
+      }
+    }
+  })
+})

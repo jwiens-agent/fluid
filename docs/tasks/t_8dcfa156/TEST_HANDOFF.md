@@ -12,7 +12,7 @@ npm ci
 ```
 cd ui && npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint and typecheck clean, **760 tests pass** (678 before + 26 in `routing.test.ts` + 56 tester property tests in `routing.property.test.ts`), build succeeds. Run only the new file: `npx vitest run src/model/routing.test.ts` → 26 passed.
+Expected: lint and typecheck clean, **785 tests pass** (678 before + 35 in `routing.test.ts` + 72 tester property tests in `routing.property.test.ts`), build succeeds. Run only the new file: `npx vitest run src/model/routing.test.ts` → 35 passed.
 
 CI: `ci` and `portability (windows)` must be green on the final head. `portability (macos)` is ignored (owner decision).
 
@@ -53,3 +53,8 @@ Also: zero delta returns the same doc; unrelated pipes keep object identity.
 
 ## Edge cases for the tester to add
 Property-style tests with your own seed: random moves, nudges, segment drags on other fixtures (`schema/examples/v2/valid/*`), junction-only and junction+component nudges, negative coordinates. Check `a`/`b` never change.
+
+## Round 1 (R-VALID) additions
+- `npx vitest run src/model/routing.test.ts -t boundary` → 9 passed. Each case pairs an in-range control (result !== input, parseDrawing ok, exact position) with a refusal (`result === doc`): junction at +x/+y/-x/-y limits; port anchor reaching 1,000,001 with centre in range; coincident-end `(999999,0)→(1000000,0)` left junction +1 refused, mirrored layout accepted; `dragSegment` `(0,1000000)→(2,1000000)` +1 refused / -1 accepted; two-end jog refused; mixed selection refused whole.
+- `routing.property.test.ts` gains `boundary property` (2 tests per fixture, 8 fixtures): every step is `=== prev` or passes parseDrawing; input never mutated.
+- Full suite: 785 passed. Refusal shape: return the input `doc` reference; no clamping.

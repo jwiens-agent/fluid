@@ -7,7 +7,7 @@ Head tested: 78f78a2 (developer) plus tester files. Tester file: `ui/src/model/r
 cd ui
 npx vitest run src/model/routing.property.test.ts   # 56 passed
 npm run lint && npm run typecheck                   # clean
-npm test                                            # 760 passed (678 base + 26 developer + 56 tester)
+npm test                                            # 785 passed (678 base + 35 developer + 72 tester)
 npm run build                                       # ok
 ```
 

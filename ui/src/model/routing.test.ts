@@ -289,3 +289,101 @@ describe('randomized: 500 moves and drags over ac5-bent (fixed seed)', () => {
     expect(drags).toBeGreaterThan(100)
   })
 })
+
+/** R-VALID (PLAN 14.1 range): edits that would leave +-1,000,000 are refused whole and return the input reference. */
+describe('boundary: unrepresentable edits are refused (R-VALID)', () => {
+  const M = 1_000_000
+  const nodeDoc = (positions: Record<string, GridPoint>, pipes: SystemDescription['pipes'] = []): SystemDescription => ({
+    version: 2,
+    components: [],
+    nodes: Object.entries(positions).map(([id, position]) => ({ id, position })),
+    pipes,
+  })
+  const nodePos = (d: SystemDescription, id: string): GridPoint => d.nodes.find((n) => n.id === id)!.position
+  const valid = (d: SystemDescription): boolean => parseDrawing(clone(d)).ok
+
+  it.each([
+    ['x', P(M, 10), P(1, 0), P(-1, 0)],
+    ['y', P(10, M), P(0, 1), P(0, -1)],
+    ['-x', P(-M, 10), P(-1, 0), P(1, 0)],
+    ['-y', P(10, -M), P(0, -1), P(0, 1)],
+  ])('junction at the %s limit: outward refused, inward accepted', (_n, start, out, inn) => {
+    const d = nodeDoc({ J1: start })
+    expect(valid(d)).toBe(true)
+    const before = clone(d)
+    expect(moveObjects(d, ['J1'], out)).toBe(d)
+    const ok = moveObjects(d, ['J1'], inn)
+    expect(ok).not.toBe(d)
+    expect(valid(ok)).toBe(true)
+    expect(nodePos(ok, 'J1')).toEqual(P(start.x + inn.x, start.y + inn.y))
+    expect(d).toEqual(before)
+  })
+
+  function boilerDoc(x: number): SystemDescription {
+    return {
+      version: 2,
+      components: [{ id: 'B1', type: 'boiler', position: P(x, 0), parameters: { supply_temp_f: 180 } }],
+      nodes: [{ id: 'J1', position: P(x - 10, 0) }],
+      pipes: [
+        { id: 'P1', a: { id: 'B1', port: 'out' }, b: { id: 'J1' }, route: [P(x + 2, 0), P(x + 2, 3), P(x - 10, 3), P(x - 10, 0)] },
+      ],
+    }
+  }
+
+  it('component whose attached port anchor would pass the limit is refused although its centre stays in range', () => {
+    const d = boilerDoc(M - 2) // out anchor at x = M
+    expect(valid(d)).toBe(true)
+    expect(moveObjects(d, ['B1'], P(1, 0))).toBe(d) // centre M-1 is in range, anchor M+1 is not
+    const ok = moveObjects(boilerDoc(M - 3), ['B1'], P(1, 0)) // one step smaller start: anchor reaches M
+    expect(valid(ok)).toBe(true)
+    expect(ok.components[0].position).toEqual(P(M - 2, 0))
+    expect(ok.pipes[0].route[0]).toEqual(P(M, 0))
+  })
+
+  it('coincident-end detour at the limit is refused; the mirrored layout away from the edge is accepted', () => {
+    const edge = nodeDoc({ J1: P(M - 1, 0), J2: P(M, 0) }, [
+      { id: 'P1', a: { id: 'J1' }, b: { id: 'J2' }, route: [P(M - 1, 0), P(M, 0)] },
+    ])
+    expect(valid(edge)).toBe(true)
+    expect(moveObjects(edge, ['J1'], P(1, 0))).toBe(edge) // fixed +1 detour would reach x = M + 1
+    const mirrored = nodeDoc({ J1: P(0, 0), J2: P(1, 0) }, [
+      { id: 'P1', a: { id: 'J1' }, b: { id: 'J2' }, route: [P(0, 0), P(1, 0)] },
+    ])
+    const ok = moveObjects(mirrored, ['J1'], P(1, 0))
+    expect(ok).not.toBe(mirrored)
+    expect(valid(ok)).toBe(true)
+    expect(nodePos(ok, 'J1')).toEqual(P(1, 0))
+    expect(ok.pipes[0].route.length).toBeGreaterThan(2) // normal detour
+  })
+
+  it('dragSegment at the limit: +1 refused, -1 accepted', () => {
+    const d = nodeDoc({ J1: P(0, M) }, [{ id: 'P1', a: { id: 'J1' }, route: [P(0, M), P(2, M)] }])
+    expect(valid(d)).toBe(true)
+    expect(dragSegment(d, { pipeId: 'P1', index: 0 }, 1)).toBe(d)
+    const ok = dragSegment(d, { pipeId: 'P1', index: 0 }, -1)
+    expect(ok).not.toBe(d)
+    expect(valid(ok)).toBe(true)
+    expect(ok.pipes[0].route.some((p) => p.y === M - 1)).toBe(true)
+  })
+
+  it('dragSegment that jogs two attached ends out of range is refused; inward is accepted', () => {
+    const d = nodeDoc({ J1: P(0, M), J2: P(5, M) }, [
+      { id: 'P1', a: { id: 'J1' }, b: { id: 'J2' }, route: [P(0, M), P(5, M)] },
+    ])
+    expect(valid(d)).toBe(true)
+    expect(dragSegment(d, { pipeId: 'P1', index: 0 }, 1)).toBe(d)
+    const ok = dragSegment(d, { pipeId: 'P1', index: 0 }, -1)
+    expect(ok).not.toBe(d)
+    expect(valid(ok)).toBe(true)
+    expect(ok.pipes[0].a).toEqual(d.pipes[0].a)
+    expect(ok.pipes[0].b).toEqual(d.pipes[0].b)
+  })
+
+  it('mixed selection where only one object would leave the range: nothing moves', () => {
+    const d = nodeDoc({ J1: P(M, 0), J2: P(0, 0) })
+    expect(moveObjects(d, ['J1', 'J2'], P(1, 0))).toBe(d)
+    const ok = moveObjects(d, ['J1', 'J2'], P(-1, 0))
+    expect(nodePos(ok, 'J1')).toEqual(P(M - 1, 0))
+    expect(nodePos(ok, 'J2')).toEqual(P(-1, 0))
+  })
+})

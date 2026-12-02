@@ -7,14 +7,14 @@ A new pure module `ui/src/model/routing.ts` decides how pipes re-route when you 
 ```
 cd ui
 npm ci
-npx vitest run src/model/routing.test.ts   # 26 tests pass (plus 56 tester property tests in routing.property.test.ts)
-npm run lint && npm run typecheck && npm test && npm run build   # full suite: 760 tests pass
+npx vitest run src/model/routing.test.ts   # 35 tests pass (plus 72 tester property tests in routing.property.test.ts)
+npm run lint && npm run typecheck && npm test && npm run build   # full suite: 785 tests pass
 ```
 There is nothing to look at in the app yet.
 
 ## Manual checks
-1. Run the routing tests: expect "26 passed".
-2. Run the full suite: expect "760 passed".
+1. Run the routing tests: expect "35 passed".
+2. Run the full suite: expect "785 passed".
 3. Read the test "nudge x100": 100 ±1 moves, including negative coordinates, move each object exactly by the sum.
 4. Read the randomized test: 500 seeded moves and drags over `ac5-bent`, every result checked by `parseDrawing`.
 
@@ -27,3 +27,6 @@ There is nothing to look at in the app yet.
 - Not wired to the store or canvas yet (P2-T9 and later); the `SegmentRef` type is defined here structurally and can be moved when the store lands.
 - Offsets are rounded to whole grid units.
 - Not tested in a browser (model only).
+
+## Round 1 fix: edge-of-range edits are refused (ruling R-VALID)
+`moveObjects` and `dragSegment` now end with a check that the result passes `parseDrawing`. If an edit would push anything (a junction, a connector anchor, a jog or the fixed coincident-end detour) outside ±1,000,000, the whole edit is refused: the function returns the **same `doc` reference** unchanged, with no clamping. Callers treat that as a no-op. Manual check: `npx vitest run src/model/routing.test.ts -t boundary` expects 9 passed (junction at each limit, port anchor, coincident-end detour, drag at limit, two-end jog, mixed selection). The property suite also runs 300 random steps from the edge and asserts every step is the same reference or valid.

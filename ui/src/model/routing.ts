@@ -5,8 +5,18 @@
  * (or the same one when nothing changes). Every route written is normalized
  * (G2), orthogonal (G1) and attached at its connected ends (G3). No React, no DOM.
  */
+import { parseDrawing } from './checkDrawing'
 import { defaultRoute, normalizeRoute } from './geometry'
 import type { GridPoint, Pipe, SystemDescription } from './schema'
+
+/**
+ * R-VALID gate: return `next` only when it survives a save and re-open
+ * (`parseDrawing`); otherwise refuse the whole edit by returning `doc` itself.
+ * Never clamps or partially applies.
+ */
+function gated(doc: SystemDescription, next: SystemDescription): SystemDescription {
+  return parseDrawing(JSON.parse(JSON.stringify(next))).ok ? next : doc
+}
 
 /** A segment of a pipe's route: segment `index` runs from point `index` to `index + 1`. */
 export interface SegmentRef {
@@ -53,6 +63,8 @@ function movePipe(pipe: Pipe, a: EndState, b: EndState, selected: boolean, dx: n
  * (16.4). `selection` holds ids of components, junctions and pipes. A pipe
  * with no fixed end that is selected or has a moving end translates; a pipe
  * with a moving and a fixed end follows (E12); other pipes are unchanged.
+ * An edit that would leave the drawing area (or otherwise fail `parseDrawing`)
+ * is refused whole, with no clamping, and returns `doc` unchanged (same reference).
  */
 export function moveObjects(
   doc: SystemDescription,
@@ -70,7 +82,7 @@ export function moveObjects(
   const nodes = doc.nodes.map((n) => (moved(n.id) ? { ...n, position: add(n.position, dx, dy) } : n))
   const state = (end: Pipe['a']): EndState => (!end ? 'open' : moved(end.id) ? 'moving' : 'fixed')
   const pipes = doc.pipes.map((p) => movePipe(p, state(p.a), state(p.b), sel.has(p.id), dx, dy))
-  return { ...doc, components, nodes, pipes }
+  return gated(doc, { ...doc, components, nodes, pipes })
 }
 
 /**
@@ -78,7 +90,8 @@ export function moveObjects(
  * Both its points shift. At an end segment whose end is attached, the original
  * end point is kept and a jog is inserted; an open end just moves. The pipe's
  * `a` and `b` never change. An offset of 0, an unknown pipe or a bad index
- * returns the document unchanged.
+ * returns the document unchanged. An edit that would leave the drawing area
+ * (or otherwise fail `parseDrawing`) is refused and returns `doc` unchanged.
  */
 export function dragSegment(doc: SystemDescription, ref: SegmentRef, offset: number): SystemDescription {
   const t = Math.round(offset)
@@ -108,5 +121,5 @@ export function dragSegment(doc: SystemDescription, ref: SegmentRef, offset: num
     }
   }
   const pipes = doc.pipes.map((p) => (p === pipe ? { ...p, route: normalizeRoute(out) } : p))
-  return { ...doc, pipes }
+  return gated(doc, { ...doc, pipes })
 }
