@@ -22,7 +22,7 @@ FLUID_ADDR=127.0.0.1:9000 cargo run -p fluid-api
 2. `FLUID_ADDR=127.0.0.1:9000 cargo run -p fluid-api`: startup line shows port 9000 and health answers there.
 3. POST a fixture: `curl -i -X POST --data-binary @schema/examples/valid/single-loop.json http://127.0.0.1:8080/api/v1/calculate`. Expect 200 and a JSON body (an `internal_error` until T6).
 4. POST garbage: `curl -i -X POST -d '{oops' http://127.0.0.1:8080/api/v1/calculate`. Expect 422 and a message with a backticked path.
-5. Tests: `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`. Expect 61 passed (api 9, engine 52).
+5. Tests: `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`. Expect 63 passed (api 11, engine 52).
 
 ## Files to read, in order
 1. `api/src/lib.rs`: the whole feature (router, handler, status mapping, 1 MB limit).

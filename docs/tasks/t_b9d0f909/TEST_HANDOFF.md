@@ -7,7 +7,7 @@ Branch `wt/t_b9d0f909` (card base: `feat/t7-api`). Files changed: `api/src/lib.r
 cd /Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_b9d0f909
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
-Expected: all green, **61 tests pass in total** (api: 8 in `tests/http.rs` + 1 in `scaffold_contract.rs`; engine: 52). If you add tests, run `cargo fmt --all --check` first and update the counts.
+Expected: all green, **63 tests pass in total** (api: 8 in `tests/http.rs` + 1 in `scaffold_contract.rs` + 2 tester-added in `live_binary_tester.rs`; engine: 52). If you add tests, run `cargo fmt --all --check` first and update the counts.
 Only the api tests: `cargo test -p fluid-api --test http` -> 8 passed.
 
 ## Test cases (all automated in `api/tests/http.rs`, via `oneshot`)
