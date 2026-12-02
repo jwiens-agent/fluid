@@ -260,6 +260,30 @@ fn parse_system_rejects_non_json_with_a_system_level_issue() {
 }
 
 #[test]
+fn malformed_json_reports_known_path_never_unknown_marker() {
+    let root = parse_system("{oops").unwrap_err();
+    assert!(root.message.contains("at `.`"), "{}", root.message);
+    let nested = parse_system("{\"components\":[{oops").unwrap_err();
+    assert!(
+        nested.message.contains("at `components[0]`"),
+        "{}",
+        nested.message
+    );
+    for body in [
+        "",
+        "not json",
+        "{",
+        "{oops",
+        "[1,2,3]",
+        "null",
+        "{\"components\":[{oops",
+    ] {
+        let issue = parse_system(body).unwrap_err();
+        assert!(!issue.message.contains('?'), "{body:?}: {}", issue.message);
+    }
+}
+
+#[test]
 fn parse_system_rejects_mistyped_and_unknown_fields_everywhere() {
     let base = fixtures("valid")
         .into_iter()
