@@ -26,7 +26,7 @@ Decisions worth your eye (all follow `docs/PLAN.md` section 2, and none changes 
 git fetch origin && git checkout wt/t_5ea4cedb && git pull
 cd ui && npm ci && cd ..
 cargo test --workspace            # expect 25 tests pass (23 in engine/tests/contract.rs)
-cd ui && npm test && cd ..        # expect 36 tests pass
+cd ui && npm test && cd ..        # expect 37 tests pass
 ```
 
 For the full CI-equivalent check: `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings`, then in `ui/`: `npm run lint && npm run typecheck && npm run build`.
