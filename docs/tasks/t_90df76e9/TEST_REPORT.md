@@ -30,3 +30,23 @@ None. AC4 relies on developer tests only.
 
 ## CI
 No CI checks exist on this head: `gh pr checks 21` reports "no checks reported". Reason given on the card: GitHub Actions outage (no run created). `ci`, `portability (macos)` and `portability (windows)` are NOT verified.
+
+## Round 1 re-verification (head 2cc8849)
+
+New file: `ui/src/model/checkDrawing.tester.test.ts` (33 tests). Commands, run in `ui/`: `npm run lint`, `npm run typecheck`, `npx vitest run src/model/checkDrawing.tester.test.ts`, `npx vitest run`, `npm run build`. All clean.
+
+| Case | Result |
+|---|---|
+| Reviewer repro 1: schema-valid open v2 pipe P1 route (0,0)→(0,0)→(2,0) is refused, message names P1 | pass |
+| Valid (0,0)→(3,0)→(0,0) detour case still handled, and any accepted result passes the v2 schema | pass |
+| Reviewer repro 2a: schema-valid v1 junction (20000020,0) migrates to x=1000001 and is refused | pass |
+| Reviewer repro 2b: schema-valid v2 route (1000000,0)→(999999,0)→(1000000,0) is refused | pass |
+| All 6 v1 fixtures parse with migrated:true and the result passes the v2 schema | pass |
+| All 8 v2/valid fixtures parse unchanged (migrated:false) and pass the schema | pass |
+| All 6 v2/engine-invalid fixtures still load | pass |
+| All 8 v2/invalid fixtures are refused | pass |
+| Every successful parse re-parses ok (save/open guarantee) | pass |
+
+Full suite: 647 tests in 28 files pass (614 at developer head + 33 new). The docs say 614/27, which was correct for 2cc8849 before this file; with this commit the total is 647/28.
+
+Acceptance criteria: the three required changes are covered (zero-length refusal, validation on migrated and v2 paths, counts). Nothing uncovered. Handoff was clear.
