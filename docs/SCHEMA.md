@@ -274,9 +274,10 @@ That is 20 error codes and 3 warning codes, 23 in all. In the result schema,
 `errors[].code` accepts only the error codes and `warnings[].code` only the
 warning codes.
 
-Until T6 lands, `calculate` is a stub: any parsed system returns
-`status: "invalid"` with one `internal_error` ("The solver is not implemented
-yet.").
+`calculate` validates the system, iterates the flow and temperature solves
+until the coil flows settle (relative change < 1e-10, at most 50 iterations,
+otherwise `not_converged`), and returns the results of section 2 with any
+warnings. Any error gives `status: "invalid"` with empty `results`.
 
 ---
 
