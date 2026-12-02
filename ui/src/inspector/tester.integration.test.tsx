@@ -8,11 +8,20 @@ import { serialize } from '../model/serialize'
 // Tester: AC2 + AC3 through the real App shell (tabs), not components alone.
 let coilId = ''
 beforeEach(() => {
-  const s = useFluidStore.getState()
-  s.clearDrawing()
-  coilId = s.addComponent('coil', { x: 0, y: 0 })
-  s.select(coilId)
+  useFluidStore.getState().clearDrawing()
+  coilId = ''
 })
+
+// App's usePersistence() resets/loads the drawing when it mounts, so seed
+// the coil after render (works with or without persistence on main).
+function seedCoil() {
+  act(() => {
+    const s = useFluidStore.getState()
+    s.clearDrawing()
+    coilId = s.addComponent('coil', { x: 0, y: 0 })
+    s.select(coilId)
+  })
+}
 
 const jsonText = () => screen.getByTestId('json-output').textContent
 const expected = () => {
@@ -24,6 +33,7 @@ describe('tester: inspector + JSON in the App shell', () => {
   it('AC2: invalid load is not committed (JSON unchanged); valid edit shows in JSON tab', async () => {
     const user = userEvent.setup()
     render(<App />)
+    seedCoil()
     const before = expected()
     const load = screen.getByLabelText('Load (BTU/hr)')
     await user.clear(load)
@@ -42,6 +52,7 @@ describe('tester: inspector + JSON in the App shell', () => {
   it('AC3: JSON tab follows store edits live, including delete', async () => {
     const user = userEvent.setup()
     render(<App />)
+    seedCoil()
     await user.click(screen.getByRole('tab', { name: 'JSON' }))
     expect(jsonText()).toBe(expected())
     act(() => { useFluidStore.getState().rename(coilId, 'Zone 1') })

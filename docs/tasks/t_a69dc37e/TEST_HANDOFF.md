@@ -32,3 +32,5 @@ The canvas is T9 (not in this branch), so nodes cannot be created from the UI he
 
 ## Note
 `src/App.test.tsx` assertions changed only because the Inspector/JSON placeholder text was replaced.
+
+- Round 1 CI note: `main` now has T11 persistence (App mount resets/loads the drawing), so `tester.integration.test.tsx` seeds its coil after render. On the merge with main the full suite is 230 tests; on the branch alone 201.
