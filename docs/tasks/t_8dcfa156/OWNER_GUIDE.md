@@ -7,14 +7,14 @@ A new pure module `ui/src/model/routing.ts` decides how pipes re-route when you 
 ```
 cd ui
 npm ci
-npx vitest run src/model/routing.test.ts   # 26 tests pass
-npm run lint && npm run typecheck && npm test && npm run build   # full suite: 704 tests pass
+npx vitest run src/model/routing.test.ts   # 26 tests pass (plus 56 tester property tests in routing.property.test.ts)
+npm run lint && npm run typecheck && npm test && npm run build   # full suite: 760 tests pass
 ```
 There is nothing to look at in the app yet.
 
 ## Manual checks
 1. Run the routing tests: expect "26 passed".
-2. Run the full suite: expect "704 passed".
+2. Run the full suite: expect "760 passed".
 3. Read the test "nudge x100": 100 ±1 moves, including negative coordinates, move each object exactly by the sum.
 4. Read the randomized test: 500 seeded moves and drags over `ac5-bent`, every result checked by `parseDrawing`.
 

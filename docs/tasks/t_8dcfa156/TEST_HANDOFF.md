@@ -12,7 +12,7 @@ npm ci
 ```
 cd ui && npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint and typecheck clean, **704 tests pass** (678 before + **26 new** in `routing.test.ts`), build succeeds. Run only the new file: `npx vitest run src/model/routing.test.ts` → 26 passed.
+Expected: lint and typecheck clean, **760 tests pass** (678 before + 26 in `routing.test.ts` + 56 tester property tests in `routing.property.test.ts`), build succeeds. Run only the new file: `npx vitest run src/model/routing.test.ts` → 26 passed.
 
 CI: `ci` and `portability (windows)` must be green on the final head. `portability (macos)` is ignored (owner decision).
 
