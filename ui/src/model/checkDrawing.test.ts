@@ -1,0 +1,223 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { parseDrawing } from './checkDrawing'
+import type { SystemDescription } from './schema'
+
+const examples = `${process.cwd()}/../schema/examples`
+const read = (p: string): unknown => JSON.parse(readFileSync(`${examples}/${p}`, 'utf8'))
+const names = (dir: string): string[] =>
+  readdirSync(`${examples}/${dir}`).filter((f) => f.endsWith('.json')).sort()
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
+
+function bad(json: unknown): string {
+  const r = parseDrawing(json)
+  if (!('message' in r)) throw new Error('expected a refusal')
+  return r.message
+}
+
+/** A small valid v2 drawing: B1 (10,5) → J1 (14,5) → C1 (20,5). */
+function small(): SystemDescription {
+  return {
+    version: 2,
+    components: [
+      { id: 'B1', type: 'boiler', position: { x: 10, y: 5 }, parameters: { supply_temp_f: 180 } },
+      { id: 'C1', type: 'coil', position: { x: 20, y: 5 }, parameters: { load_btu_hr: 1000, dt_f: 20, mode: 'heating' } },
+    ],
+    nodes: [{ id: 'J1', position: { x: 14, y: 5 } }],
+    pipes: [
+      { id: 'P1', a: { id: 'B1', port: 'out' }, b: { id: 'J1' }, route: [{ x: 12, y: 5 }, { x: 14, y: 5 }] },
+      { id: 'P2', a: { id: 'J1' }, b: { id: 'C1', port: 'in' }, route: [{ x: 14, y: 5 }, { x: 18, y: 5 }] },
+    ],
+  }
+}
+
+describe('parseDrawing: fixtures', () => {
+  for (const dir of ['v2/valid', 'v2/engine-invalid']) {
+    for (const name of names(dir)) {
+      it(`accepts ${dir}/${name} unchanged`, () => {
+        const json = read(`${dir}/${name}`)
+        const r = parseDrawing(json)
+        expect(r.ok).toBe(true)
+        if (r.ok) {
+          expect(r.migrated).toBe(false)
+          expect(r.doc).toEqual(json)
+          expect(JSON.stringify(r.doc)).toBe(JSON.stringify(json))
+        }
+      })
+    }
+  }
+
+  for (const name of names('v2/invalid')) {
+    it(`rejects v2/invalid/${name} with a message`, () => {
+      expect(bad(read(`v2/invalid/${name}`)).length).toBeGreaterThan(10)
+    })
+  }
+
+  for (const name of names('valid')) {
+    it(`accepts v1 valid/${name} with migrated: true, equal to v2/valid/${name}`, () => {
+      const r = parseDrawing(read(`valid/${name}`))
+      expect(r.ok).toBe(true)
+      if (r.ok) {
+        expect(r.migrated).toBe(true)
+        expect(r.doc).toEqual(read(`v2/valid/${name}`))
+      }
+    })
+  }
+
+  it('v1 schema-invalid fixtures are rejected', () => {
+    for (const name of names('invalid')) {
+      expect(parseDrawing(read(`invalid/${name}`)).ok).toBe(false)
+    }
+  })
+
+  it('does not mutate its input', () => {
+    const json = read('v2/valid/ac5-bent.json')
+    const before = JSON.stringify(json)
+    parseDrawing(json)
+    expect(JSON.stringify(json)).toBe(before)
+  })
+})
+
+describe('parseDrawing: basic input', () => {
+  it('accepts the small drawing', () => {
+    const r = parseDrawing(small())
+    expect(r.ok).toBe(true)
+  })
+  it('refuses non-objects', () => {
+    for (const x of [null, 5, 'x', [], undefined]) expect(bad(x)).toMatch(/JSON object/)
+  })
+  it('refuses unknown versions', () => {
+    expect(bad({ version: 3 })).toMatch(/Unsupported drawing version 3/)
+    expect(bad({})).toMatch(/Unsupported drawing version/)
+  })
+  it('a schema failure names the place', () => {
+    const d = clone(small()) as unknown as { components: { position: { x: number } }[] }
+    d.components[0].position.x = 1.5
+    expect(bad(d)).toMatch(/\/components\/0\/position\/x/)
+  })
+})
+
+describe('parseDrawing: refusals name the object', () => {
+  it('route not starting at its anchor (G3)', () => {
+    const d = small()
+    d.pipes[0].route = [{ x: 12, y: 6 }, { x: 14, y: 6 }, { x: 14, y: 5 }]
+    expect(bad(d)).toMatch(/Pipe P1's route does not start at its connector B1 out/)
+  })
+  it('route not ending at its anchor (G3)', () => {
+    const d = small()
+    d.pipes[1].route = [{ x: 14, y: 5 }, { x: 17, y: 5 }]
+    expect(bad(d)).toMatch(/Pipe P2's route does not end at its connector C1 in/)
+  })
+  it('anchor of a junction end', () => {
+    const d = small()
+    d.pipes[0].route = [{ x: 12, y: 5 }, { x: 15, y: 5 }]
+    expect(bad(d)).toMatch(/Pipe P1's route does not end at its connector J1/)
+  })
+  it('a diagonal segment (G1)', () => {
+    const d = small()
+    d.pipes[0].route = [{ x: 12, y: 5 }, { x: 13, y: 6 }, { x: 14, y: 5 }]
+    expect(bad(d)).toMatch(/Pipe P1's route has a diagonal segment/)
+  })
+  it('a duplicate id, across kinds', () => {
+    const d = small()
+    d.nodes[0].id = 'B1'
+    d.pipes[0].b = { id: 'B1', port: 'in' }
+    expect(bad(d)).toMatch(/id B1 is used twice \(component B1 and junction B1\)/)
+    const e = small()
+    e.pipes[1].id = 'P1'
+    expect(bad(e)).toMatch(/id P1 is used twice/)
+    const f = small()
+    f.pipes[1].id = 'J1'
+    expect(bad(f)).toMatch(/J1/)
+  })
+  it('a dangling end id', () => {
+    const d = small()
+    d.pipes[0].b = { id: 'GHOST' }
+    expect(bad(d)).toMatch(/Pipe P1's end b refers to GHOST, which is not in the drawing/)
+  })
+  it('a port on a junction end', () => {
+    const d = small()
+    d.pipes[0].b = { id: 'J1', port: 'in' }
+    expect(bad(d)).toMatch(/Pipe P1's end b is junction J1, which has no ports/)
+  })
+  it('a component end without a port', () => {
+    const d = small()
+    d.pipes[0].a = { id: 'B1' }
+    expect(bad(d)).toMatch(/Pipe P1's end a is component B1.*port/)
+  })
+  it('a pipe whose end is a pipe id is dangling', () => {
+    const d = small()
+    d.pipes[1].a = { id: 'P1' }
+    expect(bad(d)).toMatch(/Pipe P2's end a refers to P1/)
+  })
+})
+
+describe('parseDrawing: engine-level problems are not refusals', () => {
+  it('open ends, shared ports and unconnected ports load', () => {
+    const d = small()
+    delete d.pipes[1].b
+    d.pipes[1].route = [{ x: 14, y: 5 }, { x: 16, y: 5 }]
+    expect(parseDrawing(d).ok).toBe(true)
+    const e = small()
+    e.pipes.push({ id: 'P3', a: { id: 'B1', port: 'out' }, b: { id: 'J1' }, route: [{ x: 12, y: 5 }, { x: 14, y: 5 }] })
+    expect(parseDrawing(e).ok).toBe(true)
+  })
+  it('a fully open pipe with any route loads', () => {
+    const d = small()
+    d.pipes.push({ id: 'P9', route: [{ x: 0, y: 0 }, { x: 0, y: 3 }] })
+    expect(parseDrawing(d).ok).toBe(true)
+  })
+})
+
+describe('parseDrawing: G2 normalization', () => {
+  function withRoute(route: { x: number; y: number }[]): SystemDescription {
+    const d = small()
+    d.pipes.push({ id: 'P9', route })
+    return d
+  }
+  function routeOf(r: ReturnType<typeof parseDrawing>) {
+    if ('message' in r) throw new Error(r.message)
+    return r.doc.pipes.find((p) => p.id === 'P9')!.route
+  }
+
+  it('straight run: the redundant middle point is removed', () => {
+    const r = parseDrawing(withRoute([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 3, y: 0 }]))
+    expect(routeOf(r)).toEqual([{ x: 0, y: 0 }, { x: 3, y: 0 }])
+  })
+  it('doubled back: (0,0)→(3,0)→(1,0) becomes (0,0)→(1,0)', () => {
+    const r = parseDrawing(withRoute([{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 1, y: 0 }]))
+    expect(routeOf(r)).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }])
+  })
+  it('collapse to one point: the default detour', () => {
+    const r = parseDrawing(withRoute([{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 0, y: 0 }]))
+    expect(routeOf(r)).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }, { x: 0, y: 0 }])
+  })
+  it('repeated points are removed, not refused', () => {
+    const r = parseDrawing(withRoute([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 4 }]))
+    expect(routeOf(r)).toEqual([{ x: 0, y: 0 }, { x: 0, y: 4 }])
+  })
+  it('normalizing keeps a connected end on its anchor (G3 still holds)', () => {
+    const d = small()
+    d.pipes[0].route = [{ x: 12, y: 5 }, { x: 16, y: 5 }, { x: 14, y: 5 }]
+    const r = parseDrawing(d)
+    if ('message' in r) throw new Error(r.message)
+    expect(r.doc.pipes[0].route).toEqual([{ x: 12, y: 5 }, { x: 14, y: 5 }])
+  })
+  it('a hand-edited v1 file never ends with a stored -0', () => {
+    const r = parseDrawing(read('valid/single-loop.json'))
+    expect(r.ok && !JSON.stringify(r.doc).includes('-0')).toBe(true)
+  })
+})
+
+describe('parseDrawing: v1 problems', () => {
+  it('a v1 document with a broken reference is refused', () => {
+    const v1 = clone(read('valid/single-loop.json')) as { pipes: { to: { id: string } }[] }
+    v1.pipes[0].to.id = 'GHOST'
+    expect(bad(v1)).toMatch(/P1.*GHOST/)
+  })
+  it('a schema-invalid v1 document is refused', () => {
+    const v1 = clone(read('valid/single-loop.json')) as { components: { parameters: { supply_temp_f: number } }[] }
+    v1.components[0].parameters.supply_temp_f = 999
+    expect(bad(v1)).toMatch(/does not match the file format/)
+  })
+})
