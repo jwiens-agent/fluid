@@ -86,6 +86,8 @@ Drawing a system in v1 is slow and error-prone. The window layout does not follo
 5. **New pipe tool.** Pipes are drawn click by click with a persistent Pipe tool, with horizontal and vertical segments, automatic junctions where a pipe lands on another pipe, and visible breaks where pipes cross without connecting.
 6. **Direction-free pipes.** Pipes have no drawn direction. Flow direction comes only from component connectors (`in`/`out`) and flow balance at junctions, and the engine works it out.
 7. **Themes and colours.** Light and dark modes that follow the browser, with a manual switch. Pipes and components can be recoloured; pipes default to white in dark mode.
+8. **Place by pointer.** A new component follows the mouse until a click places it.
+9. **Complete drawing data.** Grid positions for components, junctions and every pipe route are saved, so a drawing saves and loads exactly, including to and from a file.
 
 ## Requirements
 
@@ -153,6 +155,18 @@ Drawing a system in v1 is slow and error-prone. The window layout does not follo
 - Colours are saved in the drawing (UI-only; the engine ignores them) and survive reload.
 - Selection highlights and error outlines stay clearly visible whatever colour is chosen.
 
+### R8. Placing components
+- Choosing a component in the palette attaches a preview of it to the mouse pointer. It follows the pointer, snapped to the grid, until a single click on the canvas places it there.
+- One palette choice places one component. Esc (or choosing another palette item) cancels without placing anything. Placing is one undo step.
+- Choosing a component turns the Pipe tool off, and choosing the Pipe tool cancels a pending placement.
+
+### R9. Complete drawing data (grid positions)
+- The system description stores **grid coordinates** (integer grid steps, not pixels) for every component and junction, and for every point of every pipe's route (both ends and all bend points). Together with ids, parameters, names and colours, this is the complete drawing: nothing about the drawing is kept only in the browser's view state.
+- Saving and loading (browser storage, as in v1) restores the drawing **exactly**: same objects, same positions, same pipe routes, same colours.
+- **Save to file and Open file.** The drawing menu can download the current drawing as a `.json` file (the system description) and open such a file, replacing the current drawing after a confirmation. An invalid file is refused with a readable message and leaves the current drawing untouched.
+- Drawings saved by v1 (pixel positions, no pipe routes) convert automatically: positions are converted to grid coordinates, and each pipe gets a simple horizontal/vertical route.
+- The engine ignores all geometry, as in v1.
+
 ## Acceptance criteria (Phase 2)
 P2-1. Resizing the browser window between 1024 x 640 and full screen resizes the canvas and panels live, with no page scrollbars and no jump of the drawing.
 P2-2. Copy, cut and paste work as in R2: pasted components get the next IDs for their type, keep their parameters, name and colour, keep their relative layout, and are centred on the grid point nearest the pointer. Cmd works on macOS.
@@ -165,15 +179,17 @@ P2-8. Esc during drawing leaves a pipe with an open end, shown as an error until
 P2-8a. Any straight pipe segment can be selected and dragged sideways on the grid. Adjacent segments update so the pipe stays connected and horizontal/vertical, connector and junction ends stay attached, and undo restores the previous route.
 P2-9. The engine finds flow direction with no drawn direction: the v1 engine acceptance and topology tests pass with direction-free pipes, including pipes drawn "backwards". Indeterminate or contradictory arrangements produce per-object errors. The canvas shows each pipe's computed direction after Calculate.
 P2-10. A drawing saved by v1 loads, converts automatically and calculates the same results.
+P2-8b. Choosing a component from the palette makes it follow the pointer on the grid; one click places it there; Esc cancels with nothing placed.
+P2-8c. A drawing with components, junctions, bent pipes, open ends and custom colours, saved to a file and opened again (and separately saved to browser storage and reloaded), is identical: the JSON is equal and every object and pipe route is in the same grid position. Every position in the JSON is an integer grid coordinate.
 P2-11. The theme follows the browser setting by default, the manual switch overrides it and is remembered, and all UI elements are readable in both modes. Pipes default to white in dark mode. Colours set on pipes and components are saved and survive reload.
-P2-12. Unit tests cover the new store operations (selection, clipboard, undo/redo, pipe tool geometry, segment dragging, junction splitting, migration) and the engine direction solve. Real-browser checks by the tester cover P2-1 to P2-8a and P2-11. CI (Linux `ci` and macOS/Windows `portability`) is green. The owner guide is updated.
+P2-12. Unit tests cover the new store operations (selection, clipboard, undo/redo, pipe tool geometry, segment dragging, junction splitting, placement, file save/open, migration) and the engine direction solve. Real-browser checks by the tester cover P2-1 to P2-8c and P2-11. CI (Linux `ci` and macOS/Windows `portability`) is green. The owner guide is updated.
 
 ## Constraints
 - All v1 constraints apply. The UI still has no calculation logic beyond display formatting: flow direction comes from the engine.
 - No new heavy dependencies without the architect's justification in the plan.
 
 ## Out of scope for Phase 2
-Dragging individual bend points (segments are dragged instead, see R5), pipe labels, diagonal pipes, copying pipes and junctions, a system clipboard shared with other apps, undo history across reloads, and everything listed as out of scope for v1.
+Dragging individual bend points (segments are dragged instead, see R5), pipe labels, diagonal pipes, copying pipes and junctions, a system clipboard shared with other apps, editing the drawing by typing in the JSON view, undo history across reloads, and everything listed as out of scope for v1.
 
 ## Open questions (Phase 2)
 None. Resolved with the owner: pipes default to near-black in light mode; pipe routes are edited by dragging individual straight segments.
