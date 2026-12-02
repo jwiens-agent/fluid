@@ -4,6 +4,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 
+const INSPECTOR_HINT = 'Select a component, junction or pipe to edit it.';
+
 describe('App', () => {
   it('renders the three side-panel tabs with Inspector selected', () => {
     render(<App />);
@@ -19,17 +21,17 @@ describe('App', () => {
     render(<App />);
 
     await user.click(screen.getByRole('tab', { name: 'JSON' }));
-    expect(screen.getByText('JSON view placeholder (T10)')).toBeInTheDocument();
-    expect(screen.queryByText('Inspector placeholder (T10)')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(screen.queryByText(INSPECTOR_HINT)).not.toBeInTheDocument();
     expect(screen.queryByText('Issues panel placeholder (T12)')).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true');
 
     await user.click(screen.getByRole('tab', { name: 'Issues' }));
     expect(screen.getByText('Issues panel placeholder (T12)')).toBeInTheDocument();
-    expect(screen.queryByText('JSON view placeholder (T10)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Inspector' }));
-    expect(screen.getByText('Inspector placeholder (T10)')).toBeInTheDocument();
+    expect(screen.getByText(INSPECTOR_HINT)).toBeInTheDocument();
     expect(screen.queryByText('Issues panel placeholder (T12)')).not.toBeInTheDocument();
   });
 
@@ -38,8 +40,8 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'fluid' })).toBeInTheDocument();
     expect(screen.getByText('Canvas placeholder (T9)')).toBeInTheDocument();
     expect(screen.getByText('Palette placeholder (T9)')).toBeInTheDocument();
-    expect(screen.getByText('Inspector placeholder (T10)')).toBeInTheDocument();
-    expect(screen.queryByText('JSON view placeholder (T10)')).not.toBeInTheDocument();
+    expect(screen.getByText(INSPECTOR_HINT)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
     expect(screen.queryByText('Issues panel placeholder (T12)')).not.toBeInTheDocument();
   });
 });
