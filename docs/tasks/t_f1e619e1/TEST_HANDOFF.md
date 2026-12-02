@@ -17,13 +17,13 @@ cargo test --workspace --no-fail-fast
 
 Do not run any installer. No `ui/` file changed, so there is no npm step.
 
-**Expected full-suite count: 287 passed, 0 failed** (round-1 fix head; 269 was the first developer head and 281 the reviewed head 1c0055d, which added the tester files. The 269 was: 224 on main + 45 new: `engine/tests/orient.rs` 26, `engine/tests/direction.rs` 18, `engine/tests/contract.rs` 49 instead of 48. Round 1 added 2 tests in `orient.rs`, 3 in `direction.rs` and 1 in `api/tests/direction_live_binary_tester.rs`). Sum the `test result` lines to check:
+**Expected full-suite count: 292 passed, 0 failed** (round-2 fix head; 269 was the first developer head, 281 the reviewed head 1c0055d, 287 the round-1 fix head. Round 2 added 3 tests in `engine/tests/orient.rs` and 2 in `api/tests/http.rs`. The 269 was: 224 on main + 45 new: `engine/tests/orient.rs` 26, `engine/tests/direction.rs` 18, `engine/tests/contract.rs` 49 instead of 48. Round 1 added 2 tests in `orient.rs`, 3 in `direction.rs` and 1 in `api/tests/direction_live_binary_tester.rs`). Sum the `test result` lines to check:
 
 ```
 cargo test --workspace --no-fail-fast 2>&1 | grep 'test result' | awk '{p+=$4; f+=$6} END {print "passed",p,"failed",f}'
 ```
 
-Expected output: `passed 287 failed 0`.
+Expected output: `passed 292 failed 0`.
 
 ## Real API binary
 
@@ -139,6 +139,13 @@ Setup is unchanged. Run each command on its own.
 - `cargo test -p fluid-engine --test orient open_end_suppression_is_scoped_to_its_connected_part`: a valid loop, a coil `CX` with no pipes, an isolated junction `JX`, and a separate part with an open end (`Q2`, field `b`). Expected exactly four errors: `pipe_open_end` on Q2, `port_unconnected` on CX (`ports.in`, `ports.out`), `junction_dead_end` on JX. The free port next to the open end (B2.in) is not reported.
 - `cargo test -p fluid-engine --test orient a_dead_end_junction_next_to_an_open_end_is_suppressed`: only `pipe_open_end`.
 - `cargo test -p fluid-engine --test orient pipe_open_end_names_the_end`: `open-end.json` shape gives exactly one `pipe_open_end` with field `b`.
+
+### TC-R3b: invalid-port end still counts as connected (round 2)
+Each is one filter per invocation, run with `cargo test -p fluid-engine --test orient <filter>`:
+- `an_end_with_an_invalid_port_still_counts_as_connected_to_its_object`: `open-end.json` shape with `pipes[1].a.port` removed gives exactly `invalid_port` P2.a, `pipe_open_end` P2.b (no `port_unconnected`).
+- `an_unknown_reference_end_joins_nothing_so_its_ports_are_reported`: `a.id = "ZZ"` gives `unknown_reference` P2.a, `pipe_open_end` P2.b, `port_unconnected` B1 `ports.in`, C1 `ports.out`.
+- `a_junction_end_with_a_port_still_counts_as_connected_to_the_junction`: exactly `invalid_port` P3.a, `pipe_open_end` P3.b; no `junction_dead_end`, no `port_unconnected`.
+- Through the real API (`cargo test -p fluid-api --test http v2_open_end_with_an_invalid_port`, and `... v2_junction_end_with_a_port`): same issue lists, HTTP 200, `invalid`.
 
 ### TC-R4: SCHEMA.md
 `docs/SCHEMA.md` status paragraph: the two "One cascade is suppressed" sentences read exactly as the architect's text. No other SCHEMA.md change.

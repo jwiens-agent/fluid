@@ -106,6 +106,8 @@ enum Resolved {
     Open,
     /// Reported as an issue already.
     Bad,
+    /// Reported as `invalid_port`, but the end names an existing object.
+    BadPort(Vertex),
     Ok(Vertex, Option<Port>),
 }
 
@@ -118,6 +120,9 @@ struct Connections {
     node_pipes: Vec<Vec<(PipeIdx, usize)>>,
     /// Resolved ends and ports per pipe (both `Some` when fully valid).
     ends: Vec<[Option<Vertex>; 2]>,
+    /// Existing object at every end, whether or not its port is valid. Used
+    /// only for the open-end suppression (connectivity by object identity).
+    links: Vec<[Option<Vertex>; 2]>,
     /// Objects at the resolved end of every pipe that has an open end: the
     /// connected parts containing them may be missing a pipe on purpose.
     open_touched: Vec<Vertex>,
@@ -288,6 +293,7 @@ fn check_pipes(
         comp_out: vec![Vec::new(); desc.components.len()],
         node_pipes: vec![Vec::new(); desc.nodes.len()],
         ends: vec![[None, None]; desc.pipes.len()],
+        links: vec![[None, None]; desc.pipes.len()],
         open_touched: Vec::new(),
     };
     for (i, pipe) in desc.pipes.iter().enumerate() {
@@ -313,8 +319,11 @@ fn check_pipes(
             );
             continue;
         }
-        for (end, resolved) in [(A, a), (B, b)] {
-            let Resolved::Ok(v, port) = resolved else {
+        for (end, resolved) in [(A, &a), (B, &b)] {
+            if let Resolved::Ok(v, _) | Resolved::BadPort(v) = resolved {
+                conn.links[i][end] = Some(*v);
+            }
+            let &Resolved::Ok(v, port) = resolved else {
                 continue;
             };
             conn.ends[i][end] = Some(v);
@@ -327,7 +336,7 @@ fn check_pipes(
         }
         if has_open {
             conn.open_touched
-                .extend(conn.ends[i].iter().flatten().copied());
+                .extend(conn.links[i].iter().flatten().copied());
         }
     }
     conn
@@ -382,25 +391,31 @@ fn resolve_end(
         ),
         Some(&ObjectRef::Component(c)) => match ep.port {
             Some(p) => Resolved::Ok(Vertex::Component(c), Some(p)),
-            None => report(
-                IssueCode::InvalidPort,
-                format!(
-                    "{label}: its `{field}` end is on component `{}` but names no port. \
-                     Set `port` to `in` or `out`.",
-                    ep.id
-                ),
-            ),
+            None => {
+                report(
+                    IssueCode::InvalidPort,
+                    format!(
+                        "{label}: its `{field}` end is on component `{}` but names no port. \
+                         Set `port` to `in` or `out`.",
+                        ep.id
+                    ),
+                );
+                Resolved::BadPort(Vertex::Component(c))
+            }
         },
         Some(&ObjectRef::Junction(j)) => match ep.port {
-            Some(p) => report(
-                IssueCode::InvalidPort,
-                format!(
-                    "{label}: its `{field}` end is on junction `{}`, which has no ports, \
-                     but names the `{}` port. Remove `port` from that end.",
-                    ep.id,
-                    port_name(p)
-                ),
-            ),
+            Some(p) => {
+                report(
+                    IssueCode::InvalidPort,
+                    format!(
+                        "{label}: its `{field}` end is on junction `{}`, which has no ports, \
+                         but names the `{}` port. Remove `port` from that end.",
+                        ep.id,
+                        port_name(p)
+                    ),
+                );
+                Resolved::BadPort(Vertex::Junction(j))
+            }
             None => Resolved::Ok(Vertex::Junction(j), None),
         },
     }
@@ -427,7 +442,7 @@ fn check_ports(desc: &SystemDescription, conn: &Connections, issues: &mut Vec<Is
         }
         x
     }
-    for [a, b] in &conn.ends {
+    for [a, b] in &conn.links {
         if let (Some(a), Some(b)) = (a, b) {
             let (ra, rb) = (find(&mut parent, vidx(*a)), find(&mut parent, vidx(*b)));
             parent[ra] = rb;

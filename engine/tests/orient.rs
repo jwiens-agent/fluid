@@ -261,6 +261,91 @@ fn open_end_suppression_is_scoped_to_its_connected_part() {
     assert_eq!(r.errors.len(), 4, "{:#?}", r.errors);
 }
 
+/// Every issue as `(code, object, field)`, in report order.
+fn all_issues(r: &CalculationResult) -> Vec<(IssueCode, String, Option<String>)> {
+    r.errors
+        .iter()
+        .map(|e| {
+            (
+                e.code,
+                e.object_id.clone().unwrap_or_default(),
+                e.field.clone(),
+            )
+        })
+        .collect()
+}
+
+fn issue(code: IssueCode, id: &str, field: &str) -> (IssueCode, String, Option<String>) {
+    (code, id.to_owned(), Some(field.to_owned()))
+}
+
+/// An end that names an existing component but no port is still connected to
+/// that object: only `invalid_port` and `pipe_open_end` are reported.
+#[test]
+fn an_end_with_an_invalid_port_still_counts_as_connected_to_its_object() {
+    let mut d = loop_doc();
+    d["pipes"][1] = open_b("P2", "C1.out");
+    d["pipes"][1]["a"].as_object_mut().unwrap().remove("port");
+    let r = run(&d);
+    assert_eq!(r.status, Status::Invalid);
+    assert!(r.results.is_empty());
+    assert_eq!(
+        all_issues(&r),
+        [
+            issue(IssueCode::InvalidPort, "P2", "a"),
+            issue(IssueCode::PipeOpenEnd, "P2", "b"),
+        ],
+        "{:#?}",
+        r.errors
+    );
+}
+
+/// Control: an end naming an unknown object joins nothing, so the ports it
+/// leaves free are reported.
+#[test]
+fn an_unknown_reference_end_joins_nothing_so_its_ports_are_reported() {
+    let mut d = loop_doc();
+    d["pipes"][1] = open_b("P2", "ZZ.out");
+    let r = run(&d);
+    assert_eq!(
+        all_issues(&r),
+        [
+            issue(IssueCode::UnknownReference, "P2", "a"),
+            issue(IssueCode::PipeOpenEnd, "P2", "b"),
+            issue(IssueCode::PortUnconnected, "B1", "ports.in"),
+            issue(IssueCode::PortUnconnected, "C1", "ports.out"),
+        ],
+        "{:#?}",
+        r.errors
+    );
+}
+
+/// Junction branch: a port named on a junction end is `invalid_port`, but the
+/// junction is still joined: no `junction_dead_end`, no `port_unconnected`.
+#[test]
+fn a_junction_end_with_a_port_still_counts_as_connected_to_the_junction() {
+    let d = doc(
+        vec![boiler("B1"), coil("C1", 60000.0, 20.0)],
+        vec![node("J1")],
+        vec![
+            pipe("P1", "B1.out", "C1.in"),
+            pipe("P2", "C1.out", "J1"),
+            open_b("P3", "J1.in"),
+        ],
+    );
+    let r = run(&d);
+    assert_eq!(r.status, Status::Invalid);
+    assert_eq!(
+        all_issues(&r),
+        [
+            issue(IssueCode::InvalidPort, "P3", "a"),
+            issue(IssueCode::PipeOpenEnd, "P3", "b"),
+        ],
+        "{:#?}",
+        r.errors
+    );
+}
+
 /// A junction in the same part as an open end is not reported as a dead end.
 #[test]
 fn a_dead_end_junction_next_to_an_open_end_is_suppressed() {

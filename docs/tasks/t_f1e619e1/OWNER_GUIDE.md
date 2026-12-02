@@ -26,7 +26,7 @@ export PATH=/Users/jwiens/hermes-workspace/.rt/cargo/bin:$PATH
 cargo test --workspace
 ```
 
-Expected: 287 tests pass, 0 fail (269 at the first developer head; 281 at the reviewed head 1c0055d with the tester files; 287 after the round-1 fix). Then start the engine and try a drawing:
+Expected: 292 tests pass, 0 fail (269 at the first developer head; 281 at the reviewed head 1c0055d with the tester files; 287 after the round-1 fix; 292 after the round-2 fix). Then start the engine and try a drawing:
 
 ```
 cargo build -p fluid-api
@@ -69,8 +69,8 @@ cargo test -p fluid-engine --test direction -- --nocapture
 - A component pipe with `from` on an `in` port used to be `invalid_port`. Either end may be either port now.
 - A two-pipe junction whose pipes both flow in (or both out) used to be `node_no_outlet` / `node_no_inlet`. It is now `direction_conflict` on the pipes between the two components, because a two-pipe junction is just a bend. `node_no_*` is for junctions with three or more pipes.
 - The calculation stops at the first stage that finds an error. Before, an invalid parameter and a `no_source` could be reported together; now you get the parameter error first and the `no_source` after you fix it.
-- `port_unconnected` and `junction_dead_end` are not reported for objects connected, through pipes, to a pipe with an open end (usually the other side of that open end). Unrelated parts of the drawing are still checked, so a stray unpiped coil elsewhere is still reported. A pipe with both ends open touches nothing, so the ports it left free are reported as well.
-- Warnings keep the v1 order (component order), so the order can change when you reorder components. Numbers, directions and errors do not depend on the order of components, nodes or pipes in the file, nor on which end of a pipe is called `a` (the reported `direction` is relative to the drawn ends). Stage 4 now sees the document sorted by id, so this is exact (bit-identical), not just within 1e-12.
+- `port_unconnected` and `junction_dead_end` are not reported for objects connected, through pipes, to a pipe with an open end (usually the other side of that open end). Unrelated parts of the drawing are still checked, so a stray unpiped coil elsewhere is still reported. A pipe with both ends open touches nothing, so the ports it left free are reported as well. An end that names an existing object but a wrong port still counts as connected to that object.
+- Warnings are listed in component-id order, so they do not move when you reorder components. Stage-1 document errors are listed in the order the checks find them. Numbers, directions and errors do not depend on the order of components, nodes or pipes in the file, nor on which end of a pipe is called `a` (the reported `direction` is relative to the drawn ends). Stage 4 now sees the document sorted by id, so this is exact (bit-identical), not just within 1e-12.
 - Stage-4 sign failures: a `reverse_flow` on a free pipe (no coil, no source) is never returned; the engine re-orients instead (and gives `not_converged` if that runs out of its two tries). `reverse_flow` on a pipe of a boiler or chiller stream is still returned, with the source ids in `related_ids`.
 
 ## Known limits, not tested
