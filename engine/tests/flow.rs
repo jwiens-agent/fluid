@@ -595,7 +595,8 @@ fn bad_coil_flows_are_internal_errors_not_panics() {
         let e = solve_flows(&g, &flows).unwrap_err();
         assert_eq!(e.len(), 1);
         assert_eq!(e[0].code, IssueCode::InternalError);
-        assert_eq!(e[0].object_id.as_deref(), Some("C2"));
+        assert_eq!(e[0].object_id, None);
+        assert!(e[0].message.contains("C2"), "{}", e[0].message);
     }
     let e = solve_flows(&g, &[1.0]).unwrap_err();
     assert_eq!(e[0].code, IssueCode::InternalError);
@@ -656,4 +657,99 @@ fn a_closed_ring_with_no_coil_is_undetermined() {
     let (_, e) = err(&d, &[]);
     assert_eq!(ids_with(&e, IssueCode::FlowUndetermined), vec!["P1", "P2"]);
     assert_eq!(e.len(), 2);
+}
+
+// ---------------------------------------------------------------------------
+// Review round 1: row-local consistency tolerance and ring entry order
+// ---------------------------------------------------------------------------
+
+/// The J1/J2 balance fixture, optionally with a disconnected boiler/coil
+/// ring (K9) next to it.
+fn junction_pair(with_ring: bool) -> Value {
+    let mut components = vec![boiler("B1"), coil("A"), coil("B"), coil("C")];
+    let mut pipes = vec![
+        pipe("P1", "B1.out", "J1"),
+        pipe("PA", "J1", "A.in"),
+        pipe("PB", "J1", "B.in"),
+        pipe("PA2", "A.out", "J2"),
+        pipe("PB2", "B.out", "J2"),
+        pipe("PC", "J2", "C.in"),
+        pipe("PR", "C.out", "B1.in"),
+    ];
+    if with_ring {
+        components.extend([boiler("B9"), coil("K9")]);
+        pipes.extend([pipe("Q1", "B9.out", "K9.in"), pipe("Q2", "K9.out", "B9.in")]);
+    }
+    doc(components, vec![junction("J1"), junction("J2")], pipes)
+}
+
+#[test]
+fn small_loop_conflict_is_not_hidden_by_a_large_unrelated_loop() {
+    for with_ring in [false, true] {
+        let d = junction_pair(with_ring);
+        let mut coils = vec![("A", 1000.0), ("B", 500.0), ("C", 1500.0005)];
+        if with_ring {
+            coils.push(("K9", 1_000_000.0));
+        }
+        let (_, e) = err(&d, &coils);
+        assert!(
+            e.iter().all(|i| i.code == IssueCode::FlowConflict),
+            "ring={with_ring}: {e:#?}"
+        );
+        assert_eq!(ids_with(&e, IssueCode::FlowConflict), vec!["J1", "J2"]);
+        for i in &e {
+            assert_eq!(
+                i.related_ids,
+                vec!["A".to_owned(), "B".to_owned(), "C".to_owned()]
+            );
+        }
+    }
+    // Balanced control with the large ring present still solves.
+    let d = junction_pair(true);
+    let (g, s) = ok(
+        &d,
+        &[
+            ("A", 1000.0),
+            ("B", 500.0),
+            ("C", 1500.0),
+            ("K9", 1_000_000.0),
+        ],
+    );
+    near(pipe_flow(&g, &s, "P1"), 1500.0);
+    near(pipe_flow(&g, &s, "Q1"), 1_000_000.0);
+    assert_balanced(&g, &s);
+}
+
+fn source_ring(reversed: bool) -> Value {
+    let mut pipes = vec![
+        pipe("X1", "B1.out", "C1.in"),
+        pipe("X2", "C1.out", "B2.in"),
+        pipe("X3", "B2.out", "C2.in"),
+        pipe("X4", "C2.out", "B1.in"),
+    ];
+    if reversed {
+        pipes.reverse();
+    }
+    doc(
+        vec![boiler("B1"), boiler("B2"), coil("C1"), coil("C2")],
+        vec![],
+        pipes,
+    )
+}
+
+#[test]
+fn closed_ring_entry_does_not_depend_on_pipe_order() {
+    let mut governors = Vec::new();
+    for reversed in [false, true] {
+        let (g, s) = ok(&source_ring(reversed), &[("C1", 1000.0), ("C2", 1004.0)]);
+        for id in ["X1", "X2", "X3", "X4"] {
+            near(pipe_flow(&g, &s, id), 1000.0);
+        }
+        let c1 = g.component_index("C1").unwrap();
+        let c2 = g.component_index("C2").unwrap();
+        assert_eq!(s.series_governor[c2], Some(c1));
+        assert_eq!(s.series_governor[c1], None);
+        governors.push(s.series_governor.clone());
+    }
+    assert_eq!(governors[0], governors[1]);
 }

@@ -12,9 +12,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace` passes **149 tests, 0 failed**, of which:
+Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace` passes **153 tests, 0 failed**, of which:
 - `fluid-engine` lib unit tests (all in `linalg`): **11**
-- `engine/tests/flow.rs`: **26**
+- `engine/tests/flow.rs`: **28**
+- `engine/tests/flow_tester.rs`: **2**
 - everything else (T2-T4, water, api): 112, unchanged from main.
 
 Run only the new tests:
@@ -77,3 +78,12 @@ Criterion 7 (`linalg` unit tests, in `engine/src/linalg.rs`, run with `cargo tes
 - Two flow errors in different places return together (collected, not fail-fast): e.g. series conflict plus an unrelated loop's balance problem. Series conflicts and balance errors are reported together; sign errors (`reverse_flow`, `zero_flow`) are only reported when there are no earlier errors, because their values would be meaningless otherwise.
 - `flow_conflict` for a junction mismatch reports each junction in the failing row's provenance (J1 and J2 in case 20).
 - Nothing in the diff touches `graph.rs`, `validate.rs`, `api/**` or `ui/**`: `git diff --stat main...HEAD` should list only `engine/src/flow.rs`, `engine/src/linalg.rs`, `engine/tests/flow.rs` and `docs/tasks/t_24c3b262/*`.
+
+## Review round 1 additions (2 tests, in `engine/tests/flow.rs`)
+
+| # | Test | Input | Expected |
+| --- | --- | --- | --- |
+| 26 | `small_loop_conflict_is_not_hidden_by_a_large_unrelated_loop` | J1/J2 fixture, A=1000, B=500, C=1500.0005, with and without a 1,000,000 lb/hr ring | `flow_conflict` on exactly J1 and J2, related A, B, C, both ways; C=1500 with the ring is Ok and balanced |
+| 27 | `closed_ring_entry_does_not_depend_on_pipe_order` | ring B1, C1, B2, C2 with C1=1000, C2=1004, pipes in two orders | all pipes 1000; C2 governed by C1 in both orders |
+
+`bad_coil_flows_are_internal_errors_not_panics` now expects `object_id == None` and the message to contain `C2`. Run `cargo fmt --all --check` before pushing any added test.

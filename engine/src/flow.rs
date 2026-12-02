@@ -11,6 +11,10 @@
 //! 1. **Streams.** Pipes are joined (union-find) through every component and
 //!    through every junction with exactly one inlet and one outlet. Each
 //!    stream is a path (or a closed ring) of pipes that carries one mass flow.
+//!    A closed ring with no branching junction has no natural start; its entry
+//!    is the `out` pipe of the source whose id sorts first (byte-wise), or,
+//!    with no source on it, the pipe whose id sorts first, so the result does
+//!    not depend on the order of the records.
 //! 2. **Fixed streams.** A stream with coils is fixed. Walking in flow
 //!    direction, the first coil governs; later (series) coils must agree
 //!    within [`SERIES_FLOW_TOLERANCE`] or they get `flow_conflict`.
@@ -147,15 +151,21 @@ fn build_streams(graph: &Graph) -> Result<(Vec<Stream>, Vec<usize>), Issue> {
         let sop = &stream_of_pipe;
         let members = || (0..np).filter(move |&p| sop[p] == s);
         // Open stream: starts at the pipe leaving a branching junction.
-        // Closed ring (no branching junction on it): start at a source.
+        // Closed ring (no branching junction on it): start at the out pipe of
+        // the source with the smallest id, else at the pipe with the smallest
+        // id (byte-wise), so the entry does not depend on record order.
         let entry = members()
             .find(|&p| matches!(graph.pipes[p].from, Vertex::Junction(j) if is_branching(graph, j)))
             .or_else(|| {
-                members().find(|&p| {
-                    matches!(graph.pipes[p].from, Vertex::Component(c) if graph.components[c].is_source())
-                })
+                members()
+                    .filter_map(|p| match graph.pipes[p].from {
+                        Vertex::Component(c) if graph.components[c].is_source() => Some((c, p)),
+                        _ => None,
+                    })
+                    .min_by(|a, b| graph.components[a.0].id.cmp(&graph.components[b.0].id))
+                    .map(|(_, p)| p)
             })
-            .or_else(|| members().next())
+            .or_else(|| members().min_by(|&a, &b| graph.pipes[a].id.cmp(&graph.pipes[b].id)))
             .ok_or_else(|| internal("empty stream"))?;
 
         let mut pipes = Vec::new();
@@ -208,15 +218,13 @@ pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec
         .coils()
         .filter(|&c| !(coil_flow[c].is_finite() && coil_flow[c] > 0.0))
         .map(|c| {
-            Issue::on_object(
+            Issue::system(
                 IssueCode::InternalError,
                 format!(
                     "Internal error: {} was given a flow of {} lb/hr, which is not a positive number. Please report this.",
                     comp_label(graph, c),
                     coil_flow[c]
                 ),
-                graph.components[c].id.clone(),
-                None,
             )
         })
         .collect();
@@ -297,10 +305,30 @@ pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec
     }
 
     // Step 4: solve and map the outcome to issues.
-    let elim = linalg::eliminate(&a, free_streams.len(), &b, eps);
+    // Consistency is judged per row, not with the system-wide `eps`: a large
+    // unrelated loop must not hide a real imbalance. A zero row is a conflict
+    // iff |residual| > 1e-9 x max(1, sum of the fixed-flow magnitudes of the
+    // junction rows in its provenance).
+    let row_scale: Vec<f64> = rows
+        .iter()
+        .map(|&j| {
+            let junction = &graph.junctions[j];
+            junction
+                .inlets
+                .iter()
+                .chain(&junction.outlets)
+                .filter_map(|&p| fixed[stream_of_pipe[p]])
+                .map(f64::abs)
+                .sum()
+        })
+        .collect();
+    let elim = linalg::eliminate(&a, free_streams.len(), &b, 0.0);
 
     let mut seen_conflict: BTreeSet<JunctionIdx> = BTreeSet::new();
-    for bad in &elim.inconsistent {
+    for bad in elim.inconsistent.iter().filter(|bad| {
+        let scale: f64 = bad.provenance.iter().map(|&r| row_scale[r]).sum();
+        bad.residual.abs() > ZERO_FLOW_FACTOR * scale.max(1.0)
+    }) {
         for &r in &bad.provenance {
             seen_conflict.insert(rows[r]);
         }

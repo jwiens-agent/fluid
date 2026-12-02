@@ -15,13 +15,13 @@ cargo test -p fluid-engine --lib linalg
 cargo test --workspace
 ```
 
-Expected: 26 passed, 11 passed, and 149 passed in total (112 before this task). There is no UI or API change to look at.
+Expected: 28 passed, 11 passed, and 153 passed in total (112 before this task; 153 = 112 + 28 flow + 11 linalg + 2 tester tests in `flow_tester.rs`). There is no UI or API change to look at.
 
 ## Manual checks
 
 1. `cargo test -p fluid-engine --test flow -- --nocapture parallel_coils_mains_carry_the_sum`: passes. Three parallel coils: the mains and boiler carry the sum.
 2. `cargo test -p fluid-engine --test flow series_coils`: passes 5 tests. Series 1000 and 1004 solve at 1000 (0.4%); 1000 and 1010 give a conflict on the second coil.
-3. `cargo test -p fluid-engine --test flow undetermined`: passes 2 tests (two boilers on one header; bypass).
+3. `cargo test -p fluid-engine --test flow undetermined`: passes 3 tests (two boilers on one header; bypass; coil-less ring).
 4. `cargo test -p fluid-engine --test flow -- injection reverse dead`: passes. In the injection loop the boiler flow equals coil A minus coil B.
 5. `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D warnings` print nothing.
 
@@ -44,3 +44,10 @@ Expected: 26 passed, 11 passed, and 149 passed in total (112 before this task). 
 
 - Dense elimination: fine for the 200-coil target (the test runs in well under a second), not meant for thousands of junctions.
 - No water properties are involved, so coil flows from load and dT are not computed here (T6).
+
+## Review round 1 changes
+
+- Conflict check is now per junction row: a zero row is a `flow_conflict` only if its residual exceeds 1e-9 x max(1, sum of the fixed flows of the rows it came from). A big unrelated loop no longer hides a real imbalance. Test: `small_loop_conflict_is_not_hidden_by_a_large_unrelated_loop` (A=1000, B=500, C=1500.0005, with and without a 1,000,000 lb/hr ring; C=1500 with the ring solves).
+- Closed ring with no branching junction: the entry is the out pipe of the source whose id sorts first (byte-wise), else the pipe whose id sorts first. Same flows and governor whatever the pipe order. Test: `closed_ring_entry_does_not_depend_on_pipe_order`.
+- A bad coil flow now gives a system-level `internal_error` (no object id, coil id in the message).
+- `linalg` pivot scaling is unchanged; noted for T6.
