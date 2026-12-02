@@ -24,7 +24,7 @@ cd /Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_f000d414
 cargo test --workspace
 ```
 
-Expect `91 passed` across the workspace, 37 of them new in
+Expect `103 passed` across the workspace (91 developer-side + 12 tester-added in `validation_tester.rs`), 37 of them new in
 `engine/tests/validation.rs`. Also run `cargo fmt --all --check` and
 `cargo clippy --workspace --all-targets -- -D warnings` (both silent).
 
