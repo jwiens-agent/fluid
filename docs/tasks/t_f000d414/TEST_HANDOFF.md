@@ -17,8 +17,8 @@ cargo test --workspace
 Expected: fmt and clippy silent (the `unused dependency fluid-engine` note on
 `api/Cargo.toml` is a pre-existing cargo warning, not clippy); tests all pass.
 
-**Full suite: 105 tests pass, 0 fail** (api 2, engine contract 32, round1 3,
-round2 1, validation 39, water 10, water_tester 6, validation_tester 12 [tester-added]). T4 itself adds the 39 in
+**Full suite: 112 tests pass, 0 fail** (api 2, engine contract 32, round1 3,
+round2 1, validation 39, water 10, water_tester 6, validation_tester 12 and validation_gating_tester 7 [tester-added]). T4 itself adds the 39 in
 `engine/tests/validation.rs`.
 
 Run only T4: `cargo test -p fluid-engine --test validation` -> `39 passed`.
@@ -84,4 +84,4 @@ Each row is a test in `engine/tests/validation.rs`; run `cargo test -p fluid-eng
 
 ## Full suite
 
-`cargo test --workspace` -> 105 passed, 0 failed.
+`cargo test --workspace` -> 112 passed, 0 failed.

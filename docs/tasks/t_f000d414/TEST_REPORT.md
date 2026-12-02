@@ -1,38 +1,32 @@
-# TEST_REPORT: T4 Engine validation and graph (PR #7)
+# TEST_REPORT: T4 Engine validation and graph (PR #7), round 1
 
-Head tested: 149bba6 plus tester file `engine/tests/validation_tester.rs`.
-Toolchain: installed rustup 1.100.1 (pinned) in the sandbox; all commands ran locally.
+Developer head tested: 89e6242. Tester adds `engine/tests/validation_gating_tester.rs` (7 cases).
+Toolchain: pinned Rust 1.100.1, all commands run locally.
 
 ## Commands
 - `cargo fmt --all --check` -> clean
 - `cargo clippy --workspace --all-targets -- -D warnings` -> clean (only the pre-existing cargo "unused dependency" manifest note)
-- `cargo test --workspace` -> developer head: 93 passed, 0 failed (validation 39)
-- `cargo test -p fluid-engine --test validation_tester` -> 12 passed
-- Full suite after tester tests: 105 passed, 0 failed
+- `cargo test --workspace` -> **112 passed, 0 failed** (api 2, engine contract 32, round1 3, round2 1, validation 39, validation_gating_tester 7, validation_tester 12, water 10, water_tester 6)
+- `cargo test -p fluid-engine --test validation_gating_tester` -> 7 passed
 
-## Tester-added cases (engine/tests/validation_tester.rs, all PASS)
-| Case | Criterion |
+## Round-1 gating checks (new, all PASS; built from JSON via parse_system + validate)
+| Case | Checks |
 |---|---|
-| t_version_two_reported_with_system_level_fields | AC1 unsupported_version |
-| t_duplicate_id_flags_the_later_object | AC1 duplicate_id |
-| t_three_unrelated_errors_all_returned (invalid_parameter x2 w/ field, unknown_reference) | AC1, AC2 |
-| t_self_pipe_is_invalid_pipe | AC1 invalid_pipe |
-| t_second_pipe_on_a_port_is_port_multiple_pipes | AC1 |
-| t_missing_return_pipe_is_port_unconnected | AC1 |
-| t_dangling_junction_reports_no_inlet_and_no_outlet | AC1 node_no_inlet / node_no_outlet |
-| t_loop_of_coils_only_is_no_source | AC1 no_source |
-| t_all_valid_fixtures_validate (6 fixtures) | AC3 |
-| t_chiller_series_fixture_lists_both_sources_and_chiller_only_lists_one | AC4 |
-| t_every_message_is_a_sentence_naming_its_object | AC5 (automated check that each message names its object and ends in a sentence; wording not read by hand) |
-| t_baseline_loop_is_valid_and_lists_its_boiler | control |
+| g_repro_exact_issue_set | repro (B1 supply 300, C1 dT 0, isolated C9/J9 loop): exactly 6 issues, 2 invalid_parameter (B1, C1) + no_source on C9, J9, P8, P9 |
+| g_parameter_errors_come_before_no_source | stage-1 issues precede no_source |
+| g_missing_pipe_still_suppresses_no_source | missing pipe: port_unconnected, no no_source |
+| g_topology_error_plus_parameter_error_suppresses_no_source | topology + invalid_parameter: both of B1/C1 invalid_parameter reported, no no_source |
+| g_version_and_parameter_errors_do_not_hide_no_source | version 2 + params + orphan loop: 1 + 2 + 4 = 7 issues |
+| g_version_error_with_topology_error_suppresses_no_source | version error does not lift the topology gate |
+| g_clean_with_no_issues_still_ok_only_when_fed | orphan loop alone: 4 no_source only; no Ok |
 
-All 39 developer tests (TEST_HANDOFF.md table) also pass. `invalid_port` is covered by the developer's `invalid_port_all_variants`.
+Earlier tester cases (validation_tester.rs, 12) and all 39 developer tests in validation.rs still pass.
 
 ## Acceptance criteria
-AC1-AC5 each covered by developer and tester tests. None uncovered.
+AC1-AC5 each covered by developer and tester tests; the architect's 3 required changes are each verified (gating in validate.rs, regression and missing-pipe tests, docs). None uncovered.
 
 ## Handoff notes
-Handoff was accurate and followable. Counts in docs/PR body updated to 105 for tester's added file. Design extension (upstream search passes a source inlet, never a coil) is beyond plan 4.1 wording but is required for AC4 and was disclosed.
+Handoff followable and accurate. Counts in docs updated to 112 (tester-added tests in this push).
 
 ## CI
-GitHub Actions `ci` run 46802880844 was green on head 7199498 (the head the figures above were taken at). Round 1 changes the gating in `validate.rs` and adds two tests (suite now 105); the green `ci` run for that final head is recorded on PR #7, not here, because a doc cannot name the run of the commit that contains it.
+Updated after the push; see PR #7 checks for the final head.
