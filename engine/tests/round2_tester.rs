@@ -19,7 +19,10 @@ fn assert_structural_rejection(mutated: Value, label: &str) {
     assert_eq!(result.errors.len(), 1, "{label}: {:?}", result.errors);
     assert_eq!(result.errors[0].code, IssueCode::SchemaViolation, "{label}");
     assert!(
-        result.errors.iter().all(|issue| issue.code != IssueCode::InternalError),
+        result
+            .errors
+            .iter()
+            .all(|issue| issue.code != IssueCode::InternalError),
         "{label}: {result:?}"
     );
 }
@@ -30,7 +33,10 @@ fn string_only_port_and_mode_contract_survives_public_parse_and_output() {
     let output = serde_json::to_value(parsed).expect("parsed system serializes");
     assert_eq!(output["pipes"][0]["from"]["port"], json!("out"));
     assert_eq!(output["pipes"][0]["to"]["port"], json!("in"));
-    assert_eq!(output["components"][1]["parameters"]["mode"], json!("heating"));
+    assert_eq!(
+        output["components"][1]["parameters"]["mode"],
+        json!("heating")
+    );
 
     let mut from_object = single_loop();
     from_object["pipes"][0]["from"]["port"] = json!({"out": null});
