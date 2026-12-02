@@ -35,3 +35,17 @@ All P2-T2 criteria referenced in the handoff (AC1 to AC6) are covered by at leas
 
 ## CI
 No CI run exists on the PR (GitHub Actions outage); see the verdict on the card.
+
+## Round 1 re-verification (head 35d86fb)
+Limitation: the tester sandbox has no Rust toolchain, and the only install route tried (the rustup installer script) was blocked by the owner's command deny rule, so nothing was run locally. Evidence is the CI logs of the exact head 35d86fb (run 46974468721 `ci`, run 46974469142 `portability`), which run `cargo test --workspace` on the pinned toolchain.
+
+| Case | Result |
+|---|---|
+| Reproduction (v1 AC5 + ` {}` and v2 AC5 + ` {}`): 422 `schema_violation`, message has "at `.`", no "unknown field" / `from` | pass: `trailing_input_after_a_valid_document_is_a_root_path_422_for_both_versions ... ok` in `ci`, windows and macOS logs (real router) |
+| Engine trailing-text and syntax-error cases via public `parse_system`, v1 and v2 | pass: `contract` 48 passed |
+| All earlier v1/v2 cases (live-binary tester tests 2 + 8, acceptance, validation, flow, etc.) | pass: every binary reports 0 failed; api `http` 13 (was 12) |
+| Test count | 224 per handoff matches the per-binary sums in the CI log |
+| Code read of the fix | `probe_version` uses `Deserializer::from_str` + `Probe::deserialize` with no end check; trailing input is reported by `parse_doc` at `.` |
+
+CI on 35d86fb: `ci` pass, `portability (windows)` pass, `portability (macos)` pass (ignored by owner decision anyway).
+Uncovered: browser check (case 15) remains unverified, as before. Local fmt/clippy not re-run by the tester (the `ci` job runs them).
