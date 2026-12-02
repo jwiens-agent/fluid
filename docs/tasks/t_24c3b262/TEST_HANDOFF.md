@@ -12,16 +12,17 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace` passes **153 tests, 0 failed**, of which:
+Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace` passes **155 tests, 0 failed**, of which:
 - `fluid-engine` lib unit tests (all in `linalg`): **11**
 - `engine/tests/flow.rs`: **28**
 - `engine/tests/flow_tester.rs`: **2**
+- `engine/tests/flow_round1_tester.rs`: **2**
 - everything else (T2-T4, water, api): 112, unchanged from main.
 
 Run only the new tests:
 ```
 cargo test -p fluid-engine --lib linalg        # 11 passed
-cargo test -p fluid-engine --test flow         # 26 passed
+cargo test -p fluid-engine --test flow         # 28 passed
 ```
 
 ## API under test

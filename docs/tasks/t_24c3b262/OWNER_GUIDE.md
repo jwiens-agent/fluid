@@ -15,7 +15,7 @@ cargo test -p fluid-engine --lib linalg
 cargo test --workspace
 ```
 
-Expected: 28 passed, 11 passed, and 153 passed in total (112 before this task; 153 = 112 + 28 flow + 11 linalg + 2 tester tests in `flow_tester.rs`). There is no UI or API change to look at.
+Expected: 28 passed, 11 passed, and 155 passed in total (112 before this task; 155 = 112 + 28 flow + 11 linalg + 4 tester tests (2 in `flow_tester.rs`, 2 in `flow_round1_tester.rs`)). There is no UI or API change to look at.
 
 ## Manual checks
 
