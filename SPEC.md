@@ -29,7 +29,7 @@ The engine must not assume a topology. It works on a generic directed graph of c
 3. Mass flow is conserved at every node. Flow is calculated in mass terms (lb/hr) everywhere. The simplified GPM = Q / (500 * dT) formula is NOT used.
 4. At converging junctions the mixed temperature comes from an energy balance: T_mix is from the mass-flow-weighted enthalpy of the inlet streams. At diverging junctions the temperature is unchanged.
 5. Volumetric flow (GPM) at any point = mass flow / density(T at that point). Water density and specific heat are temperature-dependent (a documented correlation, valid over at least 32-250 F).
-6. Pipe direction defines flow direction. The engine supports any connection arrangement that is well-posed. The cycle through a source is broken at the source, since the source fixes its outlet temperature.
+6. Pipe direction defines flow direction (v1; superseded in Phase 2, see below). The engine supports any connection arrangement that is well-posed. The cycle through a source is broken at the source, since the source fixes its outlet temperature.
 7. Invalid or unsupported systems (unconnected ports, a coil with no source, dT <= 0, a stream with no path to a source, ambiguous or unsupported arrangements) return clear, per-object errors, not wrong numbers.
 8. v1 reports flow and temperature only. No pipe sizing, no pressure drop, no pump or control logic.
 
@@ -68,3 +68,132 @@ Pipe sizing, pressure drop, pumps, valves, controls, glycol, SI units, other com
 1. Water property correlation: architect to choose and document (candidate: IAPWS-based fit) and state accuracy.
 2. Should a coil's mode (heating/cooling) be set by the user, or checked against its source type? Spec assumes user-set, with a warning if it conflicts with the source type feeding it.
 3. Should a loop containing both a boiler and a chiller be allowed in v1? Spec assumes the engine allows it if well-posed, and the UI does not block it.
+
+---
+
+# Phase 2: editing and pipe drawing
+
+v1 is complete (T1-T13). Phase 2 comes from the owner's hands-on test of v1. It is mostly UI work, plus one engine and schema change: pipes stop carrying a direction. Everything in v1 above still applies unless this section changes it.
+
+## Problem
+Drawing a system in v1 is slow and error-prone. The window layout does not follow the browser size. There is no copy, paste or undo. Only one object can be selected at a time. Arrow-key nudging sometimes moves the wrong way. Pipes are drawn by dragging between connectors, have no bends, and must be drawn in the flow direction. Pipes are hard to see on a dark canvas.
+
+## Goals
+1. **Responsive layout.** The app fills the browser window. The canvas, grid and side panels resize live as the window changes.
+2. **Keyboard shortcuts.** Copy, cut, paste, undo and redo with the usual shortcuts.
+3. **Multi-select.** Ctrl+click and box selection pick several objects; Shift+click removes from the selection.
+4. **Reliable nudging.** Arrow keys always move the selection one grid step in the arrow's direction.
+5. **New pipe tool.** Pipes are drawn click by click with a persistent Pipe tool, with horizontal and vertical segments, automatic junctions where a pipe lands on another pipe, and visible breaks where pipes cross without connecting.
+6. **Direction-free pipes.** Pipes have no drawn direction. Flow direction comes only from component connectors (`in`/`out`) and flow balance at junctions, and the engine works it out.
+7. **Themes and colours.** Light and dark modes that follow the browser, with a manual switch. Pipes and components can be recoloured; pipes default to white in dark mode.
+8. **Place by pointer.** A new component follows the mouse until a click places it.
+9. **Complete drawing data.** Grid positions for components, junctions and every pipe route are saved, so a drawing saves and loads exactly, including to and from a file.
+
+## Requirements
+
+### R1. Responsive layout
+- The app fills the browser window with no page scrollbars. Resizing the window resizes the canvas and panels live; the visible drawing does not jump.
+- The layout stays usable down to a 1024 x 640 window.
+
+### R2. Shortcuts (Ctrl on Windows/Linux; Cmd also works on macOS)
+- **Copy** (Ctrl/Cmd+C), **cut** (Ctrl/Cmd+X), **paste** (Ctrl/Cmd+V).
+  - Copy and cut take the **selected components only**. Junctions and pipes in the selection are not copied. Cut removes the copied components the same way Delete does (their attached pipes go too).
+  - Paste creates new components exactly as if they were placed from the palette: each gets the next free ID for its type (`B<n>`, `CH<n>`, `C<n>`), and copies the original's parameters, name and colour.
+  - Pasted components keep their positions relative to each other. The group is centred on the **grid point nearest the mouse pointer** (or the centre of the visible canvas if the pointer is not over it). Pasted components are not connected to anything, and become the new selection.
+  - The clipboard is internal to the app. Pasting repeatedly creates more copies.
+- **Undo** (Ctrl/Cmd+Z) and **redo** (Ctrl/Cmd+Y, and Ctrl/Cmd+Shift+Z).
+  - Every change to the drawing is one undo step: add, delete, move (a whole drag or one nudge), pipe drawing (one finished pipe, including any junctions and pipe splits it caused), paste, cut, Inspector edits (one committed field change) and colour changes.
+  - Selection changes, theme changes, zoom and pan are not undo steps.
+  - At least 100 steps. History is not kept across page reloads. A new change after an undo clears the redo history.
+- While a text field has focus, these keys keep their normal text-editing behaviour and do not act on the drawing.
+
+### R3. Selection
+- Click selects one object and clears the rest. Click on empty canvas clears the selection.
+- **Ctrl/Cmd+click** adds an object to the selection. **Shift+click** removes an object from the selection.
+- **Box selection:** left-drag on empty canvas draws a selection box. Objects inside the box are selected (the architect decides fully vs partly inside and documents it). Ctrl/Cmd+drag adds to the current selection.
+- **Panning moves to the middle mouse button** (middle-drag). Scroll-wheel zoom is unchanged.
+- Delete, drag-move, nudge, copy and cut act on the whole selection. The Inspector edits one object; with several selected it shows how many are selected (the colour control works on all of them, see R7).
+
+### R4. Nudging (bug fix)
+- With a selection and focus on the canvas, each arrow key press moves every selected component and junction exactly one grid step (20 px) in that arrow's direction, at any zoom level, every time. Attached pipes follow. Arrow keys do not scroll the page.
+- The cause of the current unreliable behaviour is found and covered by a regression test.
+
+### R5. Pipe tool
+- **Pipe button** in the palette, used like adding a component. It stays active, and visibly highlighted, until the user turns it off. Choosing a component from the palette also turns it off.
+- **Drawing a pipe** (all points snap to the grid; every segment is horizontal or vertical):
+  - The first click starts a pipe. It can be on a free component connector, on an existing pipe, on a junction, or on empty grid.
+  - Each following click on **empty grid** adds a bend point. While drawing, a preview follows the pointer. If the pointer is not in line with the last point, the preview shows an L-shaped route, and the click adds both segments.
+  - A click on a **component connector**, **junction** or **existing pipe** ends the pipe there. The tool stays on for the next pipe.
+  - **Esc** while drawing ends the pipe at the last placed point, leaving an **open end**. If no segment has been placed yet, Esc draws nothing.
+  - **Esc** with no pipe in progress turns the Pipe tool off.
+- **Landing on an existing pipe** (starting or ending a pipe on it) creates a new junction at that grid point. The existing pipe is split into two pipes at the junction, both keeping its colour. New junction and pipe IDs follow the normal sequence.
+- **Crossing is not connecting.** A pipe segment that passes over another pipe without a click there does **not** connect to it. Where two pipes cross without a junction, one of them is drawn with a short line break (a gap or hop), so it is clear they are not connected.
+- **Connectors take one pipe each** (unchanged). Clicking a connector that already has a pipe is refused with a visible message.
+- **Open ends** are allowed in the drawing, are saved, and show as an error on that pipe (in the canvas and the Issues panel) until connected. The engine reports them like other invalid-system errors.
+- The v1 way of making pipes (dragging from one connector to another without the tool) is removed, so there is one way to draw pipes.
+- **Moving components** keeps their pipes attached and still horizontal and vertical. The architect decides the re-routing rule.
+- **Pipe segments are selectable and draggable.** Each straight section of a pipe can be clicked to select it (it is highlighted; the Inspector shows its pipe, and Delete removes the whole pipe).
+  - Dragging a segment moves it sideways (a horizontal segment moves up or down, a vertical one left or right), snapped to the grid.
+  - The neighbouring segments stretch or shrink automatically so the pipe stays connected and every segment stays horizontal or vertical.
+  - Pipe ends on a connector or junction stay where they are; if the dragged segment touches one, a short new segment (jog) is added so the end stays attached. Open ends move with the segment.
+  - Segments that end up with zero length are removed. Dragging a segment never connects it to anything it passes over.
+  - One segment drag is one undo step.
+- Pipe bend points are saved in the drawing (UI-only, like positions; the engine ignores them).
+
+### R6. Direction-free pipes (engine and schema)
+- A pipe connects two ends with no from/to meaning. Each end is a component port, a junction, or open.
+- The engine determines flow direction in every pipe from the component connectors (flow leaves an `out` port and enters an `in` port) and mass balance at junctions. Results report each pipe's mass flow, GPM and temperature, and the direction found. After calculation the canvas shows the flow direction on each pipe (for example an arrow). Before calculation, pipes show no direction arrows.
+- Arrangements whose direction cannot be determined, or that are contradictory (for example a pipe joining two `out` ports, or a junction that only receives flow), return clear per-object errors, not wrong numbers. All v1 engine rules (mass flow based, enthalpy mixing, sources fix supply temperature, coils fix flow) are unchanged.
+- The system description gets a new schema version. Drawings saved by v1 (in localStorage or as JSON) load automatically and convert to the new format with no user action.
+- The v1 acceptance results (AC5, AC6) must still hold for the same systems drawn with direction-free pipes.
+
+### R7. Themes and colours
+- **Light and dark mode.** The app follows the browser or OS setting by default. A switch at the top of the app offers System, Light and Dark; the choice is remembered across reloads.
+- Every part of the UI is readable in both modes: canvas, grid, components, pipes, connectors, labels, result and error overlays, panels and dialogs.
+- **Colours.** Each pipe and each component can be given a colour from the Inspector. With several objects selected, one colour can be applied to all of them. A "default" option returns an object to the theme default.
+- **Pipe default colour** is white in dark mode and near-black in light mode (owner confirmed).
+- Colours are saved in the drawing (UI-only; the engine ignores them) and survive reload.
+- Selection highlights and error outlines stay clearly visible whatever colour is chosen.
+
+### R8. Placing components
+- Choosing a component in the palette attaches a preview of it to the mouse pointer. It follows the pointer, snapped to the grid, until a single click on the canvas places it there.
+- One palette choice places one component. Esc (or choosing another palette item) cancels without placing anything. Placing is one undo step.
+- Choosing a component turns the Pipe tool off, and choosing the Pipe tool cancels a pending placement.
+
+### R9. Complete drawing data (grid positions)
+- The system description stores **grid coordinates** (integer grid steps, not pixels) for every component and junction, and for every point of every pipe's route (both ends and all bend points). Together with ids, parameters, names and colours, this is the complete drawing: nothing about the drawing is kept only in the browser's view state.
+- Saving and loading (browser storage, as in v1) restores the drawing **exactly**: same objects, same positions, same pipe routes, same colours.
+- **Save to file and Open file.** The drawing menu can download the current drawing as a `.json` file (the system description) and open such a file, replacing the current drawing after a confirmation. An invalid file is refused with a readable message and leaves the current drawing untouched.
+- Drawings saved by v1 (pixel positions, no pipe routes) convert automatically: positions are converted to grid coordinates, and each pipe gets a simple horizontal/vertical route.
+- The engine ignores all geometry, as in v1.
+
+## Acceptance criteria (Phase 2)
+P2-1. Resizing the browser window between 1024 x 640 and full screen resizes the canvas and panels live, with no page scrollbars and no jump of the drawing.
+P2-2. Copy, cut and paste work as in R2: pasted components get the next IDs for their type, keep their parameters, name and colour, keep their relative layout, and are centred on the grid point nearest the pointer. Cmd works on macOS.
+P2-3. Undo and redo step back and forward through each kind of change listed in R2, and return the drawing (including the JSON view) to exactly its earlier state.
+P2-4. Ctrl/Cmd+click adds, Shift+click removes, and box selection selects objects in the box. Middle-drag pans. Delete, move, nudge, copy and cut act on the whole selection.
+P2-5. Arrow keys move the selection exactly one grid step in the pressed direction, in 100 consecutive mixed presses at several zoom levels, with no wrong-direction moves.
+P2-6. With the Pipe tool, the user can draw the v1 AC5 system (a boiler and three parallel coils) using only clicks: bends on empty grid, pipes ending on connectors, and junctions created automatically by landing on pipes. Calculate gives the same results as v1 AC5, within 0.5%.
+P2-7. Two pipes drawn across each other without a click at the crossing are not connected (no junction, separate in the JSON), and the crossing shows a line break. A pipe ended on another pipe creates exactly one junction and splits that pipe in two.
+P2-8. Esc during drawing leaves a pipe with an open end, shown as an error until connected. Esc with no pipe in progress turns the Pipe tool off.
+P2-8a. Any straight pipe segment can be selected and dragged sideways on the grid. Adjacent segments update so the pipe stays connected and horizontal/vertical, connector and junction ends stay attached, and undo restores the previous route.
+P2-9. The engine finds flow direction with no drawn direction: the v1 engine acceptance and topology tests pass with direction-free pipes, including pipes drawn "backwards". Indeterminate or contradictory arrangements produce per-object errors. The canvas shows each pipe's computed direction after Calculate.
+P2-10. A drawing saved by v1 loads, converts automatically and calculates the same results.
+P2-8b. Choosing a component from the palette makes it follow the pointer on the grid; one click places it there; Esc cancels with nothing placed.
+P2-8c. A drawing with components, junctions, bent pipes, open ends and custom colours, saved to a file and opened again (and separately saved to browser storage and reloaded), is identical: the JSON is equal and every object and pipe route is in the same grid position. Every position in the JSON is an integer grid coordinate.
+P2-11. The theme follows the browser setting by default, the manual switch overrides it and is remembered, and all UI elements are readable in both modes. Pipes default to white in dark mode. Colours set on pipes and components are saved and survive reload.
+P2-12. Unit tests cover the new store operations (selection, clipboard, undo/redo, pipe tool geometry, segment dragging, junction splitting, placement, file save/open, migration) and the engine direction solve. Real-browser checks by the tester cover P2-1 to P2-8c and P2-11. CI (Linux `ci` and macOS/Windows `portability`) is green. The owner guide is updated.
+
+## Constraints
+- All v1 constraints apply. The UI still has no calculation logic beyond display formatting: flow direction comes from the engine.
+- No new heavy dependencies without the architect's justification in the plan.
+
+## Out of scope for Phase 2
+Dragging individual bend points (segments are dragged instead, see R5), pipe labels, diagonal pipes, copying pipes and junctions, a system clipboard shared with other apps, editing the drawing by typing in the JSON view, undo history across reloads, and everything listed as out of scope for v1.
+
+## Open questions (Phase 2)
+None. Resolved with the owner: pipes default to near-black in light mode; pipe routes are edited by dragging individual straight segments.
+
+## Release note
+The complete v1 is preserved on branch `release/v1` (commit 5c64a26) before any Phase 2 change lands on main.
+
