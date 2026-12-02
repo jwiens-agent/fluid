@@ -4,6 +4,8 @@ Status: proposed by the architect, for owner approval.
 Source of truth for requirements: [SPEC.md](../SPEC.md). This plan says how it gets built.
 Where this plan and SPEC.md disagree, SPEC.md wins and the conflict is a defect in this plan.
 
+> **Two parts.** Part 1 (sections 1–11 and Appendix A) is the v1 plan. All of it was built (T1–T13) and it is kept unchanged as history. **Part 2 (sections 12–21) is the Phase 2 plan** ("editing and pipe drawing", SPEC Phase 2). Where the two parts disagree, Part 2 wins.
+
 ---
 
 ## 1. Architecture
@@ -804,3 +806,899 @@ t_ret = t_of_h(sum(mi * h(ts - dt) for mi, (_, dt) in zip(m, coils)) / sum(m))
 print(m, [gpm(x, ts) for x in m], sum(m), gpm(sum(m), ts), t_ret)
 print(t_of_h((1000 * h(180) + 3000 * h(140)) / 4000))    # AC6 mix
 ```
+
+---
+
+# Part 2: Phase 2, editing and pipe drawing
+
+Source: SPEC.md section "Phase 2: editing and pipe drawing" (R1–R9, P2-1…P2-12). v1 (T1–T13) is complete and frozen on branch `release/v1` (5c64a26).
+
+Phase 2 is mostly UI work. The one contract change is that pipes lose their direction. This part says how it gets built. Section 12 gives the architecture changes, sections 13–17 the design, section 18 the CI rules, section 19 risks and open questions, section 20 the tasks, and section 21 traceability.
+
+---
+
+## 12. What changes, in one picture
+
+```
+ v1:  React Flow owns nodes, edges, drag, snapping, selection and keyboard.
+      The store holds React Flow nodes/edges (pixels) → serialize() → v1 JSON (directed pipes).
+
+ v2:  The store holds the v2 document itself (integer grid units) + history + selection + tool state.
+      Pure model functions (geometry, ops, routing, pipe tool, clipboard, history) do every edit.
+      React Flow is only the viewport: pan, zoom, background grid, and rendering the component and junction boxes.
+      Pipes, crossings, drafts, previews and the selection box are our own SVG layer (React Flow <ViewportPortal>).
+      Our own pointer and keyboard handlers call store actions with grid coordinates.
+
+      UI ── v2 JSON (undirected pipes, routes, colours) ──► engine
+            engine: structural checks → orientation (direction solve) → v1 directed solver (unchanged numerics)
+            ◄── result v2 (pipe results carry "direction")
+```
+
+The engine keeps its v1 numerical core (validate → flow → thermal → iteration). A new orientation stage in front of it finds each pipe's flow direction. The core then runs on the directed system as before. So AC5, AC6 and every v1 topology result carry over unchanged.
+
+---
+
+## 13. Phase 2 decisions (one-line reasons)
+
+| # | Decision | Reason |
+|---|---|---|
+| E1 | Schema version 2. A pipe has two ends `a` and `b` with no flow meaning. An omitted end is an **open end**. | SPEC R6. Omitted-means-open fits the existing parser rule "omitted is not null" and needs no sentinel value. |
+| E2 | Every geometry value is an **integer grid coordinate** (1 unit = 20 px). Component `position` is the **centre** of its 4×2-cell box, so ports sit at (x−2, y) for `in` and (x+2, y) for `out`. A junction `position` is its grid point. | SPEC R9. Centre anchoring puts both ports and the centre on grid points, with no React Flow `origin` tricks (the source of the nudge bug, section 16.16). |
+| E3 | Every pipe stores its full `route`: the list of grid points from end `a` to end `b`, including both ends. Every segment is horizontal or vertical. | SPEC R5/R9: exact save/load. The end points are stored too, so an open end has a position. |
+| E4 | `color` is optional on components and pipes: `#rrggbb` lowercase. Absent means theme default. The engine ignores it. | SPEC R7. Absent-equals-default keeps the theme switch meaningful. |
+| E5 | The **engine accepts v1 and v2** requests. A v1 request is converted on parse (`from`→`a`, `to`→`b`, geometry dropped) and solved direction-free. Results are always version 2. | The whole v1 engine test corpus (about 4,000 lines) keeps running through the new solver as the P2-9 regression suite, and a `release/v1` UI still works against the new engine. The conversion only touches topology, so it cannot disagree with the UI's geometry migration. |
+| E6 | The **UI migrates v1 → v2** (pixels → grid, default orthogonal routes) when reading localStorage or opening a file. The v1 storage key is read but never written or deleted. | SPEC R6/R9. A non-destructive migration means the owner can still open the old drawing in `release/v1`. |
+| E7 | Direction solve = **orientation stage** (structural checks, streams, signed mass balance on proxy flows) in front of the unchanged v1 directed solver. A re-orientation check runs after the iteration. | Reuses proven numerics. Direction is a sign question, and the signs come out of the same linear system v1 already solves. |
+| E8 | Three new error codes: `pipe_open_end`, `direction_conflict`, `junction_dead_end`. Four codes are redefined for undirected pipes (section 14.4). Pipe results gain `direction: "a_to_b" \| "b_to_a"`. | Clear per-object errors (SPEC R6) with the smallest change to the closed code list. |
+| E9 | The UI store holds the **v2 document as the single source of truth**. Undo/redo keeps **whole-document snapshots** (immutable updates, 200 steps). | Snapshots make "undo returns exactly the earlier state, including the JSON view" true by construction (P2-3). The memory cost is trivial for drawings this size. |
+| E10 | **React Flow becomes viewport-only.** Its node drag, connect, select, delete key, keyboard moves and snapping are all switched off. All editing goes through our own handlers and pure model functions in grid units. | Open ends, bend points and segment drags cannot be React Flow edges (an edge needs two nodes). React Flow's snapping plus keyboard moves caused the nudge bug. One coordinate system makes everything unit-testable. React Flow stays, as SPEC's technology section asks, for pan, zoom, background and node rendering. |
+| E11 | Box selection selects objects **fully inside** the box. A pipe counts as inside when all its route points are inside. | Predictable. Partial selection would grab long headers that merely pass through the box, and a following Delete would remove them. |
+| E12 | Move re-routing rule is **"end follow"**: a moved end drags only its first segment's far end sideways, keeping all other bends (section 16.4). | Keeps the user's routing, keeps every segment horizontal/vertical, and has an O(1) closed-form rule that is easy to test. |
+| E13 | Crossing breaks: at every proper crossing of two pipe segments with no junction, the **vertical** segment is drawn with a 12 px gap. | Deterministic and readable. A gap needs no arc geometry. |
+| E14 | The internal clipboard holds deep copies of the selected **components only**. Paste centres the group's bounding-box centre on the pointer's grid point, or on the visible canvas centre. | SPEC R2. Copies are taken at copy time, so later edits do not change the clipboard. |
+| E15 | Theme: a CSS custom property set on `<html data-theme="light|dark">`, a preference `system|light|dark` in localStorage key `fluid.theme`, and React Flow `colorMode` set to the resolved theme. | SPEC R7. No dependency. Every colour lives in one place. |
+| E16 | Colours come from a fixed swatch set: 8 colours plus "Default". There is no free colour picker. Each swatch has at least 3:1 contrast against both canvas backgrounds (unit-tested). | SPEC R7 "readable in both modes" can then be guaranteed by a test, not by hoping. |
+| E17 | Inspector field edits are coalesced into **one undo step per field edit session**: consecutive commits with the same key, ended by blur, another commit, undo or redo. | Keeps v1's live commit-per-keystroke (JSON view and invalid-field logic unchanged) while meeting "one committed field change = one undo step". |
+| E18 | Files: **Save to file** downloads the current v2 document as pretty JSON. **Open file** parses, migrates v1 if needed, validates, then asks for confirmation and loads it as one undo step. | SPEC R9. Validating before asking means the user is never asked to confirm a file that will be refused. |
+| E19 | **No new runtime or dev dependency** (section 16.17). | SPEC constraint. Everything needed is small, pure TypeScript. |
+| E20 | `store.ts` and the canvas event dispatcher are built once, complete, in P2-T9, with stub modules for every later feature. Wave-5 tasks then each fill their own files. | The same "stubs first" approach that let v1 waves run in parallel without merge conflicts. |
+
+---
+
+## 14. System description version 2 (UI ↔ engine contract)
+
+Files (P2-T1). v1 files stay where they are and remain valid for v1 documents.
+
+- `schema/system-description.v2.schema.json`, `schema/calculation-result.v2.schema.json` (JSON Schema draft 2020-12).
+- `schema/examples/v2/valid/*.json`: pass the v2 schema and calculate to `status: "ok"`.
+- `schema/examples/v2/engine-invalid/*.json`: pass the v2 schema, but the engine must return `status: "invalid"` with a specific code (the expected code is listed in `docs/SCHEMA.md` section 6).
+- `schema/examples/v2/invalid/*.json`: fail the v2 schema. As in v1, the engine never returns `status: "ok"` for them, with two exceptions: `route-one-point.json` and `bad-color.json`. Their only defect is UI-only data that the engine ignores (14.1), so the engine may calculate them.
+- `schema/examples/v2/results/*.json`: pass the v2 result schema.
+- `docs/SCHEMA.md` describes v2 as the current contract, with a short "version 1" section saying how v1 maps to v2.
+
+### 14.1 Request: `SystemDescription` (version 2)
+
+```json
+{
+  "version": 2,
+  "components": [
+    { "id": "B1", "type": "boiler", "name": "Boiler 1", "color": "#e5484d",
+      "position": { "x": 5, "y": 10 },
+      "parameters": { "supply_temp_f": 180 } },
+    { "id": "C1", "type": "coil",
+      "position": { "x": 20, "y": 10 },
+      "parameters": { "load_btu_hr": 60000, "dt_f": 20, "mode": "heating" } }
+  ],
+  "nodes": [ { "id": "J1", "position": { "x": 12, "y": 10 } } ],
+  "pipes": [
+    { "id": "P1", "a": { "id": "B1", "port": "out" }, "b": { "id": "J1" },
+      "route": [ { "x": 7, "y": 10 }, { "x": 12, "y": 10 } ] },
+    { "id": "P2", "a": { "id": "C1", "port": "in" }, "b": { "id": "J1" },
+      "route": [ { "x": 18, "y": 10 }, { "x": 12, "y": 10 } ] },
+    { "id": "P3", "a": { "id": "J1" }, "color": "#0090ff",
+      "route": [ { "x": 12, "y": 10 }, { "x": 12, "y": 14 }, { "x": 15, "y": 14 } ] }
+  ]
+}
+```
+
+Rules. Everything not listed is unchanged from v1 (section 2.1):
+
+- `version`: `2`. The engine also accepts `1` (E5). Any other value gives `unsupported_version`.
+- `position` (components, nodes) and every `route` point: `{ "x": integer, "y": integer }` in grid units, each within −1,000,000…1,000,000 (schema). The engine parses them with the same integral-number rule as `version` (SCHEMA.md 1.7): `3.0` is `3`, `3.5` is a `schema_violation`. The engine ignores the values.
+- Component box: centre `position` (x, y), spanning x−2…x+2 and y−1…y+1 (80×40 px). Port anchors: `in` = (x−2, y), `out` = (x+2, y). Junction anchor = its `position`.
+- `color`: optional on components and pipes, `^#[0-9a-f]{6}$`. Not allowed on junctions. The engine checks only that it is a string; the schema checks the pattern.
+- Pipe: `id`, optional `name`, optional `color`, optional `a`, optional `b`, required `route`.
+  - An end is `{ "id": string, "port"?: "in" | "out" }`. `port` is required on a component end and must be absent on a junction end (engine: `invalid_port`, as in v1).
+  - An omitted `a` or `b` is an open end. An explicit `null` is a `schema_violation` (v1 parser rule).
+  - Each end may be either port. `{a: C1.in, b: J1}` and `{a: J1, b: C1.in}` mean the same thing.
+- `route` (schema: array of at least 2 points). The UI additionally enforces these **geometry invariants**, which the engine does not check:
+  - G1. Consecutive points differ in exactly one coordinate (every segment is horizontal or vertical and has non-zero length).
+  - G2. The route is normalized: no point sits between two collinear neighbours. The UI always writes normalized routes, and normalizes a hand-edited file on open, which is lossless.
+  - G3. `route[0]` equals the anchor of end `a` when `a` is connected, and `route[last]` equals the anchor of end `b` when `b` is connected.
+- Ids: unchanged (`B`, `CH`, `C`, `J`, `P` prefixes; 1 + highest in use).
+
+### 14.2 Response: `CalculationResult` (version 2)
+
+As v1 (section 2.4), except:
+- `version` is `2`, for both v1 and v2 requests.
+- Pipe results gain a required `direction`: `"a_to_b"` when water enters the pipe at end `a` and leaves at end `b`, otherwise `"b_to_a"`. For a v1 request, `a` is the v1 `from`.
+- The error code enum is the v2 list (section 14.4).
+- Health: `GET /api/v1/health` returns `"schema_version": 2`. The URL path `/api/v1/` is the API version and does not change.
+
+### 14.3 Engine public API (fixed by P2-T2)
+
+```rust
+pub fn parse_system(json: &str) -> Result<SystemDescription, Issue>; // v2 type; a version-1 document is converted on parse
+pub fn calculate(desc: &SystemDescription) -> CalculationResult;    // never panics
+pub fn calculate_json(json: &str) -> CalculationResult;
+pub mod model { /* v2 types */ pub mod v1 { /* v1 types (= the directed form the core solver consumes) + conversion to v2 */ } }
+```
+
+Parsing reads `version` first. A lightweight pass deserializes only `version` and ignores other fields. If it is `1`, the document is parsed with the v1 types, keeping all v1 structural rules, and converted. Otherwise it is parsed with the v2 types, so that a non-1, non-2 version that parses gives `unsupported_version` from validation, as in v1. `serde_path_to_error` paths and line/column in messages are kept for both.
+
+### 14.4 Issue codes, version 2
+
+v1 had 20 error codes and 3 warnings. v2 has **23 error codes and 3 warnings** (26 in all). Rows not listed are unchanged from section 2.5.
+
+| Code | Status | Attached to | Raised when (v2 meaning) |
+|---|---|---|---|
+| `unsupported_version` | changed | system | `version` is not 1 or 2 |
+| `invalid_port` | changed | pipe (`field`: `a`/`b`) | A component end has no `port`, or a junction end has one. (The v1 `from`/`to` port rules no longer exist.) |
+| `invalid_pipe` | same | pipe | Both ends are the same object |
+| `unknown_reference` | changed | pipe (`field`: `a`/`b`) | End id does not exist |
+| **`pipe_open_end`** | **new** | pipe (`field`: `a`/`b`) | An end is open. Message: "Pipe P7 has an open end; connect it to a connector, a junction or another pipe, or delete it." |
+| **`junction_dead_end`** | **new** | junction (`related_ids`: its pipes) | The junction has fewer than two pipes |
+| **`direction_conflict`** | **new** | each pipe of the stretch between two components whose ports disagree (`related_ids`: those two components) | For example, a pipe (or a chain through two-pipe junctions) joining two `out` ports or two `in` ports |
+| `node_no_inlet` / `node_no_outlet` | changed | junction (`related_ids`: its pipes) | A branching junction where every attached stream is pushed out of it / into it by component ports, so it cannot balance ("a junction that only receives flow") |
+| `no_source` | changed | every object in a connected part of the drawing that contains no boiler or chiller | Connectivity, not direction (section 15.3 shows why this is equivalent) |
+| `reverse_flow` | changed | each pipe of a source stream (`related_ids`: its sources) | The mass balance needs flow to run backwards through a boiler or chiller |
+| `flow_undetermined`, `flow_conflict`, `zero_flow` | same meaning | as v1 | Evaluated on the undirected streams (section 15) |
+
+Messages follow the v1 rule: one plain-English sentence that names the object and says what to fix.
+
+### 14.5 Version handling and migration
+
+| Where | v1 input | What happens |
+|---|---|---|
+| Engine | `version: 1` request | Converted on parse (E5). Solved direction-free. Result version 2. |
+| UI, localStorage | key `fluid.drawing.v1` present, `fluid.drawing.v2` absent | Migrated (rules below) and loaded. No prompt. Autosave writes `fluid.drawing.v2`. The v1 key is never written or deleted. |
+| UI, localStorage | key `fluid.drawing.v2` present | Loaded (v2). The v1 key is ignored. |
+| UI, Open file | a file with `version: 1` | Migrated, validated, confirmed, loaded. |
+
+**UI migration rules** (`ui/src/model/migrate.ts`, P2-T5). P2-T1's v2 fixtures are written by hand to these rules, and P2-T5's tests assert `migrateV1(v1 fixture)` deep-equals the matching v2 fixture. If the two disagree, these rules decide which one is wrong.
+1. `version` → 2. Ids, names, parameters and component order are kept.
+2. Component (v1 `position` = top-left in px): `x = round(px.x / 20) + 2`, `y = round(px.y / 20) + 1`.
+3. Junction (v1 `position` = centre in px): `x = round(px.x / 20)`, `y = round(px.y / 20)`.
+4. Pipe: `a` = v1 `from`, `b` = v1 `to` (ids and ports copied), `route = defaultRoute(anchor(a), anchor(b))`.
+5. `defaultRoute(p, q)`:
+   - If p and q share x or y: `[p, q]`.
+   - Otherwise: `normalize([p, (m, p.y), (m, q.y), q])` with `m = floor((p.x + q.x) / 2)`. This mirrors the v1 step edge.
+   - If `p == q`: the fixed detour `[p, (p.x+1, p.y), (p.x+1, p.y+1), (p.x, p.y+1), p]`, which keeps G1.
+6. No `color`. Never write `-0`.
+
+A v1 document with a broken reference (a pipe end whose id is not in the document) cannot be anchored. It is refused as a corrupted or invalid drawing, in the same way as a schema-invalid one.
+
+### 14.6 Fixtures (P2-T1)
+
+- `v2/valid/`: the six v1 valid fixtures migrated by the rules above (same file names), plus:
+  - `ac5-backwards.json`: AC5 with every pipe's `a`/`b` swapped and its route reversed;
+  - `ac5-bent.json`: AC5 with multi-bend routes and colours.
+- `v2/engine-invalid/`, one expected code each:
+  - `open-end.json` (`pipe_open_end`)
+  - `two-out-ports.json` (`direction_conflict`)
+  - `junction-only-receives.json` (`node_no_outlet`)
+  - `junction-dead-end.json` (`junction_dead_end`)
+  - `parallel-sources-header.json` (`flow_undetermined`)
+  - `no-source.json` (`no_source`)
+- `v2/invalid/` (schema failures): `fractional-position.json`, `route-one-point.json`, `bad-color.json`, `color-on-junction.json`, `null-end.json`, `v1-from-field.json` (a v2 doc with `from`), `unknown-field.json`, `bad-version-string.json`.
+- `v2/results/`: `ac5.result.json` (section 5 numbers plus `direction`), `invalid.result.json` (with the new codes).
+
+---
+
+## 15. Engine: direction-free solve
+
+The engine works on an undirected multigraph:
+- **Vertices** are components and junctions.
+- **Edges** are pipes, each with ends `a` and `b`.
+- Every component has exactly one pipe on `in` and one on `out`.
+
+v1 numerics (sections 4.2–4.7: streams, series rule, junction balance, thermal linear system, outer iteration, tolerances) are unchanged.
+
+### 15.1 Stages
+
+`calculate(desc)` runs these stages and stops at the first stage that produced any error (all errors of that stage are returned):
+
+1. **Document checks** (no topology): version, empty system, duplicate ids, parameters, `unknown_reference`, `invalid_port`, `invalid_pipe`, `pipe_open_end`, `port_unconnected`, `port_multiple_pipes`, `junction_dead_end`.
+2. **Topology checks** (undirected):
+   - **Connected parts.** Every object in a connected part without a boiler or chiller gets `no_source`.
+   - **Streams.** Union-find over pipes, joined through each component (its `in` pipe with its `out` pipe) and through every two-pipe junction. A stream is a path between branching junctions (three or more pipes), or a closed cycle.
+   - **Stream sense.** Walk each stream. Each component on it fixes the flow sense (enter at `in`, leave at `out`). If two consecutive components along the walk disagree, report `direction_conflict` on the pipes between them. The stream is then:
+     - a *coil stream* (at least one coil: sense fixed, flow fixed),
+     - a *source stream* (sources, no coil: sense fixed, flow unknown and must be > 0), or
+     - a *free stream* (no component: sense unknown, flow unknown and may take either sign).
+   - **One-way junctions.** A branching junction whose attached streams all have a fixed sense, all pointing in (or all out), gets `node_no_outlet` (or `node_no_inlet`).
+3. **Orientation solve.** Use the v1 junction mass balance (section 4.2 steps 3–4, same elimination, pivot and provenance) with these inputs:
+   - coil streams at a **proxy flow** `m = Q / dT`, taken from the governing coil (the first coil in the stream's flow sense);
+   - source and free streams as unknowns, signed along a reference sense. A free stream's reference sense runs from its end junction with the smaller id (string order) to the other end. A free stream whose two ends are the same junction has zero coefficients, so it comes out undetermined.
+
+   Then report:
+   - rank deficiency → `flow_undetermined`;
+   - inconsistency → `flow_conflict`;
+   - a source stream with flow below −ε → `reverse_flow`;
+   - |flow| ≤ ε → `zero_flow`, with ε = 1e-9 × max(1, largest proxy flow);
+   - otherwise the sign of each free stream gives its direction.
+
+   The pipe directions follow from the stream senses.
+4. **Directed solve.** Build the directed description: each pipe's `from` is its upstream end. Run the unchanged v1 `validate → solve` on it.
+   - Any validation issue at this point is an `internal_error`, because stages 1–3 guarantee a valid directed system.
+   - The iteration uses real coil flows. If it reports `reverse_flow` on a pipe that belongs to a free stream, its sign changed between proxy and real flows. Re-run stage 3 with the coil flows of the failing iteration, then stage 4. Allow at most 2 re-orientations; after that, report `not_converged`.
+   - Initial coil inlet temperature: v1 rule (the first upstream source), now evaluated on the directed graph.
+5. **Results.** v1 results, plus `direction` on every pipe result, mapped back to the request's `a`/`b`. Warnings come from v1 (`mode_conflict` etc.), on the final directed graph.
+
+### 15.2 Well-posedness
+
+The system is well-posed, and the engine returns numbers, exactly when stages 1–4 produce no error. In words:
+- every pipe end is connected;
+- every connected part has a source;
+- component ports never point against each other along a stream;
+- the junction balance fixes every free and source stream uniquely (same rank rule as v1), with every free stream non-zero and every source stream positive;
+- the outer iteration converges.
+
+For a v1 document that solved in v1, stage 3 sets up the same linear system as v1, with some variables' signs flipped. It therefore has the same unique solution, and stage 4 gets the v1 directed graph back. Flows, temperatures and warnings are identical. A pipe that v1 rejected with `reverse_flow` because it was drawn backwards now solves, with `direction: "b_to_a"`.
+
+### 15.3 Why connectivity is enough for `no_source`
+
+Suppose stage 3 found every pipe flow non-zero. Let R be everything reachable downstream from the sources (with the sources included), and U the rest. By definition, no pipe carries flow from R into U. Mass conservation over U then means no pipe carries flow from U into R either. Every pipe has non-zero flow, so there are no pipes between R and U, and U is a separate connected part. So, once zero flows are excluded, "every object is downstream of a source" (v1 section 4.1) is the same as "every connected part has a source". The thermal matrix stays non-singular for the same reason as in v1 (section 4.3).
+
+### 15.4 Determinism
+
+Results must not depend on pipe order, component order, or which end is called `a`. P2-T3 tests permutations and end swaps, and asserts identical numbers (relative 1e-12) and consistent directions. Every tie-break uses ids.
+
+---
+
+## 16. UI editor design
+
+### 16.1 Coordinates and React Flow
+
+- The model is always in **grid units**. Pixels exist only at the rendering edge: `px = grid × 20`.
+- React Flow props:
+  - `nodesDraggable={false}`, `nodesConnectable={false}`, `elementsSelectable={false}`;
+  - `panOnDrag={[1]}` (middle button), `selectionOnDrag={false}`, `selectionKeyCode={null}`, `multiSelectionKeyCode={null}`, `deleteKeyCode={null}`;
+  - `disableKeyboardA11y`, `zoomOnDoubleClick={false}`, no `snapToGrid`, `edges={[]}`;
+  - `colorMode={resolvedTheme}`, `<Background variant=Lines gap={20}>` coloured from theme variables.
+- Node adapter (`canvas/nodes.ts`). There is no `origin` on any node.
+  - Component: top-left px `((x−2)·20, (y−1)·20)`, 80×40.
+  - Junction: top-left px `(x·20−10, y·20−10)`, 20×20.
+- Pipes, crossings, open-end markers, flow arrows and result labels, the pipe draft preview, the placement ghost and the selection box are SVG drawn in flow px inside `<ViewportPortal>`, which sits above the node layer. The SVG root has `pointer-events: none`. Only pipe-segment hit paths (transparent, 12 px wide stroke) take pointer events.
+- Pointer → grid: `rf.screenToFlowPosition(client) / 20`. Rounding to the nearest integer gives a grid point. Fractional values are used for box selection.
+
+### 16.2 Store API (fixed by P2-T9; later tasks consume it and do not edit `store.ts`)
+
+```ts
+type GridPoint = { x: number; y: number }                       // integers
+type Tool =
+  | { kind: 'select' }
+  | { kind: 'place'; object: ComponentType | 'junction' }
+  | { kind: 'pipe'; draft: PipeDraft | null }                   // PipeDraft from model/pipeTool.ts
+type SegmentRef = { pipeId: string; index: number }             // segment index along route
+type Gesture =
+  | { kind: 'move'; delta: GridPoint }                          // selection being dragged
+  | { kind: 'segment'; ref: SegmentRef; offset: number }        // perpendicular offset, grid units
+  | { kind: 'box'; from: { x: number; y: number }; to: { x: number; y: number }; additive: boolean }
+
+interface EditorStore {
+  doc: SystemDescription            // v2: the drawing. The JSON view, autosave, files and Calculate all use it as is.
+  history: History                  // model/history.ts
+  revision: number                  // +1 on undo, redo, loadDocument, resetDocument, clearDrawing (Inspector drafts re-sync)
+  selection: string[]               // ids of components, junctions and pipes; unique; insertion order
+  activeSegment: SegmentRef | null  // highlighted segment of a selected pipe
+  tool: Tool
+  gesture: Gesture | null
+  pointer: GridPoint | null         // last pointer grid point over the canvas; null when outside
+  clipboard: Component[] | null
+  notice: string | null             // transient canvas message (refusals); the UI clears it after 4 s
+  result: CalculationResult | null; calc: CalcState; invalidFields: Record<string, string>   // as v1
+
+  // Document actions: each is exactly one undo step, sets result = null, clears redo,
+  // drops vanished ids from selection, and is a no-op (no history entry) when nothing changes.
+  addObject(object: ComponentType | 'junction', at: GridPoint): string   // new object becomes the selection
+  deleteSelection(): void
+  updateParameters(id: string, patch: ParameterPatch, coalesceKey?: string): void
+  rename(id: string, name: string, coalesceKey?: string): void
+  setColor(ids: string[], color: string | null): void    // components and pipes; junctions ignored
+  moveSelection(delta: GridPoint): void                   // nudge and drag end
+  dragSegment(ref: SegmentRef, offset: number): void
+  pipeClick(at: GridPoint): void                          // may finish a pipe (one undo step) or set notice
+  pipeEscape(): void
+  cut(): void
+  paste(at: GridPoint): void                              // pasted components become the selection
+  loadDocument(doc: SystemDescription): void              // undoable (Open file)
+  clearDrawing(): void                                    // undoable (New drawing)
+  undo(): void; redo(): void; endCoalesce(): void
+
+  // Not undo steps
+  resetDocument(doc: SystemDescription): void             // startup load: replaces doc, empties history
+  copy(): void
+  select(id: string | null, segment?: SegmentRef): void   // plain click
+  selectAdd(ids: string[]): void; selectRemove(id: string): void; setSelection(ids: string[]): void
+  setTool(tool: Tool): void; setGesture(g: Gesture | null): void; setPointer(p: GridPoint | null): void
+  showNotice(text: string | null): void
+  setFieldValidity(fieldKey: string, message: string | null): void
+  setCalcState(calc: CalcState): void; setResult(result: CalculationResult | null): void
+}
+export function selectShownDoc(s: EditorStore): SystemDescription  // doc with the gesture applied (memoized); used for rendering only
+```
+
+Every action is a thin wrapper around a pure function in `ui/src/model/` (section 17). Those functions take `(doc, …)` and return a new doc, never mutating, and they carry the logic and the unit tests.
+
+### 16.3 Selection (SPEC R3)
+
+| Input | Effect |
+|---|---|
+| Click on a component or junction | Select only it |
+| Click on a pipe segment | Select only that pipe; `activeSegment` = that segment |
+| Ctrl/Cmd+click | Add the object (pipe for a segment) |
+| Shift+click | Remove the object |
+| Click on empty canvas (moved < 4 px) | Clear the selection |
+| Left-drag on empty canvas | Selection box. On release, select everything **fully inside**: a component's whole 4×2 box, a junction's point, every point of a pipe's route. Replaces the selection, or adds to it if Ctrl/Cmd was held at drag start |
+| Middle-drag | Pan (React Flow). Wheel zooms as in v1 |
+
+- Ctrl and Cmd are both accepted on every platform (`ctrlKey || metaKey`).
+- Delete, move, nudge, copy and cut act on the whole selection: copy and cut on its components, move on its components and junctions (plus the pipes per 16.4), delete on all of it.
+
+### 16.4 Moving and the re-routing rule (E12)
+
+`moveObjects(doc, selection, delta)`. Let M be the selected components and junctions. For each pipe, classify its ends: *moving* (attached to an object in M), *fixed* (attached to an object not in M) or *open*.
+- **No fixed end**, and at least one moving end or the pipe itself is selected: translate every route point by `delta`.
+- **A moving end and a fixed end**: apply *end follow* to each moving end (below).
+- Otherwise: unchanged.
+
+*End follow* for end `a` (for `b`, reverse the route, apply, reverse back). The route is p0…pn and p0 moves by d = (dx, dy).
+- n = 1 (a single segment): `route = defaultRoute(p0 + d, p1)`.
+- n ≥ 2: p0' = p0 + d. If segment p0→p1 is horizontal, p1' = (p1.x, p1.y + dy); if vertical, p1' = (p1.x + dx, p1.y). All other points stay. Then `normalize`. Because a normalized route alternates horizontal and vertical segments, p1'→p2 keeps its orientation.
+- If normalizing leaves fewer than 2 distinct points (the ends coincide), use `defaultRoute` instead.
+
+During a drag the store holds `gesture: {kind: 'move', delta}`, and the canvas renders `moveObjects(doc, selection, delta)`, always from the original doc and never incrementally. Release commits `moveSelection(delta)` once (one undo step). A nudge is `moveSelection(±1, 0 | 0, ±1)`. There is no collision or overlap checking: pipes may pass over components (documented limitation).
+
+### 16.5 Segment dragging (SPEC R5)
+
+`dragSegment(doc, {pipeId, index: k}, t)`: segment k (p_k → p_{k+1}) moves perpendicular to itself by t grid units (a horizontal segment moves in y, a vertical one in x).
+- p_k and p_{k+1} both shift by t. Neighbouring segments stretch or shrink automatically because they share the unchanged coordinate.
+- If k = 0 and end `a` is attached (connector or junction), keep the original p0 and insert the shifted point after it (a jog). If `a` is open, p0 just moves. The same applies to k = n−1 with end `b`.
+- Then `normalize`: zero-length segments disappear and collinear runs merge. The pipe never connects to anything it passes over, because connections live only in `a`/`b`.
+- Live preview through `gesture: {kind: 'segment'}`. Release commits once (one undo step). An offset of 0 is a plain click and leaves the selection on the segment.
+
+### 16.6 Pipe tool (SPEC R5)
+
+`model/pipeTool.ts` is pure. It works on a grid point g.
+
+- **Classification of g**, first match wins:
+  1. a component **port** anchor → `port` (refused with a notice if that port already has a pipe: "Connector C1 in already has a pipe");
+  2. a **junction** → `junction`;
+  3. a point on an existing **pipe**: interior, bend or open end → `pipe`;
+  4. inside or on the edge of a **component box** (not a port) → refused ("Click a connector, a junction, a pipe or empty grid");
+  5. otherwise `empty`.
+- **Draft**: `{ start: Target; points: GridPoint[] }`. `points[0]` is the start point, and each further point is a committed bend.
+- **Preview** `previewRoute(draft, pointer)`: if the pointer is in line with the last point, one segment; otherwise an L. The L goes horizontal first, unless the draft's last segment is horizontal, in which case it goes vertical first so the corner is a real bend.
+- **First click**: on a `port`, `junction`, `pipe` or `empty` point, start a draft. Nothing is committed yet.
+- **Following clicks**:
+  - `empty`: add the preview's points as bends.
+  - `port`, `junction` or `pipe`: add the preview's points and **finish**.
+  - Refused (no change, with a notice): a click on the last point; a new segment that would double back along the previous one; finishing on the start object itself ("A pipe cannot connect an object to itself").
+- **Finish**: commit one document change containing the new pipe (`a` = start target or open; `b` = end target), any junctions, and any splits (16.7). The tool stays on with `draft: null`.
+- **Esc**: with a draft that has at least one segment, finish with `b` open. With a draft that has no segment, discard it. With no draft, the tool turns off (`select`).
+- **New ids** within one commit are allocated in this order: start junction, start split pipe, end junction, end split pipe, then the drawn pipe.
+
+### 16.7 Junction auto-split
+
+Landing on an existing pipe P at g:
+- If g is **interior** to segment k, or a **bend** of P: create junction J at g. P keeps its id, ends at J, and keeps the route up to g. A new pipe P′ (next `P` id) runs from J to P's old end `b` along the rest of the route. P′ copies P's `color`; P's `name` stays on P only. The drawn pipe's end is J.
+- If g is P's **open end**: create J at g and attach P's open end to J (no split).
+- If start and end both land on the same original pipe, the second landing searches whichever of P/P′ now contains the point.
+
+### 16.8 Pipe rendering
+
+- **Stroke**: `pipe.color`, or theme `--pipe-default` (white in dark mode, #1f1f1f in light mode, owner-confirmed). Junction dots use `--pipe-default`.
+- **Selection**: a 6 px accent halo with a 1 px contrasting outer line, drawn *under* the stroke, so it shows whatever the object's colour. `activeSegment` gets a thicker halo. Components get the same two-tone outline.
+- **Errors and warnings**: a dashed red or amber halo, outside the selection halo, with a tooltip as in v1.
+- **Crossings** (E13): `crossings(doc)` returns every proper intersection, meaning one horizontal and one vertical segment from different pipes (or two non-adjacent segments of the same pipe) that intersect strictly inside both. No junction exists there by construction, because a junction always ends both pipes. The vertical segment is drawn as two pieces with a 12 px gap centred on the crossing. Collinear overlaps and a bend that merely touches another pipe are not detected (documented limitation).
+- **Open ends**: a red open-circle cap at the end point, plus the tooltip "Open end: connect it or delete the pipe". This shows at all times, not only after Calculate. It comes from the document, not from the engine.
+- **After Calculate**: an arrowhead at the midpoint of each pipe's longest segment, pointing along `direction`, with the v1 result label next to it. Before Calculate, and whenever `result` is null, no arrows are drawn.
+
+### 16.9 Undo and redo (SPEC R2)
+
+`model/history.ts`: `History = { past: SystemDescription[]; future: SystemDescription[]; coalesceKey: string | null }`, with `HISTORY_LIMIT = 200` (the SPEC asks for at least 100).
+- **commit(prev, next, key?)**:
+  - if `key` equals `history.coalesceKey`, keep `past` as it is (coalesce);
+  - otherwise push `prev` onto `past`, trimming the oldest entries beyond the limit;
+  - in both cases clear `future` and set `coalesceKey = key ?? null`.
+- **Undo/redo** swap whole snapshots, clear `coalesceKey` and bump `revision`.
+- The Inspector passes `coalesceKey = "<id>.<field>"` and calls `endCoalesce()` on blur.
+- Selection, tool, gesture, pointer, theme, zoom and pan are not in history.
+- After an undo or redo, ids that no longer exist are removed from `selection`.
+- History is in memory only.
+
+### 16.10 Clipboard (SPEC R2)
+
+- **copy()**: `clipboard` = deep copies of the selected components, in document order. Junctions and pipes are ignored. An empty result leaves the clipboard unchanged.
+- **cut()**: `copy()`, then delete those components and their attached pipes in one undo step.
+- **paste(at)**: one undo step.
+  - c = `(round((minX + maxX) / 2), round((minY + maxY) / 2))` over the clipboard's component centres; offset = `at − c`.
+  - Each copy gets `nextId(type, used)`, applied one after another so ids increase in document order, plus the original's parameters, name and colour.
+  - Pasted components are not connected and become the new selection.
+- The canvas keyboard handler passes `at = pointer ?? viewportCentreGrid()`.
+
+### 16.11 Palette, tools and pointer placement (SPEC R5, R8)
+
+- The palette has Boiler, Chiller, Coil, Junction and **Pipe**. The active tool's button is highlighted (`aria-pressed`).
+- Choosing a component or Junction sets `tool = place`. A translucent ghost follows `pointer` (the component centre sits on the grid point). One click places it with `addObject` (one undo step), then the tool returns to `select` with the new object selected.
+- Esc, or choosing another palette item, cancels the placement.
+- Pipe toggles `tool = pipe`. Choosing a component turns the Pipe tool off, and choosing Pipe cancels a pending placement.
+
+### 16.12 Keyboard (SPEC R2, R4)
+
+There is one `keydown` listener on `window`. It ignores events whose target is an editable element (`input`, `textarea`, `select`, `[contenteditable]`).
+
+| Key | Acts when | Action |
+|---|---|---|
+| Ctrl/Cmd+Z | anywhere (not editing) | undo |
+| Ctrl/Cmd+Y, Ctrl/Cmd+Shift+Z | anywhere | redo |
+| Ctrl/Cmd+C / X / V | anywhere | copy / cut / paste |
+| Delete, Backspace | focus inside the canvas | deleteSelection |
+| Arrow keys | focus inside the canvas and a non-empty selection | `moveSelection(±1)`. Always `preventDefault`, so the page never scrolls |
+| Esc | anywhere | In order: cancel a gesture, else pipe tool (16.6), else cancel placement, else clear the selection |
+
+The canvas container has `tabIndex=0` and takes focus on every pointerdown.
+
+### 16.13 Themes and colours (SPEC R7)
+
+- `ui/src/theme/theme.ts`: a zustand store `{ preference: 'system'|'light'|'dark'; resolved: 'light'|'dark' }`.
+  - The preference is persisted in localStorage key `fluid.theme`.
+  - `system` follows `matchMedia('(prefers-color-scheme: dark)')`, including live changes.
+  - The resolved theme is written to `document.documentElement.dataset.theme`.
+- `ThemeSwitch.tsx` sits in the toolbar as a three-way control: System, Light, Dark.
+- Every colour in every CSS file becomes a variable defined in `index.css` for both themes: background, panel, text, border, grid line, component fill and outline per type, `--pipe-default`, accent/selection, error, warning, label halo.
+- `ui/src/theme/colors.ts`: `SWATCHES`, 8 named colours, for example red `#e5484d`, orange `#f76b15`, green `#30a46c`, teal `#12a594`, blue `#0090ff`, indigo `#3e63dd`, purple `#8e4ec6`, pink `#d6409f`.
+  - A unit test asserts each has a WCAG contrast of at least 3:1 against both canvas backgrounds.
+  - The developer may adjust shades to pass the test.
+- A component's colour applies to its outline and type label. The fill stays the theme's.
+
+### 16.14 Responsive layout (SPEC R1)
+
+- Remove the Vite-template leftovers in `index.css`: the fixed-width `#root` (`width: 1126px`), the 56 px `h1` and its margins, and `min-height: 100svh`.
+- `html, body, #root` fill the window with `overflow: hidden`. `.app` is a column flex: a toolbar of at most 48 px, then the workspace taking the rest.
+- In the workspace: the palette has a fixed width of about 112 px; the canvas has `flex: 1; min-width: 0`; the side panel has `width: clamp(260px, 24vw, 360px)` and scrolls internally.
+- React Flow tracks its container size. The viewport transform is anchored at the top-left, so resizing never moves the drawing on screen.
+- Must be usable at 1024×640 with no page scrollbars.
+
+### 16.15 Persistence and files (SPEC R9)
+
+- `model/checkDrawing.ts`: `parseDrawing(json: unknown) → { ok: true; doc; migrated: boolean } | { ok: false; message }`. It:
+  - accepts v1 and migrates it;
+  - validates the v2 schema with ajv;
+  - checks referential integrity (unique ids; every end id exists; `port` present exactly on component ends);
+  - checks G1 and G3, and normalizes G2.
+
+  Messages are readable, for example: "Pipe P3's route does not start at its connector B1 out." Engine-level problems (unconnected ports, open ends, two pipes on a port) are **not** refusals: they load and show as errors.
+- **Startup**: read `fluid.drawing.v2`, falling back to `fluid.drawing.v1`. Run `parseDrawing`, then `resetDocument`. If the stored data is corrupted: start empty, show the v1 notice, and leave the stored value untouched until the first edit (v1 rule).
+- **Autosave**: debounced 500 ms to `fluid.drawing.v2`, as `JSON.stringify(doc)`. Flushed on `pagehide`.
+- **Save to file**: download `fluid-drawing.json` = `JSON.stringify(doc, null, 2) + "\n"`.
+- **Open file**: `<input type="file" accept=".json,application/json">`. If `parseDrawing` fails, show its message and leave the drawing untouched. If it succeeds, ask "Replace the current drawing with <file name>?", then `loadDocument` (undoable).
+- **Exactness** (P2-8c). The doc is plain JSON data that is never re-derived. Key order is fixed by the model constructors: `id, type, name, color, position, parameters` / `id, name, position` / `id, name, color, a, b, route`. So save → open gives a deep-equal doc and the same JSON string.
+
+### 16.16 The nudge bug: root cause hypothesis (SPEC R4)
+
+Owner observation: only **junctions** nudge wrongly; components are fine. That matches the following mechanism, worked out from the installed `@xyflow/react` 12.12.1 / `@xyflow/system` 0.0.84 source and v1's `Canvas.tsx`:
+
+1. A v1 junction is a 20×20 node with `origin: [0.5, 0.5]`. Its stored `position` is the centre c, which is a multiple of 20. React Flow keeps `internals.positionAbsolute` as the **top-left**, c − 10, which is a half-cell off the grid. (`getNodePositionWithOrigin`: position − measured × origin, and `offsetWidth` gives exactly 20.)
+2. On an arrow key, React Flow's `useMoveSelectedNodes` computes `positionAbsolute + 20·dir`, then **snaps that top-left** with `snapPosition` (`Math.round(v/20)·20`), then adds the origin offset back (+10). The top-left is always an exact half-cell, and `Math.round` rounds halves up, so:
+   - right/down: c − 10 + 20 = c + 10 → snaps to c + 20 → +10 = c + 30;
+   - left/up: c − 10 − 20 = c − 30 → snaps to c − 20 → +10 = c − 10.
+3. v1's `snapJunctionChanges` then rounds the reported centre to the grid **a second time**. Half-cells again round up: c + 30 → **c + 40** (two steps); c − 10 → **c** (no move).
+
+So a junction moves two steps right or down and does not move at all left or up. Components have `origin [0,0]` and on-grid top-lefts, so they are unaffected. In a mixed selection, pressing ← moves the components left while the junction stays. Relative to the group, the junction has moved the wrong way, which is what the owner sees.
+
+There is a secondary effect. React Flow's arrow handler lives on the *focused node element*. When focus is elsewhere (after an Inspector edit, or an Issues-panel click), the arrow scrolls the page instead. In v1 the page is taller than the window (the `#root`/`h1` leftovers), so the drawing slides the opposite way.
+
+Fix by design (E2, E10): there is no `origin` and no React Flow keyboard moving any more. `moveSelection` adds exactly ±1 to integer grid coordinates, from one window-level handler that always calls `preventDefault`. Regression tests are in P2-T10. They include a characterization test that recomputes the v1 chain with the real `snapPosition` from `@xyflow/system` and shows the 0 / +2 step result. The tester also confirms the old behaviour on `release/v1` in a real browser.
+
+### 16.17 Dependencies
+
+No new dependency, runtime or dev.
+
+| Need | Covered by |
+|---|---|
+| Undo/redo | 60 lines of pure TS (E9), instead of `zundo` |
+| Geometry, routing, crossings | Small integer maths, pure TS |
+| Colour picker | Fixed swatches (E16) |
+| File save/open | `Blob` + `URL.createObjectURL` + `<a download>`; `File.text()` |
+| Theme | CSS variables + `matchMedia` |
+
+Playwright end-to-end tests stay out of the repo, as in v1. The tester runs real-browser checks with their own tooling and commits scripts under `docs/tasks/<card>/` (accepted convention). See also question Q-P2-1.
+
+---
+
+## 17. File layout (Phase 2)
+
+```
+engine/src/model.rs            v2 types + `pub mod v1` (v1 types, v1→v2 conversion)              (P2-T2)
+engine/src/result.rs           v2 codes, PipeResult.direction, version 2                         (P2-T2)
+engine/src/lib.rs              version dispatch; P2-T2 bridge; P2-T3 stage wiring                (P2-T2, P2-T3)
+engine/src/orient.rs           NEW: stages 1–3 (section 15)                                      (P2-T3)
+engine/src/validate.rs graph.rs flow.rs thermal.rs solve.rs   v1 core; only the minimal hooks P2-T3 needs
+engine/tests/orient.rs  direction.rs                         NEW                                (P2-T3)
+api/src/lib.rs                 health schema_version 2                                           (P2-T2)
+schema/*.v2.schema.json, schema/examples/v2/**                                                   (P2-T1)
+ui/src/model/schema.ts         v2 types (final names: SystemDescription, Pipe, PipeEnd, GridPoint, …)  (P2-T1)
+ui/src/model/schemaV1.ts       v1 types, moved from schema.ts                                    (P2-T1)
+ui/src/model/geometry.ts  migrate.ts  checkDrawing.ts                                            (P2-T5)
+ui/src/model/history.ts  ops.ts  selection.ts  clipboard.ts                                      (P2-T6)
+ui/src/model/routing.ts                                                                          (P2-T7)
+ui/src/model/pipeTool.ts                                                                         (P2-T8)
+ui/src/store.ts                editor store (section 16.2)                                       (P2-T9)
+ui/src/theme/theme.ts  ThemeSwitch.tsx  colors.ts                                                (P2-T4)
+ui/src/canvas/Canvas.tsx  nodes.ts  viewport.ts  PipeLayer.tsx  Notice.tsx  gestures.ts          (P2-T9)
+ui/src/canvas/select/selectGestures.ts  canvas/keyboard.ts      stub in T9, filled by            P2-T10
+ui/src/canvas/place/placeTool.ts  canvas/place/GhostLayer.tsx  canvas/Palette.tsx  stub/T9 →   P2-T11
+ui/src/canvas/pipe/pipeGestures.ts  canvas/pipe/DraftLayer.tsx  stub in T9 →                    P2-T12
+ui/src/canvas/select/segmentGestures.ts (+ PipeLayer hit paths)  stub in T9 →                   P2-T13
+ui/src/canvas/PipeLayer.tsx (crossings, open ends, arrows), results/IssuesPanel.tsx              (P2-T14)
+ui/src/inspector/**                                                                              (P2-T15)
+ui/src/storage/persistence.ts  fileio.ts  DrawingMenu.tsx                                        (P2-T9 minimal, P2-T16)
+```
+
+Removed in P2-T9: `model/serialize.ts`, `model/connections.ts`, `canvas/edges/PipeEdge.tsx` and their tests. v1 tester tests that reference the old store are ported or deleted, with the reason given in the PR.
+
+---
+
+## 18. CI rules (Phase 2)
+
+The repository is now **public**. GitHub-hosted standard runners are free for public repositories, so Actions minutes are no longer a budget. That changes the cost reasoning, not the workflow shape:
+
+- **Both checks must be green on the PR's exact head before merge:** `ci` (Linux: fmt, clippy, cargo test, UI lint, typecheck, test and build) and `portability` (its `portability (macos)` and `portability (windows)` jobs). An assessment with either check missing or red is not an ACCEPT.
+- The workflows stay as they are. Triggers are `pull_request` + `workflow_dispatch` (main changes only through merged PRs whose head passed), with `paths-ignore` for Markdown and docs, and `concurrency` cancels superseded runs. These rules now exist for fast, unambiguous feedback rather than cost.
+- Phase 2 tasks must not edit `.github/workflows/*` unless their card says so. If `ci` gets close to its 10-minute timeout as the UI test suite grows, raising it is an allowed one-line change: say so on the card and in the PR.
+- Docs-only PRs (this plan, P2-T17) skip CI by design. Their check is the tester's walkthrough.
+- No browser end-to-end tests in CI (Q-P2-1). UI tests run in Vitest + jsdom on all three OSes. Real-browser checks are tester steps.
+
+---
+
+## 19. Risks and open questions
+
+Open questions. Each has a default this plan implements unless the owner says otherwise:
+
+| # | Question | Default |
+|---|---|---|
+| Q-P2-1 | Now that CI minutes are free, add a Playwright smoke job (real Chromium) for the pipe tool and nudging? | No for Phase 2: it is a heavy dev dependency (SPEC constraint), and the logic is covered by pure-function tests plus tester browser checks. It is a good follow-up if regressions appear. |
+| Q-P2-2 | Deleting a junction: remove its pipes (v1 behaviour) or leave them with open ends? | Remove them, as v1 does. It is undoable. |
+| Q-P2-3 | Collinear overlapping pipes, and a bend touching another pipe, are allowed and not flagged. | Allowed. The pipe tool cannot create them by clicking (a click on a pipe always ends there). Only L-corners and segment drags can, and the user can see them. |
+| Q-P2-4 | Free colour picker? | No: 8 swatches + Default (E16). The schema stores any `#rrggbb`, so a picker can be added later without a contract change. |
+| Q-P2-5 | Should "New drawing" and "Open file" be undoable? | Yes (one step each). The startup load is not. |
+| Q-P2-6 | Engine keeps accepting v1 requests indefinitely? | Yes (E5). The cost is one small conversion module. |
+
+Risks:
+- **Main is not owner-usable mid-phase.** After P2-T9 merges, main has the new editor core but no drag, nudge or pipe drawing until wave 5 lands (P2-T10–T13). The owner should keep using `release/v1` until P2-T17 is merged. The PR descriptions of P2-T9…T13 say so.
+- **P2-T9 is the largest card** (store, canvas shell, consumers, removals). Mitigation: all logic is already written and tested in P2-T5–T8; T9 is wiring, and its acceptance criteria are deliberately "nothing regressed except the listed interim gaps". Flag `hotspot: ui/src/store.ts` if any later card needs to touch it.
+- **React Flow interactions with our pointer handlers** (d3-zoom capturing events, `ViewportPortal` above nodes). Mitigation: React Flow's interactive features are all off (16.1). P2-T9's tester verifies in a real browser that left-drag, click and wheel reach our handlers and that middle-drag pans.
+- **Proxy-flow orientation versus real flows** (section 15.1, stage 4). A free stream's sign could differ between `Q/dT` proxies and real flows only when that stream carries a tiny fraction of the flow. Mitigation: the re-orientation loop, plus a test that builds such a near-balanced cross-connection.
+- **Inspector drafts after undo** show stale strings unless re-keyed. Mitigation: the `revision` counter (16.2); P2-T15 keys `Details` on `id + revision`.
+- **v1 engine tests whose expectations change** (drawn-backwards `reverse_flow`, `invalid_port` for `from` on an `in` port): P2-T3 updates them and must list every changed expectation, with the reason, in the PR.
+- **Performance**: whole-document snapshots and O(segments²) crossing detection are fine for hundreds of objects. P2-T14 adds a 500-pipe crossing test with a time budget (< 50 ms in jsdom).
+
+---
+
+## 20. Phase 2 task list
+
+Legend:
+- **[OWNER APPROVAL BEFORE MERGE]** marks a task with a real reason to wait for the owner. Only P2-T1 has one: it fixes the v2 file format that every saved drawing and downloaded file will use, so changing it after merge means another migration.
+- P2-T3 changes solver semantics, but those semantics are fully specified here, and the owner approves them by approving this plan.
+- P2-T16 migrates stored drawings, but non-destructively (the v1 key is never written).
+- "Files" lists the only files a task may create or edit. A task that needs another file or a new dependency flags it on its card instead.
+- Every code task must be green on both `ci` and `portability` (section 18).
+
+### Waves (no two tasks in a wave share a file)
+
+| Wave | Tasks | Notes |
+|---|---|---|
+| 1 | P2-T1 ∥ P2-T4 | contract; layout/theme |
+| 2 | P2-T2 ∥ P2-T5 | engine parse/bridge; UI geometry/migration |
+| 3 | P2-T3 ∥ P2-T6 ∥ P2-T7 ∥ P2-T8 | engine solve; three pure UI model modules |
+| 4 | P2-T9 | switch-over (needs T2, T4–T8) |
+| 5 | P2-T10 ∥ P2-T11 ∥ P2-T12 ∥ P2-T13 ∥ P2-T15 ∥ P2-T16 | each owns its own stub files from T9. P2-T3 may still be running. |
+| 6 | P2-T14 | after T13 (shares `PipeLayer.tsx`) and T3 (real directions) |
+| 7 | P2-T17 | docs |
+
+---
+
+### P2-T1: Contract v2 (schemas, fixtures, SCHEMA.md, TS types)  **[OWNER APPROVAL BEFORE MERGE]**
+- **Depends on:** none
+- **Build:**
+  - The two v2 JSON Schemas exactly as in section 14, and every fixture in section 14.6. The migrated fixtures are hand-computed with the 14.5 rules.
+  - `docs/SCHEMA.md` rewritten for v2: every field, the geometry invariants G1–G3, the 26 issue codes with v2 meanings, `direction`, a fixture table with the expected code for each `engine-invalid` file, and a "version 1" section on the mapping.
+  - `ui/src/model/schema.ts`: v2 types with the final names, the v2 `ERROR_CODES` (23) and `WARNING_CODES`, and `SCHEMA_VERSION = 2`.
+  - `ui/src/model/schemaV1.ts`: the v1 request types, moved unchanged.
+  - Every existing import of v1 *request* types switches to `schemaV1` (one-line edits). Result and issue types come from `schema.ts`.
+  - The v1 UI keeps working exactly as before.
+- **Files:** `schema/system-description.v2.schema.json`, `schema/calculation-result.v2.schema.json`, `schema/examples/v2/**`, `docs/SCHEMA.md`, `ui/src/model/schema.ts`, `ui/src/model/schemaV1.ts`, `ui/src/model/schema.test.ts` (+ a new `schema.v2.test.ts`), and one-line import edits in existing `ui/src/**` files.
+- **Acceptance criteria:**
+  1. ajv (2020) accepts every `v2/valid` and `v2/engine-invalid` fixture and rejects every `v2/invalid` fixture. v1 fixtures still pass the v1 schema.
+  2. Every v2 fixture satisfies G1–G3 (a test helper in `schema.v2.test.ts` checks them; P2-T5 later replaces it with `checkDrawing`).
+  3. The TS `ERROR_CODES` and `WARNING_CODES` equal the v2 result schema enums (test).
+  4. `ac5.result.json` (v2) passes the result schema, and every pipe has `direction`.
+  5. SCHEMA.md covers every v2 schema field and code (the tester spot-checks).
+  6. `npm run lint && npm run typecheck && npm test && npm run build` pass, and the app behaves exactly like v1 (tester smoke check).
+- **Tests required:** `schema.v2.test.ts` (fixtures × schema, G1–G3 helper, code lists).
+
+### P2-T2: Engine accepts v2 (model, result, conversion, interim bridge)
+- **Depends on:** P2-T1
+- **Build:**
+  - Rust v2 model and `model::v1` (moved v1 types + conversion), with version dispatch in `parse_system` (14.3) and the integral rule for coordinates.
+  - `result.rs`: the 23 error codes, `PipeResult.direction`, version 2.
+  - **Interim bridge** in `lib.rs`:
+    - any open end → `status: invalid` with `pipe_open_end` issues;
+    - otherwise treat `a` as `from` and `b` as `to`, run the unchanged v1 pipeline, and set `direction: "a_to_b"`.
+  - API health `schema_version: 2`.
+  - Update existing tests for result version 2. Tests that call internal modules on v1 JSON parse it with the v1 types.
+- **Files:** `engine/src/model.rs`, `engine/src/result.rs`, `engine/src/lib.rs`, `engine/tests/contract.rs` (+ the minimal mechanical edits to other `engine/tests/*.rs` needed to compile), `api/src/lib.rs`, `api/tests/*.rs`.
+- **Acceptance criteria:**
+  1. Every `v2/valid` fixture validates against the v2 schema (Rust `jsonschema`) and parses. Every `v2/invalid` fixture fails the schema, and the structural ones (`fractional-position`, `null-end`, `v1-from-field`, `unknown-field`, `color-on-junction`, `bad-version-string`) give `schema_violation` with a JSON path. `route-one-point` and `bad-color` are exempt from "never ok" (section 14 file list).
+  2. Every v1 fixture still parses (converted) and gives the same numbers as before. The AC5 v1 and v2 fixtures both match section 5 within 0.5%.
+  3. Every engine output in the suite validates against `calculation-result.v2.schema.json`.
+  4. `IssueCode` serializes to exactly the 26 strings of section 14.4 (test lists them).
+  5. `v2/engine-invalid/open-end.json` gives `pipe_open_end` with `field: "b"`. The other engine-invalid fixtures give `status: "invalid"` (exact codes arrive in P2-T3).
+  6. Health returns `schema_version: 2`. A v1 UI (`release/v1`) can still calculate against this engine (tester: run `release/v1`'s UI against this API).
+- **Tests required:** `contract.rs` extended (v2 fixtures × schema × parse, version dispatch, code list, result schema).
+
+### P2-T3: Engine direction-free solve
+- **Depends on:** P2-T2
+- **Build:** section 15. This means `orient.rs` (stages 1–3), wiring in `lib.rs` to replace the bridge, the stage-4 re-orientation, and the minimal hooks in the v1 core. Changed v1 test expectations are listed in the PR.
+- **Files:** `engine/src/orient.rs`, `engine/src/lib.rs`, `engine/src/validate.rs`, `engine/src/graph.rs`, `engine/src/flow.rs`, `engine/src/solve.rs`, `engine/src/thermal.rs` (only as needed), `engine/tests/orient.rs`, `engine/tests/direction.rs`, the existing `engine/tests/*.rs` (expectation updates only), `docs/SCHEMA.md` (only to correct section 4 tolerances or messages if needed).
+- **Acceptance criteria (P2-9):**
+  1. AC5 (`ac5-parallel-coils`, `ac5-backwards`, `ac5-bent`), AC6 and the chiller case match section 5 within 0.5%. All three AC5 variants give identical numbers (relative 1e-12).
+  2. **Swap invariance:** for every v1 and v2 valid fixture and every document in `topology.rs`, `mixing.rs` and `acceptance.rs`, results are identical (relative 1e-12) under (a) all ends swapped, (b) alternate pipes swapped, (c) reversed pipe order. Directions flip exactly where ends were swapped.
+  3. Every v1 test that expected `reverse_flow` for a pipe drawn backwards now solves, with `direction: "b_to_a"` on that pipe.
+  4. Every `engine-invalid` fixture gives exactly its code from SCHEMA.md section 6, with the object, field and related ids from section 14.4. Also tested:
+     - a pipe joining `out` to `out` directly, and through a two-pipe junction (`direction_conflict` on every pipe between them);
+     - a source stream forced backwards (`reverse_flow`);
+     - a free cross-connection between two headers with flow in each direction (directions correct, no error);
+     - a near-balanced cross-connection that needs re-orientation (stage 4).
+  5. Conservation checks from T6 criterion 4 hold for every solved case. Output validates against the v2 result schema.
+  6. 200-coil parallel system in under 1 s (debug test).
+  7. `cargo clippy -D warnings` clean.
+- **Tests required:** `orient.rs` (one test per stage-1/2/3 code with ids/fields), `direction.rs` (swap/permutation invariance harness over all fixtures and topology documents, plus criteria 1, 3 and 4).
+
+### P2-T4: Responsive layout and theme system
+- **Depends on:** none (parallel with P2-T1)
+- **Build:** sections 16.13 (theme store, switch, CSS variables, swatches with contrast test) and 16.14 (layout). Convert every hard-coded colour in the CSS files to variables. React Flow `colorMode` is wired in P2-T9; this task only exports `useTheme`.
+- **Files:** `ui/src/index.css`, `ui/src/App.css`, `ui/src/App.tsx` (toolbar: add `ThemeSwitch`), `ui/src/theme/**`, `ui/src/canvas/canvas.css`, `ui/src/results/results.css`, `ui/src/inspector/inspector.css`, `ui/src/App.test.tsx`.
+- **Acceptance criteria:**
+  - **P2-1:** at 1024×640, 1366×768 and full screen, no page scrollbars. Resizing live resizes the canvas and panels, and the drawing does not jump (tester, real browser, a v1 drawing on screen).
+  - **P2-11 (theme part):**
+    - the default follows the OS/browser setting, including a live OS switch;
+    - the System/Light/Dark switch overrides it and survives reload;
+    - every panel, button, tab, notice, node, label and overlay is readable in both modes (tester screenshots of both, committed under `docs/tasks/<card>/`).
+  - Swatch contrast test passes. `--pipe-default` is `#ffffff` in dark and `#1f1f1f` in light.
+- **Tests required:** theme store unit tests (default from a mocked `matchMedia`, override, persistence, live change); swatch contrast test; App smoke test still passes.
+
+### P2-T5: UI model: geometry, v1→v2 migration, drawing check
+- **Depends on:** P2-T1
+- **Build:**
+  - `geometry.ts`: `componentBox`, `portAnchor`, `anchorOf(doc, end)`, `normalize`, `defaultRoute`, `segments`, `locateOnRoute(route, g)` → interior / bend / end / null, `crossings(doc)`, `pointInRect`.
+  - `migrate.ts` (14.5).
+  - `checkDrawing.ts` (`parseDrawing`, 16.15).
+- **Files:** `ui/src/model/geometry.ts`, `ui/src/model/migrate.ts`, `ui/src/model/checkDrawing.ts`, and their `*.test.ts`.
+- **Acceptance criteria:**
+  1. `migrateV1(f)` deep-equals the matching `v2/valid` fixture for all six v1 valid fixtures (part of P2-10).
+  2. `normalize` and `defaultRoute` satisfy G1/G2 for a property-style table of at least 50 point pairs, including equal points and points one cell apart.
+  3. `parseDrawing` accepts every v2 valid and engine-invalid fixture unchanged. It rejects every v2 schema-invalid fixture, plus: a route not starting at its anchor, a diagonal segment, a duplicate id, a dangling end id, and a port on a junction end. Each rejection has a readable message naming the object. It accepts v1 fixtures with `migrated: true`.
+  4. `crossings` finds exactly the proper crossings in hand-built cases: a plus, a T-touch (no crossing), a shared junction (no crossing), a self-crossing pipe, and collinear overlap (none).
+- **Tests required:** unit tests for every function and criterion.
+
+### P2-T6: UI model: history, document ops, selection rules, clipboard
+- **Depends on:** P2-T5
+- **Build:** `history.ts` (16.9), `ops.ts` (`addObject`, `deleteObjects` with cascade to attached pipes, `updateParameters`, `rename`, `setColor`), `selection.ts` (click semantics and `boxSelect` fully-inside, 16.3), `clipboard.ts` (16.10). All pure. Key order as in 16.15.
+- **Files:** `ui/src/model/history.ts`, `ops.ts`, `selection.ts`, `clipboard.ts`, and their tests.
+- **Acceptance criteria:**
+  1. History: 250 commits keep the latest 200; undo × n then redo × n round-trips exactly (deep-equal); a commit after undo clears redo; coalescing merges same-key commits and stops at a different key or `endCoalesce`.
+  2. Paste (P2-2 logic): ids continue each type's sequence; parameters, name and colour are copied; the relative layout is kept; the group centre lands on the target; nothing is connected; repeated paste makes more copies. Cut deletes the components and their pipes. Junctions and pipes in the selection are not copied.
+  3. Box select: fully-inside rule for components, junctions and pipes; additive mode; empty box.
+  4. `setColor` applies to components and pipes and ignores junctions; `null` removes the key.
+  5. Every op returns a doc that passes `parseDrawing` and preserves key order.
+- **Tests required:** unit tests per criterion.
+
+### P2-T7: UI model: routing (move, nudge, segment drag)
+- **Depends on:** P2-T5
+- **Build:** `routing.ts`: `moveObjects(doc, selection, delta)` (16.4) and `dragSegment(doc, ref, offset)` (16.5).
+- **Files:** `ui/src/model/routing.ts`, `ui/src/model/routing.test.ts`.
+- **Acceptance criteria:**
+  1. After any move or segment drag, every route satisfies G1–G3 (an invariant checked in every test, plus a randomized test: 500 random moves and drags over the `ac5-bent` fixture with a fixed seed).
+  2. End follow: a moved component keeps its pipes attached and every bend except the first segment's far point. Single-segment pipes become `defaultRoute`. A pipe whose ends both move translates.
+  3. **P2-8a logic:** dragging an interior segment shifts it and stretches its neighbours. Dragging an end segment attached to a connector or junction inserts a jog and keeps the end fixed; an open end moves with the segment. Zero-length segments are removed. The pipe's `a`/`b` never change.
+  4. Nudge: 100 mixed ±1 moves of a selection with components and junctions, including at negative coordinates, move every selected object exactly by the sum (part of P2-5).
+- **Tests required:** as above.
+
+### P2-T8: UI model: pipe tool
+- **Depends on:** P2-T5
+- **Build:** `pipeTool.ts`: `classify`, `PipeDraft`, `previewRoute`, `click`, `escape` (16.6) and the split logic (16.7). It returns `{ draft, doc?, notice? }`.
+- **Files:** `ui/src/model/pipeTool.ts`, `ui/src/model/pipeTool.test.ts`.
+- **Acceptance criteria:**
+  1. **P2-6 logic:** a scripted click sequence builds the AC5 system:
+     - a supply main from boiler `out`, with bends, to C1 `in`;
+     - pipes from C2 `in` and C3 `in` that land on the supply main;
+     - a return main from C1 `out` to boiler `in`;
+     - pipes from C2 `out` and C3 `out` that land on the return main.
+
+     The resulting doc passes `parseDrawing`. It has 4 junctions with exactly 3 pipes each, every component port has exactly one pipe, and there are no open ends. This is hydraulically the AC5 fixture; its numbers are checked against the engine in P2-T12.
+  2. **P2-7 logic:** a pipe drawn across another without a click there creates no junction and leaves both pipes untouched. Ending on a pipe interior creates exactly one junction and splits that pipe into two, both with the original colour; ids follow the 16.6 order. Landing on a bend and on an open end behave as in 16.7.
+  3. **P2-8 logic:** Esc with at least one segment finishes with `b` open; Esc with no segment commits nothing; Esc with no draft returns `tool: select` (signalled to the store).
+  4. Refusals give a notice and no change: an occupied connector, a component body, the last point, doubling back, ending on the start object.
+  5. The L preview follows the 16.6 corner rule, and every committed route satisfies G1–G3.
+- **Tests required:** as above.
+
+### P2-T9: UI switch-over: editor store, canvas shell, consumers
+- **Depends on:** P2-T2, P2-T4, P2-T5, P2-T6, P2-T7, P2-T8
+- **Build:**
+  - `store.ts` exactly per 16.2, wired to the model modules.
+  - `Canvas.tsx` per 16.1:
+    - the viewport-only React Flow;
+    - `nodes.ts` adapter;
+    - `PipeLayer.tsx` drawing routes with colours, selection halos and v1-style result labels;
+    - `Notice.tsx`;
+    - `viewport.ts` (`viewportCentreGrid`);
+    - `gestures.ts` dispatcher, routing pane, node and segment pointer events and `window` keydown to the stub modules of 17 (each exporting typed no-op handlers);
+    - click selection (single/Ctrl/Shift) on nodes;
+    - `colorMode` from `useTheme`.
+  - Palette keeps v1 "add at viewport centre" via `addObject`.
+  - Consumers moved to the new store:
+    - Inspector: single selected object, or "N objects selected";
+    - JsonView: `doc`;
+    - CalculateButton and client: send `doc`;
+    - IssuesPanel and `issues.ts`;
+    - DrawingMenu: New drawing becomes `clearDrawing`.
+  - Persistence: v2 key, `parseDrawing`, `resetDocument`. v1-key fallback and files come in P2-T16.
+  - Delete `serialize.ts`, `connections.ts` and `PipeEdge.tsx` with their tests. Port or delete the tests that used the old store.
+- **Files:** `ui/src/store.ts`, `ui/src/store.test.ts`, `ui/src/canvas/**` (create all stubs of 17), `ui/src/inspector/Inspector.tsx`, `ui/src/json/JsonView.tsx`, `ui/src/results/**`, `ui/src/api/client.ts`, `ui/src/storage/**`, `ui/src/model/serialize.ts` (delete), `ui/src/model/connections.ts` (delete), the related tests, and `ui/src/App.tsx` only if wiring requires it.
+- **Acceptance criteria:**
+  1. Store tests: every document action is one history entry and clears `result`; selection and tool actions are not history entries; undo/redo restore `doc` exactly and bump `revision`; vanished ids leave the selection.
+  2. In a real browser (tester):
+     - v2 fixtures (loaded via `localStorage` `fluid.drawing.v2`) render with components, junctions and every bent route on the grid;
+     - left-click selects;
+     - middle-drag pans and wheel zooms;
+     - React Flow does not drag, connect or box-select by itself;
+     - Calculate on `ac5-bent` shows v1-equivalent numbers;
+     - colours from the fixture render;
+     - the default pipe is white in dark mode.
+  3. **P2-8c (browser storage part):** loading `ac5-bent` into storage, reloading, and reading `JSON.stringify(doc)` gives the identical string.
+  4. JSON view = `doc` and updates live.
+  5. Interim gaps are **only** drag, nudge, keyboard shortcuts, pipe drawing, placement and segment dragging (listed in the PR body: "main not owner-usable until wave 5").
+- **Tests required:** store unit tests; Canvas render test (nodes at the right px from grid; one SVG path per pipe with the route's points; colours applied); persistence tests updated (v2 key, corrupted cases).
+
+### P2-T10: Selection, move, nudge and shortcuts
+- **Depends on:** P2-T9
+- **Build:**
+  - `canvas/select/selectGestures.ts`: node drag-move via `gesture: move` with the 4 px threshold, the box selection gesture and overlay, pane-click clear, Ctrl/Shift semantics.
+  - `canvas/keyboard.ts`: the 16.12 table.
+- **Files:** `ui/src/canvas/select/selectGestures.ts`, `ui/src/canvas/select/BoxOverlay.tsx`, `ui/src/canvas/keyboard.ts`, and their tests.
+- **Acceptance criteria:**
+  - **P2-4:**
+    - Ctrl/Cmd+click adds and Shift+click removes;
+    - a box selects objects fully inside, and Ctrl/Cmd+drag adds;
+    - drag-move moves the whole selection with pipes following (16.4), as one undo step;
+    - Delete, copy and cut act on the selection.
+  - **P2-5:** in the browser, 100 consecutive mixed arrow presses at zoom 0.5, 1 and 2 on (a) a junction alone, (b) a component alone, (c) a mixed selection of components and junctions. Every press moves exactly one grid step in the pressed direction, and the page never scrolls (tester, with the JSON positions checked before and after).
+  - **P2-2/P2-3:** paste goes to the pointer's grid point, or the viewport centre when the pointer is off-canvas. Undo and redo step through add, delete, move, nudge, paste, cut and Inspector edits, and the JSON view returns exactly. Cmd works on macOS (tester on macOS, or the portability runner plus a jsdom `metaKey` test).
+  - Shortcuts do nothing while focus is in a text field; text editing keeps its native undo/copy/paste.
+  - **R4 root cause:** the 16.16 explanation is confirmed by (1) a characterization test that recomputes the v1 chain with `@xyflow/system`'s real `snapPosition` and shows a junction at c moving to c + 40 right and to c left, and (2) the tester reproducing it on `release/v1`.
+- **Tests required:** a jsdom keyboard regression test on the real `Canvas`: a junction alone, a junction at negative coordinates, and a junction mixed with components in one selection; 100 mixed presses; exact ±1 each; `preventDefault` called. Also tests for box-select and drag gestures via pointer events, shortcut routing, and the text-field guard.
+
+### P2-T11: Palette tools and pointer placement
+- **Depends on:** P2-T9
+- **Build:** the palette with five tools and highlighted state (16.11), `canvas/place/placeTool.ts` (ghost follows `pointer`; click places; Esc cancels), `GhostLayer.tsx`, and the tool-switching rules.
+- **Files:** `ui/src/canvas/Palette.tsx`, `ui/src/canvas/place/**`, and their tests.
+- **Acceptance criteria:**
+  - **P2-8b:** choosing a component makes its ghost follow the pointer on the grid; one click places it there (one undo step) and selects it; Esc places nothing.
+  - Choosing a component turns the Pipe tool off; choosing Pipe cancels a placement; Pipe stays highlighted until turned off (tester).
+  - Junction placement works the same way.
+- **Tests required:** palette state tests (tool transitions); placement test with mocked pointer → grid.
+
+### P2-T12: Pipe drawing interaction
+- **Depends on:** P2-T9 (and P2-T8 through it)
+- **Build:** `canvas/pipe/pipeGestures.ts` (pane, node and port clicks → `pipeClick(grid)`; Esc → `pipeEscape`) and `DraftLayer.tsx` (the drawn draft, the live L preview and a target highlight under the pointer). Refusals show through `Notice`.
+- **Files:** `ui/src/canvas/pipe/**`, and their tests.
+- **Acceptance criteria:**
+  - **P2-6** (tester, real browser and real engine): draw the AC5 system (boiler + three parallel coils) with clicks only, including bends, connector ends and automatic junctions; Calculate matches section 5 within 0.5%.
+  - **P2-7:** crossing without a click gives no junction and separate pipes in the JSON; ending on a pipe gives exactly one junction and a split.
+  - **P2-8:** Esc mid-draw leaves an open end; Esc with no draft turns the tool off; an occupied connector shows the message.
+- **Tests required:** gesture tests driving `pipeClick` via simulated clicks and asserting the resulting doc; DraftLayer render test of the L preview.
+
+### P2-T13: Pipe segment selection and dragging
+- **Depends on:** P2-T9 (and P2-T7 through it)
+- **Build:** transparent hit paths per segment in `PipeLayer.tsx`, the `activeSegment` highlight, and `canvas/select/segmentGestures.ts` (pointerdown on a segment selects the pipe and segment; drag → `gesture: segment` → `dragSegment` on release; Delete removes the whole pipe through `deleteSelection`).
+- **Files:** `ui/src/canvas/PipeLayer.tsx`, `ui/src/canvas/select/segmentGestures.ts`, and their tests.
+- **Acceptance criteria:**
+  - **P2-8a** (tester):
+    - every straight segment of a bent pipe can be selected (highlighted; the Inspector shows the pipe);
+    - dragging moves it sideways on the grid with neighbours following and ends staying attached;
+    - an open end moves with its segment;
+    - one undo restores the previous route exactly.
+  - Dragging a segment over other pipes or connectors never connects it (the JSON `a`/`b` are unchanged).
+- **Tests required:** pointer-event tests on hit paths (select, drag, release → one history entry); render test of the highlight.
+
+### P2-T14: Pipe rendering: crossings, open ends, flow direction
+- **Depends on:** P2-T13, P2-T3
+- **Build:**
+  - In `PipeLayer.tsx`: crossing gaps (E13) using `crossings()`; open-end caps and tooltips; arrowheads along `direction` with labels at the longest segment's midpoint, only when `result` is set.
+  - In `IssuesPanel.tsx`: a "Drawing" group listing open ends (from the doc, clickable to select). The engine's `pipe_open_end` for the same pipe is not listed twice.
+- **Files:** `ui/src/canvas/PipeLayer.tsx`, `ui/src/results/IssuesPanel.tsx`, `ui/src/results/issues.ts`, and their tests.
+- **Acceptance criteria:**
+  - **P2-7 (rendering):** every crossing without a junction shows a gap on the vertical pipe (tester screenshot); a junction shows no gap.
+  - **P2-8 (rendering):** an open end shows as an error on the canvas and in the Issues panel at once, before Calculate, until it is connected.
+  - **P2-9 (canvas):** before Calculate there are no arrows. After Calculate every pipe shows its computed direction, including pipes drawn "backwards" (draw a return pipe from coil to boiler versus from boiler to coil: same arrow). Editing removes the arrows.
+  - 500-pipe crossing detection under 50 ms (jsdom test).
+- **Tests required:** render tests for the gap, the cap and arrows with a fixed result (`v2/results/ac5.result.json`); IssuesPanel drawing-group test; performance test.
+
+### P2-T15: Inspector multi-select and colours
+- **Depends on:** P2-T9
+- **Build:**
+  - Inspector with one object: v1 fields plus a colour row (8 swatches + Default) and, for pipes, a read-only ends line ("B1 out ↔ J1" or "open") and the direction text after Calculate.
+  - With several objects: "N objects selected", a colour row applying to all components and pipes in them (one undo step), and Delete.
+  - Field edits pass `coalesceKey` and call `endCoalesce` on blur. `Details` is keyed on `id + revision` so drafts re-sync after undo.
+- **Files:** `ui/src/inspector/**`.
+- **Acceptance criteria:**
+  - **P2-11 (colours):** colours set on pipes and components are saved, survive reload and render in both themes. Default returns to the theme colour. Selection and error outlines stay visible on every swatch (tester screenshots).
+  - **P2-3 (Inspector part):** typing a new load is one undo step; undo restores the old value in the field and the JSON view.
+  - **P2-4:** the multi-select count is shown, and colour applies to all.
+  - Name `maxLength` 64 is kept (v1 rule).
+- **Tests required:** Inspector tests for single, multi and pipe views, swatch apply, coalesced undo and the revision re-sync.
+
+### P2-T16: Files and v1 drawing migration
+- **Depends on:** P2-T9
+- **Build:** `storage/fileio.ts` (save download, open + `parseDrawing` + confirm + `loadDocument`); DrawingMenu "Save to file" and "Open file…" with readable error display; persistence fallback to the `fluid.drawing.v1` key with migration (16.15), never writing it.
+- **Files:** `ui/src/storage/**`.
+- **Acceptance criteria:**
+  - **P2-8c:**
+    - a drawing with components, junctions, bent pipes, open ends and custom colours, saved to a file and opened again, gives `JSON.stringify` equality and identical grid positions;
+    - separately, browser storage plus a reload gives the same;
+    - every position in the JSON is an integer (tester and unit test).
+  - An invalid file (not JSON, schema-invalid, geometry-invalid) is refused with a readable message, and the drawing is untouched. A valid file asks for confirmation, and Cancel changes nothing.
+  - **P2-10:** with only a v1 drawing in `fluid.drawing.v1` (the AC5 drawing made in `release/v1`), the app starts with it converted, with no prompt. Calculate gives the v1 AC5 numbers. `fluid.drawing.v1` is byte-identical afterwards. Opening a v1 `.json` file converts it too.
+- **Tests required:** fileio tests (Blob content, parse errors, confirm and cancel); persistence tests (v1 fallback, v2 precedence, v1 key untouched, corrupted cases).
+
+### P2-T17: Owner guide, README, traceability (docs only)
+- **Depends on:** all above
+- **Build:** update `docs/OWNER_GUIDE.md` for Phase 2:
+  - drawing AC5 with the Pipe tool (replacing the drag-connect steps and the localStorage shortcut with Open file of `schema/examples/v2/valid/ac5-parallel-coils.json`);
+  - selection, shortcuts, undo, copy and paste;
+  - segment dragging;
+  - themes and colours;
+  - files;
+  - how v1 drawings are converted and that `release/v1` still opens them;
+  - new error codes;
+  - the Phase 2 limitations (Q-P2-2/3 defaults, no obstacle avoidance).
+
+  Also a P2-1…P2-12 traceability table (criterion → tests and tester steps), and the README quickstart.
+- **Files:** `README.md`, `docs/OWNER_GUIDE.md`.
+- **Acceptance criteria:** the tester follows the guide on a fresh clone and draws, calculates and saves AC5 with the Pipe tool; every command runs as written on macOS, Windows (PowerShell, `npm.cmd`) and Linux; the traceability table covers P2-1…P2-12.
+- **Tests required:** none automated (docs).
+
+---
+
+## 21. Traceability: Phase 2 criteria → tasks
+
+| SPEC | Automated (tasks) | Real-browser tester check |
+|---|---|---|
+| P2-1 layout | P2-T4 | P2-T4 |
+| P2-2 copy/cut/paste | P2-T6, P2-T10 | P2-T10 |
+| P2-3 undo/redo | P2-T6, P2-T9, P2-T15 | P2-T10, P2-T15 |
+| P2-4 selection | P2-T6, P2-T10 | P2-T10 |
+| P2-5 nudging | P2-T7, P2-T10 (regression incl. junctions) | P2-T10 |
+| P2-6 pipe tool AC5 | P2-T8 | P2-T12 |
+| P2-7 crossing vs junction | P2-T5, P2-T8, P2-T14 | P2-T12, P2-T14 |
+| P2-8 open ends, Esc | P2-T8, P2-T14 | P2-T12, P2-T14 |
+| P2-8a segment drag | P2-T7, P2-T13 | P2-T13 |
+| P2-8b placement | P2-T11 | P2-T11 |
+| P2-8c exact save/load | P2-T5, P2-T9, P2-T16 | P2-T9, P2-T16 |
+| P2-9 engine direction | P2-T2, P2-T3, P2-T14 | P2-T14 |
+| P2-10 v1 drawing conversion | P2-T5, P2-T2, P2-T16 | P2-T16 |
+| P2-11 themes and colours | P2-T4, P2-T15 | P2-T4, P2-T15 |
+| P2-12 tests, CI, guide | all; section 18 | P2-T17 |
