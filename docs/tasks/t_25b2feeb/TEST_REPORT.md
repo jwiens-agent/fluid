@@ -1,11 +1,11 @@
 # T6 test report (tester)
 
-Head tested: 42e2d10 (developer). No new tests were needed; the developer's 27 tests map to every handoff case. This push adds only this report.
+Round 1 re-test at head 193cf9f (developer; contains a5e5b55 via merge c464a14). Original round: 42e2d10 (developer). No new tests were needed; the developer's 27 tests map to every handoff case. This push adds only this report.
 
 ## Commands
 - `cargo fmt --all --check`: clean
 - `cargo clippy --workspace --all-targets -- -D warnings`: clean (one pre-existing manifest warning, unused dep `fluid-engine` in api, as the handoff says)
-- `cargo test --workspace`: 182 passed, 0 failed (sum of all `test result:` lines; matches the handoff)
+- `cargo test --workspace`: 196 passed, 0 failed at 193cf9f (sum of all `test result:` lines; 182 was the pre-merge snapshot)
 - `cargo test -p fluid-engine --test acceptance -- --nocapture --test-threads=1`
 - `cargo test -p fluid-engine --test mixing -- --nocapture --test-threads=1`
 
@@ -25,4 +25,7 @@ AC1-AC8 are each covered per the handoff table (AC1 case 1, AC2 case 2, AC3 case
 Clear and reproducible. Outside the card's file list the developer edited two contract.rs tests and a SCHEMA.md paragraph, which were needed because the stub went away.
 
 ## CI
-`ci` on the PR: see the verdict.
+`ci` run 46813703859 on 193cf9f, created after a5e5b55 was merged: pass (39s).
+
+## Round 1 re-check
+Changes 1-4 verified from the diff and the suite: raw-byte http comparison, 1e-7 snap (32 F, 250 F, dT 20.01 rejected both ways), >1e9 mixing case, id-order seed tie-break. Docs show 196, with 182 as the pre-merge snapshot. Stale 182 in PR body line 46 corrected to 196. No dedicated test for the seed tie-break (not required by the decision).
