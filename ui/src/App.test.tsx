@@ -23,16 +23,16 @@ describe('App', () => {
     await user.click(screen.getByRole('tab', { name: 'JSON' }));
     expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
     expect(screen.queryByText(INSPECTOR_HINT)).not.toBeInTheDocument();
-    expect(screen.queryByText('Issues panel placeholder (T12)')).not.toBeInTheDocument();
+    expect(screen.queryByText('No calculation yet. Press Calculate.')).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true');
 
     await user.click(screen.getByRole('tab', { name: 'Issues' }));
-    expect(screen.getByText('Issues panel placeholder (T12)')).toBeInTheDocument();
+    expect(screen.getByText('No calculation yet. Press Calculate.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Inspector' }));
     expect(screen.getByText(INSPECTOR_HINT)).toBeInTheDocument();
-    expect(screen.queryByText('Issues panel placeholder (T12)')).not.toBeInTheDocument();
+    expect(screen.queryByText('No calculation yet. Press Calculate.')).not.toBeInTheDocument();
   });
 
   it('renders the shell with the toolbar, canvas and Inspector panel by default', () => {
@@ -42,6 +42,6 @@ describe('App', () => {
     expect(screen.getByRole('navigation', { name: 'Palette' })).toBeInTheDocument();
     expect(screen.getByText(INSPECTOR_HINT)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Issues panel placeholder (T12)')).not.toBeInTheDocument();
+    expect(screen.queryByText('No calculation yet. Press Calculate.')).not.toBeInTheDocument();
   });
 });
