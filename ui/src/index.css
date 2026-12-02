@@ -1,69 +1,112 @@
+/* Theme variables (docs/PLAN.md 16.13). Light is the default; the theme
+   store sets <html data-theme="light|dark">. Every colour used by any CSS
+   file is defined here for both themes. */
 :root {
-  --text: #6b6375;
+  --text: #3d3a45;
   --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
+  --text-muted: #5a5a5a;
+  --bg: #ffffff;
+  --panel-bg: #f7f7f8;
+  --border: #cfcfd4;
   --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  --accent: #0066cc;
+  --accent-ring: rgba(0, 102, 204, 0.35);
+  --control-bg: #ffffff;
+  --control-border: #8a8a93;
+  --control-active-bg: #e6f0fb;
+
+  --canvas-bg: #ffffff;
+  --grid-line: #e2e2e6;
+  --node-fill: #ffffff;
+  --node-outline: #334455;
+  --node-text: #112233;
+  --fill-boiler: #fde8e0;
+  --fill-chiller: #e0eefd;
+  --fill-coil: #eef5e0;
+  --pipe-default: #1f1f1f;
+  --handle-fill: #334455;
+  --handle-ring: #ffffff;
+  --label-halo: #ffffff;
+  --overlay-bg: rgba(255, 255, 255, 0.9);
+
+  --error: #c62828;
+  --error-ring: rgba(198, 40, 40, 0.45);
+  --error-bg: #fdecea;
+  --error-text: #8a1c1c;
+  --warning: #f9a825;
+  --warning-ring: rgba(249, 168, 37, 0.5);
+  --warning-text: #8a5300;
 
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
   --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
+  font: 16px/1.4 var(--sans);
+  color-scheme: light;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
+:root[data-theme='dark'] {
+  --text: #c9ccd3;
+  --text-h: #f3f4f6;
+  --text-muted: #a3a8b3;
+  --bg: #16171d;
+  --panel-bg: #1d1e26;
+  --border: #3a3d4a;
+  --code-bg: #1f2028;
+  --accent: #5eb0ff;
+  --accent-ring: rgba(94, 176, 255, 0.45);
+  --control-bg: #262833;
+  --control-border: #6b6f80;
+  --control-active-bg: #2b3f58;
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
+  --canvas-bg: #16171d;
+  --grid-line: #2b2d38;
+  --node-fill: #22242d;
+  --node-outline: #9fb0c3;
+  --node-text: #e6e9ef;
+  --fill-boiler: #4a2a22;
+  --fill-chiller: #1f3550;
+  --fill-coil: #2f3d22;
+  --pipe-default: #ffffff;
+  --handle-fill: #9fb0c3;
+  --handle-ring: #16171d;
+  --label-halo: #16171d;
+  --overlay-bg: rgba(22, 23, 29, 0.9);
+
+  --error: #ff6b6b;
+  --error-ring: rgba(255, 107, 107, 0.5);
+  --error-bg: #3b1f22;
+  --error-text: #ffb4b4;
+  --warning: #ffc53d;
+  --warning-ring: rgba(255, 197, 61, 0.5);
+  --warning-text: #ffd36b;
+
+  color-scheme: dark;
 }
 
+html,
+body,
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
 }
 
 body {
-  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
 }
 
 h1,
@@ -74,38 +117,40 @@ h2 {
 }
 
 h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
+  font-size: 1.25rem;
+  margin: 0;
+  line-height: 1;
 }
+
 h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
+  font-size: 1rem;
   margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
 }
+
 p {
   margin: 0;
 }
 
-code,
-.counter {
+code {
   font-family: var(--mono);
-  display: inline-flex;
+  font-size: 0.9em;
+  padding: 2px 6px;
   border-radius: 4px;
   color: var(--text-h);
+  background: var(--code-bg);
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--text-h);
+  background: var(--control-bg);
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+}
+
+button:disabled {
+  opacity: 0.6;
 }
