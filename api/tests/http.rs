@@ -213,6 +213,90 @@ async fn v2_open_end_is_200_invalid_with_field_b() {
 }
 
 #[tokio::test]
+async fn v2_open_end_with_an_invalid_port_end_gives_exactly_the_two_issues() {
+    // open-end.json with only `pipes[1].a.port` removed: P2.a still names C1.
+    let mut v: serde_json::Value =
+        serde_json::from_str(&v2_fixture("engine-invalid", "open-end.json")).unwrap();
+    v["pipes"][1]["a"].as_object_mut().unwrap().remove("port");
+    let resp = send(post(v.to_string())).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_eq!(result.status, Status::Invalid);
+    assert!(result.results.is_empty());
+    let got: Vec<_> = result
+        .errors
+        .iter()
+        .map(|e| (e.code, e.object_id.as_deref(), e.field.as_deref()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (IssueCode::InvalidPort, Some("P2"), Some("a")),
+            (IssueCode::PipeOpenEnd, Some("P2"), Some("b")),
+        ]
+    );
+
+    // Control: an unknown id on that end joins nothing, so both ports it
+    // leaves free are reported as well.
+    let mut v: serde_json::Value =
+        serde_json::from_str(&v2_fixture("engine-invalid", "open-end.json")).unwrap();
+    v["pipes"][1]["a"]["id"] = "ZZ".into();
+    let resp = send(post(v.to_string())).await;
+    let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    let got: Vec<_> = result
+        .errors
+        .iter()
+        .map(|e| (e.code, e.object_id.as_deref(), e.field.as_deref()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (IssueCode::UnknownReference, Some("P2"), Some("a")),
+            (IssueCode::PipeOpenEnd, Some("P2"), Some("b")),
+            (IssueCode::PortUnconnected, Some("B1"), Some("ports.in")),
+            (IssueCode::PortUnconnected, Some("C1"), Some("ports.out")),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn v2_junction_end_with_a_port_and_an_open_end_gives_exactly_the_two_issues() {
+    let doc = serde_json::json!({
+        "version": 2,
+        "components": [
+            {"id": "B1", "type": "boiler", "position": {"x": 0, "y": 0},
+             "parameters": {"supply_temp_f": 180}},
+            {"id": "C1", "type": "coil", "position": {"x": 0, "y": 0},
+             "parameters": {"load_btu_hr": 60000, "dt_f": 20, "mode": "heating"}}
+        ],
+        "nodes": [{"id": "J1", "position": {"x": 0, "y": 0}}],
+        "pipes": [
+            {"id": "P1", "a": {"id": "B1", "port": "out"}, "b": {"id": "C1", "port": "in"},
+             "route": [{"x": 0, "y": 0}, {"x": 1, "y": 0}]},
+            {"id": "P2", "a": {"id": "C1", "port": "out"}, "b": {"id": "J1"},
+             "route": [{"x": 0, "y": 0}, {"x": 1, "y": 0}]},
+            {"id": "P3", "a": {"id": "J1", "port": "in"},
+             "route": [{"x": 0, "y": 0}, {"x": 1, "y": 0}]}
+        ]
+    });
+    let resp = send(post(doc.to_string())).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    let got: Vec<_> = result
+        .errors
+        .iter()
+        .map(|e| (e.code, e.object_id.as_deref(), e.field.as_deref()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (IssueCode::InvalidPort, Some("P3"), Some("a")),
+            (IssueCode::PipeOpenEnd, Some("P3"), Some("b")),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn v2_structural_error_is_422() {
     let resp = send(post(v2_fixture("invalid", "null-end.json"))).await;
     assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);

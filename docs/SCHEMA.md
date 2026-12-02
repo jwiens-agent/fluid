@@ -23,12 +23,13 @@ Rust (`engine/tests/contract.rs`). The TS types are in `ui/src/model/schema.ts`
 (v2, plus the result and issue types) and `ui/src/model/schemaV1.ts` (the v1
 request types). If you change one, change them all.
 
-Status of the engine: since P2-T2 the engine accepts version 2 (and converts
-version 1 on parse) and always answers with version 2. It is still an interim
-bridge: an open end gives `pipe_open_end`, otherwise end `a` is read as the
-upstream end and every pipe reports `direction: "a_to_b"`, so a v2 pipe drawn
-"backwards" is still rejected (`invalid_port`) until P2-T3 makes the solve
-direction-free. This document is the contract both tasks implement.
+Status of the engine: since P2-T3 the engine solves direction-free. It accepts
+version 2 (and converts version 1 on parse), finds the flow direction of every
+pipe (document checks, topology checks, then a mass balance on the undirected
+streams), runs the unchanged v1 numerics on the oriented system, and always
+answers with version 2. A pipe may be drawn either way round: `direction` says
+which way the water runs. The calculation stops at the first stage that finds
+an error and reports every error of that stage. One cascade is suppressed: a component port with no pipe (`port_unconnected`) or a junction with fewer than two pipes (`junction_dead_end`) is not reported when it is connected, through pipes, to a pipe with an open end, because it is usually the other side of that open end. This document is the contract.
 
 Units are US customary. The unit is part of every numeric field name: `_f`,
 `_btu_hr`, `_lb_hr`, `gpm`. Water only.

@@ -184,34 +184,95 @@ fn seed_temperature(graph: &Graph, coil: ComponentIdx) -> Option<f64> {
 
 /// Runs the outer iteration on a validated graph and builds the result.
 pub fn solve(graph: &Graph, max_iter: usize) -> CalculationResult {
-    match iterate(graph, max_iter) {
-        Ok((flows, temps)) => match build(graph, &flows, &temps) {
-            Ok((results, warnings)) => CalculationResult::ok(results, warnings),
-            Err(errors) => CalculationResult::invalid(errors, Vec::new()),
-        },
-        Err(errors) => CalculationResult::invalid(errors, Vec::new()),
+    match solve_or_reverse(graph, max_iter, None) {
+        Solved::Done(result) => result,
+        Solved::Reversed { issues, .. } => CalculationResult::invalid(issues, Vec::new()),
     }
 }
 
-fn iterate(graph: &Graph, max_iter: usize) -> Result<(FlowSolution, ThermalSolution), Vec<Issue>> {
+/// Outcome of [`solve_or_reverse`].
+pub(crate) enum Solved {
+    /// A finished result (valid or invalid).
+    Done(CalculationResult),
+    /// A pass of the iteration needed a pipe to run backwards. The direction
+    /// solve re-orients with `coil_flow`, the coil flows of that pass
+    /// (section 15.1, stage 4).
+    Reversed {
+        issues: Vec<Issue>,
+        coil_flow: Vec<f64>,
+    },
+}
+
+/// [`solve`], but a `reverse_flow` failure is handed back with the coil flows
+/// of the failing pass instead of being turned into an invalid result.
+pub(crate) fn solve_or_reverse(
+    graph: &Graph,
+    max_iter: usize,
+    warm_start: Option<&[f64]>,
+) -> Solved {
+    match iterate(graph, max_iter, warm_start) {
+        Ok((flows, temps)) => Solved::Done(match build(graph, &flows, &temps) {
+            Ok((results, warnings)) => CalculationResult::ok(results, warnings),
+            Err(errors) => CalculationResult::invalid(errors, Vec::new()),
+        }),
+        Err(Failure {
+            issues,
+            coil_flow: Some(coil_flow),
+        }) if issues.iter().any(|i| i.code == IssueCode::ReverseFlow) => {
+            Solved::Reversed { issues, coil_flow }
+        }
+        Err(failure) => Solved::Done(CalculationResult::invalid(failure.issues, Vec::new())),
+    }
+}
+
+/// Why the iteration stopped. `coil_flow` is set when the flow solve failed,
+/// and holds the coil flows it was given.
+struct Failure {
+    issues: Vec<Issue>,
+    coil_flow: Option<Vec<f64>>,
+}
+
+impl From<Vec<Issue>> for Failure {
+    fn from(issues: Vec<Issue>) -> Self {
+        Failure {
+            issues,
+            coil_flow: None,
+        }
+    }
+}
+
+fn iterate(
+    graph: &Graph,
+    max_iter: usize,
+    warm_start: Option<&[f64]>,
+) -> Result<(FlowSolution, ThermalSolution), Failure> {
     let ncomp = graph.components.len();
     let mut m = vec![0.0; ncomp];
     let mut errors = Vec::new();
-    for c in graph.coils() {
-        let Some(t0) = seed_temperature(graph, c) else {
-            return Err(internal("a coil has no upstream source"));
-        };
-        match required_flow(graph, c, t0) {
-            Ok(v) => m[c] = v,
-            Err(e) => errors.push(e),
+    if let Some(start) = warm_start {
+        // After a re-orientation the iteration continues from the coil flows
+        // the orientation was solved with, so its first pass agrees with it.
+        m.copy_from_slice(start);
+    } else {
+        for c in graph.coils() {
+            let Some(t0) = seed_temperature(graph, c) else {
+                return Err(internal("a coil has no upstream source").into());
+            };
+            match required_flow(graph, c, t0) {
+                Ok(v) => m[c] = v,
+                Err(e) => errors.push(e),
+            }
         }
     }
     if !errors.is_empty() {
-        return Err(errors);
+        return Err(errors.into());
     }
 
     for _ in 0..max_iter {
-        let flows = flow::solve_flows(graph, &m)?;
+        let flows = flow::solve_flows(graph, &m).map_err(|issues| Failure {
+            issues,
+            coil_flow: Some(m.clone()),
+        })?;
         let temps = thermal::solve_thermal(graph, &flows)?;
         let mut next = m.clone();
         let mut worst = 0.0_f64;
@@ -226,7 +287,7 @@ fn iterate(graph: &Graph, max_iter: usize) -> Result<(FlowSolution, ThermalSolut
             }
         }
         if !errors.is_empty() {
-            return Err(errors);
+            return Err(errors.into());
         }
         if worst < CONVERGENCE_TOLERANCE {
             return Ok((flows, temps));
@@ -239,7 +300,8 @@ fn iterate(graph: &Graph, max_iter: usize) -> Result<(FlowSolution, ThermalSolut
             "The calculation did not settle after {max_iter} iterations. Check for loops where \
              mixed temperatures feed back into the coil flows, and simplify the arrangement."
         ),
-    )])
+    )]
+    .into())
 }
 
 /// Result map and warnings of a successful calculation.
@@ -388,7 +450,8 @@ fn build(
         results.insert(
             pipe.id.clone(),
             ObjectResult::Pipe(PipeResult {
-                // Interim bridge (P2-T2): every pipe runs a to b. P2-T3 sets it.
+                // The directed core runs a pipe from its upstream end; `calculate`
+                // maps this back to the request's a/b ends.
                 direction: Direction::AToB,
                 mass_flow_lb_hr: m,
                 gpm: gpm(m, t)?,
