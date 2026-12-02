@@ -7,6 +7,7 @@
  * its connected ends (G3), and the whole document change is one commit: the
  * drawn pipe, any new junctions and any split pipes come back together.
  */
+import { parseDrawing } from './checkDrawing'
 import { componentBox, locateOnRoute, normalize, pointInRect, portAnchor } from './geometry'
 import type { RouteLocation } from './geometry'
 import { nextId } from './ids'
@@ -43,6 +44,17 @@ export const NOTICE_BODY = 'Click a connector, a junction, a pipe or empty grid'
 export const NOTICE_SELF = 'A pipe cannot connect an object to itself'
 export const NOTICE_LAST_POINT = 'The pipe already ends here. Click somewhere else'
 export const NOTICE_DOUBLE_BACK = 'A pipe cannot double back along itself'
+export const NOTICE_OUT_OF_RANGE = 'This pipe would go outside the drawing area'
+
+/** Schema limit for a grid coordinate (SCHEMA 1.7). */
+const LIMIT = 1_000_000
+const inRange = (g: GridPoint): boolean =>
+  Number.isInteger(g.x) && Number.isInteger(g.y) && Math.abs(g.x) <= LIMIT && Math.abs(g.y) <= LIMIT
+
+/** R-VALID: true when the candidate document survives a JSON round trip through the loader. */
+function reopens(doc: SystemDescription): boolean {
+  return parseDrawing(JSON.parse(JSON.stringify(doc))).ok
+}
 
 const same = (p: GridPoint, q: GridPoint): boolean => p.x === q.x && p.y === q.y
 const pt = (p: GridPoint): GridPoint => ({ x: p.x + 0, y: p.y + 0 })
@@ -193,6 +205,7 @@ function finish(doc: SystemDescription, draft: PipeDraft, added: GridPoint[], en
  * port, junction or pipe. Refusals return the draft unchanged and a notice.
  */
 export function click(doc: SystemDescription, draft: PipeDraft | null, g: GridPoint): PipeToolResult {
+  if (!inRange(g)) return { draft, notice: NOTICE_OUT_OF_RANGE }
   const target = classify(doc, g)
   if (target.kind === 'refused') return { draft, notice: target.notice }
 
@@ -214,6 +227,7 @@ export function click(doc: SystemDescription, draft: PipeDraft | null, g: GridPo
   }
   const doc2 = finish(doc, draft, added, target)
   if (!doc2) return { draft, notice: NOTICE_BODY }
+  if (!reopens(doc2)) return { draft, notice: NOTICE_OUT_OF_RANGE }
   return { draft: null, doc: doc2 }
 }
 
@@ -226,5 +240,6 @@ export function escape(doc: SystemDescription, draft: PipeDraft | null): PipeToo
   if (draft.points.length < 2) return { draft: null }
   const doc2 = finish(doc, draft, [], null)
   if (!doc2) return { draft: null, notice: NOTICE_BODY }
+  if (!reopens(doc2)) return { draft, notice: NOTICE_OUT_OF_RANGE }
   return { draft: null, doc: doc2 }
 }

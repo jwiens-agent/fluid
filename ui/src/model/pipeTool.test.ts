@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
-import { classify, click, escape, previewRoute } from './pipeTool'
+import { NOTICE_OUT_OF_RANGE, classify, click, escape, previewRoute } from './pipeTool'
 import type { PipeDraft, PipeToolResult } from './pipeTool'
 import type { GridPoint, SystemDescription } from './schema'
 
@@ -461,5 +461,123 @@ describe('G1 to G3 on randomized click sequences', () => {
       }
     }
     expect(commits).toBeGreaterThan(5)
+  })
+})
+
+describe('R-VALID: range gate (refuse, never repair)', () => {
+  const empty = (): SystemDescription => ({ version: 2, components: [], nodes: [], pipes: [] })
+  const roundTrips = (doc: SystemDescription) => {
+    expect(parseDrawing(JSON.parse(JSON.stringify(doc))).ok).toBe(true)
+  }
+
+  for (const [name, a, ok, bad] of [
+    ['positive', [999999, 0], [1000000, 0], [1000001, 0]],
+    ['negative', [-999999, 0], [-1000000, 0], [-1000001, 0]],
+  ] as const) {
+    it(`Esc at the ${name} boundary: control commits and reloads`, () => {
+      const d = empty()
+      const s = click(d, null, P(a[0], a[1]))
+      const m = click(d, s.draft, P(ok[0], ok[1]))
+      const r = escape(d, m.draft)
+      expect(r.doc).toBeDefined()
+      expect(r.draft).toBeNull()
+      roundTrips(r.doc!)
+    })
+    it(`Esc at the ${name} boundary: one cell out is refused at the click, draft kept, nothing committed`, () => {
+      const d = empty()
+      const s = click(d, null, P(a[0], a[1]))
+      const m = click(d, s.draft, P(bad[0], bad[1]))
+      expect(m.notice).toBe(NOTICE_OUT_OF_RANGE)
+      expect(m.draft).toEqual(s.draft)
+      expect(m.doc).toBeUndefined()
+      expect(escape(d, m.draft).doc).toBeUndefined()
+      expect(d.pipes).toEqual([])
+    })
+  }
+
+  it('Esc gate: a draft that would not reopen returns no doc, keeps the draft, sets the notice', () => {
+    const d = empty()
+    const bad: PipeDraft = { start: { kind: 'empty', point: P(0, 0) }, points: [P(0, 0), P(1000001, 0)] }
+    const before = structuredClone(bad)
+    const r = escape(d, bad)
+    expect(r.doc).toBeUndefined()
+    expect(r.draft).toEqual(before)
+    expect(r.notice).toBe(NOTICE_OUT_OF_RANGE)
+    expect(d.pipes).toEqual([])
+  })
+
+  it('click gate: a finishing click on a draft that would not reopen is refused unchanged', () => {
+    const d = empty()
+    d.nodes.push({ id: 'J1', position: P(0, 5) })
+    const bad: PipeDraft = { start: { kind: 'empty', point: P(0, 1000001) }, points: [P(0, 1000001)] }
+    const before = structuredClone(bad)
+    const r = click(d, bad, P(0, 5))
+    expect(r.doc).toBeUndefined()
+    expect(r.draft).toEqual(before)
+    expect(r.notice).toBe(NOTICE_OUT_OF_RANGE)
+    expect(d.pipes).toEqual([])
+  })
+
+  it('a fractional click is refused, with or without a draft; a whole-number click is the control', () => {
+    const d = empty()
+    expect(click(d, null, P(0.5, 0))).toEqual({ draft: null, notice: NOTICE_OUT_OF_RANGE })
+    const s = click(d, null, P(0, 0))
+    expect(s.notice).toBeUndefined()
+    const r1 = click(d, s.draft, P(0, 0.5))
+    expect(r1.draft).toEqual(s.draft)
+    expect(r1.doc).toBeUndefined()
+    expect(r1.notice).toBe(NOTICE_OUT_OF_RANGE)
+    expect(click(d, s.draft, P(Number.NaN, 0)).notice).toBe(NOTICE_OUT_OF_RANGE)
+    expect(click(d, s.draft, P(0, 3)).notice).toBeUndefined()
+  })
+
+  const boundaryPipe = (): SystemDescription => {
+    const d = empty()
+    d.nodes.push({ id: 'J1', position: P(1000000, 0) }, { id: 'J2', position: P(1000000, 10) })
+    d.pipes.push({ id: 'P1', a: { id: 'J1' }, b: { id: 'J2' }, route: [P(1000000, 0), P(1000000, 10)] })
+    return d
+  }
+  it('split control: a bend at x=999999 commits two splits that reload', () => {
+    const d = boundaryPipe()
+    roundTrips(d)
+    const { doc, notices } = play(d, [[1000000, 4], [999999, 4], [1000000, 8]])
+    expect(notices).toEqual([])
+    expect(doc.nodes).toHaveLength(4)
+    expect(doc.pipes).toHaveLength(4)
+    roundTrips(doc)
+  })
+  it('split refusal: a bend at x=1000001 is refused at the click; no junction or split appears', () => {
+    const d = boundaryPipe()
+    const before = structuredClone(d)
+    const s = click(d, null, P(1000000, 4))
+    const bad = click(d, s.draft, P(1000001, 4))
+    expect(bad.notice).toBe(NOTICE_OUT_OF_RANGE)
+    expect(bad.doc).toBeUndefined()
+    expect(bad.draft).toEqual(s.draft)
+    expect(d).toEqual(before)
+  })
+
+  const boiler = (x: number): SystemDescription => {
+    const d = empty()
+    d.components.push({ id: 'B1', type: 'boiler', position: P(x, 0), parameters: { supply_temp_f: 180 } })
+    return d
+  }
+  it('port anchor control: boiler one cell inward, landing on its out port commits and reloads', () => {
+    const d = boiler(999998) // out anchor (1000000,0)
+    roundTrips(d)
+    const { doc, notices } = play(d, [[1000000, 2], [1000000, 0]])
+    expect(notices).toEqual([])
+    expect(doc.pipes).toHaveLength(1)
+    expect(doc.pipes[0].b).toEqual({ id: 'B1', port: 'out' })
+    roundTrips(doc)
+  })
+  it('port anchor refusal: out anchor at (1000001,0) is refused, no doc', () => {
+    const d = boiler(999999) // out anchor (1000001,0)
+    roundTrips(d)
+    const s = click(d, null, P(1000000, 2))
+    const r = click(d, s.draft, P(1000001, 0))
+    expect(r.doc).toBeUndefined()
+    expect(r.draft).toEqual(s.draft)
+    expect(r.notice).toBe(NOTICE_OUT_OF_RANGE)
   })
 })

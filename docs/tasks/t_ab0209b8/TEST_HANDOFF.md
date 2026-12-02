@@ -21,8 +21,8 @@ npm test
 npm run build
 ```
 
-Expected: lint and typecheck clean, `Test Files 32 passed (32)`, `Tests 723 passed (723)` (678 existing + 35 developer + 10 tester in `pipeTool.test.ts`), build succeeds. Only the new file:
-`npx vitest run src/model/pipeTool.test.ts` gives `35 passed`.
+Expected: lint and typecheck clean, `Test Files 32 passed (32)`, `Tests 734 passed (734)` (678 existing + 46 developer in `pipeTool.test.ts` + 10 tester in `pipeTool.tester.test.ts`), build succeeds. Both pipe files:
+`npx vitest run src/model/pipeTool` gives `56 passed` (developer file alone 46).
 
 CI: confirm `ci` and `portability (windows)` are green on the exact head. `portability (macos)` is ignored (owner decision).
 
@@ -61,7 +61,7 @@ Layout used: boiler B1 at (7,11): `in` (5,11), `out` (9,11); coils C1/C2/C3 at (
 | 18 | Last point | click the same point twice | notice, draft unchanged | 4 |
 | 19 | Doubling back | draft going right, click to the left on the same row; draft going down, click above | notice "A pipe cannot double back along itself", draft unchanged | 4 |
 | 20 | Start object | C1 in … C1 out; junction loop back to its start junction | notice "A pipe cannot connect an object to itself" | 4 |
-| 21 | AC5 build | 19 scripted clicks (see the test) | 4 junctions with 3 pipes each, every port exactly one pipe, no open ends, 10 pipes, passes `parseDrawing` | 1 |
+| 21 | AC5 build | 20 scripted clicks (see the test) | 4 junctions with 3 pipes each, every port exactly one pipe, no open ends, 10 pipes, passes `parseDrawing` | 1 |
 | 22 | Randomized | 600 seeded random clicks/Esc | every committed doc reloads unchanged through `parseDrawing` (G1 to G3) | 5 |
 
 ## Edge cases worth trying yourself
@@ -70,3 +70,18 @@ Layout used: boiler B1 at (7,11): `in` (5,11), `out` (9,11); coils C1/C2/C3 at (
 - A port wins over a pipe passing through it.
 - Collinear bends clicked in a row are normalized away.
 - Input documents are never mutated.
+
+## R-VALID round (range gate)
+
+Rule: `click` refuses any point that is not a finite integer within ±1,000,000, and `click`/`escape` refuse any finish whose document would not pass `parseDrawing` after a JSON round trip. On refusal: no `doc`, draft unchanged, notice `This pipe would go outside the drawing area`. Tests are the `R-VALID: range gate` block at the end of `pipeTool.test.ts` (11 tests), each with a control and a refusal:
+
+| Case | Refusal | Control |
+|---|---|---|
+| Esc, positive boundary | (999999,0) then (1000001,0): refused at click, draft kept | end at (1000000,0): commits, reloads |
+| Esc, negative boundary | same at -1000001 | -1000000 commits |
+| Fractional click | x: 0.5 / y: 0.5 / NaN refused | whole-number click works |
+| Split | P1 at x=1000000, clicks (1000000,4),(1000001,4): refused, no junction/split | (999999,4) then (1000000,8): two splits, reloads |
+| Port anchor | boiler at (999999,0), out anchor (1000001,0): refused | boiler at (999998,0): commits, reloads |
+| Final gate (direct) | hand-built out-of-range draft on Esc and on a finishing click: no doc, draft unchanged | covered by the controls above |
+
+Expected: `npx vitest run src/model/pipeTool` gives 56 passed.

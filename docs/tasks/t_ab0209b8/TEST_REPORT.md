@@ -15,7 +15,7 @@ Developer head 5b7255b plus tester files only. Tester tests: `ui/src/model/pipeT
 | Doubling back refused, draft unchanged | PASS |
 | ID sequencing (J1..J4, P1..P4) | PASS |
 
-Commands (in ui/): `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. All clean. Full suite: 32 files, 723 tests passed (678 existing + 35 developer + 10 tester).
+Commands (in ui/): `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. All clean. Full suite: 32 files, 723 tests at that head (now 734 after the R-VALID round).
 
 Acceptance criteria: AC1-AC5 as listed in TEST_HANDOFF are all covered (AC1 by connector test and developer's 19-click build test; AC2 junction/pipe/crossing; AC3 Esc; AC4 refusals; AC5 preview). No uncovered criteria.
 
