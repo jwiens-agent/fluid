@@ -21,7 +21,7 @@ npm test
 npm run build
 ```
 
-Expected: lint and typecheck clean, `Test Files 31 passed (31)`, `Tests 713 passed (713)` (678 existing + 35 new in `pipeTool.test.ts`), build succeeds. Only the new file:
+Expected: lint and typecheck clean, `Test Files 32 passed (32)`, `Tests 723 passed (723)` (678 existing + 35 developer + 10 tester in `pipeTool.test.ts`), build succeeds. Only the new file:
 `npx vitest run src/model/pipeTool.test.ts` gives `35 passed`.
 
 CI: confirm `ci` and `portability (windows)` are green on the exact head. `portability (macos)` is ignored (owner decision).

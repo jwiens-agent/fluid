@@ -12,7 +12,7 @@ npm ci
 npm test
 ```
 
-Expected: `Test Files 31 passed (31)`, `Tests 713 passed (713)` (678 existing + 35 new). Only the new tests: `npx vitest run src/model/pipeTool.test.ts` gives 35 passed. `npm run lint`, `npm run typecheck` and `npm run build` are clean.
+Expected: `Test Files 32 passed (32)`, `Tests 723 passed (723)` (678 existing + 35 developer + 10 tester). Only the new tests: `npx vitest run src/model/pipeTool.test.ts` gives 35 passed. `npm run lint`, `npm run typecheck` and `npm run build` are clean.
 
 ## Manual checks
 
