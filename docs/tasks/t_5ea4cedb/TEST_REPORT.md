@@ -2,16 +2,16 @@
 
 Card: `t_5ea4cedb`
 PR: https://github.com/jwiens-agent/fluid/pull/5
-Developer head reviewed: `e4b2049e5c3c65c8c271f0b6eb8039815203f24c`
+Exact final head reviewed: `d2e7a4e6772b7b36ae624abb511717052a7047e1`
 
 ## Acceptance-criterion coverage
 
 | Criterion | Automated evidence | Result |
 |---|---|---|
-| AC1: valid fixtures validate in Rust and TS and parse | Existing Rust valid-fixture and round-trip tests; UI AJV `valid/*` tests | PASS — UI full suite executed; Rust prior CI green and final CI pending tester push |
-| AC2: invalid fixtures fail schemas; structural failures include paths; value fixtures parse | Existing Rust fixture/path/value tests plus new `round1_tester` strict parser regression; UI AJV `invalid/*` tests | PASS — UI full suite executed; Rust prior CI green and final CI pending tester push |
-| AC3: result fixtures and Rust-built results validate | Existing Rust result fixture/built-result tests; UI AJV `results/*` and tester result regression | PASS — UI full suite executed; Rust prior CI green and final CI pending tester push |
-| AC4: all 23 `IssueCode` strings are exact | Existing Rust code-list/schema parity tests and TS code/schema parity tests | PASS — UI full suite executed; Rust prior CI green and final CI pending tester push |
+| AC1: valid fixtures validate in Rust and TS and parse | Rust valid-fixture and round-trip tests; UI AJV `valid/*` tests | PASS — exact-head Rust CI green; UI full suite executed locally |
+| AC2: invalid fixtures fail schemas; structural failures include paths; value fixtures parse | Rust fixture/path/value tests plus independent `round1_tester` parser regression; UI AJV `invalid/*` tests | PASS — exact-head Rust CI green; UI full suite executed locally |
+| AC3: result fixtures and Rust-built results validate | Rust result fixture/built-result tests; UI AJV `results/*` and tester result regression | PASS — exact-head Rust CI green; UI full suite executed locally |
+| AC4: all 23 `IssueCode` strings are exact | Rust code-list/schema parity tests and TS code/schema parity tests | PASS — exact-head Rust CI green; UI full suite executed locally |
 | AC5: `docs/SCHEMA.md` covers every contract field and required topics | Manual comparison with both schemas: fields, units, port rules, GPM basis, 23-code table, tolerances | PASS |
 
 Uncovered acceptance criteria: **none**.
@@ -31,7 +31,7 @@ These add three Rust tests, so final documented totals are **36 Rust tests** (31
 ```text
 # Focused new Rust test
 cargo test -p fluid-engine --test round1_tester
-# not runnable in this tester container: bash: cargo: command not found (exit 127)
+# not runnable in this tester container: cargo and rustup are absent
 
 # Full UI suite
 cd ui && npm ci && npm run lint && npm run typecheck && npm test && npm run build
@@ -45,13 +45,13 @@ cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 # not runnable in this tester container: cargo and rustup are absent
 ```
 
-The missing Rust toolchain is an environment limitation, not an observed test failure. The developer's pre-tester final-head CI run `46778966665` was green for Rust and UI; this tester commit is pushed to run CI on the new exact head, and the final verdict must wait for that run.
+The missing Rust toolchain is an environment limitation, not an observed test failure. I verified the final exact head with `timeout 1200 gh pr checks https://github.com/jwiens-agent/fluid/pull/5 --watch --interval 30`: the sole `ci` check is green on `d2e7a4e6772b7b36ae624abb511717052a7047e1` (run [46780220970](https://github.com/jwiens-agent/fluid/actions/runs/46780220970)). It includes the Rust formatter, clippy, workspace tests, and UI CI checks. No check is failed, pending, or missing.
 
 ## Additional checks
 
 - Changed-file inspection found no changes to `engine/src/units.rs`, `engine/src/water.rs`, `engine/tests/water.rs`, manifests, lockfiles, or package manifests.
-- The owner-facing parser description, one-file fixture undo instruction, i64 limit, and final-head developer CI link were read and match the required round-1 changes.
+- The owner-facing parser description, one-file fixture undo instruction, i64 limit, and final-head CI link were read and match the required round-1 changes.
 
 ## Handoff clarity
 
-The handoff was accurate. Local Rust execution is impossible in this container because no `cargo`/`rustup` binary is present; GitHub CI is therefore the verification route for the new Rust regression file.
+The handoff was accurate. Local Rust execution is impossible in this container because no `cargo`/`rustup` binary is present; exact-head GitHub CI is therefore the verification route for Rust coverage. The full UI lint, typecheck, test, and build sequence was independently executed locally and passed (5 files / 37 tests).
