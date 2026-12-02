@@ -1,0 +1,85 @@
+.canvas {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-right: 1px solid #ccc;
+}
+
+.palette h2 {
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.palette button {
+  cursor: pointer;
+  padding: 0.35rem 0.75rem;
+}
+
+.component-node {
+  width: 80px;
+  height: 40px;
+  box-sizing: border-box;
+  border: 2px solid #345;
+  border-radius: 4px;
+  background: #fff;
+  color: #123;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 1.2;
+  overflow: hidden;
+}
+
+.component-node .node-type {
+  font-weight: bold;
+  text-transform: capitalize;
+}
+
+.component-node.boiler { background: #fde8e0; }
+.component-node.chiller { background: #e0eefd; }
+.component-node.coil { background: #eef5e0; }
+.component-node.selected,
+.junction-node.selected {
+  border-color: #06c;
+  box-shadow: 0 0 0 2px rgba(0, 102, 204, 0.35);
+}
+
+.junction-node {
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 2px solid #345;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.fluid-handle {
+  width: 8px;
+  height: 8px;
+  background: #345;
+  border: 1px solid #fff;
+}
+
+.junction-node .fluid-handle {
+  width: 6px;
+  height: 6px;
+}
+
+.pipe-edge-path {
+  stroke: #345;
+  stroke-width: 2;
+  fill: none;
+}
+
+.react-flow__edge.selected .pipe-edge-path {
+  stroke: #06c;
+}
