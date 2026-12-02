@@ -36,8 +36,8 @@ describe('App', () => {
   it('renders the shell with the toolbar, canvas and Inspector panel by default', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'fluid' })).toBeInTheDocument();
-    expect(screen.getByText('Canvas placeholder (T9)')).toBeInTheDocument();
-    expect(screen.getByText('Palette placeholder (T9)')).toBeInTheDocument();
+    expect(screen.getByTestId('canvas')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Palette' })).toBeInTheDocument();
     expect(screen.getByText('Inspector placeholder (T10)')).toBeInTheDocument();
     expect(screen.queryByText('JSON view placeholder (T10)')).not.toBeInTheDocument();
     expect(screen.queryByText('Issues panel placeholder (T12)')).not.toBeInTheDocument();
