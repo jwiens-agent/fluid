@@ -14,20 +14,30 @@ impl Drop for Guard {
     }
 }
 
+/// Port choice and bind are separate steps, so parallel tests can pick the same
+/// port. Serialize start-up in this process and retry with a fresh port if the
+/// child exits without announcing that it is listening.
 fn start() -> (SocketAddr, Guard) {
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = l.local_addr().unwrap();
-    drop(l);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_fluid-api"))
-        .env("FLUID_ADDR", addr.to_string())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("spawn fluid-api");
-    let stdout = child.stdout.take().unwrap();
-    let guard = Guard(child);
-    let mut line = String::new();
-    BufReader::new(stdout).read_line(&mut line).unwrap();
-    (addr, guard)
+    static START_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _serial = START_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    for _ in 0..20 {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        drop(l);
+        let mut child = Command::new(env!("CARGO_BIN_EXE_fluid-api"))
+            .env("FLUID_ADDR", addr.to_string())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("spawn fluid-api");
+        let stdout = child.stdout.take().unwrap();
+        let guard = Guard(child);
+        let mut line = String::new();
+        let n = BufReader::new(stdout).read_line(&mut line).unwrap_or(0);
+        if n > 0 && line.contains("listening") {
+            return (addr, guard);
+        }
+    }
+    panic!("fluid-api failed to start after 20 attempts");
 }
 
 fn http(addr: SocketAddr, req: String) -> (u16, Value) {

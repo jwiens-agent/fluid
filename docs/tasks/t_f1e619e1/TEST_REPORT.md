@@ -40,3 +40,28 @@ AC5 backwards, AC6 mixing, open end / direction conflict / junction dead end err
 
 ## CI
 See below / verdict.
+
+---
+
+# Round 1 re-verification (card t_145f0c24)
+
+Head under test: developer d66c247 plus tester harness fix only (test files). Toolchain: sandbox cargo 1.100.1 (matches rust-toolchain.toml; `.rt` path still absent in the tester sandbox).
+
+## Commands
+```
+cargo fmt --check                                        # clean
+cargo clippy --workspace --all-targets -- -D warnings    # clean
+cargo test --workspace --no-fail-fast  (run 3 times)     # passed 287 failed 0, all three runs
+```
+
+## Results
+- Full suite 287 passed, 0 failed, matching the handoff (281 + 6 round-1 tests), stable over 3 runs after the harness fix.
+- Reviewer reproductions have regression tests that pass: `the_recirculation_case_is_identical_under_the_reviewers_two_orders`, `random_record_orders_and_end_swaps_give_bit_identical_results` (60 seeded permutations), `a_free_reversal_does_not_leak_next_to_an_unrelated_zero_flow`, `open_end_suppression_is_scoped_to_its_connected_part`, `a_dead_end_junction_next_to_an_open_end_is_suppressed` (engine/tests/direction.rs, orient.rs), and the pipe-permutation test through the real API (`pipe_order_does_not_change_a_stage_four_solve`, my live-binary file). 
+- AC5 (all 256 swap subsets, 8151.102 lb/hr) and AC6 (J1 150.0115 F, chiller) still pass unchanged.
+- Docs/SCHEMA.md changes present in the diff; proxy zeros correctly not implemented.
+
+## Harness flake fix (tester files only, assertions unchanged)
+Maxwell reported `ac6_mixing_temperature_holds_when_drawn_backwards` failing on macOS: "failed to bind 127.0.0.1:...: Address already in use". Cause: `start()` picked a free port, dropped the listener, then spawned the server, so parallel tests in one binary could pick the same port. Fix in `api/tests/direction_live_binary_tester.rs` and `api/tests/v2_live_binary_tester.rs`: start-up is serialized with a process-wide mutex and retried up to 20 times with a fresh port if the child exits without printing its "listening" line. `live_binary_tester.rs` has a single test, so it cannot race itself.
+
+## Uncovered criteria
+None new. Still not covered: the stage-4 `not_converged` exhaustion path end-to-end (developer-noted).
