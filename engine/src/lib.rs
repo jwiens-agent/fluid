@@ -2,7 +2,8 @@
 //! tool. No HTTP, no I/O, no UI knowledge — see `docs/PLAN.md` section 1.
 //!
 //! Public API is fixed by T2 (section 2.3 of the plan) and implemented across
-//! T2–T6. Everything below is a scaffold stub.
+//! T2–T6. `parse_system` and `calculate_json` are real as of T2; `calculate`
+//! is a stub until T6.
 
 pub mod flow;
 pub mod graph;
@@ -16,26 +17,57 @@ pub mod validate;
 pub mod water;
 
 use model::SystemDescription;
-use result::{CalculationResult, Issue};
+use result::{CalculationResult, Issue, IssueCode};
 
 /// Parses a system description JSON document into a [`SystemDescription`].
 ///
-/// Structural errors (bad JSON, missing/unknown fields, unknown `type`) are
-/// reported as a single `schema_violation` [`Issue`]. Stub; implemented in T2.
-pub fn parse_system(_json: &str) -> Result<SystemDescription, Issue> {
-    unimplemented!("parse_system is implemented in T2")
+/// Structural errors (bad JSON, missing/mistyped/unknown fields, unknown
+/// `type`) are reported as a single system-level `schema_violation`
+/// [`Issue`] whose message includes the JSON path. Value problems (for
+/// example `dt_f = 0` or `version = 2`) parse successfully; validation
+/// reports them per object.
+pub fn parse_system(json: &str) -> Result<SystemDescription, Issue> {
+    let mut de = serde_json::Deserializer::from_str(json);
+    match serde_path_to_error::deserialize::<_, SystemDescription>(&mut de) {
+        Ok(desc) => Ok(desc),
+        Err(err) => {
+            let path = err.path().to_string();
+            let inner = err.into_inner();
+            let message = if inner.is_data() {
+                format!(
+                    "The system description is not valid at `{path}`: {inner}. \
+                     Fix that field and try again."
+                )
+            } else {
+                format!(
+                    "The request body is not valid JSON ({inner}). \
+                     Send a JSON system description."
+                )
+            };
+            Err(Issue::system(IssueCode::SchemaViolation, message))
+        }
+    }
 }
 
 /// Runs the full calculation on an already-parsed system description.
 ///
-/// Never panics on any parsed input. Stub; implemented in T6.
+/// Never panics on any parsed input. Stub until T6: always returns
+/// `status: invalid` with one `internal_error`.
 pub fn calculate(_desc: &SystemDescription) -> CalculationResult {
-    unimplemented!("calculate is implemented in T6")
+    CalculationResult::invalid(
+        vec![Issue::system(
+            IssueCode::InternalError,
+            "The solver is not implemented yet.",
+        )],
+        Vec::new(),
+    )
 }
 
-/// Convenience wrapper: parse then calculate in one call.
-///
-/// Stub; implemented once [`parse_system`] and [`calculate`] are real.
-pub fn calculate_json(_json: &str) -> CalculationResult {
-    unimplemented!("calculate_json is implemented in T2/T6")
+/// Convenience wrapper: parse then calculate in one call. A structural parse
+/// failure becomes an `invalid` result with the single `schema_violation`.
+pub fn calculate_json(json: &str) -> CalculationResult {
+    match parse_system(json) {
+        Ok(desc) => calculate(&desc),
+        Err(issue) => CalculationResult::invalid(vec![issue], Vec::new()),
+    }
 }

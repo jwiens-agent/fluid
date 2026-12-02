@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "components": [
+    {
+      "id": "CH1",
+      "type": "chiller",
+      "name": "Chiller 1",
+      "position": {
+        "x": 100,
+        "y": 200
+      },
+      "parameters": {
+        "supply_temp_f": 44
+      }
+    },
+    {
+      "id": "C1",
+      "type": "coil",
+      "name": "Coil 1",
+      "position": {
+        "x": 400,
+        "y": 200
+      },
+      "parameters": {
+        "load_btu_hr": 120000,
+        "dt_f": 12,
+        "mode": "cooling"
+      }
+    },
+    {
+      "id": "C2",
+      "type": "coil",
+      "name": "Coil 2",
+      "position": {
+        "x": 400,
+        "y": 280
+      },
+      "parameters": {
+        "load_btu_hr": 60000,
+        "dt_f": 10,
+        "mode": "cooling"
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "J1",
+      "position": {
+        "x": 260,
+        "y": 200
+      }
+    },
+    {
+      "id": "J2",
+      "position": {
+        "x": 260,
+        "y": 400
+      }
+    }
+  ],
+  "pipes": [
+    {
+      "id": "P1",
+      "from": {
+        "id": "CH1",
+        "port": "out"
+      },
+      "to": {
+        "id": "J1"
+      }
+    },
+    {
+      "id": "P2",
+      "from": {
+        "id": "J1"
+      },
+      "to": {
+        "id": "C1",
+        "port": "in"
+      }
+    },
+    {
+      "id": "P3",
+      "from": {
+        "id": "J1"
+      },
+      "to": {
+        "id": "C2",
+        "port": "in"
+      }
+    },
+    {
+      "id": "P4",
+      "from": {
+        "id": "C1",
+        "port": "out"
+      },
+      "to": {
+        "id": "J2"
+      }
+    },
+    {
+      "id": "P5",
+      "from": {
+        "id": "C2",
+        "port": "out"
+      },
+      "to": {
+        "id": "J2"
+      }
+    },
+    {
+      "id": "P6",
+      "from": {
+        "id": "J2"
+      },
+      "to": {
+        "id": "CH1",
+        "port": "in"
+      }
+    }
+  ]
+}

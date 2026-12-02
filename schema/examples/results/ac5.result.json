@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "status": "ok",
+  "results": {
+    "B1": {
+      "kind": "boiler",
+      "mass_flow_lb_hr": 8151.102,
+      "gpm": 16.7734,
+      "inlet_temp_f": 164.6938,
+      "outlet_temp_f": 180.0,
+      "load_btu_hr": 125000.0
+    },
+    "C1": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 2994.925,
+      "gpm": 6.163,
+      "inlet_temp_f": 180.0,
+      "outlet_temp_f": 160.0,
+      "load_btu_hr": 60000.0
+    },
+    "C2": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 2661.556,
+      "gpm": 5.477,
+      "inlet_temp_f": 180.0,
+      "outlet_temp_f": 165.0,
+      "load_btu_hr": 40000.0
+    },
+    "C3": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 2494.621,
+      "gpm": 5.1334,
+      "inlet_temp_f": 180.0,
+      "outlet_temp_f": 170.0,
+      "load_btu_hr": 25000.0
+    },
+    "J1": {
+      "kind": "junction",
+      "mass_flow_lb_hr": 8151.102,
+      "temp_f": 180.0
+    },
+    "J2": {
+      "kind": "junction",
+      "mass_flow_lb_hr": 8151.102,
+      "temp_f": 164.6938
+    },
+    "P1": {
+      "kind": "pipe",
+      "mass_flow_lb_hr": 8151.102,
+      "gpm": 16.7734,
+      "temp_f": 180.0
+    },
+    "P2": {
+      "kind": "pipe",
+      "mass_flow_lb_hr": 2994.925,
+      "gpm": 6.163,
+      "temp_f": 180.0
+    },
+    "P3": {
+      "kind": "pipe",
+      "mass_flow_lb_hr": 2661.556,
+      "gpm": 5.477,
+      "temp_f": 180.0
+    },
+    "P4": {
+      "kind": "pipe",
+      "mass_flow_lb_hr": 2494.621,
+      "gpm": 5.1334,
+      "temp_f": 180.0
+    },
+    "P5": {
+      "kind": "pipe",
+      "mass_flow_lb_hr": 2994.925,
+      "gpm": 6.1205,
+      "temp_f": 160.0
+    },
+    "P6": {
+      "kind": "pipe",
+      "mass_flow_lb_hr": 2661.556,
+      "gpm": 5.4483,
+      "temp_f": 165.0
+    },
+    "P7": {
+      "kind": "pipe",
+      "mass_flow_lb_hr": 2494.621,
+      "gpm": 5.1153,
+      "temp_f": 170.0
+    },
+    "P8": {
+      "kind": "pipe",
+      "mass_flow_lb_hr": 8151.102,
+      "gpm": 16.6838,
+      "temp_f": 164.6938
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

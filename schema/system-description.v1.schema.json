@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluid.local/schema/system-description.v1.schema.json",
+  "title": "SystemDescription (version 1)",
+  "description": "The UI-to-engine request document: a hydronic system drawn as components, junctions (nodes) and pipes. US customary units; the unit is part of every numeric field name. See docs/SCHEMA.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "components", "nodes", "pipes"],
+  "properties": {
+    "version": {
+      "description": "Schema version. Must be 1.",
+      "type": "integer",
+      "const": 1
+    },
+    "components": {
+      "description": "Boilers, chillers and coils. Each has exactly two ports, 'in' and 'out'.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/boiler" },
+          { "$ref": "#/$defs/chiller" },
+          { "$ref": "#/$defs/coil" }
+        ]
+      }
+    },
+    "nodes": {
+      "description": "Junctions where pipes converge or diverge. No ports, no parameters.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/junction" }
+    },
+    "pipes": {
+      "description": "Directed pipes. Flow runs from 'from' to 'to'.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/pipe" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "Object id. Unique across components, nodes and pipes together (the schema cannot express uniqueness across arrays; the engine reports duplicate_id).",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "name": {
+      "description": "Optional display label. Ignored by the engine.",
+      "type": "string",
+      "maxLength": 64
+    },
+    "position": {
+      "description": "Canvas position in pixels. Ignored by the engine. The UI writes multiples of 20.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      }
+    },
+    "supplyParameters": {
+      "description": "Parameters of a boiler or chiller.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["supply_temp_f"],
+      "properties": {
+        "supply_temp_f": {
+          "description": "Supply water temperature in F, within the water property range 32..250.",
+          "type": "number",
+          "minimum": 32,
+          "maximum": 250
+        }
+      }
+    },
+    "coilParameters": {
+      "description": "Parameters of a coil.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["load_btu_hr", "dt_f", "mode"],
+      "properties": {
+        "load_btu_hr": {
+          "description": "Coil load in BTU/hr. Must be greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "dt_f": {
+          "description": "Design temperature difference across the coil in F. Must be greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "mode": {
+          "description": "heating: outlet = inlet - dT. cooling: outlet = inlet + dT.",
+          "type": "string",
+          "enum": ["heating", "cooling"]
+        }
+      }
+    },
+    "boiler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "position", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "boiler" },
+        "name": { "$ref": "#/$defs/name" },
+        "position": { "$ref": "#/$defs/position" },
+        "parameters": { "$ref": "#/$defs/supplyParameters" }
+      }
+    },
+    "chiller": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "position", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "chiller" },
+        "name": { "$ref": "#/$defs/name" },
+        "position": { "$ref": "#/$defs/position" },
+        "parameters": { "$ref": "#/$defs/supplyParameters" }
+      }
+    },
+    "coil": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "position", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "coil" },
+        "name": { "$ref": "#/$defs/name" },
+        "position": { "$ref": "#/$defs/position" },
+        "parameters": { "$ref": "#/$defs/coilParameters" }
+      }
+    },
+    "junction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "position"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "position": { "$ref": "#/$defs/position" }
+      }
+    },
+    "fromEndpoint": {
+      "description": "Where a pipe starts: a component 'out' port, or a junction (no port).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "port": { "type": "string", "enum": ["out"] }
+      }
+    },
+    "toEndpoint": {
+      "description": "Where a pipe ends: a component 'in' port, or a junction (no port).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "port": { "type": "string", "enum": ["in"] }
+      }
+    },
+    "pipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "from", "to"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "from": { "$ref": "#/$defs/fromEndpoint" },
+        "to": { "$ref": "#/$defs/toEndpoint" }
+      }
+    }
+  }
+}

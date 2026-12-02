@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "status": "ok",
+  "results": {
+    "B1": {
+      "kind": "boiler",
+      "mass_flow_lb_hr": 2999.0,
+      "gpm": 6.0,
+      "inlet_temp_f": 120.0,
+      "outlet_temp_f": 100.0,
+      "load_btu_hr": -60000.0
+    },
+    "C1": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 2999.0,
+      "gpm": 6.0,
+      "inlet_temp_f": 100.0,
+      "outlet_temp_f": 120.0,
+      "load_btu_hr": 60000.0
+    },
+    "P1": {
+      "kind": "pipe",
+      "mass_flow_lb_hr": 2999.0,
+      "gpm": 6.0,
+      "temp_f": 100.0
+    },
+    "P2": {
+      "kind": "pipe",
+      "mass_flow_lb_hr": 2999.0,
+      "gpm": 6.0,
+      "temp_f": 120.0
+    }
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "mode_conflict",
+      "message": "Coil C1: this is a cooling coil but no chiller feeds it. Check the coil mode or add a chiller upstream.",
+      "object_id": "C1",
+      "field": "parameters.mode",
+      "related_ids": ["B1"]
+    },
+    {
+      "code": "source_load_reversed",
+      "message": "Boiler B1: it is removing heat (load -60000 BTU/hr). Check for a cooling coil on a boiler loop.",
+      "object_id": "B1",
+      "field": null,
+      "related_ids": []
+    }
+  ]
+}
