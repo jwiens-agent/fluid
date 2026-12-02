@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "components": [
+    {
+      "id": "B1",
+      "type": "boiler",
+      "name": "Boiler 1",
+      "position": {
+        "x": 100,
+        "y": 200
+      },
+      "parameters": {
+        "supply_temp_f": 180
+      }
+    },
+    {
+      "id": "C1",
+      "type": "coil",
+      "name": "AHU-1 HW coil",
+      "position": {
+        "x": 400,
+        "y": 200
+      },
+      "parameters": {
+        "load_btu_hr": 60000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    }
+  ],
+  "nodes": [],
+  "pipes": [
+    {
+      "id": "P1",
+      "from": {
+        "id": "B1",
+        "port": "in"
+      },
+      "to": {
+        "id": "C1",
+        "port": "in"
+      }
+    },
+    {
+      "id": "P2",
+      "from": {
+        "id": "C1",
+        "port": "out"
+      },
+      "to": {
+        "id": "B1",
+        "port": "in"
+      }
+    }
+  ]
+}
