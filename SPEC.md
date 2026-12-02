@@ -130,6 +130,12 @@ Drawing a system in v1 is slow and error-prone. The window layout does not follo
 - **Open ends** are allowed in the drawing, are saved, and show as an error on that pipe (in the canvas and the Issues panel) until connected. The engine reports them like other invalid-system errors.
 - The v1 way of making pipes (dragging from one connector to another without the tool) is removed, so there is one way to draw pipes.
 - **Moving components** keeps their pipes attached and still horizontal and vertical. The architect decides the re-routing rule.
+- **Pipe segments are selectable and draggable.** Each straight section of a pipe can be clicked to select it (it is highlighted; the Inspector shows its pipe, and Delete removes the whole pipe).
+  - Dragging a segment moves it sideways (a horizontal segment moves up or down, a vertical one left or right), snapped to the grid.
+  - The neighbouring segments stretch or shrink automatically so the pipe stays connected and every segment stays horizontal or vertical.
+  - Pipe ends on a connector or junction stay where they are; if the dragged segment touches one, a short new segment (jog) is added so the end stays attached. Open ends move with the segment.
+  - Segments that end up with zero length are removed. Dragging a segment never connects it to anything it passes over.
+  - One segment drag is one undo step.
 - Pipe bend points are saved in the drawing (UI-only, like positions; the engine ignores them).
 
 ### R6. Direction-free pipes (engine and schema)
@@ -143,7 +149,7 @@ Drawing a system in v1 is slow and error-prone. The window layout does not follo
 - **Light and dark mode.** The app follows the browser or OS setting by default. A switch at the top of the app offers System, Light and Dark; the choice is remembered across reloads.
 - Every part of the UI is readable in both modes: canvas, grid, components, pipes, connectors, labels, result and error overlays, panels and dialogs.
 - **Colours.** Each pipe and each component can be given a colour from the Inspector. With several objects selected, one colour can be applied to all of them. A "default" option returns an object to the theme default.
-- **Pipe default colour** is white in dark mode. In light mode it is a dark colour (see open question 1).
+- **Pipe default colour** is white in dark mode and near-black in light mode (owner confirmed).
 - Colours are saved in the drawing (UI-only; the engine ignores them) and survive reload.
 - Selection highlights and error outlines stay clearly visible whatever colour is chosen.
 
@@ -156,19 +162,22 @@ P2-5. Arrow keys move the selection exactly one grid step in the pressed directi
 P2-6. With the Pipe tool, the user can draw the v1 AC5 system (a boiler and three parallel coils) using only clicks: bends on empty grid, pipes ending on connectors, and junctions created automatically by landing on pipes. Calculate gives the same results as v1 AC5, within 0.5%.
 P2-7. Two pipes drawn across each other without a click at the crossing are not connected (no junction, separate in the JSON), and the crossing shows a line break. A pipe ended on another pipe creates exactly one junction and splits that pipe in two.
 P2-8. Esc during drawing leaves a pipe with an open end, shown as an error until connected. Esc with no pipe in progress turns the Pipe tool off.
+P2-8a. Any straight pipe segment can be selected and dragged sideways on the grid. Adjacent segments update so the pipe stays connected and horizontal/vertical, connector and junction ends stay attached, and undo restores the previous route.
 P2-9. The engine finds flow direction with no drawn direction: the v1 engine acceptance and topology tests pass with direction-free pipes, including pipes drawn "backwards". Indeterminate or contradictory arrangements produce per-object errors. The canvas shows each pipe's computed direction after Calculate.
 P2-10. A drawing saved by v1 loads, converts automatically and calculates the same results.
 P2-11. The theme follows the browser setting by default, the manual switch overrides it and is remembered, and all UI elements are readable in both modes. Pipes default to white in dark mode. Colours set on pipes and components are saved and survive reload.
-P2-12. Unit tests cover the new store operations (selection, clipboard, undo/redo, pipe tool geometry, junction splitting, migration) and the engine direction solve. Real-browser checks by the tester cover P2-1 to P2-8 and P2-11. CI (Linux `ci` and macOS/Windows `portability`) is green. The owner guide is updated.
+P2-12. Unit tests cover the new store operations (selection, clipboard, undo/redo, pipe tool geometry, segment dragging, junction splitting, migration) and the engine direction solve. Real-browser checks by the tester cover P2-1 to P2-8a and P2-11. CI (Linux `ci` and macOS/Windows `portability`) is green. The owner guide is updated.
 
 ## Constraints
 - All v1 constraints apply. The UI still has no calculation logic beyond display formatting: flow direction comes from the engine.
 - No new heavy dependencies without the architect's justification in the plan.
 
 ## Out of scope for Phase 2
-Dragging or editing the bend points of an existing pipe (delete and redraw instead), pipe labels, diagonal pipes, copying pipes and junctions, a system clipboard shared with other apps, undo history across reloads, and everything listed as out of scope for v1.
+Dragging individual bend points (segments are dragged instead, see R5), pipe labels, diagonal pipes, copying pipes and junctions, a system clipboard shared with other apps, undo history across reloads, and everything listed as out of scope for v1.
 
 ## Open questions (Phase 2)
-1. Pipe default colour in **light** mode: the spec assumes near-black, since white would be invisible. Owner to confirm.
-2. Moving or editing existing pipe routes is out of scope above; the owner may want it in a later phase.
+None. Resolved with the owner: pipes default to near-black in light mode; pipe routes are edited by dragging individual straight segments.
+
+## Release note
+The complete v1 is preserved on branch `release/v1` (commit 5c64a26) before any Phase 2 change lands on main.
 
