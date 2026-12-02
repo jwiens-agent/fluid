@@ -44,4 +44,10 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
     expect(screen.queryByText('No calculation yet. Press Calculate.')).not.toBeInTheDocument();
   });
+
+  it('has a System / Light / Dark theme switch in the toolbar', () => {
+    render(<App />);
+    const group = screen.getByRole('group', { name: 'Theme' });
+    expect(group.textContent).toBe('SystemLightDark');
+  });
 });

@@ -1,7 +1,15 @@
 .canvas {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   position: relative;
+  background: var(--canvas-bg);
+}
+
+.canvas .react-flow {
+  --xy-background-color: var(--canvas-bg);
+  --xy-background-pattern-color: var(--grid-line);
+  background: var(--canvas-bg);
 }
 
 .palette {
@@ -9,7 +17,12 @@
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.5rem;
-  border-right: 1px solid #ccc;
+  flex: 0 0 112px;
+  width: 112px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--panel-bg);
 }
 
 .palette h2 {
@@ -26,10 +39,10 @@
   width: 80px;
   height: 40px;
   box-sizing: border-box;
-  border: 2px solid #345;
+  border: 2px solid var(--node-outline);
   border-radius: 4px;
-  background: #fff;
-  color: #123;
+  background: var(--node-fill);
+  color: var(--node-text);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -44,29 +57,29 @@
   text-transform: capitalize;
 }
 
-.component-node.boiler { background: #fde8e0; }
-.component-node.chiller { background: #e0eefd; }
-.component-node.coil { background: #eef5e0; }
+.component-node.boiler { background: var(--fill-boiler); }
+.component-node.chiller { background: var(--fill-chiller); }
+.component-node.coil { background: var(--fill-coil); }
 .component-node.selected,
 .junction-node.selected {
-  border-color: #06c;
-  box-shadow: 0 0 0 2px rgba(0, 102, 204, 0.35);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-ring);
 }
 
 .junction-node {
   width: 20px;
   height: 20px;
   box-sizing: border-box;
-  border: 2px solid #345;
+  border: 2px solid var(--node-outline);
   border-radius: 50%;
-  background: #fff;
+  background: var(--node-fill);
 }
 
 .fluid-handle {
   width: 8px;
   height: 8px;
-  background: #345;
-  border: 1px solid #fff;
+  background: var(--handle-fill);
+  border: 1px solid var(--handle-ring);
 }
 
 .junction-node .fluid-handle {
@@ -75,13 +88,13 @@
 }
 
 .pipe-edge-path {
-  stroke: #345;
+  stroke: var(--pipe-default);
   stroke-width: 2;
   fill: none;
 }
 
 .react-flow__edge.selected .pipe-edge-path {
-  stroke: #06c;
+  stroke: var(--accent);
 }
 
 /* Results / issue overlays (T12). The overlay sits outside the node box so
@@ -98,8 +111,8 @@
   white-space: nowrap;
   font-size: 10px;
   line-height: 1.2;
-  background: rgba(255, 255, 255, 0.9);
-  color: #123;
+  background: var(--overlay-bg);
+  color: var(--node-text);
   padding: 1px 3px;
   border-radius: 2px;
   pointer-events: none;
@@ -109,49 +122,17 @@
 .junction-result { margin-top: 4px; }
 
 .component-node.has-error,
-.junction-node.has-error { border-color: #c62828; box-shadow: 0 0 0 2px rgba(198, 40, 40, 0.45); }
+.junction-node.has-error { border-color: var(--error); box-shadow: 0 0 0 2px var(--error-ring); }
 .component-node.has-warning,
-.junction-node.has-warning { border-color: #f9a825; box-shadow: 0 0 0 2px rgba(249, 168, 37, 0.5); }
+.junction-node.has-warning { border-color: var(--warning); box-shadow: 0 0 0 2px var(--warning-ring); }
 
-.react-flow__edge .pipe-edge-path.has-error { stroke: #c62828; stroke-width: 3; }
-.react-flow__edge .pipe-edge-path.has-warning { stroke: #f9a825; stroke-width: 3; }
-
-/* Results / issue overlays (T12). The overlay sits outside the node box so
-   node size and handle positions are unchanged. */
-.node-result {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-top: 2px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  white-space: nowrap;
-  font-size: 10px;
-  line-height: 1.2;
-  background: rgba(255, 255, 255, 0.9);
-  color: #123;
-  padding: 1px 3px;
-  border-radius: 2px;
-  pointer-events: none;
-  font-variant-numeric: tabular-nums;
-}
-
-.junction-result { margin-top: 4px; }
-
-.component-node.has-error,
-.junction-node.has-error { border-color: #c62828; box-shadow: 0 0 0 2px rgba(198, 40, 40, 0.45); }
-.component-node.has-warning,
-.junction-node.has-warning { border-color: #f9a825; box-shadow: 0 0 0 2px rgba(249, 168, 37, 0.5); }
-
-.react-flow__edge .pipe-edge-path.has-error { stroke: #c62828; stroke-width: 3; }
-.react-flow__edge .pipe-edge-path.has-warning { stroke: #f9a825; stroke-width: 3; }
+.react-flow__edge .pipe-edge-path.has-error { stroke: var(--error); stroke-width: 3; }
+.react-flow__edge .pipe-edge-path.has-warning { stroke: var(--warning); stroke-width: 3; }
 
 .pipe-label {
   font-size: 10px;
-  fill: #123;
-  stroke: #fff;
+  fill: var(--node-text);
+  stroke: var(--label-halo);
   stroke-width: 3px;
   paint-order: stroke;
   pointer-events: none;

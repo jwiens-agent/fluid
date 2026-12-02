@@ -1,18 +1,18 @@
-.calc-status { font-size: 0.85rem; color: #345; }
+.calc-status { font-size: 0.85rem; color: var(--text); }
 .calculate-button { padding: 0.3rem 0.9rem; cursor: pointer; }
 .calculate-button:disabled { cursor: not-allowed; }
 
 .engine-banner {
-  background: #fdecea;
-  color: #8a1c1c;
-  border: 1px solid #c62828;
+  background: var(--error-bg);
+  color: var(--error-text);
+  border: 1px solid var(--error);
   border-radius: 4px;
   padding: 0.3rem 0.6rem;
   font-size: 0.85rem;
 }
 
 .issues-panel { padding: 0.25rem 0; }
-.issues-empty { color: #666; font-style: italic; padding: 0.75rem; }
+.issues-empty { color: var(--text-muted); font-style: italic; padding: 0.75rem; }
 .issues-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .issue-button {
   display: block;
@@ -21,26 +21,26 @@
   font: inherit;
   font-size: 0.85rem;
   padding: 0.4rem 0.5rem;
-  border: 1px solid #ccc;
+  border: 1px solid var(--border);
   border-left-width: 4px;
   border-radius: 3px;
-  background: #fff;
+  background: var(--control-bg);
   color: inherit;
   cursor: pointer;
   box-sizing: border-box;
 }
 .issue-button.static { cursor: default; }
-.issue.error .issue-button { border-left-color: #c62828; }
-.issue.warning .issue-button { border-left-color: #f9a825; }
+.issue.error .issue-button { border-left-color: var(--error); }
+.issue.warning .issue-button { border-left-color: var(--warning); }
 .issue-badge { font-size: 0.7rem; font-weight: bold; text-transform: uppercase; }
-.issue-badge.error { color: #c62828; }
-.issue-badge.warning { color: #b26a00; }
+.issue-badge.error { color: var(--error); }
+.issue-badge.warning { color: var(--warning-text); }
 
 .object-results h3, .object-issues h3 { margin: 0.25rem 0; font-size: 0.9rem; }
 .object-results dl { margin: 0; }
 .object-results-row { display: flex; justify-content: space-between; font-size: 0.85rem; gap: 0.5rem; }
-.object-results dt { color: #555; }
+.object-results dt { color: var(--text-muted); }
 .object-results dd { margin: 0; font-variant-numeric: tabular-nums; }
 .object-issues ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.85rem; }
-.object-issues li.error { border-left: 4px solid #c62828; padding-left: 0.4rem; }
-.object-issues li.warning { border-left: 4px solid #f9a825; padding-left: 0.4rem; }
+.object-issues li.error { border-left: 4px solid var(--error); padding-left: 0.4rem; }
+.object-issues li.warning { border-left: 4px solid var(--warning); padding-left: 0.4rem; }

@@ -5,7 +5,7 @@
  * placeholder from every UI module listed in `docs/PLAN.md` section 7;
  * later tasks wire real behaviour into these same files.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import './App.css';
 import { Canvas } from './canvas/Canvas';
 import { Palette } from './canvas/Palette';
@@ -15,6 +15,8 @@ import { Inspector } from './inspector/Inspector';
 import { JsonView } from './json/JsonView';
 import { CalculateButton } from './results/CalculateButton';
 import { IssuesPanel } from './results/IssuesPanel';
+import { ThemeSwitch } from './theme/ThemeSwitch';
+import { initTheme } from './theme/theme';
 
 type SideTab = 'inspector' | 'json' | 'issues';
 
@@ -26,6 +28,7 @@ const SIDE_TABS: { id: SideTab; label: string }[] = [
 
 function App() {
   usePersistence();
+  useEffect(() => initTheme(), []);
   const [tab, setTab] = useState<SideTab>('inspector');
 
   return (
@@ -34,6 +37,7 @@ function App() {
         <h1>fluid</h1>
         <CalculateButton />
         <DrawingMenu />
+        <ThemeSwitch />
       </header>
       <main className="workspace">
         <Palette />
