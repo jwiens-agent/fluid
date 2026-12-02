@@ -3,8 +3,9 @@
 use std::fs;
 use std::path::Path;
 
+use fluid_engine::calculate_json;
+use fluid_engine::model::v1::parse_system;
 use fluid_engine::result::{IssueCode, Status};
-use fluid_engine::{calculate_json, parse_system};
 use jsonschema::Validator;
 use serde_json::{Value, json};
 

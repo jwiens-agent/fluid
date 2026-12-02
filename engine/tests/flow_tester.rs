@@ -1,7 +1,7 @@
 //! Tester-added checks for T5: tolerance boundary and order invariance.
 
 use fluid_engine::flow::solve_flows;
-use fluid_engine::parse_system;
+use fluid_engine::model::v1::parse_system;
 use fluid_engine::result::IssueCode;
 use fluid_engine::validate::validate;
 use serde_json::json;

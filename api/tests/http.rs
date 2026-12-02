@@ -71,7 +71,7 @@ async fn health_returns_json_with_versions() {
 
     let v: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
     assert_eq!(v["status"], "ok");
-    assert_eq!(v["schema_version"], 1);
+    assert_eq!(v["schema_version"], 2);
     assert_eq!(v["engine_version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(v.as_object().unwrap().len(), 3);
 }
@@ -147,15 +147,77 @@ async fn empty_and_non_utf8_bodies_are_422() {
 
 #[tokio::test]
 async fn domain_errors_are_200_invalid() {
+    // Version 3 parses (a value error), so it is a 200 `invalid`, not a 422.
     let text = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../schema/examples/invalid/bad-version.json"),
+            .join("../schema/examples/v2/valid/single-loop.json"),
     )
-    .unwrap();
+    .unwrap()
+    .replacen("\"version\": 2", "\"version\": 3", 1);
+    assert!(text.contains("\"version\": 3"));
     let resp = send(post(text)).await;
     assert_eq!(resp.status(), StatusCode::OK);
     let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
     assert_eq!(result.status, Status::Invalid);
+    assert_eq!(result.errors[0].code, IssueCode::UnsupportedVersion);
+}
+
+fn v2_fixture(dir: &str, name: &str) -> String {
+    std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../schema/examples/v2")
+            .join(dir)
+            .join(name),
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn v2_request_is_accepted_and_the_result_is_version_2_with_directions() {
+    let text = v2_fixture("valid", "ac5-parallel-coils.json");
+    let resp = send(post(text.clone())).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let got = body_bytes(resp).await;
+    assert_eq!(
+        got,
+        serde_json::to_vec(&fluid_engine::calculate_json(&text)).unwrap()
+    );
+    let v: serde_json::Value = serde_json::from_slice(&got).unwrap();
+    assert_eq!(v["version"], 2);
+    assert_eq!(v["status"], "ok");
+    assert_eq!(v["results"]["P1"]["direction"], "a_to_b");
+}
+
+#[tokio::test]
+async fn v1_request_still_works_and_the_result_is_version_2() {
+    let text = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../schema/examples/valid/ac5-parallel-coils.json"),
+    )
+    .unwrap();
+    let resp = send(post(text)).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_eq!(v["version"], 2);
+    assert_eq!(v["status"], "ok");
+}
+
+#[tokio::test]
+async fn v2_open_end_is_200_invalid_with_field_b() {
+    let resp = send(post(v2_fixture("engine-invalid", "open-end.json"))).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_eq!(result.status, Status::Invalid);
+    assert_eq!(result.errors[0].code, IssueCode::PipeOpenEnd);
+    assert_eq!(result.errors[0].field.as_deref(), Some("b"));
+}
+
+#[tokio::test]
+async fn v2_structural_error_is_422() {
+    let resp = send(post(v2_fixture("invalid", "null-end.json"))).await;
+    assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_single_schema_violation(&result);
 }
 
 #[tokio::test]

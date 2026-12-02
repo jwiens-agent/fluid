@@ -66,7 +66,7 @@ curl http://localhost:5173/api/v1/health
 curl.exe http://localhost:5173/api/v1/health
 ```
 
-Expected: `{"status":"ok","engine_version":"0.1.0","schema_version":1}`. Then open
+Expected: `{"status":"ok","engine_version":"0.1.0","schema_version":2}`. Then open
 <http://localhost:5173>. The first `cargo run` compiles the
 dependencies and takes a few minutes. The first calculation to try is the
 boiler with three parallel coils in section 4 of the owner guide.

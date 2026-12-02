@@ -6,8 +6,8 @@ use std::path::Path;
 
 use fluid_engine::flow::{FlowSolution, solve_flows};
 use fluid_engine::graph::Graph;
-use fluid_engine::model::SystemDescription;
-use fluid_engine::parse_system;
+use fluid_engine::model::v1::SystemDescription;
+use fluid_engine::model::v1::parse_system;
 use fluid_engine::result::{Issue, IssueCode};
 use fluid_engine::validate::validate;
 use serde_json::{Value, json};

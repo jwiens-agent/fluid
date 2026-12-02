@@ -18,7 +18,7 @@ use fluid_engine::result::{CalculationResult, Issue, IssueCode};
 pub const MAX_BODY_BYTES: usize = 1024 * 1024;
 
 /// Version of the response schema reported by the health route.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Builds the application router.
 pub fn app() -> Router {

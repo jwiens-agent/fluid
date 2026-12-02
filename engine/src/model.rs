@@ -1,10 +1,11 @@
-//! Serde model of the `SystemDescription` request document (section 2.1 of
-//! `docs/PLAN.md`, documented in `docs/SCHEMA.md`).
+//! Serde model of the `SystemDescription` request document, version 2
+//! (`docs/PLAN.md` section 14.1, documented in `docs/SCHEMA.md`), plus
+//! [`v1`], the version 1 types the core solver still consumes.
 //!
 //! Parsing is *structural* only: a document with a missing field, an unknown
 //! field or an unknown component `type` fails to deserialize. Value problems
-//! (out-of-range numbers, bad references, bad ports, bad topology) parse fine
-//! and are reported per object by validation (T4).
+//! (out-of-range numbers, bad references, bad ports, open ends, bad topology)
+//! parse fine and are reported per object by validation.
 //!
 //! `deny_unknown_fields` does not combine with `#[serde(flatten)]`, so the
 //! component kind uses internal tagging (`#[serde(tag = "type")]`) with one
@@ -15,34 +16,38 @@ use std::fmt;
 use serde::de::{self, Deserializer, Visitor};
 use serde::{Deserialize, Serialize};
 
-/// The only schema version this engine understands.
-pub const SCHEMA_VERSION: i64 = 1;
+/// The newest schema version this engine understands. Version 1 is also
+/// accepted (converted on parse).
+pub const SCHEMA_VERSION: i64 = 2;
 
-/// A parsed, versioned system description: the engine's only input.
+/// A parsed, versioned system description (version 2): the engine's input.
+/// A version-1 document is converted to this type on parse.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct SystemDescription {
-    /// Schema version. Anything other than [`SCHEMA_VERSION`] is reported as
+    /// Schema version. Anything other than 1 or 2 is reported as
     /// `unsupported_version` by validation, not by parsing. Any JSON number
-    /// with an integral value that fits in `i64` is accepted (`1.0` is 1).
-    #[serde(deserialize_with = "de_version")]
+    /// with an integral value that fits in `i64` is accepted (`2.0` is 2).
+    #[serde(deserialize_with = "de_integral")]
     pub version: i64,
     /// Boilers, chillers and coils.
     pub components: Vec<Component>,
     /// Junctions where pipes converge or diverge.
     pub nodes: Vec<Junction>,
-    /// Directed pipes.
+    /// Undirected pipes.
     pub pipes: Vec<Pipe>,
 }
 
-/// Canvas position in pixels. Ignored by the engine.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// A point in integer grid units (1 unit = 20 px). Ignored by the engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, remote = "Self")]
-pub struct Position {
-    /// Horizontal canvas position.
-    pub x: f64,
-    /// Vertical canvas position.
-    pub y: f64,
+pub struct GridPoint {
+    /// Grid units to the right.
+    #[serde(deserialize_with = "de_integral")]
+    pub x: i64,
+    /// Grid units downwards.
+    #[serde(deserialize_with = "de_integral")]
+    pub y: i64,
 }
 
 /// A boiler, chiller or coil. The JSON `type` field selects the variant.
@@ -70,13 +75,20 @@ pub struct SourceComponent {
         deserialize_with = "de_present"
     )]
     pub name: Option<String>,
-    /// Canvas position. Ignored by the engine.
-    pub position: Position,
+    /// Optional `#rrggbb` colour. Ignored by the engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub color: Option<String>,
+    /// Centre of the component box in grid units. Ignored by the engine.
+    pub position: GridPoint,
     /// Supply temperature.
     pub parameters: SourceParameters,
 }
 
-/// Parameters of a boiler or chiller.
+/// Parameters of a boiler or chiller (shared by v1 and v2).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct SourceParameters {
@@ -97,13 +109,20 @@ pub struct CoilComponent {
         deserialize_with = "de_present"
     )]
     pub name: Option<String>,
-    /// Canvas position. Ignored by the engine.
-    pub position: Position,
+    /// Optional `#rrggbb` colour. Ignored by the engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub color: Option<String>,
+    /// Centre of the component box in grid units. Ignored by the engine.
+    pub position: GridPoint,
     /// Load, design dT and mode.
     pub parameters: CoilParameters,
 }
 
-/// Parameters of a coil.
+/// Parameters of a coil (shared by v1 and v2).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct CoilParameters {
@@ -125,7 +144,7 @@ pub enum CoilMode {
     Cooling,
 }
 
-/// A junction (pipe node): no ports, no parameters.
+/// A junction (pipe node): no ports, no parameters, no colour.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct Junction {
@@ -138,11 +157,12 @@ pub struct Junction {
         deserialize_with = "de_present"
     )]
     pub name: Option<String>,
-    /// Canvas position. Ignored by the engine.
-    pub position: Position,
+    /// The junction's grid point. Ignored by the engine.
+    pub position: GridPoint,
 }
 
-/// A directed pipe. Flow runs from `from` to `to`.
+/// An undirected pipe. Its ends `a` and `b` have no flow meaning; an omitted
+/// end is an open end.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct Pipe {
@@ -155,16 +175,35 @@ pub struct Pipe {
         deserialize_with = "de_present"
     )]
     pub name: Option<String>,
-    /// Upstream end: a component `out` port or a junction.
-    pub from: Endpoint,
-    /// Downstream end: a component `in` port or a junction.
-    pub to: Endpoint,
+    /// Optional `#rrggbb` colour. Ignored by the engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub color: Option<String>,
+    /// One end, or `None` for an open end.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub a: Option<PipeEnd>,
+    /// The other end, or `None` for an open end.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub b: Option<PipeEnd>,
+    /// Grid points from end `a` to end `b`. Ignored by the engine.
+    pub route: Vec<GridPoint>,
 }
 
-/// One end of a pipe.
+/// One end of a pipe (shared by v1 `from`/`to` and v2 `a`/`b`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, remote = "Self")]
-pub struct Endpoint {
+pub struct PipeEnd {
     /// Id of the component or junction.
     pub id: String,
     /// Port on a component; absent on a junction.
@@ -256,14 +295,14 @@ macro_rules! object_only {
 
 object_only!(
     SystemDescription,
-    Position,
+    GridPoint,
     SourceComponent,
     SourceParameters,
     CoilComponent,
     CoilParameters,
     Junction,
     Pipe,
-    Endpoint,
+    PipeEnd,
 );
 
 /// An optional field may be omitted, but an explicit `null` is an error.
@@ -275,9 +314,9 @@ where
     T::deserialize(d).map(Some)
 }
 
-/// `version`: any JSON number with an integral value that fits in `i64`
+/// `version` and grid coordinates: any JSON number with an integral value that fits in `i64`
 /// (`1.0` is `1`). Fractions, strings and out-of-range values are errors.
-fn de_version<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
+pub(crate) fn de_integral<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
     struct V;
     impl Visitor<'_> for V {
         type Value = i64;
@@ -353,3 +392,217 @@ string_enum_deserialize!(
     "a coil mode string (\"heating\" or \"cooling\")",
     [("heating", Heating), ("cooling", Cooling)]
 );
+
+/// Version 1 types: the directed form the core solver consumes, plus the
+/// conversion to version 2 (`docs/PLAN.md` section 14.3).
+pub mod v1 {
+    use super::*;
+
+    pub use super::{CoilMode, CoilParameters, Port, SourceParameters};
+
+    /// One end of a v1 pipe (same shape as a v2 [`PipeEnd`]).
+    pub type Endpoint = PipeEnd;
+
+    /// The only v1 schema version.
+    pub const SCHEMA_VERSION: i64 = 1;
+
+    /// Parses a version-1 document with the v1 types only (no conversion and
+    /// no version dispatch). Errors are reported as in
+    /// [`crate::parse_system`].
+    pub fn parse_system(json: &str) -> Result<SystemDescription, crate::result::Issue> {
+        crate::parse_doc(json)
+    }
+
+    /// A parsed v1 system description. Pipes are directed.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(deny_unknown_fields, remote = "Self")]
+    pub struct SystemDescription {
+        /// Schema version (1 for a real v1 document).
+        #[serde(deserialize_with = "de_integral")]
+        pub version: i64,
+        /// Boilers, chillers and coils.
+        pub components: Vec<Component>,
+        /// Junctions where pipes converge or diverge.
+        pub nodes: Vec<Junction>,
+        /// Directed pipes.
+        pub pipes: Vec<Pipe>,
+    }
+
+    /// Canvas position in pixels. Ignored by the engine.
+    #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+    #[serde(deny_unknown_fields, remote = "Self")]
+    pub struct Position {
+        /// Horizontal canvas position.
+        pub x: f64,
+        /// Vertical canvas position.
+        pub y: f64,
+    }
+
+    /// A boiler, chiller or coil. The JSON `type` field selects the variant.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(tag = "type", rename_all = "snake_case")]
+    pub enum Component {
+        /// Heat source with a fixed supply temperature.
+        Boiler(SourceComponent),
+        /// Cooling source with a fixed supply temperature.
+        Chiller(SourceComponent),
+        /// Heating or cooling coil; fixes its own mass flow.
+        Coil(CoilComponent),
+    }
+
+    /// Fields of a boiler or chiller.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(deny_unknown_fields, remote = "Self")]
+    pub struct SourceComponent {
+        /// Unique object id.
+        pub id: String,
+        /// Optional display label. Ignored by the engine.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "de_present"
+        )]
+        pub name: Option<String>,
+        /// Canvas position. Ignored by the engine.
+        pub position: Position,
+        /// Supply temperature.
+        pub parameters: SourceParameters,
+    }
+
+    /// Fields of a coil.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(deny_unknown_fields, remote = "Self")]
+    pub struct CoilComponent {
+        /// Unique object id.
+        pub id: String,
+        /// Optional display label. Ignored by the engine.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "de_present"
+        )]
+        pub name: Option<String>,
+        /// Canvas position. Ignored by the engine.
+        pub position: Position,
+        /// Load, design dT and mode.
+        pub parameters: CoilParameters,
+    }
+
+    /// A junction (pipe node): no ports, no parameters.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(deny_unknown_fields, remote = "Self")]
+    pub struct Junction {
+        /// Unique object id.
+        pub id: String,
+        /// Optional display label. Ignored by the engine.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "de_present"
+        )]
+        pub name: Option<String>,
+        /// Canvas position. Ignored by the engine.
+        pub position: Position,
+    }
+
+    /// A directed pipe. Flow runs from `from` to `to`.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(deny_unknown_fields, remote = "Self")]
+    pub struct Pipe {
+        /// Unique object id.
+        pub id: String,
+        /// Optional display label. Ignored by the engine.
+        #[serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            deserialize_with = "de_present"
+        )]
+        pub name: Option<String>,
+        /// Upstream end: a component `out` port or a junction.
+        pub from: Endpoint,
+        /// Downstream end: a component `in` port or a junction.
+        pub to: Endpoint,
+    }
+
+    impl Component {
+        /// The component's id.
+        pub fn id(&self) -> &str {
+            match self {
+                Component::Boiler(c) | Component::Chiller(c) => &c.id,
+                Component::Coil(c) => &c.id,
+            }
+        }
+    }
+
+    object_only!(
+        SystemDescription,
+        Position,
+        SourceComponent,
+        CoilComponent,
+        Junction,
+        Pipe,
+    );
+
+    impl From<SystemDescription> for super::SystemDescription {
+        /// Converts on parse (E5): `from` becomes `a`, `to` becomes `b`, and
+        /// the pixel geometry is dropped (positions become the grid origin
+        /// and routes are empty, because the engine ignores geometry).
+        fn from(d: SystemDescription) -> Self {
+            let origin = GridPoint { x: 0, y: 0 };
+            let components = d
+                .components
+                .into_iter()
+                .map(|c| match c {
+                    Component::Boiler(s) => super::Component::Boiler(super::SourceComponent {
+                        id: s.id,
+                        name: s.name,
+                        color: None,
+                        position: origin,
+                        parameters: s.parameters,
+                    }),
+                    Component::Chiller(s) => super::Component::Chiller(super::SourceComponent {
+                        id: s.id,
+                        name: s.name,
+                        color: None,
+                        position: origin,
+                        parameters: s.parameters,
+                    }),
+                    Component::Coil(k) => super::Component::Coil(super::CoilComponent {
+                        id: k.id,
+                        name: k.name,
+                        color: None,
+                        position: origin,
+                        parameters: k.parameters,
+                    }),
+                })
+                .collect();
+            let nodes = d
+                .nodes
+                .into_iter()
+                .map(|j| super::Junction {
+                    id: j.id,
+                    name: j.name,
+                    position: origin,
+                })
+                .collect();
+            let pipes = d
+                .pipes
+                .into_iter()
+                .map(|p| super::Pipe {
+                    id: p.id,
+                    name: p.name,
+                    color: None,
+                    a: Some(p.from),
+                    b: Some(p.to),
+                    route: Vec::new(),
+                })
+                .collect();
+            super::SystemDescription {
+                version: d.version,
+                components,
+                nodes,
+                pipes,
+            }
+        }
+    }
+}

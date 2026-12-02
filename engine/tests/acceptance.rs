@@ -6,12 +6,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use fluid_engine::calculate_json;
 use fluid_engine::flow::solve_flows;
 use fluid_engine::graph::{ComponentData, Graph};
 use fluid_engine::model::CoilMode;
+use fluid_engine::model::v1::parse_system;
 use fluid_engine::result::{CalculationResult, ObjectResult, Status};
 use fluid_engine::validate::validate;
-use fluid_engine::{calculate_json, parse_system};
 use jsonschema::Validator;
 use serde_json::{Value, json};
 
@@ -20,7 +21,7 @@ fn schema_dir() -> PathBuf {
 }
 
 fn result_schema() -> Validator {
-    let text = fs::read_to_string(schema_dir().join("calculation-result.v1.schema.json")).unwrap();
+    let text = fs::read_to_string(schema_dir().join("calculation-result.v2.schema.json")).unwrap();
     let schema: Value = serde_json::from_str(&text).unwrap();
     jsonschema::draft202012::new(&schema).unwrap()
 }

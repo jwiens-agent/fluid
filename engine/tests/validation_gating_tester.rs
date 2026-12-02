@@ -1,7 +1,7 @@
 //! Tester-written T4 round-1 checks for the stage-2 gating, through the public
 //! JSON entry point (`parse_system` + `validate`).
 
-use fluid_engine::parse_system;
+use fluid_engine::model::v1::parse_system;
 use fluid_engine::result::{Issue, IssueCode};
 use fluid_engine::validate::validate;
 

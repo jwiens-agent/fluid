@@ -30,7 +30,8 @@ use std::collections::{HashMap, HashSet};
 use crate::graph::{
     ComponentData, Graph, GraphComponent, GraphJunction, GraphPipe, ObjectRef, PipeIdx, Vertex,
 };
-use crate::model::{Component, Endpoint, Pipe, Port, SCHEMA_VERSION, SystemDescription};
+use crate::model::Port;
+use crate::model::v1::{Component, Endpoint, Pipe, SCHEMA_VERSION, SystemDescription};
 use crate::result::{Issue, IssueCode};
 use crate::water::{T_MAX_F, T_MIN_F};
 

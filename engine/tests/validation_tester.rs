@@ -1,7 +1,7 @@
 //! Tester-written T4 checks, independent of `validation.rs`. They go through the
 //! public JSON entry point (`parse_system` + `validate`) with hand-written documents.
 
-use fluid_engine::parse_system;
+use fluid_engine::model::v1::parse_system;
 use fluid_engine::result::{Issue, IssueCode};
 use fluid_engine::validate::validate;
 

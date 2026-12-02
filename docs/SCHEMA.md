@@ -23,9 +23,12 @@ Rust (`engine/tests/contract.rs`). The TS types are in `ui/src/model/schema.ts`
 (v2, plus the result and issue types) and `ui/src/model/schemaV1.ts` (the v1
 request types). If you change one, change them all.
 
-Status of the engine: the engine in this repository still implements version 1.
-P2-T2 makes it accept version 2 and P2-T3 makes it solve direction-free. This
-document is the contract those tasks implement.
+Status of the engine: since P2-T2 the engine accepts version 2 (and converts
+version 1 on parse) and always answers with version 2. It is still an interim
+bridge: an open end gives `pipe_open_end`, otherwise end `a` is read as the
+upstream end and every pipe reports `direction: "a_to_b"`, so a v2 pipe drawn
+"backwards" is still rejected (`invalid_port`) until P2-T3 makes the solve
+direction-free. This document is the contract both tasks implement.
 
 Units are US customary. The unit is part of every numeric field name: `_f`,
 `_btu_hr`, `_lb_hr`, `gpm`. Water only.

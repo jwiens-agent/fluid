@@ -22,9 +22,11 @@ use std::collections::{BTreeMap, VecDeque};
 
 use crate::flow::{self, FlowSolution};
 use crate::graph::{ComponentData, ComponentIdx, Graph, PipeIdx, Vertex};
-use crate::model::{CoilMode, SystemDescription};
+use crate::model::CoilMode;
+use crate::model::v1::SystemDescription;
 use crate::result::{
-    CalculationResult, ComponentResult, Issue, IssueCode, JunctionResult, ObjectResult, PipeResult,
+    CalculationResult, ComponentResult, Direction, Issue, IssueCode, JunctionResult, ObjectResult,
+    PipeResult,
 };
 use crate::thermal::{self, ThermalSolution};
 use crate::{units, validate, water};
@@ -386,6 +388,8 @@ fn build(
         results.insert(
             pipe.id.clone(),
             ObjectResult::Pipe(PipeResult {
+                // Interim bridge (P2-T2): every pipe runs a to b. P2-T3 sets it.
+                direction: Direction::AToB,
                 mass_flow_lb_hr: m,
                 gpm: gpm(m, t)?,
                 temp_f: t,
