@@ -15,7 +15,7 @@ npm ci
 cd ui
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint and typecheck clean; **32 test files, 712 tests pass** (647 before this task + 65 new: history 12, ops 22, selection 15, clipboard 16); build succeeds.
+Expected: lint and typecheck clean; **33 test files, 729 tests pass** (647 before this task + 65 developer tests + 17 tester tests in `p2t6.tester.test.ts`; developer: history 12, ops 22, selection 15, clipboard 16); build succeeds.
 
 Run only the new tests: `npx vitest run src/model/history src/model/ops src/model/selection src/model/clipboard` → 65 pass.
 

@@ -14,7 +14,7 @@ npm run lint && npm run typecheck && npm test && npm run build
 ```
 
 ## Manual checks
-1. `npm test` → **32 files, 712 tests passed** (647 existing + 65 new).
+1. `npm test` → **33 files, 729 tests passed** (647 existing + 65 developer + 17 tester).
 2. `npx vitest run src/model/history` → 12 pass. This includes "250 commits keep the latest 200" and "undo × n then redo × n returns exactly the same JSON".
 3. `npx vitest run src/model/clipboard` → 16 pass. Includes paste centring on the target and ids continuing each type's numbering (B2, C3, C4...).
 4. `npx vitest run src/model/selection` → 15 pass. Includes the "fully inside" box rule (a long pipe passing through a box is not grabbed).
