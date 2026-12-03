@@ -4,7 +4,7 @@ Status: proposed by the architect, for owner approval.
 Source of truth for requirements: [SPEC.md](../SPEC.md). This plan says how it gets built.
 Where this plan and SPEC.md disagree, SPEC.md wins and the conflict is a defect in this plan.
 
-> **Two parts.** Part 1 (sections 1–11 and Appendix A) is the v1 plan. All of it was built (T1–T13) and it is kept unchanged as history. **Part 2 (sections 12–21) is the Phase 2 plan** ("editing and pipe drawing", SPEC Phase 2). Where the two parts disagree, Part 2 wins.
+> **Three parts.** Part 1 (sections 1–11 and Appendix A) is the v1 plan. All of it was built (T1–T13) and it is kept unchanged as history. **Part 2 (sections 12–21) is the Phase 2 plan** ("editing and pipe drawing", SPEC Phase 2). **Part 3 (sections 22–33) is the Phase 3 plan** ("connector layout and multi-object editing", SPEC Phase 3). Where parts disagree, the later part wins.
 
 ---
 
@@ -1732,3 +1732,625 @@ Legend:
 | P2-10 v1 drawing conversion | P2-T5, P2-T2, P2-T16 | P2-T16 |
 | P2-11 themes and colours | P2-T4, P2-T15 | P2-T4, P2-T15 |
 | P2-12 tests, CI, guide | all; section 18 | P2-T17 |
+
+---
+
+# Part 3: Phase 3, connector layout and multi-object editing
+
+Source: SPEC.md section "Phase 3: connector layout and multi-object editing" (R10–R13, P3-1…P3-8), approved by the owner in PR #39. Phase 2 (P2-T1…P2-T17) is complete on main.
+
+Phase 3 is UI work. The engine's calculation and results do not change. The one contract change is an **optional** `connectors` field on boilers, chillers and coils. The engine parses that field and ignores it, as it already does for positions and colours. Section 22 gives the picture, sections 23–29 the design, section 30 the file layout and CI gate, section 31 risks and open questions, section 32 the tasks and section 33 traceability. Everything in Parts 1 and 2 still applies unless this part changes it.
+
+---
+
+## 22. What changes, in one picture
+
+```
+ Phase 2:  selection = ids (components, junctions, whole pipes) + activeSegment (highlight only)
+           press on a segment → selection becomes that pipe; drag = dragSegment (one segment only)
+           ports fixed: in = (x−2, y), out = (x+2, y); Inspector multi-select = count, colour, Delete
+
+ Phase 3:  selection = ids  +  segments: SegmentRef[]            (section 25)
+           one move rule for ids and segments together: moveSelected(doc, ids, segments, delta)
+           ports from a per-component layout: portSpot(component, port) (section 24.2)
+              └─ every Phase 2 user of portAnchor (G3 check, pipe tool, end follow, migration) follows it
+           connector markers (triangles) on nodes, the placement ghost and the Inspector pictures (section 26)
+           setConnectorLayout: switch roles or move spots, cutting end sections (section 27)
+           Inspector: Connectors group; same-type multi-edit with "mixed" fields (section 28)
+
+ UI ── v2 JSON (+ optional components[].connectors) ──► engine: parse, ignore connectors, unchanged solve
+```
+
+---
+
+## 23. Phase 3 decisions (one-line reasons)
+
+| # | Decision | Reason |
+|---|---|---|
+| F1 | The layout is an **optional field `connectors`** on boilers, chillers and coils: `{ "sides": <one of 6>, "switched"?: boolean }`. It is **omitted for the default layout**. `version` stays **2**. | Spec R12: v2 files must open unchanged. An omitted field leaves every Phase 2 file, every v1 migration result and every default-layout save byte-identical. A version 3 would need a v2→v3 migration and an engine version dispatch for no gain. |
+| F2 | One `sides` enum (`left-right`, `top-bottom`, `top`, `right`, `bottom`, `left`), not separate arrangement and side fields. | Every value is a valid layout, so no invalid combination needs a rule. The arrangement is derived: two-sided values are "opposite", one-sided values are "same". |
+| F3 | The **engine parses `connectors` and ignores it** (typed struct, `deny_unknown_fields` as everywhere else). | The engine rejects unknown fields (`deny_unknown_fields`). Without this, Calculate would return `schema_violation` for any drawing with a layout. A typed parse keeps engine and schema errors in step. |
+| F4 | Port spots come from one table (24.2), read by `portAnchor`. Every one of the 12 spots is distinct. Corners are used only on the short sides. | One change point: G3, the pipe tool, end follow, migration and hit testing all go through `portAnchor` already. The short sides have only three grid points, so the same-side pair there has to use the two corners. |
+| F5 | **Selection = whole objects (`selection: string[]`, unchanged meaning) + selected segments (`segments: SegmentRef[]`)**. `activeSegment` is removed. A pipe whose segment is selected is **not** a whole-pipe selection. | A whole selected pipe translates with its ends (Phase 2 rule 16.4). A selected segment moves only across its length (R10). Keeping them apart means neither can move a pipe twice. |
+| F6 | **Combined move rule** (25.4): pipes with no selected segment keep the Phase 2 rule exactly; a pipe that translates (no fixed end) ignores its segments; every other pipe with selected segments uses one "segment level" pass, in which each segment shifts at most once. | No Phase 2 behaviour changes when no segment is selected, so every Phase 2 routing test still holds. The level pass gives a single consistent route: every point moves by 0 or by the delta on each axis, never by more. |
+| F7 | **Across/along split**: a drag or arrow delta `d = (dx, dy)` moves objects by `d` and each selected segment by its across part only: `(0, dy)` for a horizontal segment, `(dx, 0)` for a vertical one. | Spec R10 wording, applied to drags and presses alike. |
+| F8 | A refused move returns the **input doc** (R-VALID, PR #23 comment 7360143930), and the store shows **one** notice: `"That move would leave the drawing area."` (the Phase 2 segment-drag text), for nudges and drags of any selection. A move that changes nothing is not a refusal: no history entry and no notice. | Spec R10: "refused as a whole … with the existing notice". A notice on a press that legitimately moves nothing (Right on a horizontal segment) would be wrong. |
+| F9 | Selected segment refs are **remapped** after a move (the moved segment is found in the new route) and **kept as they are** after any other edit, undo or redo only when their pipe's route is unchanged. Otherwise they are dropped. | P3-1: "the selection is unchanged afterwards". A ref whose route changed by some other means would silently point at a different segment. |
+| F10 | Changing **sides** cuts the end section of every pipe end at a moved spot. **Switch in/out** swaps `in`↔`out` on the pipe ends attached to the component and moves nothing. | Spec R12. A switch keeps the spot, so the pipe end keeps its place but now names the other port. |
+| F11 | Connector markers: a filled triangle (10 px base, 8 px long) centred on each port anchor, pointing into the box for `in` and out of it for `out`. Fill is the component's outline colour, stroke 1 px of the canvas background. It replaces the Phase 2 port dot and keeps its class and `data-port`. | Spec R11. The background-coloured edge keeps it readable on any swatch, pipe colour and theme. Keeping the class and attribute keeps existing selectors working. |
+| F12 | Multi-edit (R13) reuses the single-object draft rule. A field whose values differ shows an empty draft with the placeholder "mixed". An empty draft in a field that is still mixed means "leave as is": it is neither committed nor invalid. A commit goes to every selected component through one store action with one coalesce key. | Fits the v1/Phase 2 draft and `invalidFields` rule and E17 coalescing with no new concept. Calculate is disabled exactly while a typed value is invalid. |
+| F13 | No new dependency. | Spec constraint. Small pure TypeScript and inline SVG are enough. |
+
+---
+
+## 24. Contract: the `connectors` field (SPEC R12)
+
+### 24.1 Schema (P3-T1)
+
+In `schema/system-description.v2.schema.json`, a new `$defs/connectors`, referenced from the boiler, chiller and coil definitions only:
+
+```json
+"connectors": {
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sides"],
+  "properties": {
+    "sides": { "enum": ["left-right", "top-bottom", "top", "right", "bottom", "left"] },
+    "switched": { "type": "boolean" }
+  }
+}
+```
+
+- Absent `connectors` means the default layout: `left-right`, not switched (the Phase 2 layout).
+- `"connectors": null` is a schema error (the "omitted is not null" rule). `connectors` on a junction or a pipe is a schema error (their definitions keep `additionalProperties: false`).
+- **Canonical form, written by the UI:** `connectors` is omitted when the layout is the default. `switched` is written only when `true`. Key order inside: `sides`, `switched`. Component key order: `id, type, name, color, connectors, position, parameters` (16.15 updated). A hand-written file that spells out a default (for example `{"sides":"left-right","switched":false}`) is valid and loads as is. `layoutOf` reads it as the default, and the next layout edit of that component writes the canonical form.
+- `version` stays 2. The result schema does not change. Health still reports `schema_version: 2`.
+- The v1 schema and `migrateV1` do not change. A migrated v1 drawing has no `connectors`.
+
+### 24.2 Port spots (the anchor table)
+
+Component centre (x, y). The box spans x−2…x+2 and y−1…y+1 (4 × 2 cells, unchanged). "First" is the left or upper connector of the pair (R12). Without the switch, `in` = first and `out` = second. With `switched: true`, `in` = second and `out` = first.
+
+| `sides` | first (offset, side) | second (offset, side) |
+|---|---|---|
+| `left-right` (default) | (−2, 0), left | (+2, 0), right |
+| `top-bottom` | (0, −1), top | (0, +1), bottom |
+| `top` | (−1, −1), top | (+1, −1), top |
+| `bottom` | (−1, +1), bottom | (+1, +1), bottom |
+| `left` | (−2, −1), left | (−2, +1), left |
+| `right` | (+2, −1), right | (+2, +1), right |
+
+- All 12 spots are distinct grid points on the box edge, and the two spots of a layout are always 2 cells apart. Vertical connectors sit on the long sides (R12, owner decision).
+- The **side** of a spot is its outward normal: left (−1, 0), right (+1, 0), top (0, −1), bottom (0, +1). The side is what the markers (section 26) and the Inspector pictures use. A corner spot belongs to the short side named by `sides`.
+- **Consequence:** because no spot is shared between layouts, every change of `sides` moves both connectors of that component (see Q-P3-1).
+
+`ui/src/model/connectors.ts` (P3-T1, pure):
+
+```ts
+export const CONNECTOR_SIDES = ['left-right', 'top-bottom', 'top', 'right', 'bottom', 'left'] as const
+export type ConnectorSides = (typeof CONNECTOR_SIDES)[number]
+export type Side = 'left' | 'right' | 'top' | 'bottom'
+export interface Layout { sides: ConnectorSides; switched: boolean }          // always complete
+export const DEFAULT_LAYOUT: Layout                                           // left-right, false
+export function layoutOf(c: Pick<Component, 'connectors'>): Layout
+export function canonicalConnectors(l: Layout): Connectors | undefined        // undefined for the default
+export function arrangementOf(sides: ConnectorSides): 'opposite' | 'same'
+export function portSpot(c: Pick<Component, 'position' | 'connectors'>, port: PortName): { point: GridPoint; side: Side }
+export function spotOffset(l: Layout, port: PortName): { dx: number; dy: number; side: Side }   // for pictures and ghosts
+```
+
+`geometry.portAnchor(c, port)` becomes `portSpot(c, port).point`. Its parameter type widens to `Pick<Component, 'position' | 'connectors'>`, and every existing caller passes a whole component. `anchorOf` and `checkDrawing` (G3) follow without edits.
+
+`ui/src/model/schema.ts` gains `Connectors { sides: ConnectorSides; switched?: boolean }` and `connectors?: Connectors` on the three component interfaces, not on `Junction` or `Pipe`. `makeComponent` in `ops.ts` copies `connectors` (deep) in the new key order. This matters because `updateParameters`, `rename`, `setColor`, copy and paste all rebuild components through `makeComponent`, and today they would drop the field.
+
+### 24.3 Engine (P3-T2)
+
+`engine/src/model.rs`: `SourceComponent` and `CoilComponent` gain `connectors: Option<Connectors>` (same `de_present` handling as `color`: omitted is `None`, `null` is a `schema_violation`). `Connectors { sides: ConnectorSides, switched: Option<bool> }` uses `deny_unknown_fields`, and `ConnectorSides` is a serde enum with the six kebab-case strings. Nothing reads the field. No other engine or API file changes. The v1 model is untouched.
+
+### 24.4 Fixtures (P3-T1)
+
+New directory `schema/examples/v2/connectors/`, so the Phase 2 fixture sets stay unchanged. `engine/tests/contract.rs` asserts exactly 8 files each in `v2/valid` and `v2/invalid`, and many UI tests loop over those directories.
+
+- `connectors/valid/ac5-layouts.json`: the AC5 system with the **same ids, parameters and pipe ends** as `v2/valid/ac5-parallel-coils.json`, with B1 `{"sides":"top-bottom","switched":true}`, C1 `{"sides":"top"}`, C2 `{"sides":"right","switched":true}` and C3 `{"sides":"left-right","switched":true}`. Positions and routes are redrawn by hand so that G1–G3 hold under 24.2. The engine returns `ok`, with a result byte-identical to `ac5-parallel-coils.json`'s.
+- `connectors/valid/all-layouts.json`: 12 coils, one per `sides` × `switched` combination, each with one open-ended stub pipe per port (2 cells straight out along the spot's side, end `b` omitted). The engine returns `invalid` with exactly 24 `pipe_open_end` errors and nothing else.
+- `connectors/geometry-invalid/default-anchor-with-layout.json`: schema-valid, but C1 has `{"sides":"top"}` while its pipes still start at the Phase 2 anchors. `parseDrawing` refuses it with a message naming the pipe. The engine ignores geometry, so it calculates as AC5.
+- `connectors/invalid/` (schema failures; engine `schema_violation` with a JSON path): `bad-sides.json` (`"sides": "diagonal"`), `null-connectors.json`, `unknown-connectors-field.json` (`{"sides":"top","flip":true}`), `switched-string.json` (`"switched": "yes"`), `connectors-on-junction.json`, `connectors-on-pipe.json`.
+- `docs/SCHEMA.md`: section 1.4 documents `connectors`, the canonical form and the 24.2 table, and section 1.3/1.7 says G3 uses the table. A new section 6.5 lists these fixtures with each file's expected engine status.
+
+---
+
+## 25. Selection with segments and the combined move rule (SPEC R10)
+
+### 25.1 Selection model
+
+| Store field | Holds | Set by |
+|---|---|---|
+| `selection: string[]` | whole objects: components, junctions, pipes (unchanged meaning) | node clicks, box selection, Issues panel, paste, add |
+| `segments: SegmentRef[]` | selected pipe segments, unique by `(pipeId, index)`, in insertion order | segment clicks only |
+
+- `selectedObjectIds(s)` = `selection` followed by the pipe ids of `segments` that are not already in it. Everything that acts on "objects" uses it: Delete (it deletes the whole pipe of a selected segment, R5), the Inspector (one id shows that object, so a single segment shows its pipe, as in Phase 2), the "N objects selected" count and the pipe selection halo.
+- Copy and cut take components only (unchanged), and box selection is unchanged (spec "out of scope").
+- **A segment is "selected" only when its ref is in `segments`.** A box-selected pipe does not make its segments selected. Pressing a segment of such a pipe behaves like pressing an unselected object (25.2), as in Phase 2 (Q-P3-4).
+
+### 25.2 Pointer and keyboard input (select tool)
+
+"Object" h is a component, a junction or a segment.
+
+| Input on h | At press | Drag (≥ 4 px, 16.3) | Release without drag |
+|---|---|---|---|
+| plain, h selected | nothing | move the whole selection | select only h |
+| plain, h not selected | select only h | move the whole selection (now h) | – |
+| Ctrl/Cmd | add h | move the whole selection | h stays added |
+| Shift | remove h; for a segment, also remove its pipe from `selection` | no move | – |
+| empty canvas | – | box selection; non-additive replaces `selection` and clears `segments`; Ctrl/Cmd adds and keeps `segments` | clear both |
+
+- "Select only h": for a node, `selection = [id]` and `segments = []`. For a segment, `selection = []` and `segments = [ref]`.
+- Arrow keys act when `selection` or `segments` is non-empty: `moveSelection(±1, 0 | 0, ±1)`, always with `preventDefault` (16.12). Esc clears both lists. Delete acts on `selectedObjectIds`.
+- During a drag the store holds `gesture: { kind: 'move', delta }`. The `segment` gesture kind is removed: a segment drag is a move of a selection that holds that segment. Release commits `moveSelection(delta)` once.
+
+### 25.3 Across and along
+
+A drag gives `d = (round(Δx), round(Δy))` from the press point (16.4). An arrow key gives a unit `d`. Selected components and junctions move by `d`. A selected segment k gets the vector `across(d, k)`: `(0, dy)` if it is horizontal and `(dx, 0)` if vertical. Its along part is ignored. Example: Right moves a vertical selected segment one step right and leaves a horizontal one where it is (if nothing else moves its pipe).
+
+### 25.4 The combined move rule
+
+`moveSelected(doc, ids, segments, d) → { doc, segments, refused }` in `model/routing.ts` (P3-T3). `moveObjects` and `dragSegment` stay as they are.
+
+```
+if d = (0,0): return { doc, segments, refused: false }
+M = components and junctions in ids;  W = pipes in ids
+K(P) = indexes of P's valid refs in segments (refs to unknown pipes or bad indexes are ignored)
+move every object in M by d
+for each pipe P with route p0…pn (n segments) and ends ea, eb ∈ {moving, fixed, open} (16.4 terms):
+  (1) no fixed end, and a moving end or P ∈ W   → translate every point by d          (Phase 2, K ignored)
+  (2) else if K(P) is empty                      → Phase 2 rule 16.4 unchanged (end follow or nothing)
+  (3) else                                       → level pass (below)
+gate with parseDrawing (R-VALID)  → refused: { doc: <input doc>, segments: <input segments>, refused: true }
+otherwise remap segments (25.5)   → { doc: next, segments: remapped, refused: false }
+```
+
+**Level pass** for one pipe in case (3). In a normalized route the segments alternate between horizontal and vertical, so each segment is a "level" (a y for horizontal, an x for vertical), and each bend is where two levels meet.
+
+1. Shift of segment k: `s_k = across(d, k)` if k ∈ K(P), or k = 0 and `ea` is moving, or k = n−1 and `eb` is moving. Otherwise `s_k = (0, 0)`. Each segment is shifted **at most once**: a selected first segment next to a moving end is not shifted twice.
+2. Bend i (1 ≤ i ≤ n−1): `q_i = p_i + s_{i−1} + s_i`. One term is along x and the other along y, so q_i is where the two new levels meet.
+3. End a: if `ea` is moving, `q_0 = p_0 + d` (the anchor moved with its object). If open, `q_0 = p_0 + s_0` (it moves with its segment, R5). If fixed, `q_0 = p_0`, and if `s_0 ≠ 0` the point `p_0 + s_0` is inserted after it (the jog, 16.5). End b is the mirror (the jog goes before `p_n`).
+4. `normalizeRoute`: removes zero-length segments, merges collinear runs, and uses the detour if the route collapses to one point. `a` and `b` never change, so a move never connects anything (R5).
+
+Properties (unit-tested in P3-T3):
+- With `segments = []`, `moveSelected(doc, ids, [], d).doc` deep-equals `moveObjects(doc, ids, d)`.
+- With `ids = []` and one ref, it deep-equals `dragSegment(doc, ref, t)`, where t is the across component of d.
+- For every pipe in case (3), every output point equals an input point plus `(εx·dx, εy·dy)` with εx, εy ∈ {0, 1}. Nothing moves twice and nothing moves further than d.
+- G1–G3 hold for every route.
+- A single-segment pipe in case (3), with a moving end a, a fixed end b and its segment selected, becomes `[p0 + d, p1 + s0, p1]`. In case (2) it keeps the Phase 2 `defaultRoute` (16.4).
+
+Worked example. Route (0,0)→(5,0)→(5,5)→(10,5), with a = moving component, b = fixed, segment 1 (the vertical one) selected, and d = (1, 1). Then s0 = (0,1) from the moving end, s1 = (1,0) because it is selected, and s2 = 0. The result is (1,1)→(6,1)→(6,5)→(10,5). Without the selected segment it is (1,1)→(5,1)→(5,5)→(10,5), the Phase 2 end follow.
+
+### 25.5 Segment refs after an edit
+
+- **After a move** (`moveSelected`): a ref on a pipe in case (1) or (2) keeps its index (translation and an untouched route do not renumber). For a pipe in case (3), the moved segment's new extent is `[q_k*, q_{k+1}*]`: its two shifted points before normalizing, where the shifted copy `p + s` stands in for a kept fixed end. The ref becomes the first segment of the new route with the same orientation, on the same level, that overlaps that extent by more than a point (the `movedSegmentIndex` rule of P2-T13). If the extent has zero length, or nothing matches (a double-back was removed), the ref is dropped. Duplicates are merged.
+- **After any other document edit, undo, redo or load**: a ref is kept only if its pipe still exists with a route equal to the route before the edit (same reference or deep-equal). Otherwise it is dropped. Ids follow `pruneSelection` as before.
+- During a drag, the highlight uses the remapped refs of the previewed move (`selectShownSegments`, 29), so the halo stays on the dragged segment.
+
+### 25.6 Undo, refusal and no-ops
+
+- One `moveSelection` call is one history entry (a nudge, or a drag release), whatever the selection holds.
+- `refused: true` → no history entry, the doc reference is unchanged, and `notice = NOTICE_MOVE_REFUSED` ("That move would leave the drawing area.") is set once. This replaces the Phase 2 segment-only notice and the silent nudge refusal. Boundary tests: a move that ends exactly at ±1,000,000 is accepted, and one that ends at ±1,000,001 is refused.
+- A move that changes nothing (only along parts, or only pipes whose ends are fixed) returns the same doc reference with `refused: false`: no history entry and no notice.
+
+---
+
+## 26. Connector markers (SPEC R11)
+
+- `canvas/nodes/ConnectorMarkers.tsx` (P3-T5): an absolutely positioned SVG over the 80 × 40 node box, with `overflow: visible` and `pointer-events: none`, holding one `<polygon>` per port. For a spot with offset (dx, dy) the anchor in node-local px is `A = ((dx + 2)·20, (dy + 1)·20)`. With u the unit vector the triangle points along (`−normal` for `in`, `+normal` for `out`) and v perpendicular to it, the points are `A + 4u`, `A − 4u + 5v` and `A − 4u − 5v`: base 10 px, length 8 px, centred on the anchor.
+- Each polygon keeps `className="port-dot in|out"`, `data-port` and `aria-label` (`in`/`out`), so Phase 2 selectors and tests still find two ports.
+- Fill: `var(--component-color, <type outline variable>)`. Stroke: `var(--canvas-bg)` at 1 px. This works in both themes, for every swatch, and over a pipe of any colour.
+- Used by `ComponentNode` (with the component's layout) and by the placement ghost (default layout). The Inspector pictures (P3-T8) draw the same polygons from `spotOffset` at their own scale.
+- Markers come from the document, so they follow every layout change, move, undo and zoom level. React Flow scales the node layer.
+
+---
+
+## 27. Connector layout changes (SPEC R12)
+
+### 27.1 The operation
+
+`model/layout.ts` (P3-T4, pure):
+
+```ts
+export type LayoutChange =
+  | { switched: boolean }
+  | { arrangement: 'opposite' | 'same' }
+  | { sides: ConnectorSides }
+export function setConnectorLayout(doc, ids: readonly string[], change: LayoutChange)
+  : { doc: SystemDescription; removed: number; refused: boolean }
+export function layoutNotice(removed: number): string | null
+```
+
+1. **Targets**: the components among `ids`, deduplicated. Junctions, pipes and unknown ids are ignored.
+2. **New layout per target** from its current `layoutOf(c)`:
+   - `{ switched: v }` sets `switched = v`.
+   - `{ sides: v }` sets `sides = v`.
+   - `{ arrangement }`: if the arrangement is already that one, nothing changes. To `same`: `left-right` → `left`, `top-bottom` → `top`. To `opposite`: `left` or `right` → `left-right`, `top` or `bottom` → `top-bottom`. The mapping keeps the orientation (Q-P3-5).
+   - A target whose layout does not change is untouched.
+3. **Switch** (`switched` changed): the component gets the new layout, and every pipe end attached to it swaps `port` (`in` ↔ `out`). This includes a pipe with both ends on that component. Routes do not change, and G3 still holds because the spots swapped with the roles.
+4. **Sides** changed: for each port p, it is *moved* when `spotOffset(old, p) ≠ spotOffset(new, p)`. With 24.2 that is always true for both ports. Every pipe end attached to (component, moved port) is marked for **cutting**.
+5. **Cutting** a pipe with route p0…pn (n segments) and a set E of marked ends (1 or 2; ends of one pipe can be marked by two targets in one multi-edit):
+   - if n ≤ |E|: the whole pipe is deleted. This covers single-segment pipes (spec), and a two-segment pipe with both ends on moved spots. That includes a pipe with both ends on the same component, which a hand-edited file can contain;
+   - otherwise: if a ∈ E, drop `p0` and delete key `a`; if b ∈ E, drop `pn` and delete key `b`. The rest of the route is already normalized, and any remaining attached end still sits on its anchor (G3). The new open end shows as an error (16.8) until it is reconnected;
+   - `removed` grows by `min(n, |E|)`, the number of segments removed. Junctions left with fewer pipes are kept; the engine reports them.
+6. Components are written in canonical form (24.1) with key order kept. The doc goes through the R-VALID gate (`parseDrawing` after a JSON round trip): `refused` returns the input doc and `removed = 0`. No reachable refusal is known (a cut never leaves the drawing area), so the gate needs no refusal test.
+7. `layoutNotice(n)`: `null` for 0, `"Connector layout changed: 1 pipe section removed."` for 1, and `"Connector layout changed: N pipe sections removed."` for more. `NOTICE_LAYOUT_REFUSED = "That change would make the drawing invalid."` is exported for the refusal case.
+
+### 27.2 Store and Inspector
+
+- The store action `setConnectorLayout(ids, change)` is **one undo step**, covering the layout and every cut. It sets `notice = layoutNotice(removed)` when that is not null. A refusal shows `NOTICE_LAYOUT_REFUSED`.
+- The Inspector **Connectors** group (P3-T8), for a component, or for several of one type (P3-T9), labelled "Connectors":
+  1. a checkbox **"Switch in/out"**. With several components that differ it is `indeterminate`, and a click sets all of them to checked;
+  2. **Arrangement**: a radiogroup of two picture buttons, "Opposite sides" and "Same side";
+  3. **Sides**: a radiogroup of picture buttons for the current arrangement: "Horizontal" (`left-right`) and "Vertical" (`top-bottom`), or "Top", "Right", "Bottom" and "Left".
+- Each picture (about 48 × 28 px) shows the box and both markers of the layout it would produce, using the current `switched`, so the pictures update with the switch. In a mixed selection where `switched` differs, the pictures show neutral dots.
+- `aria-checked` marks the current choice. In a mixed selection none is checked, and the Sides row shows only when the arrangement is shared.
+- Every click is one `setConnectorLayout` call.
+
+---
+
+## 28. Multi-edit (SPEC R13)
+
+- **When**: `selectedObjectIds` has two or more ids, all of them components of one type. Then the Inspector shows a `SameTypeView`:
+  - the title "3 coils selected" (or boilers, chillers);
+  - the parameter fields of that type;
+  - the Connectors group;
+  - the colour row and Delete, as now.
+
+  Name and id are not shown. Any other selection of two or more ids keeps the Phase 2 view: count, colour and Delete.
+- **Shared value**: for each field, `shared = v` when every selected component has the value v, otherwise **mixed**.
+- **Numeric fields** (`MultiNumberField`):
+  - the draft starts as `String(shared)`, or as `''` with the placeholder "mixed" when the field is mixed;
+  - `onChange(text)`:
+    - if the stored values are still mixed and `text.trim() === ''`, the draft means "leave as is": no commit, and the field's `invalidFields` entry is cleared;
+    - otherwise `validateField` (unchanged rules) decides. A valid value is committed with `updateParametersMany(ids, {field: v}, key)` when any component differs from v. An invalid value shows the message, is **not** committed, and is registered in `invalidFields`, which keeps Calculate disabled (v1 draft rule);
+  - after the first commit the values are equal, so the field is no longer mixed and the single-object rule applies, including "empty is invalid".
+- **Keys**:
+  - coalesce key `"<ids joined by ,>.<field>"`, giving one undo step per field edit session (E17), ended by blur;
+  - `invalidFields` key `fieldKey("multi:" + ids.join(","), field)`, dropped on unmount like the single-object field;
+  - the view is keyed on `ids.join(",") + revision`, so drafts re-sync after undo, redo and load.
+- **Mode** (coils): a `<select>` that shows a disabled "mixed" option while the values differ. Choosing a mode commits it to all, as one undo step.
+- **Model**: `updateParametersMany(doc, ids, patch)` in `ops.ts` (P3-T4) updates every component in `ids` whose type has every key of `patch`, rebuilding through `makeComponent`. It returns the same reference when nothing changes, and goes through the R-VALID gate. The store wraps it as one history entry with the given coalesce key.
+
+---
+
+## 29. Store API changes (Phase 3; P3-T6 is the only task that edits `store.ts`)
+
+Section 16.2 still holds, with these changes:
+
+```ts
+// removed: activeSegment; Gesture kind 'segment'
+type Gesture =
+  | { kind: 'move'; delta: GridPoint }                  // moves ids AND segments (25.4)
+  | { kind: 'box'; from: …; to: …; additive: boolean }
+
+interface EditorStore {
+  selection: string[]          // whole objects (unchanged)
+  segments: SegmentRef[]       // NEW (25.1)
+
+  moveSelection(delta: GridPoint): void      // now moveSelected(doc, selection, segments, delta); remaps segments;
+                                             // refused → NOTICE_MOVE_REFUSED once, no history entry
+  dragSegment(ref, offset): void             // kept unchanged; the canvas no longer calls it
+  deleteSelection(): void                    // deletes selectedObjectIds (pipes of selected segments included)
+  setConnectorLayout(ids: string[], change: LayoutChange): void                         // NEW, one undo step + notice
+  updateParametersMany(ids: string[], patch: ParameterPatch, coalesceKey?: string): void // NEW, one undo step
+
+  select(id: string | null): void            // plain click on a node: selection = [id] or [], segments = []
+  selectSegment(ref: SegmentRef): void       // NEW: plain click on a segment: selection = [], segments = [ref]
+  addSegment(ref: SegmentRef): void          // NEW: Ctrl/Cmd
+  removeSegment(ref: SegmentRef): void       // NEW: Shift; also removes ref.pipeId from selection
+  setSelection(ids: string[], segments?: SegmentRef[]): void   // replaces both; segments default []
+  selectAdd(ids), selectRemove(id)           // unchanged; leave segments alone
+}
+export const NOTICE_MOVE_REFUSED = 'That move would leave the drawing area.'
+export function selectedObjectIds(s): string[]                 // memoized
+export function selectShownDoc(s): SystemDescription           // move gesture → moveSelected(…).doc
+export function selectShownSegments(s): SegmentRef[]           // move gesture → moveSelected(…).segments
+```
+
+Every document action keeps segment refs by rule F9 / 25.5. `moveSelection` sets the remapped refs itself.
+
+---
+
+## 30. File layout, CI gate and dependencies (Phase 3)
+
+```
+schema/system-description.v2.schema.json, schema/examples/v2/connectors/**, docs/SCHEMA.md       (P3-T1)
+ui/src/model/schema.ts  connectors.ts (NEW)  geometry.ts (portAnchor only)  ops.ts (makeComponent) (P3-T1)
+engine/src/model.rs, engine/tests/connectors.rs (NEW)                                             (P3-T2)
+ui/src/model/routing.ts (moveSelected)  selection.ts (segment helpers)                            (P3-T3)
+ui/src/model/layout.ts (NEW)  ops.ts (updateParametersMany)                                       (P3-T4)
+ui/src/canvas/nodes/ComponentNode.tsx  nodes/ConnectorMarkers.tsx (NEW)  place/GhostLayer.tsx  canvas.css   (P3-T5)
+ui/src/store.ts  canvas/PipeLayer.tsx  canvas/keyboard.ts  inspector/Inspector.tsx (Inspector() only)
+   + minimal adaptations in canvas/gestures.ts and canvas/select/segmentGestures.ts                (P3-T6)
+ui/src/canvas/gestures.ts  canvas/select/**                                                       (P3-T7)
+ui/src/inspector/** (ConnectorsGroup.tsx, ConnectorPicture.tsx NEW)                              (P3-T8)
+ui/src/inspector/** (SameTypeView.tsx NEW)                                                        (P3-T9)
+docs/OWNER_GUIDE.md, README.md                                                                    (P3-T10)
+```
+
+- **CI gate (owner, Phase 3):** a code task is mergeable only with green **`ci`** and **`portability (windows)`** on the PR's **exact head**. `portability (macos)` is ignored. Workflows are unchanged (section 18): `pull_request` + `workflow_dispatch`, `paths-ignore` for Markdown and `docs/**`, and concurrency cancel. Docs-only PRs (this plan, P3-T10) get no checks; their check is the tester's walkthrough. Minutes are free on this public repo, but tasks stay small.
+- **Dependencies:** none new (F13). Playwright stays out of the repo (Q-P2-1). Real-browser checks are tester steps, with scripts committed under `docs/tasks/<card>/`.
+- **Tests:** new behaviour gets **new** test files where possible, so parallel tasks do not collide in shared test files. A task may edit an existing test only when its own change forces it, and must list each such edit and the reason in the PR.
+
+---
+
+## 31. Risks and open questions (Phase 3)
+
+Open questions. Each has a default that this plan implements unless the owner says otherwise:
+
+| # | Question | Default |
+|---|---|---|
+| Q-P3-1 | With the 24.2 spots, every change of `sides` moves **both** connectors, so both attached end sections are cut. Should some layouts share a spot (for example `left` using (x−2, y) for one connector) so that one pipe survives some changes? | No. The spots stay symmetric and corner-free on the long sides. Switch in/out never cuts, and the change is one undo step. |
+| Q-P3-2 | A drawing saved with a non-default layout cannot be opened by a Phase 2 build (its schema rejects `connectors`). | Accepted. Default-layout drawings are byte-identical to Phase 2 and open in both builds. `release/v1` is unaffected (it reads only v1). |
+| Q-P3-3 | Drawing from a top or bottom connector: the pipe tool's L preview still goes horizontal first (16.6), so its first leg can run along the box edge until the user clicks a bend. Should the first leg leave perpendicular to the connector's side? | Not in Phase 3 (`pipeTool.ts` is unchanged). It is a small follow-up if the owner wants it. |
+| Q-P3-4 | A box-selected pipe is a whole object, not a set of selected segments. Pressing one of its segments selects only that segment (Phase 2 behaviour) instead of moving the whole selection. | As designed (F5, 25.1). Box selection is unchanged by spec. To move a box selection, press one of its components or junctions. |
+| Q-P3-5 | Which side an arrangement change picks: to same side, `left-right` → `left` and `top-bottom` → `top`; to opposite sides, left/right → `left-right` and top/bottom → `top-bottom`. | As designed (27.1). The user then picks the side. Both steps are undoable. |
+
+Risks:
+- **P3-T1 waits for owner approval**, and P3-T2, T4, T5 and T6 depend on it. Mitigation: P3-T3 (the move model) does not depend on it and runs in wave 1. P3-T1 is kept to contract plus anchor geometry.
+- **The store switch-over (P3-T6) touches several consumers.** Mitigation: all logic is in P3-T3 and P3-T4 with unit tests. P3-T6's acceptance is "Phase 2 behaviour unchanged except the listed changes". `hotspot: ui/src/store.ts`: later tasks flag it rather than edit it.
+- **Segment ref remapping edge cases** (merges, double-backs). Mitigation: a deterministic rule (25.5) plus a randomized test. In the rare unmatched case the ref is dropped, never pointed at the wrong segment.
+- **Corner connectors** on `left`/`right` layouts sit on box corners. A pipe may leave a corner along the box edge, which is allowed and visible. The markers point sideways, which makes the side clear.
+- **Fixture loops**: many existing tests iterate `v2/valid` and `v2/invalid`, and `contract.rs` counts them. Mitigation: all new fixtures live in `v2/connectors/`.
+
+---
+
+## 32. Phase 3 task list
+
+Legend:
+- **[OWNER APPROVAL BEFORE MERGE]** is marked only on P3-T1. It fixes the saved file format (a new optional field and the anchor table that G3 checks). Once drawings are saved with it, changing it needs a migration.
+- P3-T2 implements that approved contract in the engine parser, with no change to calculation, so it needs no separate approval.
+- "Files" lists the only files a task may create or edit. A task that needs another file flags it on its card. Each task's own tester evidence goes under `docs/tasks/<card>/` (accepted convention).
+- Every code task must be green on `ci` and `portability (windows)` on its exact head (section 30).
+- At most **two tasks run at once**. Tasks in the same wave have disjoint Files lists, so any two of them may run together.
+
+### Waves
+
+| Wave | Tasks | Depends on | Parallel-safe because |
+|---|---|---|---|
+| 1 | P3-T1 ∥ P3-T3 | – | contract/geometry files vs `routing.ts`/`selection.ts` |
+| 2 | P3-T2 ∥ P3-T4 | T1 | `engine/**` vs `ui/src/model/layout.ts`/`ops.ts` |
+| 3 | P3-T5 ∥ P3-T6 | T5: T1. T6: T3, T4 | `canvas/nodes/**`, `GhostLayer.tsx`, `canvas.css` vs store, `PipeLayer.tsx`, `keyboard.ts`, `Inspector.tsx`, `segmentGestures.ts`, `gestures.ts` |
+| 4 | P3-T7 ∥ P3-T8 | T7: T6. T8: T6, T5, T2 | `canvas/gestures.ts`, `canvas/select/**` vs `inspector/**` |
+| 5 | P3-T9 | T8 | `inspector/**` (after T8) |
+| 6 | P3-T10 | all | docs |
+
+---
+
+### P3-T1: Contract: `connectors` field and port geometry  **[OWNER APPROVAL BEFORE MERGE]**
+- **Depends on:** none
+- **Build:** section 24.1, 24.2 and 24.4:
+  - the schema `$defs/connectors` on boiler, chiller and coil;
+  - the fixtures in `schema/examples/v2/connectors/`;
+  - `docs/SCHEMA.md` (1.4 field, canonical form and anchor table; G3 wording; new 6.5);
+  - `schema.ts` types;
+  - `model/connectors.ts`;
+  - `geometry.portAnchor` delegating to `portSpot`;
+  - `makeComponent` copying `connectors` in the new key order (and the key-order comment at the top of `ops.ts`).
+- **Files:** `schema/system-description.v2.schema.json`, `schema/examples/v2/connectors/**`, `docs/SCHEMA.md`, `ui/src/model/schema.ts`, `ui/src/model/connectors.ts`, `ui/src/model/geometry.ts` (`portAnchor` and its doc comment only), `ui/src/model/ops.ts` (`makeComponent` and the header comment only), new tests `ui/src/model/connectors.test.ts` and `ui/src/model/connectors.contract.test.ts`.
+- **Acceptance criteria:**
+  1. ajv (2020) accepts every file in `connectors/valid` and `connectors/geometry-invalid` and rejects every file in `connectors/invalid`. Every Phase 2 fixture (`v2/valid`, `engine-invalid`, `invalid`, `results`) gives exactly the same ajv verdict as on main, and the existing suites pass **unedited**.
+  2. `CONNECTOR_SIDES` equals the schema enum (test).
+  3. `portSpot` returns exactly the 24.2 point and side for all 12 layouts × 2 ports (table test). A component without `connectors` gives (x−2, y) for `in` and (x+2, y) for `out`. All 12 spots of one centre are distinct, on the box edge, and integer.
+  4. `parseDrawing` accepts both `connectors/valid` files unchanged (deep-equal, and `JSON.stringify` equal to the file's compact form). It refuses `default-anchor-with-layout.json` with a message naming the pipe and the expected point. Every `v2/valid` fixture still parses to a doc with no `connectors` key (P3-6, "Phase 2 drawing opens unchanged"). `migrateV1` results are unchanged (existing tests).
+  5. Layout follows into existing users with no edits to them (new test file):
+     - `pipeTool.classify` finds a port at a non-default spot and refuses a non-port box point;
+     - a pipe tool click sequence ending on a `top` port commits a route ending at that spot;
+     - `moveObjects` keeps a pipe attached to a `right`-layout corner port (end follow);
+     - `crossings` is unaffected.
+  6. `makeComponent` keeps `connectors`. `rename`, `updateParameters`, `setColor`, copy and paste of a component with a layout keep it (deep-equal), and the key order is `id, type, name, color, connectors, position, parameters`.
+  7. `npm run lint && npm run typecheck && npm test && npm run build` pass. The app behaves exactly as main (tester smoke check: Phase 2 drawing, Calculate).
+- **Tests required:** `connectors.test.ts` (table, defaults, canonical form, `layoutOf`, `arrangementOf`), `connectors.contract.test.ts` (fixtures × ajv × `parseDrawing`, code list equality, criteria 4–6).
+
+### P3-T2: Engine: accept and ignore `connectors`
+- **Depends on:** P3-T1
+- **Build:** section 24.3.
+- **Files:** `engine/src/model.rs`, `engine/tests/connectors.rs` (new).
+- **Acceptance criteria:**
+  1. Every `connectors/valid` and `connectors/geometry-invalid` file passes the v2 schema (Rust `jsonschema`) and parses. Every `connectors/invalid` file fails the schema and gives `schema_violation` with a JSON path that names the offending field.
+  2. `calculate_json(ac5-layouts)` serialized (`serde_json::to_vec`) is byte-identical to `calculate_json(ac5-parallel-coils)` (P3-6, results do not depend on the layout).
+  3. **Layout invariance:** for every `v2/valid` fixture and each of the 12 layouts, adding that `connectors` to every component gives a byte-identical serialized result.
+  4. `all-layouts.json` gives `status: "invalid"` with exactly 24 `pipe_open_end` errors and nothing else.
+  5. No other engine or API file changes. Every existing engine and API test passes unedited. `cargo fmt --check` and `cargo clippy -D warnings` are clean.
+- **Tests required:** `engine/tests/connectors.rs` (criteria 1–4).
+
+### P3-T3: UI model: selected segments and the combined move rule
+- **Depends on:** none (parallel with P3-T1)
+- **Build:**
+  - section 25.4 `moveSelected` and the 25.5 remapping in `routing.ts`;
+  - segment selection helpers in `selection.ts`: `sameSegment`, `addSegments`, `removeSegment`, `keepSegments(segments, prevDoc, nextDoc)` (rule 25.5 for non-move edits) and `selectedObjectIds(selection, segments)`.
+
+  Existing exports keep their behaviour.
+- **Files:** `ui/src/model/routing.ts`, `ui/src/model/selection.ts`, new tests `ui/src/model/routing.selected.test.ts`, `ui/src/model/selection.segments.test.ts`.
+- **Acceptance criteria:**
+  1. **Equivalence** (randomized, fixed seed, at least 2,000 cases over every `v2/valid` fixture plus generated docs):
+     - `moveSelected(doc, ids, [], d).doc` deep-equals `moveObjects(doc, ids, d)`;
+     - `moveSelected(doc, [], [ref], d).doc` deep-equals `dragSegment(doc, ref, across component)`.
+  2. **Across/along (P3-2 logic):** Right/Left move selected vertical segments by ±1 in x and leave selected horizontal ones unchanged; Up/Down do the converse. A press that moves nothing returns the same doc reference with `refused: false`.
+  3. **Combined rule (P3-1/P3-2 logic)**, hand-built cases, each asserting the exact route:
+     - a segment on a pipe whose two ends both move (translated once);
+     - a moving end with its first segment selected (shifted once, not twice);
+     - the 25.4 worked example;
+     - a fixed end with its end segment selected (jog);
+     - an open end with its end segment selected;
+     - two segments of one pipe, adjacent and not adjacent;
+     - segments on two different pipes together with a component and a junction;
+     - the single-segment case `[p0+d, p1+s0, p1]`;
+     - a pipe in `ids` with segments and no fixed end (translated);
+     - two selected junctions carrying the section between them (unchanged).
+  4. **Invariants** (randomized, at least 1,000 random selections of ids and segments, deltas −5…5 on both axes):
+     - `parseDrawing` accepts every result;
+     - pipe ends `a`/`b` never change;
+     - for case-(3) pipes, every output point is an input point plus (εx·dx, εy·dy) with εx, εy ∈ {0, 1}.
+  5. **Remap:** every returned ref is unique and points at a segment with the moved segment's orientation and new level that overlaps its new extent. A segment that collapses is dropped. A jog at a fixed end moves the ref to the shifted segment.
+  6. **R-VALID:** a move whose result reaches ±1,000,001 returns the input doc reference and the input segments, with `refused: true`. The control that reaches exactly ±1,000,000 is accepted.
+  7. Selection helpers: add is idempotent and keeps order; Shift-remove semantics (25.2) as pure functions; `keepSegments` drops refs on changed or deleted pipes and keeps refs on untouched pipes; `selectedObjectIds` orders and deduplicates.
+- **Tests required:** as above. Existing `routing*.test.ts` and `selection.test.ts` pass unedited.
+
+### P3-T4: UI model: layout change and multi-component parameters
+- **Depends on:** P3-T1
+- **Build:** section 27.1 (`model/layout.ts`), and `updateParametersMany` in `ops.ts` (section 28).
+- **Files:** `ui/src/model/layout.ts`, `ui/src/model/ops.ts` (`updateParametersMany` only), new tests `ui/src/model/layout.test.ts`, `ui/src/model/ops.many.test.ts`, `ui/src/storage/persistence.layouts.test.tsx`.
+- **Acceptance criteria:**
+  1. **Switch (P3-5 logic):** pipe ends on the component swap `in`↔`out`, and routes and every other object are unchanged. A pipe with both ends on the component swaps both. `parseDrawing` accepts the result. Switching twice returns a deep-equal doc.
+  2. **Sides (P3-5 logic)**, for every ordered pair of different `sides` values, with `switched` false and true:
+     - each attached pipe of 1, 2 and 3 segments at `in` and at `out` loses exactly its end section;
+     - the remaining end becomes open (key deleted);
+     - a 1-segment pipe is deleted;
+     - pipes on other components are untouched;
+     - `removed` is the number of segments removed.
+  3. **Edge cases:**
+     - a self-pipe (both ends on one component) with 1, 2 and 3 segments;
+     - two pipes on one port;
+     - a pipe whose two ends are on two components changed in one multi-target call;
+     - junctions left with fewer pipes are kept.
+  4. **Arrangement mapping** exactly as 27.1. A target already in the requested arrangement is unchanged. A call that changes nothing returns the same doc reference with `removed = 0`.
+  5. **Canonical form:** the default layout removes the `connectors` key; `switched` is written only when true; component key order is kept.
+  6. `layoutNotice` texts exactly as 27.1.
+  7. `updateParametersMany`: every matching component is updated and the others are untouched; nothing to change returns the same reference; the result passes `parseDrawing`.
+  8. **P3-6 persistence:** a doc built with all 12 layouts (from `all-layouts.json`, and again through `setConnectorLayout` calls) survives Save to file → Open file (fileio) and autosave → reload with `JSON.stringify` equality. Copy and paste keep the layout.
+- **Tests required:** as above.
+
+### P3-T5: Canvas: connector markers
+- **Depends on:** P3-T1
+- **Build:** section 26. `ConnectorMarkers.tsx`, used in `ComponentNode` and in `GhostLayer` (the default layout, for components only). The theme CSS replaces the Phase 2 `.port-dot` circle rules.
+- **Files:** `ui/src/canvas/nodes/ComponentNode.tsx`, `ui/src/canvas/nodes/ConnectorMarkers.tsx` (new), `ui/src/canvas/place/GhostLayer.tsx`, `ui/src/canvas/canvas.css`, new test `ui/src/canvas/nodes/markers.test.tsx`.
+- **Acceptance criteria:**
+  - **P3-3:**
+    - for each of the 12 layouts, a rendered component has exactly two markers with `data-port` `in`/`out`, at the 24.2 spots, and their polygon points match section 26 exactly: `in` points into the box, `out` points out;
+    - the placement ghost shows the default-layout markers;
+    - existing tests that count `.port-dot` still pass unedited.
+  - **Tester, real browser:**
+    - all 12 layouts (fixture `all-layouts.json` via Open file) in light and dark themes, at zoom 0.5, 1 and 2;
+    - the same with a coloured component (at least three swatches) and with a pipe attached;
+    - the placement ghost;
+    - screenshots committed under `docs/tasks/<card>/`.
+- **Tests required:** `markers.test.tsx` (geometry per layout, ghost, colour variable applied).
+
+### P3-T6: Store switch-over: segments in the selection
+- **Depends on:** P3-T3, P3-T4
+- **Build:** section 29.
+  - **Store:** the `segments` field; remove `activeSegment` and the `segment` gesture; `moveSelection` through `moveSelected` with remap and `NOTICE_MOVE_REFUSED`; `setConnectorLayout` and `updateParametersMany` actions; the selection actions; `selectedObjectIds`, `selectShownDoc` and `selectShownSegments`; segment keeping (25.5) in `applyDoc` and on undo, redo and load.
+  - **Consumers**, minimal:
+    - `PipeLayer.tsx`: a thick halo on every selected segment, using `selectShownSegments` during a move; a pipe halo for `selectedObjectIds`;
+    - `keyboard.ts`: arrows act when `selection` or `segments` is non-empty, and Esc clears both;
+    - `segmentGestures.ts`: plain press → `selectSegment` and a `move` gesture on drag, committed with `moveSelection`; Ctrl → `addSegment`; Shift → `removeSegment`;
+    - `gestures.ts` `defaultClick`: the same rules;
+    - `Inspector()` (top-level function only): reads `selectedObjectIds`.
+- **Files:** `ui/src/store.ts`, `ui/src/store.test.ts`, `ui/src/canvas/PipeLayer.tsx`, `ui/src/canvas/keyboard.ts`, `ui/src/canvas/select/segmentGestures.ts`, `ui/src/canvas/gestures.ts` (`defaultClick` only), `ui/src/inspector/Inspector.tsx` (`Inspector()` only), new test `ui/src/store.segments.test.ts`, and existing tests that reference `activeSegment` or the `segment` gesture (`canvas/canvas.test.tsx`, `canvas/select/segmentGestures*.test.tsx`), ported with each change listed in the PR.
+- **Acceptance criteria:**
+  1. **Store tests:**
+     - segment select, add and remove (25.2 Shift rule);
+     - `setSelection` clears segments unless given;
+     - `deleteSelection` removes the pipes of selected segments;
+     - `moveSelection` with segments is one history entry with remapped `segments`;
+     - a refused move: no history entry, same doc, `notice === NOTICE_MOVE_REFUSED` exactly once, also for a components-only nudge at the boundary;
+     - a no-op move (Right with only a horizontal segment selected): no history entry, no notice;
+     - undo and redo keep refs only on unchanged routes;
+     - `setConnectorLayout`: one history entry, the notice text, and undo restores everything, including cut pipes (P3-5 undo);
+     - `updateParametersMany`: one entry per coalesce key;
+     - every document action still clears `result`.
+  2. **Nudging selected segments works** (P3-2 core, jsdom test on the real `Canvas`): arrow presses with two segments on different pipes plus a junction selected move each by its across part, and each press is one undo step.
+  3. A single selected segment shows its pipe in the Inspector. Two segments of different pipes show "2 objects selected".
+  4. **Phase 2 behaviour is otherwise unchanged.** The PR lists the interim gaps, which P3-T7 closes: a plain press on an already selected segment still narrows the selection to it; additive box selection drops `segments`.
+  5. The tester confirms in a real browser: segment click and drag (single segment, as in Phase 2), Ctrl+click two segments and nudge them, Delete on a segment removes its pipe, and undo.
+- **Tests required:** `store.segments.test.ts`, plus the ported tests.
+
+### P3-T7: Canvas: pressing and dragging a mixed selection (R10)
+- **Depends on:** P3-T6
+- **Build:** the 25.2 table in full, for nodes and segments together:
+  - a plain press on a selected object (component, junction or segment) does not narrow the selection, a drag moves the whole selection, and a release without movement selects only that object;
+  - Ctrl+press then drag moves the whole selection;
+  - Shift never drags;
+  - additive box selection keeps `segments`.
+
+  Node and segment presses may share one press module. `selectGestures.ts` and `segmentGestures.ts` may be merged, keeping the `isCancelled` pattern (Esc or undo during a drag cancels it).
+- **Files:** `ui/src/canvas/gestures.ts`, `ui/src/canvas/select/**` (including their existing tests where expectations change, listed in the PR), new test `ui/src/canvas/select/mixedSelection.test.tsx`.
+- **Acceptance criteria:**
+  - **P3-1** (jsdom pointer-event tests and tester in a real browser):
+    - two or more segments selected, on one pipe and on different pipes, with and without components and junctions;
+    - pressing any selected object and dragging moves the whole selection, and the selection (ids and segments, by object) is the same afterwards;
+    - a click without movement selects only the clicked object;
+    - one drag is one undo step, and undo restores the drawing exactly (JSON view equal).
+  - **P3-2 (browser):**
+    - arrow keys move selected segments one step across their length together with selected components and junctions;
+    - presses along a segment leave it in place;
+    - routes stay connected, horizontal and vertical;
+    - each press is one undo step;
+    - a move past ±1,000,000 shows the notice once and changes nothing.
+  - Esc during a drag cancels it, and nothing is committed (existing behaviour kept).
+- **Tests required:** `mixedSelection.test.tsx` (criteria above via pointer events on the real `Canvas`).
+
+### P3-T8: Inspector: Connectors group
+- **Depends on:** P3-T6, P3-T5 (markers visible for the tester), P3-T2 (Calculate with layouts)
+- **Build:** section 27.2:
+  - `ConnectorsGroup({ ids })`, which derives shared or mixed values itself so that P3-T9 can reuse it unchanged, and `ConnectorPicture` (an SVG built from `spotOffset`);
+  - the group shown in the single-component Details view of boilers, chillers and coils, not junctions or pipes.
+- **Files:** `ui/src/inspector/Inspector.tsx`, `ui/src/inspector/ConnectorsGroup.tsx` (new), `ui/src/inspector/ConnectorPicture.tsx` (new), `ui/src/inspector/inspector.css`, new test `ui/src/inspector/connectors.test.tsx`.
+- **Acceptance criteria:**
+  - **P3-4:**
+    - the group shows "Switch in/out", the two arrangement pictures, and two or four side pictures to match;
+    - the current choice is `aria-checked`;
+    - the pictures show the `in`/`out` markers of the layout they would produce, and update when the switch changes;
+    - every combination puts the connectors on the documented grid points (canvas check by the tester; unit test of the picture geometry).
+  - **P3-5 (browser and jsdom):**
+    - Switch keeps every pipe attached at the same spot, and the Inspector's pipe ends now read the other port;
+    - changing arrangement or side removes only the end sections at the moved connectors, leaves open ends shown as errors, and shows the notice with the count;
+    - one undo restores everything.
+  - Mixed rendering (unit test only, used by P3-T9): an indeterminate checkbox; no picture checked; the Sides row hidden when the arrangement is mixed.
+  - **P3-6 (tester):**
+    - draw AC5 with at least three non-default layouts;
+    - Calculate gives the same results as the default-layout AC5;
+    - Save to file and Open file, and reload from browser storage, give equal JSON;
+    - copy and paste keep the layout.
+- **Tests required:** `connectors.test.tsx` (controls, single and mixed, one undo step, notice).
+
+### P3-T9: Inspector: multi-edit of one component type (R13)
+- **Depends on:** P3-T8
+- **Build:** section 28. `SameTypeView` with `MultiNumberField`, the mode select, `ConnectorsGroup ids={…}`, the colour row and Delete. The Phase 2 count view is kept for every other multi-selection.
+- **Files:** `ui/src/inspector/**` (`SameTypeView.tsx` new, `Inspector.tsx`, `validation.ts` only if a helper is needed, `inspector.css`), new test `ui/src/inspector/multiEdit.test.tsx`.
+- **Acceptance criteria:**
+  - **P3-7:**
+    - with several coils (and separately boilers and chillers) selected, every field and the Connectors group show the shared value, or "mixed" (empty) where they differ;
+    - one committed edit changes all of them in one undo step, and unedited fields keep each component's own value;
+    - an invalid value is refused as for one component: a message, nothing committed, Calculate disabled until it is fixed or the selection changes;
+    - an untouched mixed field is not invalid;
+    - undo re-syncs the drafts;
+    - with mixed types, or with junctions, pipes or segments in the selection, only the count, colour and Delete are shown;
+    - name and id are not editable in the multi view.
+  - The tester checks all of this in a real browser, including the JSON view after one undo.
+- **Tests required:** `multiEdit.test.tsx` (shared and mixed display, commit-to-all with one history entry, coalescing per field, invalid draft and `invalidFields`, the mixed-empty rule, mode select, view selection rules).
+
+### P3-T10: Owner guide and traceability (docs only)
+- **Depends on:** all above
+- **Build:** a Phase 3 section in `docs/OWNER_GUIDE.md`:
+  - selecting, nudging and dragging segments together with components;
+  - the Connectors group with the 12 layouts (a picture or table of the spots from 24.2);
+  - what happens to pipes on Switch and on a side change;
+  - multi-edit and "mixed";
+  - Phase 3 limitations (Q-P3-1…5 defaults; a Phase 2 build cannot open a drawing that uses layouts).
+
+  Also a P3-1…P3-8 traceability table (criterion → tests and tester steps) and a README touch-up if any command changed.
+- **Files:** `docs/OWNER_GUIDE.md`, `README.md`.
+- **Acceptance criteria:** the tester follows the new section on a fresh clone and reproduces each step, and the traceability table covers P3-1…P3-8.
+- **Tests required:** none automated (docs).
+
+---
+
+## 33. Traceability: Phase 3 criteria → tasks
+
+| SPEC | Automated (tasks) | Real-browser tester check |
+|---|---|---|
+| P3-1 drag a mixed selection | P3-T3 (move rule), P3-T6 (store), P3-T7 (gestures) | P3-T7 (P3-T6 for the single-segment and Ctrl cases) |
+| P3-2 nudge segments, across/along, undo | P3-T3, P3-T6 | P3-T6, P3-T7 |
+| P3-3 triangles, all layouts, themes, preview | P3-T1 (spots), P3-T5 | P3-T5 |
+| P3-4 Connectors group and pictures | P3-T1 (table), P3-T8 | P3-T8 |
+| P3-5 switch vs side change, cuts, notice, one undo | P3-T4 (op), P3-T6 (store), P3-T8 | P3-T8 |
+| P3-6 save/load, copy/paste, Phase 2 files, results unchanged | P3-T1, P3-T2 (layout invariance), P3-T4 (persistence) | P3-T8 |
+| P3-7 multi-edit and mixed | P3-T4 (`updateParametersMany`), P3-T6, P3-T9 | P3-T9 |
+| P3-8 tests, CI, guide | all; section 30 gate | P3-T10 |
