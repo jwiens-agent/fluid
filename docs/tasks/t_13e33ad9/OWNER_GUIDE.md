@@ -10,7 +10,7 @@ cd ui && npm ci && npm run dev
 Open the printed URL. The pipe tool needs a way to be switched on (palette, T11) and Esc (T10); those arrive in parallel tasks. On this branch alone they are not wired in the UI.
 
 ## Checks
-1. `npm test`: 39 files, 961 tests pass (12 new, in `ui/src/canvas/pipe/pipe.test.tsx`).
+1. `npm test`: 40 files, 970 tests pass (12 developer tests in `ui/src/canvas/pipe/pipe.test.tsx` plus 9 tester tests in `pipe.tester.test.tsx`).
 2. With the pipe tool on, click B1's output dot, an empty spot, then C1's input: one pipe appears, the dashed preview disappears.
 3. Click an already-connected connector mid-draw: a notice appears and the draft stays.
 
