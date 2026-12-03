@@ -22,8 +22,8 @@ Load the example (there is no Open command until P2-T16): in the browser console
 4. Drag a piece onto another pipe: nothing connects (see the JSON view, `a`/`b` unchanged).
 5. Undo once: the route is exactly as before.
 6. Press Delete with a pipe selected: the whole pipe goes (keyboard handling from P2-T10 is on main and merged here).
-8. Start dragging a piece, then press Esc (or Ctrl+Z) before releasing: the preview vanishes and releasing changes nothing (no undo entry, no notice).
-7. Click without moving: selected, no undo entry.
+7. Start dragging a piece, then press Esc (or Ctrl+Z) before releasing: the preview vanishes and releasing changes nothing (no undo entry, no notice).
+8. Click without moving: selected, no undo entry.
 
 ## Files worth reading, in order
 
