@@ -33,7 +33,7 @@ Open the URL, open `schema/examples/v2/valid/ac5-bent.json` from the file menu.
 
 ## Test counts
 
-39 test files, 978 tests, 29 of them new. Lint, typecheck, tests and build pass locally.
+40 test files, 982 tests (developer 29 new, plus 4 tester tests in segmentGestures.tester.test.tsx). Lint, typecheck, tests and build pass locally.
 
 ## Known limits
 
