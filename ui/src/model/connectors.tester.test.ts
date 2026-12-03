@@ -1,5 +1,4 @@
 // Independent tester checks for P3-T1 (hand-typed from PLAN 24.2, not read from connectors.ts).
-import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
 import Ajv2020 from 'ajv/dist/2020'
 import { describe, expect, it } from 'vitest'
@@ -70,7 +69,7 @@ describe('tester: 24.2 table, 12 spots, hand-typed', () => {
 
 describe('tester: schema verdicts', () => {
   const branch = mk(readFileSync(`${root}/schema/system-description.v2.schema.json`, 'utf8'))
-  const mainText = execFileSync('git', ['show', 'origin/main:schema/system-description.v2.schema.json'], { cwd: root }).toString()
+  const mainText = readFileSync(`${root}/docs/tasks/t_d31a0e05/tester/main.v2.schema.json`, 'utf8')
   const main = mk(mainText)
   const ls = (d: string) => readdirSync(d).filter((f) => f.endsWith('.json')).map((f) => `${d}/${f}`)
   const j = (p: string) => JSON.parse(readFileSync(p, 'utf8'))

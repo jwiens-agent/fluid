@@ -7,7 +7,7 @@ New file: `ui/src/model/connectors.tester.test.ts` (18 tests, table hand-typed f
 | 1 | 24.2 table, all 12 spots (in/out point + side, centre (10,7)) and `portAnchor` | PASS |
 | 2 | Default component and spelled-out default: in (8,7), out (12,7) | PASS |
 | 3 | 12 spots distinct, integer, on box edge, no -0 | PASS |
-| 4 | Phase 2 fixtures (`valid`, `engine-invalid`, `invalid`): same ajv verdict as the schema on origin/main | PASS |
+| 4 | Phase 2 fixtures (`valid`, `engine-invalid`, `invalid`): same ajv verdict as the schema on main c2121cf (snapshot in docs/tasks/t_d31a0e05/tester/) | PASS |
 | 5 | `connectors/valid` + `geometry-invalid` accepted, all 6 `connectors/invalid` rejected | PASS |
 | 6 | main's schema rejects a connectors file (field is new) | PASS |
 | 7 | Edge cases: spelled-out default accepted; null, bad sides, extra key, empty object rejected | PASS |
