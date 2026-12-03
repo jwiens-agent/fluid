@@ -1,10 +1,10 @@
 # P2-T12 TEST_REPORT (tester)
 
-Developer head: `6921c1d`. PR #30. Tester adds `ui/src/canvas/pipe/pipe.tester.test.tsx` (9 tests), this report, the browser harness copies in `browser-harness/`, and updates the test counts in TEST_HANDOFF.md, OWNER_GUIDE.md and the PR body (40 files, 970 tests = 949 main + 12 developer + 9 tester). No application code changed.
+Developer head: `6921c1d`. PR #30. Tester adds `ui/src/canvas/pipe/pipe.tester.test.tsx` (9 tests), this report, the browser harness copies in `browser-harness/`, and updates the test counts in TEST_HANDOFF.md, OWNER_GUIDE.md and the PR body (45 files, 1045 tests = 1024 main + 12 developer + 9 tester). No application code changed.
 
 ## Commands run (in `ui/`)
 - `npx vitest run src/canvas/pipe` : 21 pass (12 developer + 9 tester)
-- `npm run lint` clean, `npm run typecheck` clean, `npm test`: **40 files, 970 tests pass**, `npm run build` ok.
+- `npm run lint` clean, `npm run typecheck` clean, `npm test`: **45 files, 1045 tests pass**, `npm run build` ok.
 - Real browser: Playwright + headless Chromium from /tmp, against a throwaway merge of this branch with PR #28 (T11, Pipe button) and PR #29 (T10, Esc key), served by vite. Run: `node browser-harness/t12.js` and `node browser-harness/t12b.js` (URL set in lib.js). Not committed: the merge.
 
 ## Cases
@@ -27,7 +27,7 @@ Developer head: `6921c1d`. PR #30. Tester adds `ui/src/canvas/pipe/pipe.tester.t
 | Browser L preview: `M200 300 L380 300 L380 200`, `...L500 300 L500 380`, `...L220 300 L220 520` for three pointer positions (horizontal first, follows pointer); target ring on hover with no draft | PASS |
 
 ## Full suite
-40 files, 970 tests pass.
+45 files, 1045 tests pass.
 
 ## Acceptance criteria coverage
 All criteria in the card (P2-6, P2-7, P2-8, refused clicks keep draft with notice, L preview, no edits to store.ts / PipeLayer.tsx / model) are covered. Not covered: Calculate on the AC5 drawing against the real engine (optional; the sandbox has no Rust, no cargo).

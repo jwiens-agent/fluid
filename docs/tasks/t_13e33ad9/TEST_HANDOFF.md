@@ -7,7 +7,7 @@ Branch `wt/t_13e33ad9` (PR title "P2-T12: Pipe drawing interaction"). Changed: `
 cd ui && npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint and typecheck clean; **40 test files, 970 tests pass** (949 on main + 12 developer + 9 tester); build succeeds.
+Expected: lint and typecheck clean; **45 test files, 1045 tests pass** (1024 on main + 12 developer + 9 tester); build succeeds.
 
 ## Important dependency
 **Esc is delivered by the keyboard handler (`canvas/keyboard.ts`, P2-T10), which is a stub on this branch.** The store's `pipeEscape` and its tests work (unit tests call it), but in a real browser on this branch alone Esc does nothing until T10 merges. P2-8 in the browser must be run on a merge of T10 and this branch; on this branch alone, check it by calling `useFluidStore.getState().pipeEscape()` is not reachable from the page, so mark it "blocked on T10".
