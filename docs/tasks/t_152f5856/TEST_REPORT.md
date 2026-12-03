@@ -55,3 +55,25 @@ P2-7 (break on the vertical, none at a junction), P2-8 (canvas caps and Issues p
 
 ## CI
 On head d59aae7 (developer 8efbf4c plus tester files): `ci` pass (1m6s), `portability (windows)` pass (2m20s), `portability (macos)` pass (ignored by owner decision). The report-only commit that records this reruns CI; it changes no code.
+
+## Round 1 re-verification (tester), developer head `88db6a9`
+
+Commands (in `ui/`): `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`: all clean; **54 files / 1159 tests pass**; no new tester test files this round (the developer's 25 tests cover each reproduction).
+
+Real browser (Playwright + headless Chromium in /tmp/pw14, vite from this worktree on port 15191, real `fluid-api` from the P2-T3 tester worktree; light and dark). Script result: **ALL PASS**, 131 checks in `r1.js`, plus the 43 earlier checks re-run (`t14_old.js`, only the cap-tooltip check changed to the pipe-level `<title>`): **ALL PASS**.
+
+| Check | Result |
+|---|---|
+| Crossed vertical pipe selected (no active segment), before and after Calculate: halo-outer and halo are gapped with butt caps; hit paths are single continuous paths | pass |
+| Same with the segment active (click on it): halo-active also gapped with butt cap | pass |
+| Same with an issue outline (the real engine reported no pipe issue for this drawing, so an error for the pipe was injected into the store result): pipe-issue, halos and active halo all gapped, selected or not | pass |
+| Pixel check: with the pipe's visible paint on versus hidden, the pixels 4 px above and below the crossing centre are identical (the pipe paints nothing there); a control 20 px away does show paint | pass, all states |
+| Rerouted `ac5-backwards` (P5 = `(13,20),(18,20),(18,10),(21,10),(21,11),(24,11)`), real engine returns `b_to_a`: break at x 360, y 294..306 stays open after Calculate; arrow polygon spans y 280..294 (6 px clear); label is beside the arrow, not over the gap; pixel check clear, also with P5 selected | pass |
+| Hover/hit test at the open-end cap centre, left, right, top and bottom: `elementFromPoint` is a `.pipe-hit` whose `g[data-pipe-id]` has exactly one direct-child `<title>` containing "Open end: connect it or delete the pipe" once; also after a Calculate that reports `pipe_open_end` (message still once) | pass |
+| Cap has `pointer-events: none`; a click on the cap selects the pipe (select tool) | pass |
+| Earlier checks (crossing gaps, junction without gap, Drawing group, arrows only after Calculate with engine direction, edit clears arrows, T13 click and drag) | pass |
+
+Notes: a native tooltip cannot be rendered by headless Chromium, so the hover check is the hit target plus its ancestor `<title>`. No uncovered criteria. Handoff items 6-9 were followed as written; item 10 (coincident horizontals, one break) is covered by the developer's dedupe test.
+
+## CI (round 1)
+Head `88db6a9`: `ci` pass (1m18s), `portability (windows)` pass (2m6s), `portability (macos)` pass (ignored by owner decision).
