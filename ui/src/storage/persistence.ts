@@ -10,7 +10,9 @@
  * - Every document change (not selection) is saved as `JSON.stringify(doc)`,
  *   debounced 500 ms, and flushed on `pagehide`.
  *
- * The `fluid.drawing.v1` fallback and file open/save come in P2-T16.
+ * If the v2 key is absent, `fluid.drawing.v1` is read and migrated by
+ * `parseDrawing` with no prompt. The v1 key is never written or deleted.
+ * File open/save lives in `fileio.ts` (P2-T16).
  */
 import { useEffect } from 'react'
 import { create } from 'zustand'
@@ -19,6 +21,8 @@ import type { SystemDescription } from '../model/schema'
 import { EMPTY_DOC, useFluidStore } from '../store'
 
 export const STORAGE_KEY = 'fluid.drawing.v2'
+/** Read only, never written or deleted (PLAN E6). */
+export const V1_STORAGE_KEY = 'fluid.drawing.v1'
 export const AUTOSAVE_DEBOUNCE_MS = 500
 
 export const CORRUPTED_MESSAGE =
@@ -28,18 +32,20 @@ export const CORRUPTED_MESSAGE =
 export const useStorageNotice = create<{
   corrupted: boolean
   setCorrupted: (corrupted: boolean) => void
-}>((set) => ({ corrupted: false, setCorrupted: (corrupted) => set({ corrupted }) }))
+}>((set) => ({
+  corrupted: false,
+  setCorrupted: (corrupted) => set({ corrupted }),
+}))
 
 export type LoadResult =
-  | { status: 'empty' }
-  | { status: 'loaded'; doc: SystemDescription }
-  | { status: 'corrupted' }
+  { status: 'empty' } | { status: 'loaded'; doc: SystemDescription } | { status: 'corrupted' }
 
 /** Read and validate the stored drawing. Never writes. */
 export function readStoredDrawing(): LoadResult {
   let raw: string | null
   try {
     raw = window.localStorage.getItem(STORAGE_KEY)
+    if (raw === null) raw = window.localStorage.getItem(V1_STORAGE_KEY)
   } catch {
     return { status: 'empty' } // storage unavailable: nothing to load
   }
