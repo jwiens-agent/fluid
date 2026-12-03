@@ -1385,6 +1385,71 @@ fn hung_loop(jl: &str, jm: &str, x_reversed: bool) -> Value {
     )
 }
 
+/// The hub Z: three separate boiler loops `Bi -> Ji -> Ci -> Bi`, each tied to
+/// the hub junction `hub` by a free pipe Xi (drawn `hub -> Ji` when
+/// `x_reversed`). Every Xi carries exactly zero flow.
+fn hub(v: i64, hub: &str, x_reversed: bool) -> Value {
+    let b = B { v };
+    let mut components = Vec::new();
+    let mut nodes = vec![b.node(hub)];
+    let mut pipes = Vec::new();
+    for i in 1..=3 {
+        let (bo, co, j, x) = (
+            format!("B{i}"),
+            format!("C{i}"),
+            format!("J{i}"),
+            format!("X{i}"),
+        );
+        components.push(b.boiler(&bo, 180.0));
+        components.push(b.coil(&co, 60_000.0, 20.0, "heating"));
+        nodes.push(b.node(&j));
+        pipes.push(b.pipe(&format!("P{i}a"), &format!("{bo}.out"), &j));
+        pipes.push(b.pipe(&format!("P{i}b"), &j, &format!("{co}.in")));
+        pipes.push(b.pipe(&format!("P{i}c"), &format!("{co}.out"), &format!("{bo}.in")));
+        pipes.push(if x_reversed {
+            b.pipe(&x, hub, &j)
+        } else {
+            b.pipe(&x, &j, hub)
+        });
+    }
+    b.doc(components, nodes, pipes)
+}
+
+fn assert_hub_zero_flows(d: &Value, what: &str) {
+    let (r, n) = traced(d);
+    assert_eq!(r.status, Status::Invalid, "{what}: {:#?}", r.errors);
+    assert!(r.results.is_empty(), "{what}");
+    assert_eq!(
+        codes(&r),
+        [
+            (IssueCode::ZeroFlow, Some("X1".to_owned())),
+            (IssueCode::ZeroFlow, Some("X2".to_owned())),
+            (IssueCode::ZeroFlow, Some("X3".to_owned())),
+        ],
+        "{what}: {:#?}",
+        r.errors
+    );
+    assert_eq!(n, 0, "{what}: re-orientations");
+}
+
+#[test]
+fn p2_t18_a_hub_of_provisional_streams_gives_zero_flow_never_internal_error() {
+    // Z (hub JZ sorts last), Z' (J0 sorts first) and Z'' (J2b sorts between
+    // J2 and J3), X drawn both ways, as v2; Z also as v1.
+    for (name, id) in [("Z", "JZ"), ("Z'", "J0"), ("Z''", "J2b")] {
+        for x_reversed in [false, true] {
+            let what = format!("{name} v2 reversed={x_reversed}");
+            assert_hub_zero_flows(&hub(2, id, x_reversed), &what);
+        }
+    }
+    for x_reversed in [false, true] {
+        assert_hub_zero_flows(
+            &hub(1, "JZ", x_reversed),
+            &format!("Z v1 reversed={x_reversed}"),
+        );
+    }
+}
+
 fn traced(d: &Value) -> (CalculationResult, usize) {
     calculate_traced(&parse_system(&d.to_string()).unwrap(), 50)
 }
@@ -1503,7 +1568,7 @@ fn p2_t18_source_streams_keep_their_stage_3_rules() {
     assert!(r.errors.iter().all(|e| e.related_ids == ["B1"]));
 }
 
-/// R, R0 and H in every seeded record order and end swap: R's serialized
+/// R, R0, H and Z in every seeded record order and end swap: R's serialized
 /// results are bit-identical, and the error lists of R0 and H are identical.
 #[test]
 fn p2_t18_record_orders_and_end_swaps_do_not_change_the_answer() {
@@ -1512,6 +1577,8 @@ fn p2_t18_record_orders_and_end_swaps_do_not_change_the_answer() {
         ("R0", proxy_r(2, false, "Ja", (40_000.0, 20.0))),
         ("H", hung_loop("J1", "J2", false)),
         ("H'", hung_loop("J2", "J1", false)),
+        ("Z", hub(2, "JZ", false)),
+        ("Z reversed", hub(2, "JZ", true)),
     ];
     for (what, d) in cases {
         let base = run(&d);

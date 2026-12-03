@@ -14,8 +14,9 @@
 //!    balance over the streams, with coil streams at a proxy flow, which gives
 //!    every pipe's direction (or `flow_undetermined`, `flow_conflict`,
 //!    `reverse_flow`, `zero_flow`). A free stream whose proxy flow is zero is
-//!    not rejected here: it is *provisional*, takes its reference sense (with
-//!    a reachability repair), and stage 4's real flows decide it.
+//!    not rejected here: it is *provisional*, takes a sense from an outward
+//!    search from the sources (so every object is reachable and every
+//!    junction has an inlet and an outlet), and stage 4's real flows decide it.
 //!
 //! Every tie-break uses ids, never record order or which end is called `a`,
 //! so the answer does not depend on how the document was written.
@@ -1167,84 +1168,207 @@ impl Topology<'_> {
             // +1: the water runs along the walk.
             let along = match stream.sense {
                 Some(sense) => sense == 1,
-                None if provisional[s] => true,
+                None if provisional[s] => continue,
                 None => flow_of(s) > 0.0,
             };
             for &(p, e) in &stream.walk {
                 upstream[p] = if along { e } else { 1 - e };
             }
         }
-        self.repair_provisional(&mut upstream, &provisional);
+        self.orient_provisional(&mut upstream, &provisional);
         Ok(upstream)
     }
 
-    /// The reachability repair of section 15.1: while some object cannot be
-    /// reached from a source by following the pipe directions, flips the
-    /// provisional stream that runs from an unreachable junction to a
-    /// reachable one and has the smallest pipe id (byte order). Each flip
-    /// makes more junctions reachable, so there is at most one flip per
-    /// provisional stream.
-    fn repair_provisional(&self, upstream: &mut [usize], provisional: &[bool]) {
+    /// The outward search of section 15.1. Every non-provisional pipe is
+    /// already oriented; this gives each provisional stream a sense so that
+    /// every object is reachable from a source and every junction has an
+    /// inlet and an outlet (so stage 4's v1 validation cannot fail).
+    ///
+    /// Reach rule: a junction, when first reached, orients all its unoriented
+    /// provisional streams away from itself (smallest pipe id first,
+    /// depth-first) if it was reached through a provisional stream or has no
+    /// fixed outlet. Search loop: (1) follow the smallest-id oriented pipe
+    /// from a reached end to an unreached object; (2) else take the unoriented
+    /// provisional stream with a reached end and the smallest pipe id: one end
+    /// reached orients it away from that end, both ends reached give it its
+    /// reference sense; (3) else stop. Every tie-break uses ids.
+    fn orient_provisional(&self, upstream: &mut [usize], provisional: &[bool]) {
         let desc = self.desc;
+        let n_comp = desc.components.len();
         let index = |v: Vertex| match v {
             Vertex::Component(c) => c,
-            Vertex::Junction(j) => desc.components.len() + j,
+            Vertex::Junction(j) => n_comp + j,
         };
-        let total = desc.components.len() + desc.nodes.len();
-        for _ in 0..=provisional.len() {
-            let mut reached = vec![false; total];
-            let mut queue: Vec<usize> = desc
-                .components
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| !is_coil(c))
-                .map(|(i, _)| i)
-                .collect();
-            for &i in &queue {
-                reached[i] = true;
+        // Smallest pipe id of every provisional stream; `None` once oriented.
+        let mut pending: Vec<Option<&str>> = self
+            .streams
+            .iter()
+            .enumerate()
+            .map(|(s, stream)| {
+                if provisional[s] {
+                    let first = self.pipes_by_id(stream)[0];
+                    Some(desc.pipes[first].id.as_str())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        let mut state = Search {
+            topo: self,
+            provisional,
+            pending: &mut pending,
+            upstream,
+            reached: vec![false; n_comp + desc.nodes.len()],
+        };
+        for (i, c) in desc.components.iter().enumerate() {
+            if !is_coil(c) {
+                state.reached[i] = true;
             }
-            while let Some(v) = queue.pop() {
-                for (p, ends) in self.ends.iter().enumerate() {
-                    let up = upstream[p];
-                    if index(ends[up]) == v && !reached[index(ends[1 - up])] {
-                        reached[index(ends[1 - up])] = true;
-                        queue.push(index(ends[1 - up]));
+        }
+        loop {
+            // 1. Follow the smallest-id oriented pipe out of the reached part.
+            let mut follow: Option<(&str, Vertex)> = None;
+            for (p, ends) in self.ends.iter().enumerate() {
+                if state.pending[self.stream_of[p]].is_some() {
+                    continue;
+                }
+                let up = state.upstream[p];
+                let (from, to) = (ends[up], ends[1 - up]);
+                if state.reached[index(from)] && !state.reached[index(to)] {
+                    let id = desc.pipes[p].id.as_str();
+                    if follow.is_none_or(|(b, _)| id < b) {
+                        follow = Some((id, to));
                     }
                 }
             }
-            if reached.iter().all(|&r| r) {
-                return;
+            if let Some((_, to)) = follow {
+                state.reach(to, false);
+                continue;
             }
-            // Candidate: provisional stream from an unreachable tail junction
-            // to a reachable head junction, by smallest pipe id.
-            let mut best: Option<(&str, usize)> = None;
+            // 2. The unoriented provisional stream with a reached end and the
+            // smallest pipe id.
+            let mut pick: Option<(&str, usize)> = None;
             for (s, stream) in self.streams.iter().enumerate() {
-                if !provisional[s] {
-                    continue;
-                }
-                let Some(&(first, e0)) = stream.walk.first() else {
-                    continue;
-                };
-                let (Some(start), Some(end)) = (stream.start, stream.end) else {
-                    continue;
-                };
-                let along = upstream[first] == e0;
-                let (tail, head) = if along { (start, end) } else { (end, start) };
-                let tail = index(Vertex::Junction(tail));
-                let head = index(Vertex::Junction(head));
-                if reached[tail] || !reached[head] {
-                    continue;
-                }
-                let first_pipe = self.pipes_by_id(stream)[0];
-                let id = desc.pipes[first_pipe].id.as_str();
-                if best.is_none_or(|(b, _)| id < b) {
-                    best = Some((id, s));
+                let Some(id) = state.pending[s] else { continue };
+                let touched = [stream.start, stream.end]
+                    .into_iter()
+                    .flatten()
+                    .any(|j| state.reached[n_comp + j]);
+                if touched && pick.is_none_or(|(b, _)| id < b) {
+                    pick = Some((id, s));
                 }
             }
-            let Some((_, s)) = best else { return };
-            for &(p, _) in &self.streams[s].walk {
-                upstream[p] = 1 - upstream[p];
+            let Some((_, s)) = pick else { break };
+            let stream = &self.streams[s];
+            let (Some(start), Some(end)) = (stream.start, stream.end) else {
+                break;
+            };
+            match (state.reached[n_comp + start], state.reached[n_comp + end]) {
+                (true, false) => state.orient_from(s, start),
+                (false, true) => state.orient_from(s, end),
+                _ => {
+                    let smaller = if desc.nodes[start].id <= desc.nodes[end].id {
+                        start
+                    } else {
+                        end
+                    };
+                    state.orient_from(s, smaller);
+                }
             }
+        }
+        // Not reachable for a drawing that passed stages 1-2 (section 15.1);
+        // keep any leftover stream in its reference sense.
+        for s in 0..self.streams.len() {
+            if state.pending[s].is_some()
+                && let (Some(a), Some(b)) = (self.streams[s].start, self.streams[s].end)
+            {
+                let smaller = if desc.nodes[a].id <= desc.nodes[b].id {
+                    a
+                } else {
+                    b
+                };
+                state.orient_from(s, smaller);
+            }
+        }
+    }
+}
+
+/// State of the outward search for provisional senses
+/// ([`Topology::orient_provisional`]).
+struct Search<'a, 'b> {
+    topo: &'b Topology<'a>,
+    provisional: &'b [bool],
+    /// Smallest pipe id of each provisional stream not yet oriented.
+    pending: &'b mut [Option<&'b str>],
+    upstream: &'b mut [usize],
+    /// Per object: components first, then junctions.
+    reached: Vec<bool>,
+}
+
+impl Search<'_, '_> {
+    /// Marks an object reached. A junction applies the reach rule.
+    fn reach(&mut self, v: Vertex, through_provisional: bool) {
+        let n_comp = self.topo.desc.components.len();
+        match v {
+            Vertex::Component(c) => self.reached[c] = true,
+            Vertex::Junction(j) => {
+                if self.reached[n_comp + j] {
+                    return;
+                }
+                self.reached[n_comp + j] = true;
+                if !through_provisional && self.has_fixed_outlet(j) {
+                    return;
+                }
+                let mut streams: Vec<(&str, usize)> = self
+                    .topo
+                    .streams
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, st)| st.start == Some(j) || st.end == Some(j))
+                    .filter_map(|(s, _)| self.pending[s].map(|id| (id, s)))
+                    .collect();
+                streams.sort_unstable();
+                for (_, s) in streams {
+                    // A deeper step may have oriented it already.
+                    if self.pending[s].is_some() {
+                        self.orient_from(s, j);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether a non-provisional stream leaves the junction.
+    fn has_fixed_outlet(&self, j: JunctionIdx) -> bool {
+        self.topo.node_pipes[j]
+            .iter()
+            .any(|&(p, e)| !self.provisional[self.topo.stream_of[p]] && self.upstream[p] == e)
+    }
+
+    /// Orients a provisional stream away from its end junction `from`, then
+    /// reaches its far end through a provisional stream.
+    fn orient_from(&mut self, s: usize, from: JunctionIdx) {
+        let stream = &self.topo.streams[s];
+        let along = stream.start == Some(from);
+        for &(p, e) in &stream.walk {
+            self.upstream[p] = if along { e } else { 1 - e };
+        }
+        self.pending[s] = None;
+        let n_comp = self.topo.desc.components.len();
+        // The whole stream is reached, interior junctions included.
+        for &(p, _) in &stream.walk {
+            for v in self.topo.ends[p] {
+                if let Vertex::Junction(j) = v
+                    && Some(j) != stream.start
+                    && Some(j) != stream.end
+                {
+                    self.reached[n_comp + j] = true;
+                }
+            }
+        }
+        if let (Some(a), Some(b)) = (stream.start, stream.end) {
+            let far = if along { b } else { a };
+            self.reach(Vertex::Junction(far), true);
         }
     }
 }

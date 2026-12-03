@@ -934,3 +934,41 @@ fn a_hung_loop_with_the_larger_loop_junction_is_oriented_by_the_repair() {
         );
     }
 }
+
+#[test]
+fn a_hub_of_proxy_zero_pipes_is_oriented_by_the_outward_search() {
+    // Z: three boiler loops, each tied to the hub by a free pipe with zero
+    // flow. The hub id sorts last, so every reference sense points into it;
+    // the outward search gives it an outlet, so stage 4 sees a valid directed
+    // system and the answer is `zero_flow` on each pipe, never `internal_error`.
+    for hub in ["JZ", "J0", "J2b"] {
+        let mut components = Vec::new();
+        let mut nodes = vec![node(hub)];
+        let mut pipes = Vec::new();
+        for i in 1..=3 {
+            let (b, c, j) = (format!("B{i}"), format!("C{i}"), format!("J{i}"));
+            components.push(boiler(&b));
+            components.push(coil(&c, 60000.0, 20.0));
+            nodes.push(node(&j));
+            pipes.push(pipe(&format!("P{i}a"), &format!("{b}.out"), &j));
+            pipes.push(pipe(&format!("P{i}b"), &j, &format!("{c}.in")));
+            pipes.push(pipe(
+                &format!("P{i}c"),
+                &format!("{c}.out"),
+                &format!("{b}.in"),
+            ));
+            pipes.push(pipe(&format!("X{i}"), &j, hub));
+        }
+        let r = run(&doc(components, nodes, pipes));
+        only_code(&r, IssueCode::ZeroFlow);
+        assert_eq!(
+            on(&r, IssueCode::ZeroFlow),
+            [
+                ("X1".into(), None),
+                ("X2".into(), None),
+                ("X3".into(), None)
+            ],
+            "hub {hub}"
+        );
+    }
+}
