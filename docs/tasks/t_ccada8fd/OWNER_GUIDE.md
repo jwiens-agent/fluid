@@ -27,7 +27,7 @@ Open the URL shown.
 4. `ui/src/storage/fileio.test.tsx`, `ui/src/storage/persistence.v1.test.tsx`: 19 new tests. `persistence.test.tsx` has one renamed test and reformatting.
 
 ## Tests
-`cd ui && npm test`: 40 files, 969 tests (19 new).
+`cd ui && npm test`: 41 files, 985 tests (19 developer + 16 tester).
 
 ## Known limits
 - Only `ui/src/storage/**` changed; `store.ts` and `ui/src/model/**` untouched.

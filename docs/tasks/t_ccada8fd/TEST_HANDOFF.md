@@ -8,7 +8,7 @@ cd ui
 npm ci
 npm run lint && npx tsc -b && npm test && npm run build
 ```
-Expected: lint and tsc clean; **40 test files, 969 tests pass** (950 before + 19 new); build succeeds.
+Expected: lint and tsc clean; **41 test files, 985 tests pass** (950 before + 19 developer + 16 tester); build succeeds.
 New tests: `src/storage/fileio.test.tsx` and `src/storage/persistence.v1.test.tsx`; together **19 tests in 2 files**.
 `persistence.test.tsx` has one renamed test (v1 key is now a read-only fallback).
 
@@ -32,4 +32,4 @@ Browser checks: install Playwright + headless Chromium in /tmp (not in the repo,
 - Open-end file (`schema/examples/v2/engine-invalid/open-end.json`) loads (engine problems are not refusals).
 
 ## Full suite
-`cd ui && npm test` → 40 files, 969 tests passed. CI: `ci` and `portability (windows)` must be green on the final head; `portability (macos)` is ignored (owner decision).
+`cd ui && npm test` → 41 files, 985 tests passed (incl. 16 tester tests in `files.tester.test.tsx`). CI: `ci` and `portability (windows)` must be green on the final head; `portability (macos)` is ignored (owner decision).
