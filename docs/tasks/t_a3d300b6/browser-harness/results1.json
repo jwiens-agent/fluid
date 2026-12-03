@@ -1,0 +1,192 @@
+[
+ [
+  "P2-4 click selects only C1",
+  true,
+  "[\"C1\"]"
+ ],
+ [
+  "P2-4 Ctrl+click adds C2",
+  true,
+  "[\"C1\",\"C2\"]"
+ ],
+ [
+  "P2-4 Meta+click adds junction J1",
+  true,
+  "[\"C1\",\"C2\",\"J1\"]"
+ ],
+ [
+  "P2-4 Shift+click removes C1",
+  true,
+  "[\"C2\",\"J1\"]"
+ ],
+ [
+  "P2-4 Shift+click did not move anything",
+  true,
+  ""
+ ],
+ [
+  "P2-4 empty-canvas click clears selection",
+  true,
+  ""
+ ],
+ [
+  "P2-4 box selects fully-inside only (B1,J1 + pipe P1 fully inside)",
+  true,
+  "[\"B1\",\"J1\"] boxOverlayEls=1"
+ ],
+ [
+  "P2-4 box partially over C1 does not select it",
+  true,
+  "[]"
+ ],
+ [
+  "P2-4 box replaces selection (C3 gone, C1,C2 in)",
+  true,
+  "[\"C1\",\"C2\"]"
+ ],
+ [
+  "P2-4 Ctrl+box adds to selection (B1 kept, C1,C2 added)",
+  true,
+  "[\"B1\",\"C1\",\"C2\"]"
+ ],
+ [
+  "P2-4 Esc mid box-drag: selection unchanged (C3)",
+  true,
+  "[\"C3\"]"
+ ],
+ [
+  "P2-4 middle-drag pans by pointer delta",
+  true,
+  "[{\"tx\":0,\"ty\":0,\"k\":1},{\"tx\":60,\"ty\":50,\"k\":1}]"
+ ],
+ [
+  "P2-4 middle-drag leaves selection (C3) and doc untouched",
+  true,
+  ""
+ ],
+ [
+  "P2-4 wheel zooms",
+  true,
+  "1.51572"
+ ],
+ [
+  "P2-4 doc unchanged mid-drag",
+  true,
+  ""
+ ],
+ [
+  "P2-4 drag moves by whole grid steps (61,43 px => 3,2)",
+  true,
+  "d=(3,2)"
+ ],
+ [
+  "P2-4 all selected moved by same delta; unselected did not",
+  true,
+  "{\"B1\":[7,11],\"C1\":[25,13],\"C2\":[22,15],\"C3\":[25,21],\"J1\":[13,10],\"J2\":[16,22]}"
+ ],
+ [
+  "P2-4/P2-3 ONE Ctrl+Z restores JSON byte for byte",
+  true,
+  ""
+ ],
+ [
+  "P2-3 Ctrl+Y redoes the move byte for byte",
+  true,
+  ""
+ ],
+ [
+  "P2-4 drag under 4px = click, doc unchanged",
+  true,
+  ""
+ ],
+ [
+  "P2-4 Esc mid-drag: nothing moved",
+  true,
+  ""
+ ],
+ [
+  "P2-4 plain click on one of a multi-selection narrows to it",
+  true,
+  "[\"C1\"]"
+ ],
+ [
+  "P2-4 Delete deletes whole selection incl. attached pipes",
+  true,
+  "ids=B1,C3,J2 pipes=P7,P8"
+ ],
+ [
+  "P2-4 Backspace deletes whole selection incl. attached pipes",
+  true,
+  "ids=B1,C3,J2 pipes=P7,P8"
+ ],
+ [
+  "P2-4 nudge acts on whole selection (+1,+1)",
+  true,
+  "{\"B1\":[7,11],\"C1\":[23,12],\"C2\":[23,16],\"C3\":[22,19],\"J1\":[14,11],\"J2\":[13,20]}"
+ ],
+ [
+  "P2-2 Control+C/V: 2 new components, 0 junctions (components only copied), unique ids",
+  true,
+  "new=B2,C4 newJ="
+ ],
+ [
+  "P2-2 Control: layout preserved",
+  true,
+  "orig d=(15,0) new d=(15,0)"
+ ],
+ [
+  "P2-2 Control: copied-position centre (PLAN round((min+max)/2)) on pointer grid point",
+  true,
+  "centre=(32,28) pointerGrid=(32.40,27.60)"
+ ],
+ [
+  "P2-2 Control: pasted copies selected",
+  true,
+  "[\"B2\",\"C4\"]"
+ ],
+ [
+  "P2-3 Control+Z undoes paste exactly",
+  true,
+  ""
+ ],
+ [
+  "P2-2 Meta+C/V: 2 new components, 0 junctions (components only copied), unique ids",
+  true,
+  "new=B2,C4 newJ="
+ ],
+ [
+  "P2-2 Meta: layout preserved",
+  true,
+  "orig d=(15,0) new d=(15,0)"
+ ],
+ [
+  "P2-2 Meta: copied-position centre (PLAN round((min+max)/2)) on pointer grid point",
+  true,
+  "centre=(32,28) pointerGrid=(32.40,27.60)"
+ ],
+ [
+  "P2-2 Meta: pasted copies selected",
+  true,
+  "[\"B2\",\"C4\"]"
+ ],
+ [
+  "P2-3 Meta+Z undoes paste exactly",
+  true,
+  ""
+ ],
+ [
+  "P2-4 cut removes the selected components (C1,C2); junction handling",
+  true,
+  "remaining=B1,C3,J1,J2 (J1 kept)"
+ ],
+ [
+  "P2-2 paste after cut restores 2 coils",
+  true,
+  "ids=B1,C3,C4,C5"
+ ],
+ [
+  "P2-2 pointer outside canvas: paste near viewport centre",
+  true,
+  ""
+ ]
+]

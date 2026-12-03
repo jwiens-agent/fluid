@@ -1,32 +1,34 @@
 /**
- * `Palette.tsx`: click Boiler / Chiller / Coil / Junction to add one at the
- * centre of the visible viewport (PLAN 16.2). P2-T9 keeps the v1 "add at
- * viewport centre" behaviour through `addObject`; P2-T11 replaces it with
- * pointer placement and the Pipe tool.
+ * `Palette.tsx`: Boiler / Chiller / Coil / Junction / Pipe (PLAN 16.11). A
+ * component or Junction starts pointer placement (the ghost follows the
+ * pointer; one click places it); Pipe toggles the Pipe tool. The active
+ * tool's button is highlighted with `aria-pressed`.
  */
-import type { ComponentType } from '../model/schema'
 import { useFluidStore } from '../store'
-import { freeGridPoint, viewportCentreGrid } from './viewport'
+import { choosePaletteItem, pressedItem, type PaletteItem } from './place/placeTool'
 import './canvas.css'
 
-const ITEMS: { kind: ComponentType | 'junction'; label: string }[] = [
+const ITEMS: { kind: PaletteItem; label: string }[] = [
   { kind: 'boiler', label: 'Boiler' },
   { kind: 'chiller', label: 'Chiller' },
   { kind: 'coil', label: 'Coil' },
   { kind: 'junction', label: 'Junction' },
+  { kind: 'pipe', label: 'Pipe' },
 ]
 
 export function Palette() {
-  const add = (kind: ComponentType | 'junction') => {
-    const s = useFluidStore.getState()
-    const taken = [...s.doc.components, ...s.doc.nodes].map((o) => o.position)
-    s.addObject(kind, freeGridPoint(viewportCentreGrid(), taken))
-  }
+  const pressed = useFluidStore((s) => pressedItem(s.tool))
   return (
     <nav className="palette" aria-label="Palette">
       <h2>Add</h2>
       {ITEMS.map(({ kind, label }) => (
-        <button key={kind} type="button" onClick={() => add(kind)}>
+        <button
+          key={kind}
+          type="button"
+          aria-pressed={pressed === kind}
+          className={pressed === kind ? 'active' : undefined}
+          onClick={() => choosePaletteItem(kind)}
+        >
           {label}
         </button>
       ))}

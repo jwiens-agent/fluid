@@ -14,7 +14,7 @@ npm ci
 ```
 npm run lint        # no output errors
 npm run typecheck   # no errors
-npm test            # 40 files, 982 tests, all pass
+npm test            # 47 files, 1075 tests, all pass
 npm run build       # succeeds
 ```
 
@@ -53,8 +53,19 @@ Run `npm run dev`, open the printed URL, load the AC5 bent example (File > Open 
 
 ## Counts
 
-40 test files, 982 tests (29 developer + 4 tester). PR body, TEST_HANDOFF.md and OWNER_GUIDE.md all use these numbers.
+47 test files, 1075 tests (after merging main, with the round-1 cancel tests).
 
 ## CI
 
 Needs green `ci` and `portability (windows)` on the final head. `portability (macos)` is ignored by owner decision.
+
+## Round 1: cancelling a drag (Esc, undo)
+
+Run `cd ui && npx vitest run src/canvas/select/segmentGestures.test.tsx`; the block "cancelling a drag (Esc, undo)" must pass (6 tests).
+Browser checks (acceptance: architect decision on PR #31):
+| # | Input | Expected |
+|---|---|---|
+| R1 | Press a segment of a bent pipe, move 2 cells, press Esc, release | Preview gone, no history entry, no notice, route unchanged |
+| R2 | As R1, but after Esc move 1 px further before releasing | Preview does not come back; nothing committed |
+| R3 | Commit one drag, press a segment, move, Ctrl+Z, release | Document equals the undone document; no other segment moved |
+| R4 | Control: press, move, release without Esc | Exactly one undo step |

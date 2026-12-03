@@ -9,6 +9,7 @@ import type { GridPoint, SystemDescription } from '../../model/schema'
 import { EMPTY_DOC, useFluidStore } from '../../store'
 import { Canvas } from '../Canvas'
 import type { CanvasPointer } from '../gestureTypes'
+import { handleKeyDown } from '../keyboard'
 import { activeSegmentIndex } from '../PipeLayer'
 import { movedSegmentIndex, NOTICE_SEGMENT_REFUSED, segmentGestures } from './segmentGestures'
 
@@ -215,9 +216,14 @@ describe('dragging a segment', () => {
   })
 
   it('the result is cleared by the commit but not by a plain click', () => {
+    const result = { marker: 1 } as unknown as NonNullable<ReturnType<typeof st>['result']>
+    st().setResult(result)
     segmentGestures.pointerDown(seg('P1', 1), ptr(10, 9))
     segmentGestures.pointerUp(ptr(10, 9))
     expect(st().history.past).toHaveLength(0)
+    expect(st().result).toBe(result)
+    drag('P1', 1, [10, 9], [12, 9])
+    expect(st().result).toBeNull()
   })
 
   it('after the commit the highlight follows the moved segment (indexes shift with a jog)', () => {
@@ -235,6 +241,88 @@ describe('dragging a segment', () => {
     expect(st().doc.pipes.map((p) => p.id)).not.toContain('P1')
     expect(st().doc.pipes.length).toBe(BENT.pipes.length - 1)
     expect(st().history.past).toHaveLength(1)
+  })
+})
+
+describe('cancelling a drag (Esc, undo): nothing is committed', () => {
+  const key = (init: KeyboardEventInit) => handleKeyDown(new KeyboardEvent('keydown', init))
+  const esc = () => key({ key: 'Escape' })
+  const ctrlZ = () => key({ key: 'z', ctrlKey: true })
+  const press = () => segmentGestures.pointerDown(seg('P1', 1), ptr(10, 9))
+
+  it('Esc mid-drag, then release at the same point: no commit, no notice, gesture null', () => {
+    press()
+    segmentGestures.pointerMove(ptr(12, 9))
+    expect(st().gesture).not.toBeNull()
+    esc()
+    expect(st().gesture).toBeNull()
+    segmentGestures.pointerUp(ptr(12, 9))
+    expect(st().doc).toBe(BENT)
+    expect(st().history.past).toHaveLength(0)
+    expect(st().gesture).toBeNull()
+    expect(st().notice).toBeNull()
+  })
+
+  it('Esc mid-drag, a further move, then release: the move does not re-publish and nothing is committed', () => {
+    press()
+    segmentGestures.pointerMove(ptr(12, 9))
+    esc()
+    segmentGestures.pointerMove(ptr(13, 9))
+    expect(st().gesture).toBeNull()
+    segmentGestures.pointerUp(ptr(13, 9))
+    expect(st().doc).toBe(BENT)
+    expect(st().history.past).toHaveLength(0)
+    expect(st().gesture).toBeNull()
+  })
+
+  it('Esc after the drag was cancelled does not leave a stale drag for the next press', () => {
+    press()
+    segmentGestures.pointerMove(ptr(12, 9))
+    esc()
+    segmentGestures.pointerUp(ptr(12, 9))
+    drag('P1', 1, [10, 9], [12, 9]) // a fresh drag still commits
+    expect(st().history.past).toHaveLength(1)
+  })
+
+  it('Ctrl+Z mid-drag (after an earlier edit): release applies nothing to the undone document', () => {
+    drag('P1', 1, [10, 9], [12, 9])
+    expect(st().history.past).toHaveLength(1)
+    const edited = st().doc
+    segmentGestures.pointerDown(seg('P1', 2), ptr(12, 10))
+    segmentGestures.pointerMove(ptr(12, 8))
+    ctrlZ()
+    expect(st().doc).toBe(BENT)
+    segmentGestures.pointerUp(ptr(12, 8))
+    expect(st().doc).toBe(BENT)
+    expect(st().doc).not.toBe(edited)
+    expect(st().history.past).toHaveLength(0)
+    expect(st().history.future).toHaveLength(1)
+    expect(st().gesture).toBeNull()
+  })
+
+  it('Ctrl+Z before any move (nothing published yet): a later move and release commit nothing', () => {
+    drag('P1', 1, [10, 9], [12, 9])
+    segmentGestures.pointerDown(seg('P1', 2), ptr(12, 10))
+    ctrlZ()
+    segmentGestures.pointerMove(ptr(12, 8))
+    expect(st().gesture).toBeNull()
+    segmentGestures.pointerUp(ptr(12, 8))
+    expect(st().doc).toBe(BENT)
+    expect(st().history.past).toHaveLength(0)
+  })
+
+  it('through the Canvas dispatcher: Esc mid-drag then release commits nothing', async () => {
+    render(<Canvas />)
+    await screen.findByTestId('pipe-layer')
+    const el = document.querySelector('.pipe-hit[data-pipe-id="P1"][data-segment="1"]') as Element
+    fireEvent.pointerDown(el, { button: 0, clientX: 200, clientY: 180 })
+    fireEvent.pointerMove(el, { clientX: 240, clientY: 180 })
+    expect(st().gesture).not.toBeNull()
+    esc()
+    fireEvent.pointerUp(el, { button: 0, clientX: 240, clientY: 180 })
+    expect(st().doc).toBe(BENT)
+    expect(st().history.past).toHaveLength(0)
+    expect(st().gesture).toBeNull()
   })
 })
 

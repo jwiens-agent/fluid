@@ -1,0 +1,137 @@
+[
+ [
+  "P2-3 undo inspector edit (Coil 3 -> +Z) restores previous JSON exactly (Meta+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 undo cut C2 restores previous JSON exactly (Ctrl+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 undo paste B1 copy restores previous JSON exactly (Meta+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 undo delete C1 restores previous JSON exactly (Ctrl+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 undo nudge C2 left restores previous JSON exactly (Meta+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 undo drag-move C3 restores previous JSON exactly (Ctrl+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 undo add boiler restores previous JSON exactly (Meta+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 undo add junction restores previous JSON exactly (Ctrl+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 redo add junction restores JSON exactly (Ctrl+Shift+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 redo add boiler restores JSON exactly (Meta+Y)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 redo drag-move C3 restores JSON exactly (Meta+Shift+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 redo nudge C2 left restores JSON exactly (Ctrl+Y)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 redo delete C1 restores JSON exactly (Ctrl+Shift+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 redo paste B1 copy restores JSON exactly (Meta+Y)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 redo cut C2 restores JSON exactly (Meta+Shift+Z)",
+  true,
+  ""
+ ],
+ [
+  "P2-3 redo inspector edit (Coil 3 -> +Z) restores JSON exactly (Ctrl+Y)",
+  true,
+  ""
+ ],
+ [
+  "Text field (Inspector input): Backspace/Delete/arrows edit text, component not deleted/moved",
+  true,
+  "value=oil "
+ ],
+ [
+  "Text field: none of Backspace/Delete/arrows were preventDefault-ed",
+  true,
+  "[[\"Backspace\",false],[\"ArrowLeft\",false],[\"ArrowRight\",false],[\"ArrowUp\",false],[\"Delete\",false]]"
+ ],
+ [
+  "Text field: Ctrl/Meta+C/X/V/Z not preventDefault-ed (native behaviour)",
+  true,
+  "[[\"c\",false],[\"c\",false],[\"x\",false],[\"v\",false],[\"z\",false],[\"z\",false]]"
+ ],
+ [
+  "Text field: no app-level clipboard action (component count unchanged)",
+  true,
+  "4"
+ ],
+ [
+  "JSON view is a read-only <pre> (not a text field; handoff says textarea)",
+  true,
+  ""
+ ],
+ [
+  "Focus in side panel (JSON tab): Delete/Backspace/arrows do not change the drawing",
+  true,
+  ""
+ ],
+ [
+  "Focus on Palette button: arrows/Delete/Backspace do nothing (not prevented, doc unchanged)",
+  true,
+  "[[\"ArrowRight\",false],[\"Delete\",false],[\"Backspace\",false]]"
+ ],
+ [
+  "Empty selection: ArrowRight not prevented (no scroll hijack), nothing changes",
+  true,
+  "[[\"ArrowRight\",false],[\"Delete\",true]]"
+ ],
+ [
+  "Shift+press+drag on selected node removes it, no drag",
+  true,
+  "[\"C1\"]"
+ ],
+ [
+  "Ctrl+Alt combos ignored",
+  true,
+  ""
+ ],
+ [
+  "Esc clears selection (no gesture/tool)",
+  true,
+  ""
+ ]
+]

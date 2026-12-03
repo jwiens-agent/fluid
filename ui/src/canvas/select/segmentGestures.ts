@@ -16,7 +16,7 @@
  * selection). Nothing here ever writes `a`/`b`, so a drag never connects.
  */
 import type { GridPoint } from '../../model/schema'
-import { dragSegment, type SegmentRef } from '../../model/routing'
+import { type SegmentRef } from '../../model/routing'
 import { clickSelection } from '../../model/selection'
 import { useFluidStore } from '../../store'
 import type { CanvasPointer, Hit, PointerHandlers } from '../gestureTypes'
@@ -32,6 +32,18 @@ interface Drag {
   coord: number
   lo: number
   hi: number
+  /** The document at press; a different one means an undo/redo/load replaced it. */
+  doc: unknown
+  /** True once this drag has published a `segment` gesture. */
+  published: boolean
+}
+
+/**
+ * A published gesture that is now null was cancelled (Esc, undo); a changed
+ * document means undo/redo/load replaced the route the press refers to.
+ */
+function isCancelled(d: Drag, s: ReturnType<typeof useFluidStore.getState>): boolean {
+  return (d.published && s.gesture === null) || s.doc !== d.doc
 }
 
 let drag: Drag | null = null
@@ -90,6 +102,8 @@ export const segmentGestures: PointerHandlers = {
       coord: horizontal ? a.y : a.x,
       lo: horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y),
       hi: horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y),
+      doc: s.doc,
+      published: false,
     }
     return true
   },
@@ -97,14 +111,20 @@ export const segmentGestures: PointerHandlers = {
   pointerMove(p: CanvasPointer): void {
     if (!drag) return
     const s = useFluidStore.getState()
+    if (isCancelled(drag, s)) {
+      drag = null // Esc or an undo ended the gesture: never publish again
+      return
+    }
     const offset = offsetOf(drag, p)
     const g = s.gesture
     if (offset === 0) {
       if (g !== null) s.setGesture(null)
+      drag.published = false
       return
     }
     if (g && g.kind === 'segment' && g.offset === offset) return
     s.setGesture({ kind: 'segment', ref: drag.ref, offset })
+    drag.published = true
   },
 
   pointerUp(p: CanvasPointer): void {
@@ -112,16 +132,17 @@ export const segmentGestures: PointerHandlers = {
     drag = null
     if (!d) return
     const s = useFluidStore.getState()
+    if (isCancelled(d, s)) return // cancelled: commit nothing, no notice
     const offset = offsetOf(d, p)
     s.setGesture(null)
     if (offset === 0) return
     const before = s.doc
-    if (dragSegment(before, d.ref, offset) === before) {
+    s.dragSegment(d.ref, offset)
+    const after = useFluidStore.getState()
+    if (after.doc === before) {
       s.showNotice(NOTICE_SEGMENT_REFUSED)
       return
     }
-    s.dragSegment(d.ref, offset)
-    const after = useFluidStore.getState()
     const pipe = after.doc.pipes.find((q) => q.id === d.ref.pipeId)
     if (!pipe) return
     const idx = movedSegmentIndex(pipe.route, d.horizontal, d.coord + offset, d.lo, d.hi)
