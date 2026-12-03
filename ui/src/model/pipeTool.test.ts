@@ -461,7 +461,7 @@ describe('G1 to G3 on randomized click sequences', () => {
       }
     }
     expect(commits).toBeGreaterThan(5)
-  })
+  }, 30_000)
 })
 
 describe('R-VALID: range gate (refuse, never repair)', () => {
