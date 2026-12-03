@@ -3,6 +3,7 @@
  * unique ids of components, junctions and pipes, in insertion order.
  */
 import { componentBox, pointInRect, type Rect } from './geometry'
+import type { SegmentRef } from './routing'
 import type { GridPoint, SystemDescription } from './schema'
 
 /** Modifier keys of a click. Ctrl and Cmd are equivalent on every platform. */
@@ -97,4 +98,58 @@ export function boxSelect(
 ): string[] {
   const inside = objectsInBox(doc, from, to)
   return additive ? addToSelection(selection, inside) : inside
+}
+
+/** True when two refs name the same segment. */
+export function sameSegment(a: SegmentRef, b: SegmentRef): boolean {
+  return a.pipeId === b.pipeId && a.index === b.index
+}
+
+/** `segments` plus the `refs` not yet in it, in order, without duplicates. */
+export function addSegments(segments: readonly SegmentRef[], refs: readonly SegmentRef[]): SegmentRef[] {
+  const out = [...segments]
+  for (const r of refs) if (!out.some((s) => sameSegment(s, r))) out.push({ pipeId: r.pipeId, index: r.index })
+  return out
+}
+
+/** `segments` without `ref`. */
+export function removeSegment(segments: readonly SegmentRef[], ref: SegmentRef): SegmentRef[] {
+  return segments.filter((s) => !sameSegment(s, ref))
+}
+
+/**
+ * Shift-click on a segment (25.2): remove the segment, and also remove its
+ * pipe from the whole-object `selection`.
+ */
+export function shiftRemoveSegment(
+  selection: readonly string[],
+  segments: readonly SegmentRef[],
+  ref: SegmentRef,
+): { selection: string[]; segments: SegmentRef[] } {
+  return { selection: removeFromSelection(selection, ref.pipeId), segments: removeSegment(segments, ref) }
+}
+
+/**
+ * After a document edit that is not a move (25.5), undo, redo or load: keep a
+ * ref only if its pipe exists in both documents with an equal route (same
+ * reference or deep-equal). Anything else is dropped.
+ */
+export function keepSegments(
+  segments: readonly SegmentRef[],
+  prevDoc: SystemDescription,
+  nextDoc: SystemDescription,
+): SegmentRef[] {
+  return segments.filter((r) => {
+    const before = prevDoc.pipes.find((p) => p.id === r.pipeId)
+    const after = nextDoc.pipes.find((p) => p.id === r.pipeId)
+    if (!before || !after) return false
+    const a = before.route
+    const b = after.route
+    return a === b || (a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y))
+  })
+}
+
+/** `selection` followed by the pipe ids of `segments` not already in it, without duplicates (25.1). */
+export function selectedObjectIds(selection: readonly string[], segments: readonly SegmentRef[]): string[] {
+  return addToSelection(selection, segments.map((s) => s.pipeId))
 }
