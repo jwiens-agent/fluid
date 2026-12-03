@@ -57,3 +57,22 @@ PR #34 known issue present (T7), portability rules (T1). Uncovered: none.
 ## CI
 This PR changes only Markdown (plus tester files under `docs/tasks`; the harness moved there from `tests/browser` in fix round 1);
 the tester push touched a .py file, so CI did run on head 60c3817: `ci` pass (1m28s), `portability (macos)` pass (2m13s), `portability (windows)` pass (2m16s).
+
+## Fix round 1 re-verification (head 086c6c7)
+
+Fresh checkout of 086c6c7 in the sandbox, Vite dev server on 5199, headless Chromium. The engine was not needed.
+Harness (kept under the task folder only): `docs/tasks/t_0cab62d7/tester/owner_guide_fix1_steps.py`.
+The earlier walk-through stands for unchanged steps.
+
+| # | Case | Result |
+|---|---|---|
+| F1 | `git diff --name-only origin/main...HEAD` touches only README.md, docs/OWNER_GUIDE.md, docs/tasks/t_0cab62d7/** (the moved harness is under `tester/`; nothing under tests/ or ui/) | PASS |
+| F2 | `bash tests/portability/check_docs_vs_workflow.sh`: 0 FAIL lines, including "no app code changed" and "ci.yml unchanged vs main" | PASS |
+| F3 | No stale reference to `tests/browser/owner_guide_ac5_walkthrough.py` (grep finds only the new path) | PASS |
+| F4 | P2-8 row, as worded: Pipe tool, click two different empty grid points, Esc: Pipe stays pressed, Issues shows a `Drawing` group with two `Open end: connect it or delete the pipe` rows; second Esc turns the Pipe tool off | PASS |
+| F5 | Section 9.4: removing `fluid.drawing.v2` and reloading while `fluid.drawing.v1` exists converts the v1 drawing again (6 nodes) | PASS |
+| F6 | Section 9.4: New drawing clears the canvas (0 nodes), `fluid.drawing.v1` is untouched, and a reload does not convert it again (0 nodes) | PASS |
+| F7 | README wording: v1 is converted only when no v2 drawing is saved. With a v2 entry already present, v1 was not converted (0 nodes) | PASS |
+| F8 | Limitations bullet, P2-1 partial-coverage note and P2-9 row: text-only, read and checked against the code and the earlier walk-through | PASS |
+
+Uncovered criteria: none. Handoff: clear.
