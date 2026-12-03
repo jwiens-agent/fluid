@@ -37,6 +37,14 @@ Start the UI with `cd ui && npm run dev`. Build `fluid-api` with Rust if the san
 4. Repeat 1-3 in light and dark themes; screenshot the gap and cap in both.
 5. Select a pipe and drag a segment: still works (P2-T13).
 
+## Round 1 (architect decision) additions
+Full suite now: **54 files, 1159 tests pass** (25 developer tests + 5 tester tests + main's 1129). Re-verify in the browser on the new head, light and dark, with the engine from README Quickstart:
+6. Select the crossed vertical pipe, click a segment (active halo), and give it an engine issue: in each case every visible path (halos and issue outline) is broken at the crossing; the transparent `.pipe-hit` path stays continuous. Check before and after Calculate.
+7. Reroute `ac5-backwards` P5 to `[(13,20),(18,20),(18,10),(21,10),(21,11),(24,11)]` (P3 crosses its longest vertical at (18,15)), Calculate: the arrow and label are at least 6 px clear of the crossing along the segment and the break at y 294..306 is open.
+8. A horizontal pipe whose midpoint is a crossing: arrow and label moved away from it.
+9. Hover just beside the open-end cap: `elementFromPoint` gives a `.pipe-hit` whose `g[data-pipe-id]` has a direct-child `<title>` with "Open end: connect it or delete the pipe", once, also after a Calculate that reports `pipe_open_end`.
+10. Two coincident horizontal runs over one vertical: one break, no solid stroke through it.
+
 ## Edge cases
 - A pipe with both ends open lists two Drawing rows ("end a", "end b").
 - Gap is centred on the crossing even when the pipe is drawn upward.

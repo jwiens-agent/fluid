@@ -12,11 +12,11 @@
  */
 import { memo, useMemo } from 'react'
 import { GRID } from '../model/defaults'
-import { crossings, segments } from '../model/geometry'
+import { crossings, segments, type Segment } from '../model/geometry'
 import type { SegmentRef } from '../model/routing'
 import type { GridPoint, Pipe, SystemDescription } from '../model/schema'
 import { pipeLabel } from '../results/format'
-import { OPEN_END_MESSAGE, issueClass, issueTooltip, issuesFor, openEnds } from '../results/issues'
+import { OPEN_END_MESSAGE, issueClass, issuesFor, openEnds } from '../results/issues'
 import { selectShownDoc, useFluidStore, type Gesture } from '../store'
 import { movedSegmentIndex } from './select/segmentGestures'
 
@@ -33,12 +33,36 @@ export const CROSSING_GAP = 12
 /** Crossing y positions (flow px) per pipe id and vertical segment index. */
 export type GapMap = Map<string, Map<number, number[]>>
 
+/** Crossing positions (flow px along the segment axis) per pipe id and segment index, in either role. */
+export type MarkMap = Map<string, Map<number, number[]>>
+
+/** Half the arrowhead length, flow px: the arrow extends this far each side of its centre. */
+const ARROW_HALF = 7
+
+/** Crossings on each segment of each pipe, as a coordinate along that segment (vertical: y, horizontal: x). */
+export function markMap(doc: Pick<SystemDescription, 'nodes' | 'pipes'>): MarkMap {
+  const out: MarkMap = new Map()
+  const add = (pipeId: string, seg: number, at: number) => {
+    const bySeg = out.get(pipeId) ?? new Map<number, number[]>()
+    const list = bySeg.get(seg) ?? []
+    list.push(at)
+    bySeg.set(seg, list)
+    out.set(pipeId, bySeg)
+  }
+  for (const c of crossings(doc)) {
+    add(c.vertical.pipeId, c.vertical.segment, c.point.y * GRID)
+    add(c.horizontal.pipeId, c.horizontal.segment, c.point.x * GRID)
+  }
+  return out
+}
+
 export function gapMap(doc: Pick<SystemDescription, 'nodes' | 'pipes'>): GapMap {
   const out: GapMap = new Map()
   for (const c of crossings(doc)) {
     const bySeg = out.get(c.vertical.pipeId) ?? new Map<number, number[]>()
     const ys = bySeg.get(c.vertical.segment) ?? []
-    ys.push(c.point.y * GRID)
+    const y = c.point.y * GRID
+    if (!ys.includes(y)) ys.push(y) // coincident horizontal runs give one break
     bySeg.set(c.vertical.segment, ys)
     out.set(c.vertical.pipeId, bySeg)
   }
@@ -77,13 +101,52 @@ function arrowPoints(at: { x: number; y: number }, dx: number, dy: number): stri
   return `${tip.x},${tip.y} ${base.x - dy * W},${base.y + dx * W} ${base.x + dy * W},${base.y - dx * W}`
 }
 
+const segLen = (s: { from: GridPoint; to: GridPoint }) => Math.abs(s.to.x - s.from.x) + Math.abs(s.to.y - s.from.y)
+
 /** Midpoint (flow px) of the longest segment of a route; the first one wins ties. */
 export function labelPoint(route: readonly GridPoint[]): { x: number; y: number } {
-  const len = (s: { from: GridPoint; to: GridPoint }) => Math.abs(s.to.x - s.from.x) + Math.abs(s.to.y - s.from.y)
   const all = segments(route)
   let best = all[0]
-  for (const s of all) if (len(s) > len(best)) best = s
+  for (const s of all) if (segLen(s) > segLen(best)) best = s
   return { x: ((best.from.x + best.to.x) / 2) * GRID, y: ((best.from.y + best.to.y) / 2) * GRID }
+}
+
+/** Where the arrow and result label of a pipe sit: a point (flow px) on a segment of the route. */
+export interface ArrowSpot {
+  x: number
+  y: number
+  segment: Segment
+}
+
+/**
+ * Arrow position: the midpoint of the longest segment (PLAN 16.8), unless a
+ * crossing break lies within `ARROW_HALF + CROSSING_GAP / 2` of it. The
+ * nonconnection cue (P2-7) wins: the arrow slides along the same segment to
+ * the nearest clear position, else the next-longest segment is tried, else
+ * the midpoint of the longest is kept.
+ */
+export function arrowSpot(route: readonly GridPoint[], marks: Map<number, number[]> | undefined): ArrowSpot | null {
+  const ordered = segments(route)
+    .filter((s) => segLen(s) > 0)
+    .sort((a, b) => segLen(b) - segLen(a)) // stable: the first wins ties
+  if (ordered.length === 0) return null
+  const clearance = ARROW_HALF + CROSSING_GAP / 2
+  const at = (s: Segment, t: number): ArrowSpot =>
+    s.horizontal ? { x: t, y: s.from.y * GRID, segment: s } : { x: s.from.x * GRID, y: t, segment: s }
+  const bounds = (s: Segment) => {
+    const a = (s.horizontal ? s.from.x : s.from.y) * GRID
+    const b = (s.horizontal ? s.to.x : s.to.y) * GRID
+    return { lo: Math.min(a, b) + ARROW_HALF, hi: Math.max(a, b) - ARROW_HALF, mid: (a + b) / 2 }
+  }
+  for (const s of ordered) {
+    const { lo, hi, mid } = bounds(s)
+    const cs = marks?.get(s.index) ?? []
+    const clear = (t: number) => t >= lo && t <= hi && cs.every((c) => Math.abs(t - c) >= clearance)
+    if (clear(mid)) return at(s, mid)
+    const cands = cs.flatMap((c) => [c - clearance, c + clearance]).filter(clear)
+    if (cands.length) return at(s, cands.reduce((m, t) => (Math.abs(t - mid) < Math.abs(m - mid) ? t : m)))
+  }
+  return at(ordered[0], bounds(ordered[0]).mid)
 }
 
 interface PipeViewProps {
@@ -93,60 +156,79 @@ interface PipeViewProps {
   active: number | null
   /** Crossing breaks in this pipe's vertical segments. */
   gaps?: Map<number, number[]>
+  /** Crossings on each segment of this pipe, either role (keeps the arrow clear of them). */
+  marks?: Map<number, number[]>
 }
 
-const PipeView = memo(function PipeView({ pipe, selected, active, gaps }: PipeViewProps) {
+/** Visible overlays use butt caps so the whole `CROSSING_GAP` stays open at a break. */
+const BUTT = { strokeLinecap: 'butt' } as const
+
+const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }: PipeViewProps) {
   const calc = useFluidStore((s) => s.result)
   const issues = useMemo(() => issuesFor(calc, pipe.id), [calc, pipe.id])
   const outline = issueClass(issues)
-  const tooltip = issueTooltip(issues)
   const result = calc?.results[pipe.id]
-  const d = routePath(pipe.route)
-  const stroke = pipe.color ?? 'var(--pipe-default)'
-  const at = result ? labelPoint(pipe.route) : null
   const ends = useMemo(() => openEnds({ pipes: [pipe] }), [pipe])
-  // Direction of the longest segment as drawn (a to b); flipped when the engine says b_to_a.
+  // One tooltip on the pipe group, which the hit paths descend from: the open-end message
+  // first, then the engine's issues (its pipe_open_end is the same fact, so it is not repeated).
+  const tooltip = useMemo(() => {
+    const engine = [...issues.errors, ...issues.warnings]
+      .filter((i) => !(ends.length > 0 && i.code === 'pipe_open_end'))
+      .map((i) => i.message)
+    const all = [...(ends.length > 0 ? [OPEN_END_MESSAGE] : []), ...engine]
+    return all.length ? all.join('\n') : undefined
+  }, [issues, ends])
+  const gapped = strokePath(pipe.route, gaps)
+  const stroke = pipe.color ?? 'var(--pipe-default)'
+  const spot = useMemo(() => (result ? arrowSpot(pipe.route, marks) : null), [result, pipe.route, marks])
+  const at = spot
+  // Direction along the segment the arrow sits on, as drawn (a to b); flipped when the engine says b_to_a.
   const flow = useMemo(() => {
-    if (!result || result.kind !== 'pipe') return null
-    const segs = segments(pipe.route)
-    const len = (s: { from: GridPoint; to: GridPoint }) => Math.abs(s.to.x - s.from.x) + Math.abs(s.to.y - s.from.y)
-    let best = segs[0]
-    for (const s of segs) if (len(s) > len(best)) best = s
-    if (!best) return null
+    if (!result || result.kind !== 'pipe' || !spot) return null
+    const best = spot.segment
     const sign = result.direction === 'a_to_b' ? 1 : -1
     return {
       dx: sign * Math.sign(best.to.x - best.from.x),
       dy: sign * Math.sign(best.to.y - best.from.y),
       horizontal: best.horizontal,
     }
-  }, [result, pipe.route])
+  }, [result, spot])
+  const activeGaps = active !== null ? gaps?.get(active) : undefined
   return (
     <g data-pipe-id={pipe.id} data-testid={`pipe-${pipe.id}`}>
       {tooltip && <title>{tooltip}</title>}
-      {outline && <path className={`pipe-issue ${outline}`} d={d} />}
-      {selected && <path className="pipe-halo-outer" d={d} />}
-      {selected && <path className="pipe-halo" d={d} />}
+      {outline && <path className={`pipe-issue ${outline}`} d={gapped} style={BUTT} />}
+      {selected && <path className="pipe-halo-outer" d={gapped} style={BUTT} />}
+      {selected && <path className="pipe-halo" d={gapped} style={BUTT} />}
       {selected && active !== null && pipe.route[active + 1] && (
         <path
           className="pipe-halo-active"
           data-testid={`pipe-active-${pipe.id}`}
-          d={`M${px(pipe.route[active])} L${px(pipe.route[active + 1])}`}
-          style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 10, strokeLinecap: 'square' }}
+          d={strokePath(
+            [pipe.route[active], pipe.route[active + 1]],
+            activeGaps ? new Map([[0, activeGaps]]) : undefined,
+          )}
+          style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 10, strokeLinecap: 'butt' }}
         />
       )}
       <path className="pipe-path" d={strokePath(pipe.route, gaps)} style={{ stroke }} data-color={pipe.color ?? ''} />
-      {segments(pipe.route).map((s) => (
-        <path
-          key={s.index}
-          className="pipe-hit"
-          d={`M${px(s.from)} L${px(s.to)}`}
-          data-pipe-id={pipe.id}
-          data-segment={s.index}
-        />
-      ))}
+      {segments(pipe.route).map((s, _i, all) => {
+        // A square cap on the hit path of a segment that ends in an open end makes the whole
+        // cap hoverable (a butt cap stops at the end point, the cap's centre).
+        const capped = ends.some((o) => (o.end === 'a' && s.index === 0) || (o.end === 'b' && s.index === all.length - 1))
+        return (
+          <path
+            key={s.index}
+            className="pipe-hit"
+            d={`M${px(s.from)} L${px(s.to)}`}
+            data-pipe-id={pipe.id}
+            data-segment={s.index}
+            style={capped ? { strokeLinecap: 'square' } : undefined}
+          />
+        )
+      })}
       {ends.map((o) => (
         <g key={o.end} className="pipe-open-end" data-testid={`open-end-${pipe.id}-${o.end}`} data-end={o.end}>
-          <title>{OPEN_END_MESSAGE}</title>
           <circle
             cx={o.point.x * GRID}
             cy={o.point.y * GRID}
@@ -213,6 +295,7 @@ export function PipeLayer() {
   const gesture = useFluidStore((s) => s.gesture)
   const selected = useMemo(() => new Set(selection), [selection])
   const gaps = useMemo(() => gapMap(doc), [doc])
+  const marks = useMemo(() => markMap(doc), [doc])
   return (
     <svg className="pipe-layer" data-testid="pipe-layer" width={1} height={1} overflow="visible">
       {doc.pipes.map((p) => (
@@ -221,6 +304,7 @@ export function PipeLayer() {
           pipe={p}
           selected={selected.has(p.id)}
           gaps={gaps.get(p.id)}
+          marks={marks.get(p.id)}
           active={activeSegmentIndex(p, original.pipes.find((q) => q.id === p.id), activeSegment, gesture)}
         />
       ))}

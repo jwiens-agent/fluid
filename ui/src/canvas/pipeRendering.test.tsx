@@ -11,7 +11,7 @@ import { IssuesPanel } from '../results/IssuesPanel'
 import { OPEN_END_MESSAGE, openEnds } from '../results/issues'
 import { EMPTY_DOC, useFluidStore } from '../store'
 import { Canvas } from './Canvas'
-import { CROSSING_GAP, gapMap, labelPoint, strokePath } from './PipeLayer'
+import { CROSSING_GAP, arrowSpot, gapMap, labelPoint, markMap, strokePath } from './PipeLayer'
 
 const root = `${process.cwd()}/../schema/examples`
 const read = <T,>(p: string) => JSON.parse(readFileSync(`${root}/${p}`, 'utf8')) as T
@@ -111,7 +111,8 @@ describe('open ends (P2-8)', () => {
     await mount()
     const cap = screen.getByTestId('open-end-P1-b')
     expect(screen.queryByTestId('open-end-P1-a')).not.toBeInTheDocument()
-    expect(cap.querySelector('title')!.textContent).toBe(OPEN_END_MESSAGE)
+    expect(cap.querySelector('title')).toBeNull() // the cap takes no pointer events: the message is on the pipe group
+    expect(screen.getByTestId('pipe-P1').querySelector(':scope > title')!.textContent).toBe(OPEN_END_MESSAGE)
     const c = cap.querySelector('circle')!
     expect([c.getAttribute('cx'), c.getAttribute('cy')]).toEqual(['100', '20'])
     expect(c.style.stroke).toBe('var(--error)')
@@ -277,6 +278,136 @@ describe('Issues panel Drawing group (P2-8)', () => {
     render(<IssuesPanel />)
     expect(screen.queryByText('No issues.')).not.toBeInTheDocument()
     expect(screen.getByTestId('issues-drawing')).toBeInTheDocument()
+  })
+})
+
+describe('crossing cue survives overlays, arrows and tooltips (round 1)', () => {
+  const issueResult = (code: 'pipe_open_end' | 'not_converged', id: string, message: string): CalculationResult => ({
+    version: 2,
+    status: 'invalid',
+    results: {},
+    errors: [{ code, message, object_id: id, field: null, related_ids: [] }],
+    warnings: [],
+  })
+  const pipeResults = (ids: string[], direction: 'a_to_b' | 'b_to_a'): CalculationResult['results'] =>
+    Object.fromEntries(
+      ids.map((id) => [id, { kind: 'pipe', direction, mass_flow_lb_hr: 100, gpm: 1, temp_f: 150 } as const]),
+    )
+  const BROKEN = 'M200 0 L200 94 M200 106 L200 200'
+  const arrowAxis = (id: string, axis: 'x' | 'y') => {
+    const v = screen
+      .getByTestId(`pipe-arrow-${id}`)
+      .getAttribute('points')!
+      .split(' ')
+      .map((p) => Number(p.split(',')[axis === 'x' ? 0 : 1]))
+    return { lo: Math.min(...v), hi: Math.max(...v) }
+  }
+
+  it('selected, active and issue-halo overlays all keep the break; hit paths stay continuous', async () => {
+    st().resetDocument(docOf([H, V]))
+    await mount()
+    act(() => {
+      st().select('P2', { pipeId: 'P2', index: 0 })
+      st().setResult(issueResult('not_converged', 'P2', 'Pipe P2: did not converge.'))
+    })
+    const g = screen.getByTestId('pipe-P2')
+    for (const cls of ['pipe-issue', 'pipe-halo-outer', 'pipe-halo', 'pipe-halo-active', 'pipe-path']) {
+      const el = g.querySelector(`path.${cls}`) as SVGPathElement
+      expect(el, cls).not.toBeNull()
+      expect(el.getAttribute('d'), cls).toBe(BROKEN)
+      // round or square caps would close the break: halos use butt caps
+      if (cls !== 'pipe-path') expect(el.style.strokeLinecap, cls).toBe('butt')
+    }
+    expect(g.querySelector('path.pipe-hit')!.getAttribute('d')).toBe('M200 0 L200 200')
+  })
+
+  it('the active halo only has the gaps of its own segment', async () => {
+    const bent = pipe('P2', [pt(10, 0), pt(10, 10), pt(14, 10)])
+    st().resetDocument(docOf([H, bent]))
+    await mount()
+    act(() => st().select('P2', { pipeId: 'P2', index: 1 }))
+    expect(screen.getByTestId('pipe-active-P2').getAttribute('d')).toBe('M200 200 L280 200')
+    act(() => st().select('P2', { pipeId: 'P2', index: 0 }))
+    expect(screen.getByTestId('pipe-active-P2').getAttribute('d')).toBe(BROKEN)
+  })
+
+  it('two coincident horizontal runs across one vertical give a single break', () => {
+    const h2 = pipe('P3', [pt(8, 5), pt(20, 5)])
+    const doc = docOf([H, h2, V])
+    expect(crossings(doc)).toHaveLength(2)
+    const gaps = gapMap(doc)
+    expect(gaps.get('P2')!.get(0)).toEqual([100])
+    expect(strokePath(V.route, gaps.get('P2'))).toBe(BROKEN)
+  })
+
+  it('rerouted ac5-backwards: the arrow slides clear of the crossing at the midpoint of the longest vertical', async () => {
+    const doc = load('ac5-backwards')
+    const p5 = doc.pipes.find((p) => p.id === 'P5')!
+    p5.route = [pt(13, 20), pt(18, 20), pt(18, 10), pt(21, 10), pt(21, 11), pt(24, 11)]
+    // P3 crosses the longest vertical (18,20)->(18,10) at its midpoint (18,15)
+    expect(crossings(doc).some((c) => c.vertical.pipeId === 'P5' && c.point.y === 15)).toBe(true)
+    expect(labelPoint(p5.route)).toEqual({ x: 360, y: 300 })
+    st().resetDocument(doc)
+    await mount()
+    act(() => st().setResult({ ...AC5_RESULT, results: pipeResults(doc.pipes.map((p) => p.id), 'b_to_a') }))
+    const marks = markMap(doc).get('P5')!.get(1)!
+    expect(marks).toContain(300)
+    const { lo, hi } = arrowAxis('P5', 'y')
+    for (const c of marks) expect(hi <= c - 6 || lo >= c + 6).toBe(true)
+    // direction is unchanged: b_to_a on a segment drawn upwards points down the screen
+    expect(screen.getByTestId('pipe-arrow-P5').dataset.direction).toBe('b_to_a')
+    // the gap is still open after Calculate
+    expect(strokeOf('P5')).toContain('L360 306 M360 294')
+    // the label moved with the arrow
+    const label = screen.getByTestId('pipe-P5').querySelector('text.pipe-label')!
+    expect(Math.abs(Number(label.getAttribute('y')) - 300)).toBeGreaterThanOrEqual(13)
+  })
+
+  it('a crossing at the midpoint of a horizontal pipe also moves the arrow and label', async () => {
+    const h = pipe('P1', [pt(5, 5), pt(25, 5)], { a: 'B1', b: 'C1' })
+    const v = pipe('P2', [pt(15, 0), pt(15, 10)], { a: 'B1', b: 'C1' })
+    st().resetDocument(docOf([h, v]))
+    await mount()
+    act(() => st().setResult({ ...AC5_RESULT, results: pipeResults(['P1', 'P2'], 'a_to_b') }))
+    const { lo, hi } = arrowAxis('P1', 'x')
+    expect(hi <= 294 || lo >= 306).toBe(true)
+    // the vertical pipe has the crossing at its midpoint too, so it moves as well
+    const vy = arrowAxis('P2', 'y')
+    expect(vy.hi <= 94 || vy.lo >= 106).toBe(true)
+    const label = screen.getByTestId('pipe-P1').querySelector('text.pipe-label')!
+    expect(Math.abs(Number(label.getAttribute('x')) - 300)).toBeGreaterThanOrEqual(13)
+    expect(screen.getByTestId('pipe-arrow-P1').dataset.direction).toBe('a_to_b')
+  })
+
+  it('arrowSpot falls to the next-longest segment when no clear spot is left on the longest', () => {
+    const route = [pt(0, 0), pt(10, 0), pt(10, 8)]
+    const dense = new Map([[0, [10, 30, 50, 70, 90, 110, 130, 150, 170, 190]]])
+    expect(arrowSpot(route, dense)!.segment.index).toBe(1)
+    expect(arrowSpot(route, undefined)!.segment.index).toBe(0)
+    expect(arrowSpot(route, new Map([[0, [100]]]))).toMatchObject({ y: 0, segment: { index: 0 } })
+    expect(arrowSpot(route, new Map([[0, [100]]]))!.x).toBe(87)
+  })
+
+  it('the open-end message is reachable through the pipe group the hit paths descend from', async () => {
+    st().resetDocument(docOf([pipe('P1', [pt(1, 1), pt(5, 1)], { a: 'J1' })], [{ id: 'J1', position: pt(1, 1) }]))
+    await mount()
+    const titles = () => {
+      const hit = screen.getByTestId('pipe-P1').querySelector('path.pipe-hit')!
+      const group = hit.closest('g[data-pipe-id]')!
+      return Array.from(group.children).filter((c) => c.tagName.toLowerCase() === 'title')
+    }
+    expect(titles().map((t) => t.textContent)).toEqual([OPEN_END_MESSAGE])
+    const engine = 'Pipe P1: end b is not connected.'
+    act(() => st().setResult(issueResult('pipe_open_end', 'P1', engine)))
+    expect(titles()).toHaveLength(1)
+    expect(titles()[0].textContent).toBe(OPEN_END_MESSAGE) // once, not repeated with the engine's text
+    act(() => st().setResult(issueResult('not_converged', 'P1', 'Pipe P1: did not converge.')))
+    expect(titles()[0].textContent).toBe(`${OPEN_END_MESSAGE}\nPipe P1: did not converge.`)
+    // the cap itself stays out of pointer events
+    expect(screen.getByTestId('open-end-P1-b').querySelector('title')).toBeNull()
+    // the hit path under the cap extends past the end point so the whole cap is hoverable
+    const hits = screen.getByTestId('pipe-P1').querySelectorAll<SVGPathElement>('path.pipe-hit')
+    expect(hits[hits.length - 1].style.strokeLinecap).toBe('square')
   })
 })
 

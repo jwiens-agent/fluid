@@ -41,14 +41,14 @@ Every case below passed in both light and dark (script reported ALL PASS).
 | Screenshots of crossing, junction, open end, before/after Calculate in both themes were viewed | OK |
 
 ## Full suite
-54 files / 1152 tests pass.
+54 files / 1159 tests pass (round 1).
 
 ## Acceptance coverage
 P2-7 (break on the vertical, none at a junction), P2-8 (canvas caps and Issues panel until connected) and P2-9 (no arrows before Calculate, engine direction after) are each covered by automated tests and by the browser checks. No uncovered criteria.
 
 ## Unclear or wrong in the handoff
 - "Drawing group in the Issues panel at once" only holds with the Issues tab open: `IssuesPanel` is mounted only on that tab. The Inspector tab is the default, so the group is not visible until the user opens Issues. Not a defect, but the handoff should say so.
-- The handoff does not say how to connect an open end in the real UI. There is no way to extend or re-attach an existing pipe. I connected it by editing the doc in the store. A new pipe ending on the open end's point creates a junction instead.
+- The handoff does not say how to connect an open end in the real UI. There is no way to extend or re-attach an existing pipe. I connected it by editing the doc in the store. (Correction after review: per PLAN 16.7, starting or ending a new pipe on the open end creates a junction there and attaches the open end to it. That is connecting it.)
 - ac5-backwards returns `b_to_a` for all 8 pipes, so a real-engine run cannot show mixed directions. The mixed case is covered only by the jsdom test.
 - Cosmetic, not in the criteria: on ac5-backwards after Calculate, result labels of neighbouring pipes overlap each other and the coil node text, because the example is small and dense. Junction dots are visible.
 - A stale `vite` from another job held port 15180 and served old code. I used `--strictPort` on a new port.
