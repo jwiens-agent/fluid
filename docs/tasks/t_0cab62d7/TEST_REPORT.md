@@ -56,4 +56,4 @@ PR #34 known issue present (T7), portability rules (T1). Uncovered: none.
 
 ## CI
 This PR changes only Markdown (plus these tester files under `tests/browser` and `docs/tasks`);
-the card states CI skips by design. Checked below.
+the tester push touched a .py file, so CI did run on head 60c3817: `ci` pass (1m28s), `portability (macos)` pass (2m13s), `portability (windows)` pass (2m16s).
