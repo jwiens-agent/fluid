@@ -10,7 +10,6 @@ import { pipeGestures } from './pipe/pipeGestures'
 import { GhostLayer } from './place/GhostLayer'
 import { placeTool } from './place/placeTool'
 import { BoxOverlay } from './select/BoxOverlay'
-import { segmentGestures } from './select/segmentGestures'
 import { selectGestures } from './select/selectGestures'
 
 const p: CanvasPointer = {
@@ -29,7 +28,6 @@ const hits: Hit[] = [{ kind: 'pane' }, { kind: 'node', id: 'C1' }, { kind: 'segm
 describe('wave-5 stub modules', () => {
   it.each([
     ['selectGestures', selectGestures],
-    ['segmentGestures', segmentGestures],
     ['placeTool', placeTool],
     ['pipeGestures', pipeGestures],
   ])('%s: pointerDown returns false for every hit, move/up do nothing, the store is untouched', (_n, h) => {
