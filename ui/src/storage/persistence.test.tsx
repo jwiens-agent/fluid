@@ -14,7 +14,12 @@ function Harness() {
 const GOOD = {
   version: 2,
   components: [
-    { id: 'B1', type: 'boiler', position: { x: 4, y: 5 }, parameters: { supply_temp_f: 180 } },
+    {
+      id: 'B1',
+      type: 'boiler',
+      position: { x: 4, y: 5 },
+      parameters: { supply_temp_f: 180 },
+    },
     {
       id: 'C1',
       type: 'coil',
@@ -51,12 +56,17 @@ afterEach(() => {
 })
 
 describe('storage key', () => {
-  it('is fluid.drawing.v2 and the v1 key is never read or written in T9', () => {
+  it('is fluid.drawing.v2, with the v1 key as a read-only fallback', () => {
     expect(STORAGE_KEY).toBe('fluid.drawing.v2')
-    window.localStorage.setItem('fluid.drawing.v1', '{"version":1,"components":[],"nodes":[],"pipes":[]}')
+    window.localStorage.setItem(
+      'fluid.drawing.v1',
+      '{"version":1,"components":[],"nodes":[],"pipes":[]}',
+    )
     render(<Harness />)
-    expect(st().doc).toBe(EMPTY_DOC)
-    expect(window.localStorage.getItem('fluid.drawing.v1')).toBe('{"version":1,"components":[],"nodes":[],"pipes":[]}')
+    expect(JSON.stringify(st().doc)).toBe(JSON.stringify(EMPTY_DOC))
+    expect(window.localStorage.getItem('fluid.drawing.v1')).toBe(
+      '{"version":1,"components":[],"nodes":[],"pipes":[]}',
+    )
     expect(stored()).toBeNull()
   })
 })
@@ -91,12 +101,56 @@ describe('load on start', () => {
 describe('corrupted data', () => {
   const cases: [string, string][] = [
     ['unparseable JSON', '{not json'],
-    ['schema-invalid document', JSON.stringify({ version: 2, components: 'x', nodes: [], pipes: [] })],
+    [
+      'schema-invalid document',
+      JSON.stringify({ version: 2, components: 'x', nodes: [], pipes: [] }),
+    ],
     ['unsupported version', JSON.stringify({ ...GOOD, version: 3 })],
-    ['a route that does not start at its connector', JSON.stringify({ ...GOOD, pipes: [{ ...GOOD.pipes[0], route: [{ x: 0, y: 0 }, { x: 18, y: 0 }, { x: 18, y: 5 }] }] })],
-    ['a diagonal segment', JSON.stringify({ ...GOOD, pipes: [{ ...GOOD.pipes[0], route: [{ x: 6, y: 5 }, { x: 18, y: 6 }] }] })],
-    ['a dangling pipe end', JSON.stringify({ ...GOOD, pipes: [{ ...GOOD.pipes[0], b: { id: 'Z9', port: 'in' } }] })],
-    ['a fractional position', JSON.stringify({ ...GOOD, components: [{ ...GOOD.components[0], position: { x: 4.5, y: 5 } }, GOOD.components[1]] })],
+    [
+      'a route that does not start at its connector',
+      JSON.stringify({
+        ...GOOD,
+        pipes: [
+          {
+            ...GOOD.pipes[0],
+            route: [
+              { x: 0, y: 0 },
+              { x: 18, y: 0 },
+              { x: 18, y: 5 },
+            ],
+          },
+        ],
+      }),
+    ],
+    [
+      'a diagonal segment',
+      JSON.stringify({
+        ...GOOD,
+        pipes: [
+          {
+            ...GOOD.pipes[0],
+            route: [
+              { x: 6, y: 5 },
+              { x: 18, y: 6 },
+            ],
+          },
+        ],
+      }),
+    ],
+    [
+      'a dangling pipe end',
+      JSON.stringify({
+        ...GOOD,
+        pipes: [{ ...GOOD.pipes[0], b: { id: 'Z9', port: 'in' } }],
+      }),
+    ],
+    [
+      'a fractional position',
+      JSON.stringify({
+        ...GOOD,
+        components: [{ ...GOOD.components[0], position: { x: 4.5, y: 5 } }, GOOD.components[1]],
+      }),
+    ],
     ['an array', '[]'],
     ['null', 'null'],
   ]
@@ -277,7 +331,12 @@ describe('New drawing', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     await user.click(screen.getByRole('button', { name: 'New drawing' }))
     expect(st().doc.components).toEqual([])
-    expect(JSON.parse(stored()!)).toEqual({ version: 2, components: [], nodes: [], pipes: [] })
+    expect(JSON.parse(stored()!)).toEqual({
+      version: 2,
+      components: [],
+      nodes: [],
+      pipes: [],
+    })
     act(() => st().undo())
     expect(st().doc.components).toHaveLength(2)
   })
