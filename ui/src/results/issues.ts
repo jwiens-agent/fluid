@@ -3,7 +3,15 @@
  * (section 2.5 of `docs/PLAN.md`). Pure lookup, no calculation.
  */
 import { useMemo } from 'react'
-import type { CalculationResult, ErrorCode, Issue, ObjectResult, WarningCode } from '../model/schema'
+import type {
+  CalculationResult,
+  ErrorCode,
+  GridPoint,
+  Issue,
+  ObjectResult,
+  SystemDescription,
+  WarningCode,
+} from '../model/schema'
 import { useFluidStore } from '../store'
 
 export interface ObjectIssues {
@@ -38,4 +46,25 @@ export function useObjectResult(id: string): { result: ObjectResult | undefined;
     () => ({ result: calc?.results[id], issues: issuesFor(calc, id) }),
     [calc, id],
   )
+}
+
+/** Tooltip of an open pipe end (SPEC R5, PLAN 16.8). */
+export const OPEN_END_MESSAGE = 'Open end: connect it or delete the pipe'
+
+export interface OpenEnd {
+  pipeId: string
+  end: 'a' | 'b'
+  /** Grid point of the end (first or last route point). */
+  point: GridPoint
+}
+
+/** Every pipe end without a connection, from the document alone (no engine). */
+export function openEnds(doc: Pick<SystemDescription, 'pipes'>): OpenEnd[] {
+  const out: OpenEnd[] = []
+  for (const p of doc.pipes) {
+    if (p.route.length === 0) continue
+    if (!p.a) out.push({ pipeId: p.id, end: 'a', point: p.route[0] })
+    if (!p.b) out.push({ pipeId: p.id, end: 'b', point: p.route[p.route.length - 1] })
+  }
+  return out
 }

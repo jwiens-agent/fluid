@@ -8,15 +8,15 @@
  *
  * Each straight segment has a transparent hit path (P2-T13, the only part
  * that takes pointer events) and the active segment of a selected pipe gets
- * a thicker halo. P2-T14 adds the crossings, open-end caps and arrowheads.
+ * a thicker halo. P2-T14 adds the crossing breaks, open-end caps and arrowheads.
  */
 import { memo, useMemo } from 'react'
 import { GRID } from '../model/defaults'
-import { segments } from '../model/geometry'
+import { crossings, segments } from '../model/geometry'
 import type { SegmentRef } from '../model/routing'
 import type { GridPoint, Pipe, SystemDescription } from '../model/schema'
 import { pipeLabel } from '../results/format'
-import { issueClass, issueTooltip, issuesFor } from '../results/issues'
+import { OPEN_END_MESSAGE, issueClass, issueTooltip, issuesFor, openEnds } from '../results/issues'
 import { selectShownDoc, useFluidStore, type Gesture } from '../store'
 import { movedSegmentIndex } from './select/segmentGestures'
 
@@ -25,6 +25,56 @@ const px = (p: GridPoint): string => `${p.x * GRID} ${p.y * GRID}`
 /** SVG path data of a route, in flow px. */
 export function routePath(route: readonly GridPoint[]): string {
   return route.map((p, i) => `${i === 0 ? 'M' : 'L'}${px(p)}`).join(' ')
+}
+
+/** Length of the line break drawn in the vertical pipe at a crossing (E13), flow px. */
+export const CROSSING_GAP = 12
+
+/** Crossing y positions (flow px) per pipe id and vertical segment index. */
+export type GapMap = Map<string, Map<number, number[]>>
+
+export function gapMap(doc: Pick<SystemDescription, 'nodes' | 'pipes'>): GapMap {
+  const out: GapMap = new Map()
+  for (const c of crossings(doc)) {
+    const bySeg = out.get(c.vertical.pipeId) ?? new Map<number, number[]>()
+    const ys = bySeg.get(c.vertical.segment) ?? []
+    ys.push(c.point.y * GRID)
+    bySeg.set(c.vertical.segment, ys)
+    out.set(c.vertical.pipeId, bySeg)
+  }
+  return out
+}
+
+/**
+ * Stroke path of a route with a `CROSSING_GAP` px break in each crossed
+ * vertical segment (PLAN 16.8): the segment is drawn as two pieces.
+ */
+export function strokePath(route: readonly GridPoint[], gaps: Map<number, number[]> | undefined): string {
+  if (!gaps || gaps.size === 0) return routePath(route)
+  const half = CROSSING_GAP / 2
+  let d = ''
+  segments(route).forEach((s) => {
+    if (s.index === 0) d += `M${px(s.from)}`
+    const ys = gaps.get(s.index)
+    if (ys) {
+      const x = s.from.x * GRID
+      const dir = s.to.y >= s.from.y ? 1 : -1
+      for (const y of [...ys].sort((a, b) => dir * (a - b))) {
+        d += ` L${x} ${y - dir * half} M${x} ${y + dir * half}`
+      }
+    }
+    d += ` L${px(s.to)}`
+  })
+  return d
+}
+
+/** Arrowhead polygon (flow px) at `at`, pointing along the unit vector (dx, dy). */
+function arrowPoints(at: { x: number; y: number }, dx: number, dy: number): string {
+  const L = 7
+  const W = 4.5
+  const tip = { x: at.x + dx * L, y: at.y + dy * L }
+  const base = { x: at.x - dx * L, y: at.y - dy * L }
+  return `${tip.x},${tip.y} ${base.x - dy * W},${base.y + dx * W} ${base.x + dy * W},${base.y - dx * W}`
 }
 
 /** Midpoint (flow px) of the longest segment of a route; the first one wins ties. */
@@ -41,9 +91,11 @@ interface PipeViewProps {
   selected: boolean
   /** Index of the highlighted segment, or null. */
   active: number | null
+  /** Crossing breaks in this pipe's vertical segments. */
+  gaps?: Map<number, number[]>
 }
 
-const PipeView = memo(function PipeView({ pipe, selected, active }: PipeViewProps) {
+const PipeView = memo(function PipeView({ pipe, selected, active, gaps }: PipeViewProps) {
   const calc = useFluidStore((s) => s.result)
   const issues = useMemo(() => issuesFor(calc, pipe.id), [calc, pipe.id])
   const outline = issueClass(issues)
@@ -52,6 +104,22 @@ const PipeView = memo(function PipeView({ pipe, selected, active }: PipeViewProp
   const d = routePath(pipe.route)
   const stroke = pipe.color ?? 'var(--pipe-default)'
   const at = result ? labelPoint(pipe.route) : null
+  const ends = useMemo(() => openEnds({ pipes: [pipe] }), [pipe])
+  // Direction of the longest segment as drawn (a to b); flipped when the engine says b_to_a.
+  const flow = useMemo(() => {
+    if (!result || result.kind !== 'pipe') return null
+    const segs = segments(pipe.route)
+    const len = (s: { from: GridPoint; to: GridPoint }) => Math.abs(s.to.x - s.from.x) + Math.abs(s.to.y - s.from.y)
+    let best = segs[0]
+    for (const s of segs) if (len(s) > len(best)) best = s
+    if (!best) return null
+    const sign = result.direction === 'a_to_b' ? 1 : -1
+    return {
+      dx: sign * Math.sign(best.to.x - best.from.x),
+      dy: sign * Math.sign(best.to.y - best.from.y),
+      horizontal: best.horizontal,
+    }
+  }, [result, pipe.route])
   return (
     <g data-pipe-id={pipe.id} data-testid={`pipe-${pipe.id}`}>
       {tooltip && <title>{tooltip}</title>}
@@ -66,7 +134,7 @@ const PipeView = memo(function PipeView({ pipe, selected, active }: PipeViewProp
           style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 10, strokeLinecap: 'square' }}
         />
       )}
-      <path className="pipe-path" d={d} style={{ stroke }} data-color={pipe.color ?? ''} />
+      <path className="pipe-path" d={strokePath(pipe.route, gaps)} style={{ stroke }} data-color={pipe.color ?? ''} />
       {segments(pipe.route).map((s) => (
         <path
           key={s.index}
@@ -76,8 +144,34 @@ const PipeView = memo(function PipeView({ pipe, selected, active }: PipeViewProp
           data-segment={s.index}
         />
       ))}
+      {ends.map((o) => (
+        <g key={o.end} className="pipe-open-end" data-testid={`open-end-${pipe.id}-${o.end}`} data-end={o.end}>
+          <title>{OPEN_END_MESSAGE}</title>
+          <circle
+            cx={o.point.x * GRID}
+            cy={o.point.y * GRID}
+            r={5}
+            style={{ fill: 'none', stroke: 'var(--error)', strokeWidth: 2 }}
+          />
+        </g>
+      ))}
+      {flow && at && (
+        <polygon
+          className="pipe-arrow"
+          data-testid={`pipe-arrow-${pipe.id}`}
+          data-direction={result?.kind === 'pipe' ? result.direction : ''}
+          points={arrowPoints(at, flow.dx, flow.dy)}
+          style={{ fill: stroke, stroke: 'var(--label-halo)', strokeWidth: 1, pointerEvents: 'none' }}
+        />
+      )}
       {result && at && (
-        <text className="pipe-label" x={at.x} y={at.y} textAnchor="middle" dominantBaseline="central">
+        <text
+          className="pipe-label"
+          x={flow && !flow.horizontal ? at.x + 12 : at.x}
+          y={flow && flow.horizontal ? at.y - 12 : at.y}
+          textAnchor={flow && !flow.horizontal ? 'start' : 'middle'}
+          dominantBaseline="central"
+        >
           {result.kind === 'pipe' ? pipeLabel(result) : ''}
         </text>
       )}
@@ -118,6 +212,7 @@ export function PipeLayer() {
   const activeSegment = useFluidStore((s) => s.activeSegment)
   const gesture = useFluidStore((s) => s.gesture)
   const selected = useMemo(() => new Set(selection), [selection])
+  const gaps = useMemo(() => gapMap(doc), [doc])
   return (
     <svg className="pipe-layer" data-testid="pipe-layer" width={1} height={1} overflow="visible">
       {doc.pipes.map((p) => (
@@ -125,6 +220,7 @@ export function PipeLayer() {
           key={p.id}
           pipe={p}
           selected={selected.has(p.id)}
+          gaps={gaps.get(p.id)}
           active={activeSegmentIndex(p, original.pipes.find((q) => q.id === p.id), activeSegment, gesture)}
         />
       ))}

@@ -14,7 +14,7 @@ import { CLICK_SLOP_PX, hitFromTarget, installKeyboard, isEditableTarget } from 
 import { NOTICE_MS } from './Notice'
 import { toFlowNodes } from './nodes'
 import { Palette } from './Palette'
-import { labelPoint, routePath } from './PipeLayer'
+import { gapMap, labelPoint, routePath } from './PipeLayer'
 import { freeGridPoint } from './viewport'
 
 const root = `${process.cwd()}/../schema/examples`
@@ -95,8 +95,10 @@ describe('rendering a v2 document', () => {
     expect(document.querySelectorAll('path.pipe-path')).toHaveLength(BENT.pipes.length)
     for (const p of BENT.pipes) {
       const d = pipePath(p.id).getAttribute('d')!
-      expect(d).toBe(routePath(p.route))
-      expect(d.match(/[ML]/g)).toHaveLength(p.route.length)
+      // a crossed vertical segment is drawn in two pieces (P2-T14), the rest is the route
+      const pieces = (gapMap(BENT).get(p.id)?.size ?? 0) > 0
+      if (pieces) expect(d.replace(/ M[\d. -]+/g, ' L')).not.toBe(d)
+      else expect(d).toBe(routePath(p.route))
       expect(d.startsWith(`M${p.route[0].x * 20} ${p.route[0].y * 20}`)).toBe(true)
     }
     // at least one bent pipe (more than two points)
