@@ -1,5 +1,5 @@
 # Tester walk-through of docs/OWNER_GUIDE.md section 4 (P2-T17). Needs the app on localhost:5173 and fluid-api on 8080.
-# Run: python3 tests/browser/owner_guide_ac5_walkthrough.py  (paths /root/pw are the tester sandbox; adjust)
+# Run: python3 docs/tasks/t_0cab62d7/tester/owner_guide_ac5_walkthrough.py  (paths /root/pw are the tester sandbox; adjust)
 from playwright.sync_api import sync_playwright
 import json
 OX,OY,S=392,408,20

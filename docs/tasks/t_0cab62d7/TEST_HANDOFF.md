@@ -85,8 +85,8 @@ In the same browser session check one claim from each guide section:
 - 7.2/7.3: select J1, press each arrow: exactly one grid square each, page does not scroll. Ctrl+Z, Ctrl+Y, Ctrl+C, Ctrl+V (copies appear at the pointer), Delete.
 - 7.6: drag the vertical piece of P8; one Ctrl+Z restores it.
 - 8: System/Light/Dark switch; colour row (8 swatches + Default) on a coil and pipe.
-- 6: start a pipe, press Esc: red open circle and a `Drawing` row in Issues; hover text `Open end: connect it or delete the pipe`.
-- 9.3: in the console set `localStorage['fluid.drawing.v1']` to the contents of `schema/examples/valid/ac5-parallel-coils.json`, remove `fluid.drawing.v2`, reload: AC5 appears; the v1 value is unchanged.
+- 6: with the Pipe tool click an empty grid point, click a different empty grid point, press Esc: red open circle and a `Drawing` row in Issues; hover text `Open end: connect it or delete the pipe`. Press Esc again: the Pipe tool turns off. (One click then Esc discards the draft.)
+- 9.3: in the console set `localStorage['fluid.drawing.v1']` to the contents of `schema/examples/valid/ac5-parallel-coils.json`, remove `fluid.drawing.v2`, reload: AC5 appears; the v1 value is unchanged. Reset check (guide 9.4): removing only v2 and reloading brings the v1 drawing back; **New drawing** leaves it empty.
 - 4.3 notes: draw a pipe across another (break on the vertical one, no dot), end one on another (dot, no break).
 - 9.2: open a text file that is not JSON: a message, no confirm, drawing unchanged.
 

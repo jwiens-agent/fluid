@@ -99,7 +99,7 @@ In Windows `cmd`, put `set FLUID_ADDR=127.0.0.1:9000` on its own line first.
 Your drawing is saved automatically in the browser (`localStorage`, key
 `fluid.drawing.v2`). **New drawing** in the toolbar clears it. **Save to file**
 downloads `fluid-drawing.json` and **Open file…** loads one back. A drawing
-saved by the v1 release (`fluid.drawing.v1`) is converted when the app starts;
+saved by the v1 release (`fluid.drawing.v1`) is converted when the app starts and no v2 drawing is saved yet;
 the old entry is never changed, so `release/v1` still opens it.
 
 ## Tests and lint (same as CI)

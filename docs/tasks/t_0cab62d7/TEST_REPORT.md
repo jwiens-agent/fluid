@@ -6,7 +6,7 @@ Sandbox: Linux arm64, Node 26, headless Chromium via Playwright (Python), **real
 `npm run dev` on 5173, proxy `/api/v1/*`). Note: /tmp is mounted noexec in the sandbox, so
 `npm ci` failed there (esbuild EACCES); the clone was copied to /root and run from there.
 
-Automated walk-through added: `tests/browser/owner_guide_ac5_walkthrough.py` (guide section 4
+Automated walk-through added: `docs/tasks/t_0cab62d7/tester/owner_guide_ac5_walkthrough.py` (guide section 4
 literally: place, set inputs, 8 pipes, Esc, JSON tab, Calculate, Save, reload, New, Open, Undo).
 
 ## Cases
@@ -55,5 +55,5 @@ PR #34 known issue present (T7), portability rules (T1). Uncovered: none.
 - The handoff Setup says `cd ui`/`npm ci` on Linux; in sandboxes with a noexec /tmp, clone elsewhere.
 
 ## CI
-This PR changes only Markdown (plus these tester files under `tests/browser` and `docs/tasks`);
+This PR changes only Markdown (plus tester files under `docs/tasks`; the harness moved there from `tests/browser` in fix round 1);
 the tester push touched a .py file, so CI did run on head 60c3817: `ci` pass (1m28s), `portability (macos)` pass (2m13s), `portability (windows)` pass (2m16s).

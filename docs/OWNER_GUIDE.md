@@ -512,8 +512,9 @@ your browser and in files you choose to save:
 
 - Click **New drawing** in the toolbar and confirm. This clears the canvas and
   replaces the saved drawing with an empty one. It is one undo step.
-- Or in the developer tools console: `localStorage.removeItem('fluid.drawing.v2')`,
-  then reload.
+- To also stop a v1 drawing from being converted again, use **New drawing**
+  rather than deleting storage keys: if you remove `fluid.drawing.v2` and reload
+  while `fluid.drawing.v1` still exists, the app converts the v1 drawing again.
 
 Build output goes to `target/` (Rust) and `ui/node_modules/`, `ui/dist/`
 (UI). All three are git-ignored and safe to delete.
@@ -630,8 +631,9 @@ Pull requests that change only Markdown skip CI by design.
 - One drawing at a time in the browser. Save to file and Open file give you
   copies; the JSON tab is read-only (you cannot edit the JSON to change the
   canvas).
-- The engine only listens on your own machine (`127.0.0.1`). It is not
-  exposed to the network, and there is no hosted version.
+- By default the engine listens only on your own machine (`127.0.0.1`). It is
+  not exposed to the network, and there is no hosted version. If you change the
+  port with `FLUID_ADDR`, keep the `127.0.0.1:` part.
 - Real-browser behaviour (pointer, zoom, panning, downloads) is checked by the
   testers by hand; the automated UI tests run in jsdom (no real browser).
 - When validation fails the engine reports validation errors first; for
@@ -690,18 +692,18 @@ Phase 2 task in `docs/PLAN.md`.
 
 | SPEC | Criterion | Automated tests | Task | Manual step in a browser |
 |---|---|---|---|---|
-| P2-1 | Layout fills the window, no page scrollbars, usable at 1024×640 | `ui/src/App.test.tsx`, `ui/src/side-panel.accessibility.test.tsx`, `ui/src/theme/theme.test.ts` | P2-T4 | Section 3: resize the window; the toolbar stays one slim row and nothing scrolls |
+| P2-1 | Layout fills the window, no page scrollbars, usable at 1024×640 | `ui/src/App.test.tsx`, `ui/src/side-panel.accessibility.test.tsx`, `ui/src/theme/theme.test.ts` (shell, tabs and theme; live resize and no-scroll are checked in a real browser: `docs/tasks/t_56664d23/TEST_REPORT.md`) | P2-T4 | Section 3: resize the window; the toolbar stays one slim row and nothing scrolls |
 | P2-2 | Copy, cut and paste | `ui/src/model/clipboard.test.ts`, `ui/src/canvas/keyboard.test.tsx`, `ui/src/canvas/keyboard.tester.test.tsx`, `ui/src/store.test.ts` | P2-T6, P2-T10 | Section 7.5: select a coil, Ctrl/Cmd+C, move the pointer, Ctrl/Cmd+V |
 | P2-3 | Undo and redo | `ui/src/model/history.test.ts`, `ui/src/store.test.ts`, `ui/src/canvas/keyboard.test.tsx`, `ui/src/inspector/colours.test.tsx`, `ui/src/inspector/inspector.tester.test.tsx` | P2-T6, P2-T9, P2-T15 | Section 7.4: place, drag, colour, then Ctrl/Cmd+Z and Ctrl/Cmd+Y |
 | P2-4 | Selection (click, add, remove, box) | `ui/src/model/selection.test.ts`, `ui/src/canvas/select/select.test.tsx` | P2-T6, P2-T10 | Section 7.1 |
 | P2-5 | Nudging with the arrow keys, junctions included | `ui/src/model/routing.test.ts`, `ui/src/model/routing.property.test.ts`, `ui/src/canvas/keyboard.test.tsx`, `ui/src/canvas/keyboard.tester.test.tsx` | P2-T7, P2-T10 | Section 7.2: select a junction, press each arrow once; it moves exactly one square |
 | P2-6 | Pipe tool draws AC5 | `ui/src/model/pipeTool.test.ts`, `ui/src/model/pipeTool.tester.test.ts`, `ui/src/canvas/pipe/pipe.test.tsx`, `ui/src/canvas/pipe/pipe.tester.test.tsx` | P2-T8, P2-T12 | Sections 4.3 and 4.4: draw, calculate, save AC5 |
 | P2-7 | A crossing is not a junction | `ui/src/model/geometry.test.ts`, `ui/src/model/pipeTool.test.ts`, `ui/src/canvas/pipeRendering.test.tsx`, `ui/src/canvas/pipeRendering.tester.test.tsx` | P2-T5, P2-T8, P2-T14 | Section 4.3 notes: cross one pipe over another (a break, no dot), then end one on another (a dot, no break) |
-| P2-8 | Open ends and Esc | `ui/src/model/pipeTool.test.ts`, `ui/src/canvas/pipeRendering.test.tsx`, `ui/src/canvas/pipe/pipe.test.tsx`, `ui/src/results/results.test.tsx` | P2-T8, P2-T12, P2-T14 | Section 6: start a pipe, press Esc; a red open circle and a **Drawing** row appear |
+| P2-8 | Open ends and Esc | `ui/src/model/pipeTool.test.ts`, `ui/src/canvas/pipeRendering.test.tsx`, `ui/src/canvas/pipe/pipe.test.tsx`, `ui/src/results/results.test.tsx` | P2-T8, P2-T12, P2-T14 | Section 6: with the Pipe tool, click an empty grid point, click a different empty grid point, then press Esc; a red open circle and a **Drawing** row appear. Press Esc again; the Pipe tool turns off |
 | P2-8a | Segment dragging | `ui/src/model/routing.test.ts`, `ui/src/canvas/select/segmentGestures.test.tsx`, `ui/src/canvas/select/segmentGestures.tester.test.tsx` | P2-T7, P2-T13 | Section 7.6 |
 | P2-8b | Placement with a ghost under the pointer | `ui/src/canvas/place/place.test.tsx`, `ui/src/canvas/place/place.tester.test.tsx` | P2-T11 | Section 4.1: click **Boiler**, a ghost follows the pointer, click to place |
 | P2-8c | Exact save and load | `ui/src/model/checkDrawing.test.ts`, `ui/src/store.test.ts`, `ui/src/storage/persistence.test.tsx`, `ui/src/storage/fileio.test.tsx`, `ui/src/storage/files.tester.test.tsx` | P2-T5, P2-T9, P2-T16 | Section 9.2: Save to file, New drawing, Open file with the saved file; the JSON tab text is identical |
-| P2-9 | Engine works out the flow direction | `engine/tests/direction.rs`, `engine/tests/orient.rs`, `engine/tests/openend_port_tester.rs`, `api/tests/direction_live_binary_tester.rs`, `ui/src/canvas/pipeRendering.test.tsx` | P2-T2, P2-T3, P2-T14 | Section 5: open `schema/examples/v2/valid/ac5-backwards.json`, Calculate; every arrow points along the flow |
+| P2-9 | Engine works out the flow direction | `engine/tests/direction.rs`, `engine/tests/orient.rs`, `engine/tests/openend_port_tester.rs`, `api/tests/direction_live_binary_tester.rs`, `ui/src/canvas/pipeRendering.test.tsx` | P2-T2, P2-T3, P2-T14 | Open file… `schema/examples/v2/valid/ac5-backwards.json`, Calculate; every arrow points along the flow (flow direction is explained in section 5) |
 | P2-10 | v1 drawings convert | `ui/src/model/migrate.test.ts`, `engine/tests/contract.rs`, `api/tests/v2_live_binary_tester.rs`, `ui/src/storage/persistence.v1.test.tsx` | P2-T2, P2-T5, P2-T16 | Section 9.3: open `schema/examples/valid/ac5-parallel-coils.json` (a v1 file) with Open file… |
 | P2-11 | Themes and colours | `ui/src/theme/theme.test.ts`, `ui/src/theme/colors.test.ts`, `ui/src/inspector/colours.test.tsx` | P2-T4, P2-T15 | Section 8: flip System / Light / Dark, then colour a coil and a pipe |
 | P2-12 | Tests, CI and this guide | all of the above; `.github/workflows/ci.yml`, `.github/workflows/portability.yml`, `tests/portability/check_docs_vs_workflow.sh` | all; PLAN section 18 | This guide, followed on a fresh clone (section 4 end to end) |
