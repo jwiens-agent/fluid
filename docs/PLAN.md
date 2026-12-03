@@ -1025,30 +1025,19 @@ v1 numerics (sections 4.2–4.7: streams, series rule, junction balance, thermal
    - rank deficiency → `flow_undetermined`;
    - inconsistency → `flow_conflict`;
    - a source stream with flow below −ε → `reverse_flow`;
-   - a coil or source stream with |flow| ≤ ε → `zero_flow`;
-   - a **free** stream with |flow| ≤ ε is **provisional** (owner-approved amendment, 2026-12-03; P2-T18). It is not rejected here. A proxy flow of zero means the proxies cancel exactly (for example Q/dT = 40000/20 = 80000/40), and the real flows can still be zero or a small flow either way. The stream takes a provisional sense (below), and stage 4's real flows decide;
+   - any stream with |flow| ≤ ε → `zero_flow`. This includes a **free** stream whose proxies cancel exactly (for example Q/dT = 40000/20 = 80000/40), even where v1, working on real flows, found a small flow in it (section 15.2, exception). This is intended (owner decision, 2026-12-03): a real design should not balance that exactly, and the designer gains more from being told the inputs are wrong than from a near-zero flow;
    - otherwise the sign of each free stream gives its direction.
 
    **ε** = `ZERO_FLOW_FACTOR` × max(1, largest coil flow of this run), with `ZERO_FLOW_FACTOR` = 1e-9 (`flow.rs`). On the first run the coil flows are the proxies; on a re-orientation run they are the real coil flows of the failing pass. The factor is v1's zero-flow threshold (section 4.7), chosen for these reasons:
    - Stage 3 and stage 4's v1 check then judge "zero" on the same relative scale.
    - It is far above the round-off of the elimination and far below any flow a designer means, so |flow| ≤ ε only catches exact cancellation.
    - It is deliberately not widened to catch "small" proxy flows. A small non-zero proxy flow whose real flow runs the other way is a sign change, and the stage-4 re-orientation already handles that.
-
-   **Provisional sense.** A provisional stream runs in its reference sense (from its end junction with the smaller id). One repair keeps stage 4's directed system valid:
-   - Orient every pipe. If some object cannot be reached from a source by following pipe directions (the v1 rule, section 4.1 step 3), find the provisional streams that run from an unreachable junction to a reachable one.
-   - Flip the one whose smallest pipe id is smallest (byte order), and repeat until every object is reachable.
-   - Each flip makes at least one more junction reachable, so this takes at most one flip per provisional stream. A flippable stream always exists. Sources are reachable by definition, so the unreachable part has no source. Every stream between it and the reachable part runs out of it (otherwise its far end would be reachable), and by the mass balance over the unreachable part their flows sum to zero. Every non-provisional stream carries more than ε in its direction (smaller ones were rejected or made provisional), so at least one of those streams is provisional.
-   - Example: a coil loop `J1 → CA → CB → J1` attached to the main loop only by one pipe X (J1–J2). X is provisional. Its reference sense J1 → J2 would cut the coil loop off from the boiler, so it is flipped to J2 → J1. Stage 4 then reports `zero_flow` on X. v1 reported the same when X was drawn J2 → J1; drawn J1 → J2, v1 reported `no_source` on the coil loop.
+   - The owner's decision above settles what an exact cancellation means (an error). It does not change how near zero counts as zero.
 
    The pipe directions follow from the stream senses.
 4. **Directed solve.** Build the directed description: each pipe's `from` is its upstream end. Run the unchanged v1 `validate → solve` on it.
-   - Any validation issue at this point is an `internal_error`, because stages 1–3 guarantee a valid directed system (with the provisional-sense repair above).
-   - The iteration uses real coil flows. If it reports `reverse_flow` on a pipe that belongs to a free stream, its sign changed between proxy and real flows. Re-run stage 3 with the coil flows of the failing iteration, then stage 4. Allow at most 2 re-orientations; after that, report `not_converged`.
-   - **Provisional streams are decided here**, by v1's own checks on the real flows:
-     - a positive flow keeps the provisional sense, and the drawing solves;
-     - v1's `zero_flow` (|real flow| ≤ v1's ε) is returned as it is, because it is a true zero, as in v1 (unless the same pass also has a free-stream `reverse_flow`, whose re-orientation re-decides it);
-     - a `reverse_flow` on it is a free-stream reversal and re-orients as above.
-   - **Retry budget: unchanged** (at most 2 re-orientations). Provisional streams get no budget of their own. A wrong provisional sense costs one re-orientation, exactly like a proxy/real sign change. The re-run of stage 3 uses real coil flows, so the stream's sign there is its real sign. A stream that is provisional again on that run is a real zero, and stage 4 reports it as `zero_flow`.
+   - Any validation issue at this point is an `internal_error`, because stages 1–3 guarantee a valid directed system.
+   - The iteration uses real coil flows. If it reports `reverse_flow` on a pipe that belongs to a free stream, its sign changed between proxy and real flows. Re-run stage 3 with the coil flows of the failing iteration, then stage 4. Allow at most 2 re-orientations; after that, report `not_converged`. A free stream that comes out within ε on the re-run gets `zero_flow` there, by the stage-3 rule.
    - Initial coil inlet temperature: v1 rule (the first upstream source), now evaluated on the directed graph.
 5. **Results.** v1 results, plus `direction` on every pipe result, mapped back to the request's `a`/`b`. Warnings come from v1 (`mode_conflict` etc.), on the final directed graph.
 
@@ -1058,26 +1047,26 @@ The system is well-posed, and the engine returns numbers, exactly when stages 1�
 - every pipe end is connected;
 - every connected part has a source;
 - component ports never point against each other along a stream;
-- the junction balance fixes every free and source stream uniquely (same rank rule as v1), with every source stream positive, and every free stream non-zero in the real flows (a free stream whose proxy flow is zero is decided by the real flows, stage 4);
+- the junction balance fixes every free and source stream uniquely (same rank rule as v1), with every free stream non-zero and every source stream positive, judged on the proxy flows of stage 3 (see the exception below);
 - the outer iteration converges.
 
-For a v1 document, stage 3 sets up v1's junction balance with some variables' signs flipped. The coil flows differ, though: stage 3 uses the proxies `Q / dT`, and v1's first pass uses `Q / |h(T_in) − h(T_in ∓ dT)|` at the seeded inlet temperature. The two differ by each coil's mean heat capacity, which varies by about 1.5% over the range. So each free stream's proxy flow either has the same sign as its v1 flow, has the opposite sign, or is exactly zero because the proxies cancel. Stage 4 settles the last two cases:
+For a v1 document, stage 3 sets up v1's junction balance with some variables' signs flipped. The coil flows differ, though: stage 3 uses the proxies `Q / dT`, and v1's first pass uses `Q / |h(T_in) − h(T_in ∓ dT)|` at the seeded inlet temperature. The two differ by each coil's mean heat capacity, which varies by about 1.5% over the range. So each free stream's proxy flow either has the same sign as its v1 flow, has the opposite sign, or is exactly zero because the proxies cancel:
+- **Same sign:** stage 4 gets the v1 directed graph back.
 - **Opposite sign:** re-orientation (stage 4) re-runs stage 3 with real coil flows, which gives the v1 signs.
-- **Proxy zero:** the stream is provisional (stage 3), and v1's checks on the real flows decide it.
+- **Proxy zero:** `zero_flow` at stage 3, by design (exception below).
 
-So, apart from the source-stream exception below, **a v1 document that solved in v1 still solves**, through the v1 directed graph. Flows, temperatures and warnings are identical (relative 1e-12); after a re-orientation they agree to the outer iteration's convergence tolerance. A genuine zero still gives `zero_flow`, as in v1. A pipe that v1 rejected with `reverse_flow` because it was drawn backwards now solves, with `direction: "b_to_a"`.
+So **a v1 document that solved in v1 still solves, with one exception: a stream whose proxy flow is zero, or a source stream whose proxy flow is negative, is an error** (below; v1 example R: X ≈ 4.64 lb/hr in v1, `zero_flow` in v2). Otherwise it solves through the v1 directed graph. Flows, temperatures and warnings are identical (relative 1e-12); after a re-orientation they agree to the outer iteration's convergence tolerance. A pipe that v1 rejected with `reverse_flow` because it was drawn backwards now solves, with `direction: "b_to_a"`.
 
-Example (P2-T18):
-- Boiler 180 °F, `B1.out → Ja`, `Ja → C1 → Jr`, `Ja → C2 → Jb → C3 → Jr`, `Jr → B1.in`, and a free cross pipe X between Ja and Jb.
-- C1 is 60000 BTU/hr at 20 °F, C2 is 40000 at 20 °F and C3 is 80000 at 40 °F. Both proxies are 2000, so X's proxy flow is exactly zero.
-- v1 solves this drawing with X = 4.6408 lb/hr from Ja to Jb, and so does stage 4.
-- Genuine zero: with C3 = 40000 at 20 °F instead, v1's first-pass real flows cancel as well, because both coils are seeded at the 180 °F supply. v1 and stage 4 both report `zero_flow` on X.
+**Exception: proxy zeros are an input error (owner decision, 2026-12-03).** A stream whose proxy flow is within ε at stage 3 is rejected with `zero_flow`, even where v1's real flows gave it a small flow. The owner's words: "I'm okay with near 0 flows in the initial check just causing an error. A real life design shouldn't have this problem and the user would benefit more from being informed that their inputs are wrong." The engine on main implements this as written. (This replaces the PR #36 amendment, which had made such free streams provisional and let the real flows decide; P2-T18 is withdrawn and PR #37 was closed unmerged.)
+- **Free stream (example R).** Boiler B1 at 180 °F; `B1.out → Ja`, `Ja → C1 → Jr`, `Ja → C2 → Jb → C3 → Jr`, `Jr → B1.in`, and a free cross pipe X between Ja and Jb. C1 is 60000 BTU/hr at 20 °F, C2 is 40000 at 20 °F and C3 is 80000 at 40 °F. Both proxies are 2000 lb/hr, so X's proxy flow is exactly zero. v1 solved R with X ≈ 4.64 lb/hr (4.640771319312989, measured on the P2-T2 engine) from Ja to Jb. v2 reports `zero_flow` on X, whichever way X is drawn and whether R is sent as v1 or v2.
+- **Genuine zero (R0).** With C3 = 40000 BTU/hr at 20 °F instead, v1's first-pass real flows cancel as well, because both coils are seeded at the 180 °F supply. v1 and v2 both report `zero_flow` on X.
+- **Source stream.** The same rule applies to boilers and chillers. A source stream whose proxy flow is zero gets `zero_flow`, and one whose proxy flow is negative while its real flow is positive gets `reverse_flow`, although v1 solved it. Example: R with X replaced by a second boiler (`Ja → B2.in`, `B2.out → Jb`). v1 solves it with about 4.64 lb/hr through B2; v2 reports `zero_flow` on B2's two pipes.
 
-**Remaining exception (documented, Q-P2-7):** source streams are still judged on proxy flows at stage 3. A source stream whose proxy flow is zero or negative while its real flow is positive is rejected (`zero_flow` or `reverse_flow`), although v1 solved it. This needs a boiler or chiller whose flow is a near-exact cancellation of coil flows, for example a second boiler used as the cross pipe X in the example above. v1 solves that drawing with 4.6408 lb/hr through the second boiler; stage 3 reports `zero_flow` on its pipes.
+Every case needs coil loads and dTs whose `Q / dT` cancel exactly (or, for a source stream, nearly), which a real design does not do. The error tells the designer to change a load or a dT.
 
 ### 15.3 Why connectivity is enough for `no_source`
 
-Suppose every pipe flow is non-zero. Stage 3 checks this for coil and source streams, and stage 4's v1 sign check covers every stream, provisional ones included, before any temperatures are computed. Let R be everything reachable downstream from the sources (with the sources included), and U the rest. By definition, no pipe carries flow from R into U. Mass conservation over U then means no pipe carries flow from U into R either. Every pipe has non-zero flow, so there are no pipes between R and U, and U is a separate connected part. So, once zero flows are excluded, "every object is downstream of a source" (v1 section 4.1) is the same as "every connected part has a source". The thermal matrix stays non-singular for the same reason as in v1 (section 4.3).
+Suppose stage 3 found every pipe flow non-zero. Let R be everything reachable downstream from the sources (with the sources included), and U the rest. By definition, no pipe carries flow from R into U. Mass conservation over U then means no pipe carries flow from U into R either. Every pipe has non-zero flow, so there are no pipes between R and U, and U is a separate connected part. So, once zero flows are excluded, "every object is downstream of a source" (v1 section 4.1) is the same as "every connected part has a source". The thermal matrix stays non-singular for the same reason as in v1 (section 4.3).
 
 ### 15.4 Determinism
 
@@ -1360,7 +1349,7 @@ Playwright end-to-end tests stay out of the repo, as in v1. The tester runs real
 engine/src/model.rs            v2 types + `pub mod v1` (v1 types, v1→v2 conversion)              (P2-T2)
 engine/src/result.rs           v2 codes, PipeResult.direction, version 2                         (P2-T2)
 engine/src/lib.rs              version dispatch; P2-T2 bridge; P2-T3 stage wiring                (P2-T2, P2-T3)
-engine/src/orient.rs           NEW: stages 1–3 (section 15)                                      (P2-T3; proxy zeros P2-T18)
+engine/src/orient.rs           NEW: stages 1–3 (section 15)                                      (P2-T3)
 engine/src/validate.rs graph.rs flow.rs thermal.rs solve.rs   v1 core; only the minimal hooks P2-T3 needs
 engine/tests/orient.rs  direction.rs                         NEW                                (P2-T3)
 api/src/lib.rs                 health schema_version 2                                           (P2-T2)
@@ -1411,13 +1400,13 @@ Open questions. Each has a default this plan implements unless the owner says ot
 | Q-P2-4 | Free colour picker? | No: 8 swatches + Default (E16). The schema stores any `#rrggbb`, so a picker can be added later without a contract change. |
 | Q-P2-5 | Should "New drawing" and "Open file" be undoable? | Yes (one step each). The startup load is not. |
 | Q-P2-6 | Engine keeps accepting v1 requests indefinitely? | Yes (E5). The cost is one small conversion module. |
-| Q-P2-7 | Proxy zeros on **source** streams (section 15.2, remaining exception). P2-T18 lets real flows decide only free streams with a zero proxy flow, as approved. Should the same deferral cover source streams, which are still judged on proxies at stage 3 (zero → `zero_flow`, negative → `reverse_flow`)? | No for now: it stays a documented exception. It needs a boiler or chiller whose flow is a near-exact cancellation of coil flows. Covering it would also need a second rule, because a source stream cannot be flipped by the provisional-sense repair. A later card can add it if the owner wants it. |
+| Q-P2-7 | Proxy zeros (section 15.2, exception). When the coils' `Q / dT` cancel exactly, a stream can have a zero proxy flow although v1, on real flows, found a small flow in it. Should the real flows decide? | **Decided by the owner (2026-12-03): no.** Such a stream stays an error, free or source: `zero_flow`, or `reverse_flow` for a source stream whose proxy flow is negative. "A real life design shouldn't have this problem and the user would benefit more from being informed that their inputs are wrong." This replaces the earlier option B (PR #36); P2-T18 is withdrawn (PR #37 closed unmerged). |
 
 Risks:
 - **Main is not owner-usable mid-phase.** After P2-T9 merges, main has the new editor core but no drag, nudge or pipe drawing until wave 5 lands (P2-T10–T13). The owner should keep using `release/v1` until P2-T17 is merged. The PR descriptions of P2-T9…T13 say so.
 - **P2-T9 is the largest card** (store, canvas shell, consumers, removals). Mitigation: all logic is already written and tested in P2-T5–T8; T9 is wiring, and its acceptance criteria are deliberately "nothing regressed except the listed interim gaps". Flag `hotspot: ui/src/store.ts` if any later card needs to touch it.
 - **React Flow interactions with our pointer handlers** (d3-zoom capturing events, `ViewportPortal` above nodes). Mitigation: React Flow's interactive features are all off (16.1). P2-T9's tester verifies in a real browser that left-drag, click and wheel reach our handlers and that middle-drag pans.
-- **Proxy-flow orientation versus real flows** (section 15.1, stages 3–4). A free stream's sign could differ between `Q/dT` proxies and real flows only when that stream carries a tiny fraction of the flow. Mitigation: the re-orientation loop, plus a test that builds such a near-balanced cross-connection. Where the proxies cancel exactly (proxy zero), P2-T18 makes the free stream provisional and lets the real flows decide. Source streams remain an exception (Q-P2-7).
+- **Proxy-flow orientation versus real flows** (section 15.1, stages 3–4). A free stream's sign could differ between `Q/dT` proxies and real flows only when that stream carries a tiny fraction of the flow. Mitigation: the re-orientation loop, plus a test that builds such a near-balanced cross-connection. Where the proxies cancel exactly (proxy zero), the stream gets `zero_flow`, by owner decision (section 15.2, Q-P2-7).
 - **Inspector drafts after undo** show stale strings unless re-keyed. Mitigation: the `revision` counter (16.2); P2-T15 keys `Details` on `id + revision`.
 - **v1 engine tests whose expectations change** (drawn-backwards `reverse_flow`, `invalid_port` for `from` on an `in` port): P2-T3 updates them and must list every changed expectation, with the reason, in the PR.
 - **Performance**: whole-document snapshots and O(segments²) crossing detection are fine for hundreds of objects. P2-T14 adds a 500-pipe crossing test with a time budget (< 50 ms in jsdom).
@@ -1428,7 +1417,7 @@ Risks:
 
 Legend:
 - **[OWNER APPROVAL BEFORE MERGE]** marks a task with a real reason to wait for the owner. Only P2-T1 has one: it fixes the v2 file format that every saved drawing and downloaded file will use, so changing it after merge means another migration.
-- P2-T3 changes solver semantics, but those semantics are fully specified here, and the owner approves them by approving this plan. The same holds for P2-T18 (the section 15.1 proxy-zero amendment, approved by the owner on 2026-12-03).
+- P2-T3 changes solver semantics, but those semantics are fully specified here, and the owner approves them by approving this plan. P2-T18 (a proxy-zero amendment) was withdrawn by owner decision on 2026-12-03 (PR #37 closed unmerged).
 - P2-T16 migrates stored drawings, but non-destructively (the v1 key is never written).
 - "Files" lists the only files a task may create or edit. A task that needs another file or a new dependency flags it on its card instead.
 - Every code task must be green on both `ci` and `portability` (section 18).
@@ -1444,7 +1433,7 @@ Legend:
 | 5 | P2-T10 ∥ P2-T11 ∥ P2-T12 ∥ P2-T13 ∥ P2-T15 ∥ P2-T16 | each owns its own stub files from T9. P2-T3 may still be running. |
 | 6 | P2-T14 | after T13 (shares `PipeLayer.tsx`) and T3 (real directions) |
 | 7 | P2-T17 | docs |
-| 8 | P2-T18 | engine follow-up (section 15.1 amendment). Engine files only, and every other task is merged, so nothing can conflict. |
+| 8 | ~~P2-T18~~ | **Withdrawn** by owner decision (2026-12-03): proxy zeros stay `zero_flow` (section 15.2). PR #37 closed unmerged. Nothing to schedule. |
 
 ---
 
@@ -1719,50 +1708,8 @@ Legend:
 - **Acceptance criteria:** the tester follows the guide on a fresh clone and draws, calculates and saves AC5 with the Pipe tool; every command runs as written on macOS, Windows (PowerShell, `npm.cmd`) and Linux; the traceability table covers P2-1…P2-12.
 - **Tests required:** none automated (docs).
 
-### P2-T18: Engine: proxy-zero streams decided by real flows
-- **Depends on:** P2-T3
-- **Build:** the section 15.1 amendment (owner-approved 2026-12-03, "option B" from PR #26):
-  - **Stage 3** (`Topology::orient` in `orient.rs`): a free stream with |flow| ≤ ε is provisional, not `zero_flow`. Coil and source streams keep the old rule (`zero_flow` / `reverse_flow`). ε stays `ZERO_FLOW_FACTOR` × max(1, largest coil flow of this run).
-  - **Provisional sense:** the reference sense, plus the reachability repair of 15.1 (flip the provisional stream from an unreachable junction to a reachable one with the smallest pipe id; repeat). Every tie-break uses ids (15.4).
-  - **Stage 4** (`lib.rs`): no new control flow is expected. A v1 `zero_flow` on a provisional stream is returned. A `reverse_flow` on it goes through the existing free-stream re-orientation. `MAX_REORIENTATIONS` stays 2.
-  - Update the doc comments in `orient.rs` and `lib.rs` (the module comment still says stage 3 reports `zero_flow`).
-  - No change to the v1 core (`flow.rs`, `solve.rs`, `validate.rs`, `graph.rs`, `thermal.rs`), result types, schemas, SCHEMA.md, API or UI.
-- **Files:** `engine/src/orient.rs`, `engine/src/lib.rs`, `engine/tests/direction.rs`, `engine/tests/orient.rs`. Tester evidence goes under `docs/tasks/<card>/`. No existing test expectation may change. If one has to, stop and flag it on the card, because that means the amendment broke something it was meant to keep.
-- **Drawings used below** (v2, built with the `reviewer_parts` helpers already in `direction.rs`):
-  - **R (reviewer example):** boiler B1 at 180 °F. Pipes `B1.out → Ja`, `Ja → C1.in`, `C1.out → Jr`, `Ja → C2.in`, `C2.out → Jb`, `Jr → B1.in`, `Jb → C3.in`, `C3.out → Jr`, and the free pipe X between Ja and Jb. C1 is 60000 BTU/hr at 20 °F, C2 is 40000 BTU/hr at 20 °F and C3 is 80000 BTU/hr at 40 °F, all heating. Both proxies are 2000 lb/hr, so X's proxy flow is exactly 0.
-  - **R0 (genuine zero):** R with C3 = 40000 BTU/hr at 20 °F.
-  - **H (hung loop):** boiler B1 at 180 °F; `B1.out → J2`, `J2 → C1.in` (60000 at 20 °F), `C1.out → B1.in`; a coil loop `J1 → CA.in`, `CA.out → CB.in`, `CB.out → J1` (both 10000 at 20 °F); and X between J1 and J2. Variant H′ swaps the two junction ids, so the loop junction has the larger id.
-- **Acceptance criteria:**
-  1. **v1 compatibility (the owner's example).** R, as a v2 document and as a v1 document, with X drawn Ja → Jb and drawn Jb → Ja:
-     - gives `status: ok`;
-     - X's `mass_flow_lb_hr` is 4.640771319312989 within relative 1e-7 (the value the v1 pipeline gave for R drawn Ja → Jb, measured on the P2-T2 engine);
-     - X's water runs from Ja to Jb (`direction` is `a_to_b` when drawn Ja → Jb, and `b_to_a` when drawn Jb → Ja);
-     - `calculate_traced` reports 0 re-orientations;
-     - conservation (T6 criterion 4) holds;
-     - both drawings give identical numbers (relative 1e-12).
-
-     Before this task, every one of these returns `zero_flow` on X.
-  2. **Wrong provisional sense.** R with junction Ja renamed `Jc`, so the reference sense (Jb → Jc) runs against the flow:
-     - gives `status: ok`;
-     - X is 4.640771319312989 lb/hr within relative 1e-7, running from Jc to Jb;
-     - `calculate_traced` reports exactly 1 re-orientation.
-  3. **Genuine zero.** R0, with X drawn either way and as v1 and v2:
-     - gives `status: invalid` with exactly one error, `zero_flow` on X, and empty `results`, as v1 did;
-     - 0 re-orientations.
-
-     The existing zero-flow tests pass unchanged: `zero_flow_on_a_balanced_free_pipe` (`orient.rs`), `a_cross_connection_with_equal_coil_flows_carries_no_flow` and `a_free_reversal_does_not_leak_next_to_an_unrelated_zero_flow` (`direction.rs`), and `balanced_cross_connection_reports_zero_flow_on_x_only` (`api/tests`).
-  4. **Reachability repair.** H and H′, with X drawn either way:
-     - each gives exactly one error, `zero_flow` on X;
-     - never `no_source` and never `internal_error`;
-     - 0 re-orientations.
-  5. **Source streams unchanged (Q-P2-7).** R with X replaced by a second boiler B2 at 180 °F (`Ja → B2.in`, `B2.out → Jb`) still gives `zero_flow` on B2's two pipes at stage 3. A source stream forced backwards still gives `reverse_flow` with its sources in `related_ids`.
-  6. **Determinism (15.4).** R, R0 and H are added to the existing record-order harness (`random_record_orders_and_end_swaps_give_bit_identical_results`, or a sibling over the same 60 seeded shuffles and end swaps):
-     - R's serialized results are bit-identical across all shuffles;
-     - R0's and H's error lists are identical across all shuffles.
-  7. Every existing engine and API test passes with no expectation edits. `cargo fmt --check` and `cargo clippy -D warnings` are clean. `ci` and `portability (windows)` are green on the PR's exact head.
-- **Tests required:**
-  - in `direction.rs`: criteria 1–6, through the public API (`calculate`, `calculate_json`, `calculate_traced`);
-  - in `orient.rs`: one test per new stage-3 outcome, through the public API: R is not rejected at stage 3; a proxy-zero free stream next to a genuine stage-3 error (for example `flow_conflict` elsewhere) still returns only the stage-3 error; H′ is oriented by the repair, so no `no_source` appears.
+### P2-T18: Engine: proxy-zero streams decided by real flows (withdrawn)
+**Withdrawn by owner decision (2026-12-03):** proxy zeros stay a `zero_flow` error (section 15.2, Q-P2-7), so the engine on main is unchanged; PR #37 was closed unmerged.
 
 ---
 
@@ -1781,7 +1728,7 @@ Legend:
 | P2-8a segment drag | P2-T7, P2-T13 | P2-T13 |
 | P2-8b placement | P2-T11 | P2-T11 |
 | P2-8c exact save/load | P2-T5, P2-T9, P2-T16 | P2-T9, P2-T16 |
-| P2-9 engine direction | P2-T2, P2-T3, P2-T14, P2-T18 (proxy zeros, v1 compatibility) | P2-T14, P2-T18 (live API) |
+| P2-9 engine direction | P2-T2, P2-T3, P2-T14 (P2-T18 withdrawn by owner decision, PR #37) | P2-T14 |
 | P2-10 v1 drawing conversion | P2-T5, P2-T2, P2-T16 | P2-T16 |
 | P2-11 themes and colours | P2-T4, P2-T15 | P2-T4, P2-T15 |
 | P2-12 tests, CI, guide | all; section 18 | P2-T17 |
