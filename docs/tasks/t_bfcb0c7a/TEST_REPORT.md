@@ -73,3 +73,12 @@ Real browser (headless Chromium, Playwright core in /tmp/pw13, `npx vite --port 
 | R4 | Control without Esc: exactly one undo step; Ctrl+Z restores the original | pass |
 
 Uncovered criteria: none. Handoff notes: the TEST_HANDOFF round-1 table was clear and accurate; the command counts match.
+
+## Round 1 re-verification on head 868cbed (timeout change)
+
+- Diff 0eca9ec..868cbed: only `ui/src/model/pipeTool.test.ts`, `})` -> `}, 30_000)` on the G1 to G3 randomized test. Assertions and iterations untouched.
+- Merges cleanly into current origin/main (git merge-tree).
+- `tsc` clean, `eslint src` clean, `npm run build` ok, `vitest run`: 52 files / 1129 passed.
+- Browser: `run.js` 35 checks, 0 fail; `run-round1.js` 12 checks, 0 fail (Esc and Ctrl+Z mid-drag commit nothing).
+- CI on 868cbed: `ci` pass, `portability (windows)` pass, `portability (macos)` pass (ignored by owner decision).
+- Note: lint run from `ui/` root picks up the untracked `ui/.vite/` dep cache created by vite and reports 2 errors there; not a source issue.
