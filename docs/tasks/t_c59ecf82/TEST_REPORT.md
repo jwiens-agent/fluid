@@ -22,3 +22,14 @@ AC1 (no segments = Phase 2), AC2 (across/along), AC3 (combined rule), AC4 (prope
 
 ## Handoff notes
 Handoff was accurate and followable. Counts: 1188 reproduced exactly.
+
+## Round 1 re-verification (developer head c4cfb76)
+Added 4 tests to `ui/src/model/routing.tester.test.ts` (now 22), expected values hand-computed:
+- PASS pipes [P,Q], refs [Q:0,P:0], Right: routes shifted, refs [Q:0,P:0] in order.
+- PASS document-order selection keeps order; duplicate [Q:0,P:0,Q:0] gives [Q:0,P:0].
+- PASS case-1 pipe R listed before case-3 pipe P (document order P,R): refs [R:0,P:1].
+- PASS open elbow (0,0)-(2,0)-(2,2), both segments, d=(-2,2): detour (0,2)(1,2)(1,3)(0,3)(0,2), segments [], not refused.
+Negative check: the three order tests FAIL against the round-0 routing.ts (c8b9ffa), so they catch the bug.
+
+Commands (in ui/): `npx vitest run src/model/routing.tester.test.ts` 22 passed; `npm run lint`, `npm run typecheck`, `npm run build` clean; `npm test` 57 files, **1213 tests passed**.
+Acceptance: all required changes 1-5 of the architect decision are covered; no uncovered criteria. CI results: see below.

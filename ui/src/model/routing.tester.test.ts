@@ -198,3 +198,45 @@ describe('tester: refusals at the 1,000,000 boundary', () => {
     expect(r.doc).toBe(d)
   })
 })
+
+describe('tester (round 1): returned refs keep selection insertion order (PLAN 25.1)', () => {
+  const pq = (): SystemDescription =>
+    doc({}, [
+      ['P', undefined, undefined, [P(0, 0), P(0, 4)]],
+      ['Q', undefined, undefined, [P(5, 0), P(5, 4)]],
+    ])
+  it('pipes [P,Q], refs [Q:0,P:0], Right: routes shifted and refs [Q:0,P:0] in that order', () => {
+    const r = moveSelected(pq(), [], [seg('Q', 0), seg('P', 0)], P(1, 0))
+    expect(r.refused).toBe(false)
+    expect(route(r.doc, 'P')).toEqual([P(1, 0), P(1, 4)])
+    expect(route(r.doc, 'Q')).toEqual([P(6, 0), P(6, 4)])
+    expect(r.segments).toEqual([seg('Q', 0), seg('P', 0)])
+  })
+  it('document order selection stays in that order, and duplicates collapse to first occurrence', () => {
+    const r = moveSelected(pq(), [], [seg('P', 0), seg('Q', 0)], P(1, 0))
+    expect(r.segments).toEqual([seg('P', 0), seg('Q', 0)])
+    const d = moveSelected(pq(), [], [seg('Q', 0), seg('P', 0), seg('Q', 0)], P(1, 0))
+    expect(d.segments).toEqual([seg('Q', 0), seg('P', 0)])
+  })
+  it('case-1 pipe (whole translate) listed before a case-3 pipe in the selection, opposite to document order', () => {
+    const d = doc({}, [
+      ['P', undefined, undefined, [P(0, 0), P(4, 0), P(4, 3)]],
+      ['R', undefined, undefined, [P(10, 0), P(10, 4)]],
+    ])
+    const r = moveSelected(d, ['R'], [seg('R', 0), seg('P', 1)], P(1, 0))
+    expect(r.refused).toBe(false)
+    expect(route(r.doc, 'P')).toEqual([P(0, 0), P(5, 0), P(5, 3)])
+    expect(route(r.doc, 'R')).toEqual([P(11, 0), P(11, 4)])
+    expect(r.segments).toEqual([seg('R', 0), seg('P', 1)])
+  })
+})
+
+describe('tester (round 1): total collapse detour', () => {
+  it('open elbow (0,0)-(2,0)-(2,2), both segments, d=(-2,2): detour route, no refs, not refused', () => {
+    const d = doc({}, [['E', undefined, undefined, [P(0, 0), P(2, 0), P(2, 2)]]])
+    const r = moveSelected(d, [], [seg('E', 0), seg('E', 1)], P(-2, 2))
+    expect(r.refused).toBe(false)
+    expect(route(r.doc, 'E')).toEqual([P(0, 2), P(1, 2), P(1, 3), P(0, 3), P(0, 2)])
+    expect(r.segments).toEqual([])
+  })
+})
