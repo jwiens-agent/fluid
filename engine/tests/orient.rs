@@ -804,3 +804,133 @@ fn no_results_are_returned_next_to_errors_in_any_stage() {
         assert!(!r.errors.is_empty());
     }
 }
+
+// ---------------------------------------------------------------------------
+// P2-T18: proxy-zero free streams are provisional at stage 3
+// ---------------------------------------------------------------------------
+
+fn coil_dt(id: &str, load: f64, dt: f64) -> Value {
+    coil(id, load, dt)
+}
+
+/// The reviewer example R: both proxies are 2000 lb/hr, so X's proxy flow is
+/// exactly zero. `ja` names the junction at the head of the supply.
+fn proxy_zero_r(ja: &str) -> Value {
+    doc(
+        vec![
+            boiler("B1"),
+            coil_dt("C1", 60000.0, 20.0),
+            coil_dt("C2", 40000.0, 20.0),
+            coil_dt("C3", 80000.0, 40.0),
+        ],
+        vec![node(ja), node("Jb"), node("Jr")],
+        vec![
+            pipe("P1", "B1.out", ja),
+            pipe("P2", ja, "C1.in"),
+            pipe("P3", "C1.out", "Jr"),
+            pipe("P4", ja, "C2.in"),
+            pipe("P5", "C2.out", "Jb"),
+            pipe("P6", "Jr", "B1.in"),
+            pipe("P7", "Jb", "C3.in"),
+            pipe("P8", "C3.out", "Jr"),
+            pipe("X", ja, "Jb"),
+        ],
+    )
+}
+
+#[test]
+fn a_proxy_zero_free_stream_is_not_rejected_at_stage_3() {
+    // Before P2-T18 this was `zero_flow` on X from stage 3.
+    let r = run(&proxy_zero_r("Ja"));
+    assert_eq!(r.status, Status::Ok, "{:#?}", r.errors);
+    assert!(r.results.contains_key("X"));
+}
+
+#[test]
+fn a_proxy_zero_free_stream_next_to_a_stage_3_error_returns_only_that_error() {
+    // R, next to a separate loop whose junction balance cannot close (the
+    // `flow_conflict` example, ids suffixed `z`). X is provisional, but
+    // stage 3 stops at the genuine error.
+    let mut d = proxy_zero_r("Ja");
+    let z = |s: &str| format!("{s}z");
+    let zend = |spec: &str| match spec.split_once('.') {
+        Some((id, port)) => format!("{}.{port}", z(id)),
+        None => z(spec),
+    };
+    for (id, load, dt) in [
+        ("C1", 60000.0, 20.0),
+        ("C2", 40000.0, 20.0),
+        ("C3", 40000.0, 20.0),
+        ("C4", 10000.0, 20.0),
+    ] {
+        d["components"]
+            .as_array_mut()
+            .unwrap()
+            .push(coil(&z(id), load, dt));
+    }
+    d["components"].as_array_mut().unwrap().push(boiler("B1z"));
+    for id in ["J1", "J2", "J3"] {
+        d["nodes"].as_array_mut().unwrap().push(node(&z(id)));
+    }
+    for (id, a, b) in [
+        ("P1", "B1.out", "J2"),
+        ("P2", "J2", "C1.in"),
+        ("P3", "C1.out", "J1"),
+        ("P4", "J1", "C2.in"),
+        ("P5", "C2.out", "J3"),
+        ("P6", "J1", "C3.in"),
+        ("P7", "C3.out", "J3"),
+        ("P8", "J2", "C4.in"),
+        ("P9", "C4.out", "J3"),
+        ("P10", "J3", "B1.in"),
+    ] {
+        d["pipes"]
+            .as_array_mut()
+            .unwrap()
+            .push(pipe(&z(id), &zend(a), &zend(b)));
+    }
+    let r = run(&d);
+    only_code(&r, IssueCode::FlowConflict);
+    assert_eq!(
+        on(&r, IssueCode::FlowConflict),
+        [
+            ("J1z".into(), None),
+            ("J2z".into(), None),
+            ("J3z".into(), None)
+        ]
+    );
+}
+
+#[test]
+fn a_hung_loop_with_the_larger_loop_junction_is_oriented_by_the_repair() {
+    // H': the loop junction (J2) has the larger id, so the reference sense of
+    // X runs J1 to J2 and needs no repair. H: the ids are swapped, and the
+    // repair flips X. Neither may give `no_source` or `internal_error`.
+    for (jl, jm) in [("J2", "J1"), ("J1", "J2")] {
+        let d = doc(
+            vec![
+                boiler("B1"),
+                coil_dt("C1", 60000.0, 20.0),
+                coil_dt("CA", 10000.0, 20.0),
+                coil_dt("CB", 10000.0, 20.0),
+            ],
+            vec![node(jl), node(jm)],
+            vec![
+                pipe("P1", "B1.out", jm),
+                pipe("P2", jm, "C1.in"),
+                pipe("P3", "C1.out", "B1.in"),
+                pipe("L1", jl, "CA.in"),
+                pipe("L2", "CA.out", "CB.in"),
+                pipe("L3", "CB.out", jl),
+                pipe("X", jl, jm),
+            ],
+        );
+        let r = run(&d);
+        only_code(&r, IssueCode::ZeroFlow);
+        assert_eq!(
+            on(&r, IssueCode::ZeroFlow),
+            [("X".into(), None)],
+            "loop {jl}"
+        );
+    }
+}

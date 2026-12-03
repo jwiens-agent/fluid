@@ -1323,3 +1323,237 @@ fn a_free_reversal_does_not_leak_next_to_an_unrelated_zero_flow() {
         assert_eq!(codes(&run(&d)), codes(&r));
     }
 }
+
+// ---------------------------------------------------------------------------
+// P2-T18: proxy-zero free streams are decided by the real flows (PLAN 15.1)
+// ---------------------------------------------------------------------------
+
+/// X's flow in the reviewer example R, as the v1 pipeline measured it.
+const R_X_FLOW: f64 = 4.640_771_319_312_989;
+
+/// The reviewer example R (request version `v`). `ja` names the junction at
+/// the head of the supply (renaming it `Jc` puts the reference sense of X
+/// against the flow). `x_reversed` draws X from Jb to `ja`. C3 is
+/// `(load, dT)`: `(80000, 40)` is R, `(40000, 20)` is R0.
+fn proxy_r(v: i64, x_reversed: bool, ja: &str, c3: (f64, f64)) -> Value {
+    let b = B { v };
+    let (x_a, x_b) = if x_reversed { ("Jb", ja) } else { (ja, "Jb") };
+    b.doc(
+        vec![
+            b.boiler("B1", 180.0),
+            b.coil("C1", 60_000.0, 20.0, "heating"),
+            b.coil("C2", 40_000.0, 20.0, "heating"),
+            b.coil("C3", c3.0, c3.1, "heating"),
+        ],
+        vec![b.node(ja), b.node("Jb"), b.node("Jr")],
+        vec![
+            b.pipe("P1", "B1.out", ja),
+            b.pipe("P2", ja, "C1.in"),
+            b.pipe("P3", "C1.out", "Jr"),
+            b.pipe("P4", ja, "C2.in"),
+            b.pipe("P5", "C2.out", "Jb"),
+            b.pipe("P6", "Jr", "B1.in"),
+            b.pipe("P7", "Jb", "C3.in"),
+            b.pipe("P8", "C3.out", "Jr"),
+            b.pipe("X", x_a, x_b),
+        ],
+    )
+}
+
+/// The hung loop H: a coil loop `CA -> CB` on junction `jl`, tied to the main
+/// loop (at `jm`) only by the free pipe X. Zero flow in X, whatever the ids.
+fn hung_loop(jl: &str, jm: &str, x_reversed: bool) -> Value {
+    let b = B { v: 2 };
+    let (x_a, x_b) = if x_reversed { (jm, jl) } else { (jl, jm) };
+    b.doc(
+        vec![
+            b.boiler("B1", 180.0),
+            b.coil("C1", 60_000.0, 20.0, "heating"),
+            b.coil("CA", 10_000.0, 20.0, "heating"),
+            b.coil("CB", 10_000.0, 20.0, "heating"),
+        ],
+        vec![b.node(jl), b.node(jm)],
+        vec![
+            b.pipe("P1", "B1.out", jm),
+            b.pipe("P2", jm, "C1.in"),
+            b.pipe("P3", "C1.out", "B1.in"),
+            b.pipe("L1", jl, "CA.in"),
+            b.pipe("L2", "CA.out", "CB.in"),
+            b.pipe("L3", "CB.out", jl),
+            b.pipe("X", x_a, x_b),
+        ],
+    )
+}
+
+fn traced(d: &Value) -> (CalculationResult, usize) {
+    calculate_traced(&parse_system(&d.to_string()).unwrap(), 50)
+}
+
+fn assert_only_zero_flow_on_x(d: &Value, what: &str) {
+    let (r, n) = traced(d);
+    assert_eq!(r.status, Status::Invalid, "{what}");
+    assert!(r.results.is_empty(), "{what}");
+    assert_eq!(
+        codes(&r),
+        [(IssueCode::ZeroFlow, Some("X".to_owned()))],
+        "{what}: {:#?}",
+        r.errors
+    );
+    assert_eq!(n, 0, "{what}: re-orientations");
+}
+
+#[test]
+fn p2_t18_r_solves_as_in_v1_whichever_way_x_is_drawn() {
+    let mut runs = Vec::new();
+    for v in [1, 2] {
+        for x_reversed in [false, true] {
+            let what = format!("R v{v} reversed={x_reversed}");
+            let d = proxy_r(v, x_reversed, "Ja", (80_000.0, 40.0));
+            let (r, n) = traced(&d);
+            assert_eq!(r.status, Status::Ok, "{what}: {:?}", r.errors);
+            assert_eq!(n, 0, "{what}: re-orientations");
+            let x = pipe_result(&r, "X");
+            assert!(
+                (x.mass_flow_lb_hr - R_X_FLOW).abs() <= 1e-7 * R_X_FLOW,
+                "{what}: {}",
+                x.mass_flow_lb_hr
+            );
+            // The water runs Ja to Jb.
+            let want = if x_reversed {
+                Direction::BToA
+            } else {
+                Direction::AToB
+            };
+            assert_eq!(x.direction, want, "{what}");
+            conserve(&d, &what);
+            runs.push((what, serde_json::to_value(&r).unwrap()));
+        }
+    }
+    for (what, r) in &runs[1..] {
+        assert_same_numbers(&runs[0].1, r, 1e-12, what);
+    }
+}
+
+#[test]
+fn p2_t18_a_wrong_provisional_sense_costs_one_re_orientation() {
+    // With Ja renamed Jc the reference sense of X (Jb to Jc) runs against
+    // the flow.
+    for v in [1, 2] {
+        let d = proxy_r(v, false, "Jc", (80_000.0, 40.0));
+        let (r, n) = traced(&d);
+        assert_eq!(r.status, Status::Ok, "v{v}: {:?}", r.errors);
+        assert_eq!(n, 1, "v{v}: re-orientations");
+        let x = pipe_result(&r, "X");
+        assert!((x.mass_flow_lb_hr - R_X_FLOW).abs() <= 1e-7 * R_X_FLOW);
+        // Drawn Jc -> Jb, and the water runs Jc to Jb.
+        assert_eq!(x.direction, Direction::AToB, "v{v}");
+        conserve(&d, "R with Jc");
+    }
+}
+
+#[test]
+fn p2_t18_a_genuine_zero_is_still_zero_flow_on_x() {
+    for v in [1, 2] {
+        for x_reversed in [false, true] {
+            let d = proxy_r(v, x_reversed, "Ja", (40_000.0, 20.0));
+            assert_only_zero_flow_on_x(&d, &format!("R0 v{v} reversed={x_reversed}"));
+        }
+    }
+}
+
+#[test]
+fn p2_t18_a_hung_loop_is_repaired_not_cut_off() {
+    // H: the loop junction has the smaller id, so the reference sense of X
+    // would cut the coil loop off. H': the ids are swapped.
+    for (jl, jm, what) in [("J1", "J2", "H"), ("J2", "J1", "H'")] {
+        for x_reversed in [false, true] {
+            let d = hung_loop(jl, jm, x_reversed);
+            assert_only_zero_flow_on_x(&d, &format!("{what} reversed={x_reversed}"));
+        }
+    }
+}
+
+#[test]
+fn p2_t18_source_streams_keep_their_stage_3_rules() {
+    // R with X replaced by a second boiler B2: its proxy flow is zero.
+    let b = B { v: 2 };
+    let mut d = proxy_r(2, false, "Ja", (80_000.0, 40.0));
+    pipes_mut(&mut d).pop();
+    d["components"]
+        .as_array_mut()
+        .unwrap()
+        .push(b.boiler("B2", 180.0));
+    pipes_mut(&mut d).push(b.pipe("Q1", "Ja", "B2.in"));
+    pipes_mut(&mut d).push(b.pipe("Q2", "B2.out", "Jb"));
+    let (r, n) = traced(&d);
+    assert_eq!(r.status, Status::Invalid);
+    assert_eq!(n, 0);
+    let mut got = codes(&r);
+    got.sort_by(|a, b| a.1.cmp(&b.1));
+    let want = vec![
+        (IssueCode::ZeroFlow, Some("Q1".to_owned())),
+        (IssueCode::ZeroFlow, Some("Q2".to_owned())),
+    ];
+    assert_eq!(got, want, "{:#?}", r.errors);
+
+    // A source stream forced backwards is still `reverse_flow`, naming its
+    // sources (see also `a_source_stream_forced_backwards_is_reverse_flow`).
+    let r = run(&injection_loop(B { v: 2 }, 20_000.0, 30_000.0));
+    assert!(r.errors.iter().all(|e| e.code == IssueCode::ReverseFlow));
+    assert!(r.errors.iter().all(|e| e.related_ids == ["B1"]));
+}
+
+/// R, R0 and H in every seeded record order and end swap: R's serialized
+/// results are bit-identical, and the error lists of R0 and H are identical.
+#[test]
+fn p2_t18_record_orders_and_end_swaps_do_not_change_the_answer() {
+    let cases = [
+        ("R", proxy_r(2, false, "Ja", (80_000.0, 40.0))),
+        ("R0", proxy_r(2, false, "Ja", (40_000.0, 20.0))),
+        ("H", hung_loop("J1", "J2", false)),
+        ("H'", hung_loop("J2", "J1", false)),
+    ];
+    for (what, d) in cases {
+        let base = run(&d);
+        let want_ok = what == "R";
+        assert_eq!(
+            base.status == Status::Ok,
+            want_ok,
+            "{what}: {:?}",
+            base.errors
+        );
+        let want_results = canonical_results(&base, &BTreeMap::new());
+        let want_errors = serde_json::to_value(&base.errors).unwrap();
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+        for round in 0..60 {
+            let mut p = d.clone();
+            rng.shuffle(p["components"].as_array_mut().unwrap());
+            rng.shuffle(p["nodes"].as_array_mut().unwrap());
+            rng.shuffle(pipes_mut(&mut p));
+            let picks: Vec<bool> = (0..pipes_mut(&mut p).len())
+                .map(|_| rng.next().is_multiple_of(2))
+                .collect();
+            let (p, swapped) = swap_ends(&p, |i| picks[i]);
+            let swapped: BTreeMap<String, bool> = pipes_mut(&mut p.clone())
+                .iter()
+                .zip(swapped)
+                .map(|(pipe, s)| (pipe["id"].as_str().unwrap().to_owned(), s))
+                .collect();
+            let res = run(&p);
+            assert_eq!(res.status, base.status, "{what} #{round}: {:?}", res.errors);
+            if want_ok {
+                assert_eq!(
+                    canonical_results(&res, &swapped),
+                    want_results,
+                    "{what} #{round}: results depend on the record order"
+                );
+            } else {
+                assert_eq!(
+                    serde_json::to_value(&res.errors).unwrap(),
+                    want_errors,
+                    "{what} #{round}: errors depend on the record order"
+                );
+            }
+        }
+    }
+}

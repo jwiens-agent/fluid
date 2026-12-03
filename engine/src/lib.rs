@@ -4,7 +4,10 @@
 //! The public API is fixed by P2-T2 (section 14.3 of the plan): requests are
 //! version 2 (undirected pipes) or version 1 (converted on parse), results are
 //! always version 2. `calculate` finds every pipe's flow direction (section 15,
-//! module [`orient`]) and then runs the v1 directed solver.
+//! module [`orient`]) and then runs the v1 directed solver. A free stream
+//! whose proxy flow is exactly zero is not rejected at stage 3: it takes a
+//! provisional sense and stage 4's real flows decide it (v1's `zero_flow`
+//! for a true zero, the free-stream re-orientation for a wrong sense).
 
 pub mod flow;
 pub mod graph;
