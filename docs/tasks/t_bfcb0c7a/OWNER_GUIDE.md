@@ -34,7 +34,7 @@ Load the example (there is no Open command until P2-T16): in the browser console
 
 ## Test counts
 
-47 test files, 1075 tests (after merging main). Lint, typecheck, tests and build pass locally.
+52 test files, 1129 tests (after merging main). Lint, typecheck, tests and build pass locally.
 
 ## Known limits
 

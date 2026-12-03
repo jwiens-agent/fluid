@@ -14,7 +14,7 @@ npm ci
 ```
 npm run lint        # no output errors
 npm run typecheck   # no errors
-npm test            # 47 files, 1075 tests, all pass
+npm test            # 52 files, 1129 tests, all pass
 npm run build       # succeeds
 ```
 
@@ -53,7 +53,7 @@ Run `npm run dev`, open the printed URL, load the AC5 bent example (File > Open 
 
 ## Counts
 
-47 test files, 1075 tests (after merging main, with the round-1 cancel tests).
+52 test files, 1129 tests (after merging main, with the round-1 cancel tests).
 
 ## CI
 
