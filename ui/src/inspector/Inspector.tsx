@@ -14,9 +14,48 @@
 import { useEffect, useState } from 'react'
 import { useFluidStore } from '../store'
 import type { CoilMode } from '../model/schema'
+import { SWATCHES } from '../theme/colors'
+import type { PipeEnd } from '../model/schema'
 import { ObjectResults } from '../results/ObjectResults'
 import './inspector.css'
 import { NAME_MAX_LENGTH, clampName, fieldKey, validateField, type NumericField } from './validation'
+
+/** Colour row: 8 swatches + Default, applied to `ids` (one undo step). */
+function ColorRow({ ids, current }: { ids: string[]; current?: string | null }) {
+  const setColor = useFluidStore((s) => s.setColor)
+  return (
+    <div className="inspector-field" role="group" aria-label="Colour">
+      <span className="inspector-label">Colour</span>
+      <div className="swatch-row">
+        {SWATCHES.map((sw) => (
+          <button
+            key={sw.name}
+            type="button"
+            className="swatch"
+            title={sw.name}
+            aria-label={sw.name}
+            aria-pressed={current === sw.value}
+            style={{ background: sw.value }}
+            onClick={() => setColor(ids, sw.value)}
+          />
+        ))}
+        <button
+          type="button"
+          className="swatch-default"
+          aria-pressed={current === undefined}
+          onClick={() => setColor(ids, null)}
+        >
+          Default
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function endText(e: PipeEnd | undefined): string {
+  if (!e) return 'open'
+  return e.port ? `${e.id} ${e.port}` : e.id
+}
 
 interface NumberFieldProps {
   objectId: string
@@ -83,10 +122,13 @@ function Details({ id }: { id: string }) {
   const updateParameters = useFluidStore((s) => s.updateParameters)
   const deleteSelection = useFluidStore((s) => s.deleteSelection)
   const endCoalesce = useFluidStore((s) => s.endCoalesce)
+  const result = useFluidStore((s) => s.result)
   const comp = doc.components.find((c) => c.id === id)
   const obj = comp ?? doc.nodes.find((n) => n.id === id) ?? doc.pipes.find((p) => p.id === id)
   if (!obj) return null
   const name = obj.name ?? ''
+  const pipe = doc.pipes.find((p) => p.id === id)
+  const pr = result?.results[id]
   const kind = comp ? comp.type : doc.nodes.some((n) => n.id === id) ? 'junction' : 'pipe'
 
   return (
@@ -107,6 +149,25 @@ function Details({ id }: { id: string }) {
           onBlur={endCoalesce}
         />
       </div>
+      {pipe && (
+        <>
+          <div className="inspector-field">
+            <span className="inspector-label">Ends</span>
+            <span data-testid="inspector-ends">
+              {endText(pipe.a)} ↔ {endText(pipe.b)}
+            </span>
+          </div>
+          {pr && pr.kind === 'pipe' && (
+            <div className="inspector-field" data-testid="inspector-direction">
+              Flow direction:{' '}
+              {pr.direction === 'a_to_b'
+                ? `${endText(pipe.a)} → ${endText(pipe.b)}`
+                : `${endText(pipe.b)} → ${endText(pipe.a)}`}
+            </div>
+          )}
+        </>
+      )}
+      {(comp || pipe) && <ColorRow ids={[id]} current={(comp ?? pipe)?.color ?? undefined} />}
       {comp && (comp.type === 'boiler' || comp.type === 'chiller') && (
         <NumberField
           objectId={id}
@@ -153,10 +214,29 @@ function Details({ id }: { id: string }) {
   )
 }
 
+function MultiView({ ids }: { ids: string[] }) {
+  const doc = useFluidStore((s) => s.doc)
+  const removeSelection = useFluidStore((s) => s.deleteSelection)
+  const find = (i: string) => doc.components.find((c) => c.id === i) ?? doc.pipes.find((p) => p.id === i)
+  const colourable = ids.filter((i) => find(i) !== undefined)
+  const colours = new Set(colourable.map((i) => find(i)?.color))
+  const current = colours.size === 1 ? [...colours][0] : null
+  return (
+    <div className="inspector">
+      <h2 className="inspector-title" data-testid="inspector-multi">
+        {ids.length} objects selected
+      </h2>
+      {colourable.length > 0 && <ColorRow ids={colourable} current={current} />}
+      <button type="button" className="inspector-delete" onClick={removeSelection}>
+        Delete
+      </button>
+    </div>
+  )
+}
+
 export function Inspector() {
   const selection = useFluidStore((s) => s.selection)
   const revision = useFluidStore((s) => s.revision)
-  const deleteSelection = useFluidStore((s) => s.deleteSelection)
   if (selection.length === 0) {
     return (
       <div className="inspector inspector-empty">
@@ -164,18 +244,7 @@ export function Inspector() {
       </div>
     )
   }
-  if (selection.length > 1) {
-    return (
-      <div className="inspector">
-        <h2 className="inspector-title" data-testid="inspector-multi">
-          {selection.length} objects selected
-        </h2>
-        <button type="button" className="inspector-delete" onClick={deleteSelection}>
-          Delete
-        </button>
-      </div>
-    )
-  }
+  if (selection.length > 1) return <MultiView ids={selection} />
   // key: fresh drafts for each selected object, and after undo/redo/load.
   return <Details key={`${selection[0]}:${revision}`} id={selection[0]} />
 }
