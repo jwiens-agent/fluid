@@ -50,6 +50,16 @@
       "type": "string",
       "pattern": "^#[0-9a-f]{6}$"
     },
+    "connectors": {
+      "description": "Optional connector layout of a boiler, chiller or coil. Absent means left-right, not switched. The port spots are in docs/SCHEMA.md 1.4. Ignored by the engine.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sides"],
+      "properties": {
+        "sides": { "enum": ["left-right", "top-bottom", "top", "right", "bottom", "left"] },
+        "switched": { "type": "boolean" }
+      }
+    },
     "gridInt": {
       "description": "An integer grid coordinate (1 unit = 20 px on screen).",
       "type": "integer",
@@ -112,6 +122,7 @@
         "type": { "const": "boiler" },
         "name": { "$ref": "#/$defs/name" },
         "color": { "$ref": "#/$defs/color" },
+        "connectors": { "$ref": "#/$defs/connectors" },
         "position": { "$ref": "#/$defs/position" },
         "parameters": { "$ref": "#/$defs/supplyParameters" }
       }
@@ -125,6 +136,7 @@
         "type": { "const": "chiller" },
         "name": { "$ref": "#/$defs/name" },
         "color": { "$ref": "#/$defs/color" },
+        "connectors": { "$ref": "#/$defs/connectors" },
         "position": { "$ref": "#/$defs/position" },
         "parameters": { "$ref": "#/$defs/supplyParameters" }
       }
@@ -138,6 +150,7 @@
         "type": { "const": "coil" },
         "name": { "$ref": "#/$defs/name" },
         "color": { "$ref": "#/$defs/color" },
+        "connectors": { "$ref": "#/$defs/connectors" },
         "position": { "$ref": "#/$defs/position" },
         "parameters": { "$ref": "#/$defs/coilParameters" }
       }

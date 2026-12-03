@@ -1,0 +1,623 @@
+{
+  "version": 2,
+  "components": [
+    {
+      "id": "C1",
+      "type": "coil",
+      "name": "left-right",
+      "position": {
+        "x": 10,
+        "y": 10
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C2",
+      "type": "coil",
+      "name": "left-right switched",
+      "connectors": {
+        "sides": "left-right",
+        "switched": true
+      },
+      "position": {
+        "x": 26,
+        "y": 10
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C3",
+      "type": "coil",
+      "name": "top-bottom",
+      "connectors": {
+        "sides": "top-bottom"
+      },
+      "position": {
+        "x": 42,
+        "y": 10
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C4",
+      "type": "coil",
+      "name": "top-bottom switched",
+      "connectors": {
+        "sides": "top-bottom",
+        "switched": true
+      },
+      "position": {
+        "x": 58,
+        "y": 10
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C5",
+      "type": "coil",
+      "name": "top",
+      "connectors": {
+        "sides": "top"
+      },
+      "position": {
+        "x": 10,
+        "y": 22
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C6",
+      "type": "coil",
+      "name": "top switched",
+      "connectors": {
+        "sides": "top",
+        "switched": true
+      },
+      "position": {
+        "x": 26,
+        "y": 22
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C7",
+      "type": "coil",
+      "name": "right",
+      "connectors": {
+        "sides": "right"
+      },
+      "position": {
+        "x": 42,
+        "y": 22
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C8",
+      "type": "coil",
+      "name": "right switched",
+      "connectors": {
+        "sides": "right",
+        "switched": true
+      },
+      "position": {
+        "x": 58,
+        "y": 22
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C9",
+      "type": "coil",
+      "name": "bottom",
+      "connectors": {
+        "sides": "bottom"
+      },
+      "position": {
+        "x": 10,
+        "y": 34
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C10",
+      "type": "coil",
+      "name": "bottom switched",
+      "connectors": {
+        "sides": "bottom",
+        "switched": true
+      },
+      "position": {
+        "x": 26,
+        "y": 34
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C11",
+      "type": "coil",
+      "name": "left",
+      "connectors": {
+        "sides": "left"
+      },
+      "position": {
+        "x": 42,
+        "y": 34
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C12",
+      "type": "coil",
+      "name": "left switched",
+      "connectors": {
+        "sides": "left",
+        "switched": true
+      },
+      "position": {
+        "x": 58,
+        "y": 34
+      },
+      "parameters": {
+        "load_btu_hr": 10000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    }
+  ],
+  "nodes": [],
+  "pipes": [
+    {
+      "id": "P1",
+      "a": {
+        "id": "C1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 8,
+          "y": 10
+        },
+        {
+          "x": 6,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "a": {
+        "id": "C1",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 12,
+          "y": 10
+        },
+        {
+          "x": 14,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "a": {
+        "id": "C2",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 28,
+          "y": 10
+        },
+        {
+          "x": 30,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "id": "P4",
+      "a": {
+        "id": "C2",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 24,
+          "y": 10
+        },
+        {
+          "x": 22,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "id": "P5",
+      "a": {
+        "id": "C3",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 42,
+          "y": 9
+        },
+        {
+          "x": 42,
+          "y": 7
+        }
+      ]
+    },
+    {
+      "id": "P6",
+      "a": {
+        "id": "C3",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 42,
+          "y": 11
+        },
+        {
+          "x": 42,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "id": "P7",
+      "a": {
+        "id": "C4",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 58,
+          "y": 11
+        },
+        {
+          "x": 58,
+          "y": 13
+        }
+      ]
+    },
+    {
+      "id": "P8",
+      "a": {
+        "id": "C4",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 58,
+          "y": 9
+        },
+        {
+          "x": 58,
+          "y": 7
+        }
+      ]
+    },
+    {
+      "id": "P9",
+      "a": {
+        "id": "C5",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 9,
+          "y": 21
+        },
+        {
+          "x": 9,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "id": "P10",
+      "a": {
+        "id": "C5",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 11,
+          "y": 21
+        },
+        {
+          "x": 11,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "id": "P11",
+      "a": {
+        "id": "C6",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 27,
+          "y": 21
+        },
+        {
+          "x": 27,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "id": "P12",
+      "a": {
+        "id": "C6",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 25,
+          "y": 21
+        },
+        {
+          "x": 25,
+          "y": 19
+        }
+      ]
+    },
+    {
+      "id": "P13",
+      "a": {
+        "id": "C7",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 44,
+          "y": 21
+        },
+        {
+          "x": 46,
+          "y": 21
+        }
+      ]
+    },
+    {
+      "id": "P14",
+      "a": {
+        "id": "C7",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 44,
+          "y": 23
+        },
+        {
+          "x": 46,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "id": "P15",
+      "a": {
+        "id": "C8",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 60,
+          "y": 23
+        },
+        {
+          "x": 62,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "id": "P16",
+      "a": {
+        "id": "C8",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 60,
+          "y": 21
+        },
+        {
+          "x": 62,
+          "y": 21
+        }
+      ]
+    },
+    {
+      "id": "P17",
+      "a": {
+        "id": "C9",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 9,
+          "y": 35
+        },
+        {
+          "x": 9,
+          "y": 37
+        }
+      ]
+    },
+    {
+      "id": "P18",
+      "a": {
+        "id": "C9",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 11,
+          "y": 35
+        },
+        {
+          "x": 11,
+          "y": 37
+        }
+      ]
+    },
+    {
+      "id": "P19",
+      "a": {
+        "id": "C10",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 27,
+          "y": 35
+        },
+        {
+          "x": 27,
+          "y": 37
+        }
+      ]
+    },
+    {
+      "id": "P20",
+      "a": {
+        "id": "C10",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 25,
+          "y": 35
+        },
+        {
+          "x": 25,
+          "y": 37
+        }
+      ]
+    },
+    {
+      "id": "P21",
+      "a": {
+        "id": "C11",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 40,
+          "y": 33
+        },
+        {
+          "x": 38,
+          "y": 33
+        }
+      ]
+    },
+    {
+      "id": "P22",
+      "a": {
+        "id": "C11",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 40,
+          "y": 35
+        },
+        {
+          "x": 38,
+          "y": 35
+        }
+      ]
+    },
+    {
+      "id": "P23",
+      "a": {
+        "id": "C12",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 56,
+          "y": 35
+        },
+        {
+          "x": 54,
+          "y": 35
+        }
+      ]
+    },
+    {
+      "id": "P24",
+      "a": {
+        "id": "C12",
+        "port": "out"
+      },
+      "route": [
+        {
+          "x": 56,
+          "y": 33
+        },
+        {
+          "x": 54,
+          "y": 33
+        }
+      ]
+    }
+  ]
+}

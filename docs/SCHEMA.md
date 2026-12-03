@@ -96,14 +96,15 @@ the same integral-number rule as
 `version` (1.8): `3.0` is `3`, while `3.5` is a `schema_violation`.
 
 - **Component:** `position` is the **centre** of its 4x2-cell box. The box
-  spans x-2 to x+2 and y-1 to y+1 (80x40 px). Ports sit on grid points: `in` at
-  (x-2, y), `out` at (x+2, y).
+  spans x-2 to x+2 and y-1 to y+1 (80x40 px). Ports sit on grid points: by
+  default `in` at (x-2, y) and `out` at (x+2, y). The optional `connectors`
+  field (1.4) moves them.
 - **Junction:** `position` is its grid point, and also its anchor.
 
 ### 1.4 Components
 
-Every component has `id`, `type`, optional `name`, optional `color`,
-`position` and `parameters`. The `type` selects the allowed `parameters`:
+Every component has `id`, `type`, optional `name`, optional `color`, optional
+`connectors`, `position` and `parameters`. The `type` selects the allowed `parameters`:
 
 | `type` | `parameters` field | Type | Rule |
 |---|---|---|---|
@@ -119,6 +120,35 @@ unknown `type` is a structural error.
 **Ports.** Every component has exactly two ports, `in` and `out`. For a boiler
 or chiller, `out` is supply and `in` is return. Each component port takes
 exactly one pipe. Branching happens only at junctions.
+
+**Connector layout (`connectors`).** Optional, on boilers, chillers and coils
+only. A junction or a pipe with `connectors` is a schema error, and so is
+`"connectors": null` (omit it instead). It is an object with a required
+`sides` and an optional boolean `switched`, and no other key:
+
+| `sides` | first spot (offset from centre, side) | second spot (offset, side) |
+|---|---|---|
+| `left-right` (default) | (-2, 0), left | (+2, 0), right |
+| `top-bottom` | (0, -1), top | (0, +1), bottom |
+| `top` | (-1, -1), top | (+1, -1), top |
+| `bottom` | (-1, +1), bottom | (+1, +1), bottom |
+| `left` | (-2, -1), left | (-2, +1), left |
+| `right` | (+2, -1), right | (+2, +1), right |
+
+"First" is the left or upper spot of the pair. Without `switched`, `in` is the
+first spot and `out` the second. With `"switched": true`, `in` is the second and
+`out` the first. The side of a spot is its outward normal. All 12 spots are
+distinct grid points on the box edge, so every change of `sides` moves both
+connectors.
+
+Absent `connectors` means `{"sides":"left-right"}`, not switched: the Phase 2
+layout. **Canonical form, written by the UI:** `connectors` is omitted when the
+layout is the default, and `switched` is written only when `true`. The key
+order is `id, type, name, color, connectors, position, parameters`, and inside
+`connectors` it is `sides, switched`. A hand-written file may spell out a
+default, such as `{"sides":"left-right","switched":false}`. It is valid and
+loads as is, and the next layout edit of that component writes the canonical
+form. The engine ignores `connectors`. `version` stays 2.
 
 ### 1.5 Nodes (junctions)
 
@@ -161,7 +191,7 @@ engine checks:
 |---|---|
 | **G1** | Consecutive points differ in exactly one coordinate: every segment is horizontal or vertical and has non-zero length. |
 | **G2** | The route is normalized: no two consecutive segments are both horizontal or both vertical. This rules out a straight run through a redundant point, such as (0,0)→(1,0)→(3,0), and a route that doubles back on itself, such as (0,0)→(3,0)→(1,0). Normalizing keeps both end points and repeatedly removes repeated points and the middle point of each such pair of segments, so these examples become (0,0)→(3,0) and (0,0)→(1,0). If only one point is left (both ends at the same place), the route becomes the `defaultRoute` detour (section 7, rule 5). The UI always writes normalized routes, and normalizes a hand-edited file on open. Normalizing never changes `a`, `b` or the end points, so the calculation is unchanged. The only drawing it can remove is a stub where the route doubles back over itself. |
-| **G3** | `route[0]` equals the anchor of end `a` when `a` is connected, and `route[last]` equals the anchor of end `b` when `b` is connected. (Anchor: component `in` = (x-2, y), `out` = (x+2, y); junction = its `position`.) |
+| **G3** | `route[0]` equals the anchor of end `a` when `a` is connected, and `route[last]` equals the anchor of end `b` when `b` is connected. (Anchor: a component port is its spot in the table of 1.4, which is `in` = (x-2, y) and `out` = (x+2, y) when `connectors` is absent; junction = its `position`.) |
 
 An open end has no anchor, so G3 does not apply to it. The tests in
 `ui/src/model/schema.v2.test.ts` check G1 to G3 for every `valid` and
@@ -434,6 +464,29 @@ exceptions named above.
 |---|---|
 | `v2/results/ac5.result.json` | The AC5 result using the independent IAPWS-95 reference values (PLAN section 5), rounded to 3 decimals for flows and 4 for the rest, with `direction` on every pipe (all `a_to_b`) |
 | `v2/results/invalid.result.json` | An `invalid` result with the new codes `pipe_open_end`, `direction_conflict` and `junction_dead_end` and empty `results` |
+
+---
+
+### 6.5 `v2/connectors/`: connector layouts
+
+Kept apart from the sets above, which stay unchanged (the engine contract test
+counts the files in `v2/valid` and `v2/invalid`).
+
+| Fixture | Schema | `parseDrawing` | Engine |
+|---|---|---|---|
+| `v2/connectors/valid/ac5-layouts.json` | valid | accepts, unchanged | `ok`, result byte-identical to `v2/valid/ac5-parallel-coils.json`. Same ids, parameters and pipe ends as AC5, with B1 `top-bottom` switched, C1 `top`, C2 `right` switched, C3 `left-right` switched, and routes redrawn for the table in 1.4 |
+| `v2/connectors/valid/all-layouts.json` | valid | accepts, unchanged | `invalid` with exactly 24 `pipe_open_end` errors. 12 coils, one per `sides` x `switched`, each port with an open stub pipe 2 cells straight out along its side |
+| `v2/connectors/geometry-invalid/default-anchor-with-layout.json` | valid | refuses, naming the pipe and the expected point (G3) | `ok`, as AC5: the engine ignores geometry. C1 has `{"sides":"top"}` while its pipes still start at the Phase 2 anchors |
+| `v2/connectors/invalid/bad-sides.json` | invalid | refuses | `schema_violation`: `"sides": "diagonal"` |
+| `v2/connectors/invalid/null-connectors.json` | invalid | refuses | `schema_violation`: `"connectors": null` |
+| `v2/connectors/invalid/unknown-connectors-field.json` | invalid | refuses | `schema_violation`: `{"sides":"top","flip":true}` |
+| `v2/connectors/invalid/switched-string.json` | invalid | refuses | `schema_violation`: `"switched": "yes"` |
+| `v2/connectors/invalid/connectors-on-junction.json` | invalid | refuses | `schema_violation`: a junction has `connectors` |
+| `v2/connectors/invalid/connectors-on-pipe.json` | invalid | refuses | `schema_violation`: a pipe has `connectors` |
+
+The engine columns are what the engine does once it reads the field (task
+P3-T2). Until then the engine rejects the field, as unknown, in every file that
+has one.
 
 ---
 

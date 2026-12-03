@@ -3,6 +3,7 @@
  * `docs/SCHEMA.md` 1.7). Everything here is in integer grid units; pixels
  * exist only at the rendering edge. No React, no DOM.
  */
+import { portSpot } from './connectors'
 import type { Component, GridPoint, PipeEnd, PortName, SystemDescription } from './schema'
 
 /** A rectangle in grid units: `x`,`y` is the top-left corner. */
@@ -57,9 +58,12 @@ export function componentBox(c: Pick<Component, 'position'>): Rect {
   return { x: c.position.x - 2, y: c.position.y - 1, w: COMPONENT_W, h: COMPONENT_H }
 }
 
-/** Port anchor: `in` = (x-2, y), `out` = (x+2, y). */
-export function portAnchor(c: Pick<Component, 'position'>, port: PortName): GridPoint {
-  return pt(c.position.x + (port === 'in' ? -2 : 2), c.position.y)
+/**
+ * Port anchor: the grid point of a component's port, from the spot table in
+ * `connectors.ts` (PLAN 24.2). Without `connectors`: `in` = (x-2, y), `out` = (x+2, y).
+ */
+export function portAnchor(c: Pick<Component, 'position' | 'connectors'>, port: PortName): GridPoint {
+  return portSpot(c, port).point
 }
 
 /**
