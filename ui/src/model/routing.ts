@@ -123,3 +123,158 @@ export function dragSegment(doc: SystemDescription, ref: SegmentRef, offset: num
   const pipes = doc.pipes.map((p) => (p === pipe ? { ...p, route: normalizeRoute(out) } : p))
   return gated(doc, { ...doc, pipes })
 }
+
+/** The result of `moveSelected`: the new document, the remapped segment refs and whether the move was refused. */
+export interface MoveSelectedResult {
+  doc: SystemDescription
+  segments: SegmentRef[]
+  refused: boolean
+}
+
+function sameRoute(a: readonly GridPoint[], b: readonly GridPoint[]): boolean {
+  return a === b || (a.length === b.length && a.every((p, i) => p.x === b[i].x && p.y === b[i].y))
+}
+
+/** The part of `d` that moves a segment sideways: `(0, dy)` if it is horizontal, `(dx, 0)` if vertical (25.3). */
+function across(horizontal: boolean, dx: number, dy: number): GridPoint {
+  return horizontal ? { x: 0, y: dy + 0 } : { x: dx + 0, y: 0 }
+}
+
+/** Result of the level pass for one pipe: its new route and the ref remap for its selected segments. */
+function levelPass(
+  pipe: Pipe,
+  ks: readonly number[],
+  ea: EndState,
+  eb: EndState,
+  dx: number,
+  dy: number,
+): { route: GridPoint[]; refs: SegmentRef[] } {
+  const p = pipe.route
+  const n = p.length - 1
+  const sel = new Set(ks)
+  const horiz = (k: number): boolean => p[k].y === p[k + 1].y
+  const s: GridPoint[] = []
+  for (let k = 0; k < n; k++) {
+    const shifted = sel.has(k) || (k === 0 && ea === 'moving') || (k === n - 1 && eb === 'moving')
+    s.push(shifted ? across(horiz(k), dx, dy) : { x: 0, y: 0 })
+  }
+  const sum = (a: GridPoint, b: GridPoint): GridPoint => ({ x: a.x + b.x + 0, y: a.y + b.y + 0 })
+  // q*: shifted points before normalizing (a shifted copy stands in for a kept fixed end)
+  const star: GridPoint[] = []
+  for (let i = 0; i <= n; i++) {
+    if (i === 0) star.push(ea === 'moving' ? add(p[0], dx, dy) : sum(p[0], s[0]))
+    else if (i === n) star.push(eb === 'moving' ? add(p[n], dx, dy) : sum(p[n], s[n - 1]))
+    else star.push(sum(sum(p[i], s[i - 1]), s[i]))
+  }
+  const out: GridPoint[] = []
+  if (ea === 'fixed') {
+    out.push({ x: p[0].x + 0, y: p[0].y + 0 })
+    if (s[0].x !== 0 || s[0].y !== 0) out.push(star[0])
+  } else out.push(star[0])
+  for (let i = 1; i < n; i++) out.push(star[i])
+  if (eb === 'fixed') {
+    if (s[n - 1].x !== 0 || s[n - 1].y !== 0) out.push(star[n])
+    out.push({ x: p[n].x + 0, y: p[n].y + 0 })
+  } else out.push(star[n])
+  const route = normalizeRoute(out)
+  const refs: SegmentRef[] = []
+  for (const k of ks) {
+    const h = horiz(k)
+    const a = star[k]
+    const b = star[k + 1]
+    const lo = h ? Math.min(a.x, b.x) : Math.min(a.y, b.y)
+    const hi = h ? Math.max(a.x, b.x) : Math.max(a.y, b.y)
+    if (lo === hi) continue
+    const idx = movedSegmentIndexIn(route, h, h ? a.y : a.x, lo, hi)
+    if (idx >= 0) refs.push({ pipeId: pipe.id, index: idx })
+  }
+  return { route, refs }
+}
+
+/**
+ * First segment of `route` with the given orientation on line `coord` that
+ * overlaps [lo, hi] by more than a point; -1 when none (same rule as
+ * `movedSegmentIndex` in the canvas, kept here so the model has no canvas import).
+ */
+function movedSegmentIndexIn(route: readonly GridPoint[], horizontal: boolean, coord: number, lo: number, hi: number): number {
+  for (let i = 0; i + 1 < route.length; i++) {
+    const a = route[i]
+    const b = route[i + 1]
+    if ((a.y === b.y) !== horizontal) continue
+    if (horizontal ? a.y !== coord : a.x !== coord) continue
+    const s = horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y)
+    const e = horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y)
+    if (Math.min(e, hi) - Math.max(s, lo) > 0) return i
+  }
+  return -1
+}
+
+/**
+ * The combined move rule (PLAN 25.4). Moves the components and junctions in
+ * `ids` by `d`, translates or re-routes pipes (rules 1 to 3) and shifts each
+ * selected segment sideways by its across part of `d` (25.3), each segment at
+ * most once. A refused move (`parseDrawing` fails, R-VALID) returns the input
+ * `doc` and `segments` with `refused: true`. A move that changes nothing returns
+ * the same `doc` and `segments`, not refused. Refs on unknown pipes or bad
+ * indexes are ignored and dropped from a successful result. Remaps refs per 25.5.
+ */
+export function moveSelected(
+  doc: SystemDescription,
+  ids: readonly string[],
+  segments: readonly SegmentRef[],
+  d: GridPoint,
+): MoveSelectedResult {
+  const dx = d.x
+  const dy = d.y
+  const input = segments as SegmentRef[] // returned as is on refusal and no-ops
+  if (dx === 0 && dy === 0) return { doc, segments: input, refused: false }
+  const sel = new Set(ids)
+  const moved = (id: string): boolean => sel.has(id)
+  const byPipe = new Map<string, number[]>()
+  for (const ref of segments) {
+    const pipe = doc.pipes.find((q) => q.id === ref.pipeId)
+    if (!pipe || !Number.isInteger(ref.index) || ref.index < 0 || ref.index + 1 >= pipe.route.length) continue
+    const list = byPipe.get(ref.pipeId) ?? []
+    if (!list.includes(ref.index)) list.push(ref.index)
+    byPipe.set(ref.pipeId, list)
+  }
+  const components = doc.components.map((c) => (moved(c.id) ? { ...c, position: add(c.position, dx, dy) } : c))
+  const nodes = doc.nodes.map((n) => (moved(n.id) ? { ...n, position: add(n.position, dx, dy) } : n))
+  const state = (end: Pipe['a']): EndState => (!end ? 'open' : moved(end.id) ? 'moving' : 'fixed')
+  const remapped: SegmentRef[] = []
+  let changed = components.some((c, i) => c !== doc.components[i]) || nodes.some((n, i) => n !== doc.nodes[i])
+  const pipes = doc.pipes.map((pipe) => {
+    const a = state(pipe.a)
+    const b = state(pipe.b)
+    const ks = byPipe.get(pipe.id) ?? []
+    const noFixed = a !== 'fixed' && b !== 'fixed'
+    let next: Pipe
+    if (noFixed && (a === 'moving' || b === 'moving' || sel.has(pipe.id))) {
+      next = movePipe(pipe, a, b, sel.has(pipe.id), dx, dy) // (1)
+      for (const k of ks) remapped.push({ pipeId: pipe.id, index: k })
+    } else if (ks.length === 0) {
+      next = movePipe(pipe, a, b, sel.has(pipe.id), dx, dy) // (2)
+    } else {
+      const r = levelPass(pipe, ks, a, b, dx, dy) // (3)
+      next = { ...pipe, route: r.route }
+      remapped.push(...r.refs)
+    }
+    if (next !== pipe && sameRoute(next.route, pipe.route)) return pipe
+    if (next !== pipe) changed = true
+    return next
+  })
+  if (!changed) return { doc, segments: input, refused: false }
+  const out = { ...doc, components, nodes, pipes }
+  if (!parseDrawing(JSON.parse(JSON.stringify(out))).ok) return { doc, segments: input, refused: true }
+  // keep refs inside their (possibly renumbered) route; unique, in order
+  const seen = new Set<string>()
+  const refs: SegmentRef[] = []
+  for (const r of remapped) {
+    const route = pipes.find((q) => q.id === r.pipeId)?.route
+    const key = `${r.pipeId}\u0000${r.index}`
+    if (!route || r.index + 1 >= route.length || seen.has(key)) continue
+    seen.add(key)
+    refs.push(r)
+  }
+  return { doc: out, segments: refs, refused: false }
+}
