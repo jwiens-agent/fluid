@@ -18,7 +18,7 @@ Open the printed URL.
 4. Open `schema/examples/v2/valid/ac5-backwards.json`, press Calculate. Expect: an arrow on every pipe along the flow; labels beside the arrows. Move anything: arrows go away.
 5. Switch theme: gap, caps and arrows stay visible.
 
-Tests: `cd ui && npm test` gives 53 files, 1147 tests passing (18 new in `ui/src/canvas/pipeRendering.test.tsx`).
+Tests: `cd ui && npm test` gives 54 files, 1152 tests passing (18 new in `ui/src/canvas/pipeRendering.test.tsx`, 5 tester tests in `pipeRendering.tester.test.tsx`).
 
 ## Files to read, in order
 1. `ui/src/results/issues.ts`: `openEnds()` and the open-end message.

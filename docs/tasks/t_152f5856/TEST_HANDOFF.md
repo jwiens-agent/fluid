@@ -8,7 +8,7 @@ cd ui
 npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Full suite: **53 files, 1147 tests pass** (18 are new, in `pipeRendering.test.tsx`; main had 52 files, 1129 tests).
+Full suite: **54 files, 1152 tests pass** (18 developer tests in `pipeRendering.test.tsx` and 5 tester tests in `pipeRendering.tester.test.tsx`; main had 52 files, 1129 tests).
 
 ## Automated cases (`ui/src/canvas/pipeRendering.test.tsx`)
 | Area | Case | Expected | Criterion |
