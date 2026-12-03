@@ -197,3 +197,89 @@ None. Resolved with the owner: pipes default to near-black in light mode; pipe r
 ## Release note
 The complete v1 is preserved on branch `release/v1` (commit 5c64a26) before any Phase 2 change lands on main.
 
+# Phase 3: connector layout and multi-object editing
+
+Phase 2 is complete (P2-T1 to P2-T17). Phase 3 comes from the owner's hands-on test of Phase 2. It is UI work only: the engine and its calculation rules do not change. Everything in v1 and Phase 2 above still applies unless this section changes it.
+
+## Problem
+- Selected pipe segments do not behave like the rest of a selection. They cannot be nudged with the arrow keys. With several segments selected, pressing one to drag it drops the others from the selection.
+- Every component has its connectors in the same place (`in` on the left, `out` on the right), and nothing on the canvas shows which connector is which. Real layouts need connectors on other sides.
+- With several components of the same type selected, the Inspector offers only colour and Delete. Each component's parameters must be edited one at a time.
+
+## Goals
+1. **Segments are part of the selection.** Nudging and dragging move selected pipe segments together with everything else that is selected.
+2. **Connector markers.** Each connector shows whether it is the inlet or the outlet.
+3. **Connector layout options.** For each boiler, chiller and coil the user can swap the inlet and outlet, put the connectors on opposite sides or the same side, and choose which side or sides.
+4. **Multi-edit.** With several components of the same type selected, Inspector edits apply to all of them.
+
+## Requirements
+
+### R10. Pipe segments in the selection (bug fix)
+- Selected pipe segments are part of the selection like components and junctions. **Ctrl/Cmd+click** on a segment adds it to the selection and **Shift+click** removes it (R3).
+- **Dragging:** pressing on any selected object (component, junction or segment) and dragging moves the **whole selection**. It does not reduce the selection to the pressed object. A press and release without movement still selects only that object (R3). This applies to several selected segments, on the same pipe or on different pipes.
+- **Nudging:** the arrow keys move selected segments as well as selected components and junctions, one grid step per press (R4).
+- A segment can only move sideways (R5): a horizontal segment moves up or down, a vertical one left or right. A drag or arrow press moves each selected segment by the part of the movement across it. The part along its length is ignored for that segment. For example, Right moves a selected vertical segment one step right and leaves a selected horizontal segment where it is.
+- Segment moves follow the Phase 2 rules (R5): neighbouring segments stretch or shrink, ends on connectors and junctions stay attached (with jogs added where needed), zero-length segments are removed, and a move never connects a pipe to anything it passes over.
+- When a pipe moves because objects at its ends move, and one of its segments is also selected, the result is a single consistent route. Nothing is moved twice and the route does not break. The architect defines the rule.
+- One whole drag, or one arrow press, is one undo step, whatever the selection contains. A move that would make the drawing invalid is refused as a whole (as in Phase 2), with the existing notice.
+- Moving two selected junctions still carries the pipe section between them along (unchanged).
+
+### R11. Connector markers
+- Every component connector shows a small **triangle**. On the `in` connector it points **into** the component, and on the `out` connector it points **out** of it.
+- The markers follow the connector layout (R12). They show on the canvas and on the placement preview (R8), in both themes and with any component colour, at every zoom level where the connectors are shown.
+
+### R12. Connector layout options (boilers, chillers and coils)
+- The Inspector has a **Connectors** group for each boiler, chiller and coil, with three controls:
+  1. **"Switch in/out"**, one checkbox.
+  2. **Arrangement:** two selectable pictures. One shows a box with both connector dots on **opposite sides**, the other shows a box with both dots on the **same side**. Exactly one is selected.
+  3. **Sides:** a set of selectable pictures that depends on the arrangement. Exactly one is selected.
+     - **Opposite sides:** two pictures, **horizontal** (connectors on the left and right ends) and **vertical** (connectors on the top and bottom).
+     - **Same side:** four pictures, one for each side: **top, right, bottom, left**.
+- The pictures show the actual result, including which dot is `in` and which is `out` (using the R11 triangles), and update when "Switch in/out" changes.
+- **The component box stays 4 x 2 grid cells** in every layout. Vertical connectors sit on the long top and bottom sides. On the same side, the two connectors sit on two distinct grid points on that side. The architect fixes the exact grid points, and every one is a grid point.
+- **Default** (new components, and every existing drawing): opposite sides, horizontal, not switched. This is the Phase 2 layout: `in` on the left, `out` on the right.
+- Without the switch, `in` is the left or upper connector of the pair. "Switch in/out" swaps the two.
+- **Pipes when the layout changes:**
+  - **Switch in/out** does not move any connector spot. Pipes stay attached where they are and now belong to the other role (a pipe on the left connector stays on the left connector, which is now `out`).
+  - **Arrangement or side changes** move connector spots. For each connector whose spot moves, the pipe section touching that connector (the end segment of the attached pipe) is **deleted**. The rest of that pipe stays, with an open end where the section was removed, and shows as an error until it is reconnected (R5). If the attached pipe has only one segment, the whole pipe is removed. Pipes on connectors whose spot does not move are untouched.
+  - A notice says how many pipe sections were removed. The layout change and the removals together are **one undo step**.
+- The layout options are drawing data, like positions and colours. They are saved and loaded with the drawing (browser storage and file), copied by copy and paste, and **ignored by the engine**. Drawings saved before Phase 3 (v2, and v1 through the existing conversion) open unchanged, with the default layout. The architect decides whether this needs a new schema version or an optional field.
+- Everything that uses connector positions follows the layout: pipe drawing and ending on connectors, moving components with attached pipes, crossing breaks and open-end markers, the placement preview, and hit testing.
+- Junctions have no connector options.
+
+### R13. Editing several components at once
+- When the selection contains **only components, all of the same type** (for example three coils), the Inspector shows that type's parameter fields and the R12 Connectors group, plus colour and Delete as now.
+  - A field shows its value when all selected components have the same value, and shows **"mixed"** (empty) when they differ.
+  - Committing a field sets that value on **every** selected component, as **one undo step**. Fields that were not edited keep each component's own value.
+  - Validation is the same as for one component. An invalid value is never committed (the v1 draft rule), and Calculate stays disabled while one is pending.
+  - The name and id are not edited in this view.
+- When the selection mixes types, or includes junctions or pipes, the Inspector stays as in Phase 2: the count, colour and Delete only.
+
+## Acceptance criteria (Phase 3)
+P3-1. With two or more pipe segments selected (on one pipe and on different pipes, with and without components and junctions), pressing any selected object and dragging moves the whole selection. The selection is unchanged afterwards. A click without movement selects only the clicked object.
+P3-2. Arrow keys move selected segments one grid step across their length, together with any selected components and junctions. Presses along a segment's length leave that segment in place. Routes stay connected, horizontal and vertical. Each press and each drag is one undo step, and undo restores the previous drawing exactly.
+P3-3. Every connector shows a triangle pointing in (for `in`) or out (for `out`). This holds for all eight layouts (two opposite, four same-side, each switched or not), in both themes and on the placement preview.
+P3-4. The Connectors group offers "Switch in/out", the two arrangement pictures and the matching side pictures (two or four). The pictures show the current choice and update with the switch. Every combination places both connectors on distinct grid points on the 4 x 2 box as documented.
+P3-5. Switching in/out keeps every pipe attached at the same spot. Changing arrangement or side removes only the end sections at moved connectors, leaves open ends that show as errors, shows a notice with the count, and is undone in one step.
+P3-6. A drawing using all layouts, saved to a file and to browser storage and reopened, is identical (JSON equal). Copy and paste keep the layout. A Phase 2 drawing opens unchanged with the default layout. Calculate results do not depend on the layout: the AC5 system drawn with non-default layouts gives the same results as the default.
+P3-7. With several components of one type selected, every field and the Connectors group show shared values or "mixed". One committed edit changes all of them in one undo step, and invalid values are refused as for one component. With mixed types, or with junctions or pipes in the selection, only the count, colour and Delete are shown.
+P3-8. Unit tests cover the new selection and move rules, the connector geometry for every layout, the pipe-section removal, persistence and multi-edit. Real-browser checks by the tester cover P3-1 to P3-7. CI (`ci` and `portability (windows)`) is green. The owner guide is updated.
+
+## Constraints
+- All v1 and Phase 2 constraints apply. No change to engine calculation or results.
+- No new heavy dependencies without the architect's justification in the plan.
+
+## Out of scope for Phase 3
+- Turning bends into junctions, or "grip" handles on bend points. The owner chose to fix segment selection instead; handles on bends may come later.
+- Rotating or resizing the component box. Connector sides other than those in R12.
+- Box selection picking up pipe segments (box selection is unchanged).
+- A neighbouring pipe's label over a crossing gap, which stays a known limitation (owner decision).
+- Everything already out of scope for v1 and Phase 2.
+
+## Open questions (Phase 3)
+None. Decided with the owner (2026-12-03):
+- Segment selection, nudging and dragging are fixed (R10); bends do not become junctions.
+- Vertical connectors sit on the long sides of an unchanged 4 x 2 box.
+- Mixed-type selections edit colour and Delete only.
+- Moving a connector deletes only the attached end section, leaving an open end, rather than refusing the change or re-routing the pipe.
+
