@@ -7,7 +7,7 @@ Branch `wt/t_783650eb`. Only `ui/src/inspector/**` changed (Inspector.tsx, inspe
 cd ui && npm ci
 npm run lint && npx tsc -b && npx vitest run && npm run build
 ```
-Expected: lint and tsc clean; **958 tests pass in 39 files** (950 before + 8 new in `src/inspector/colours.test.tsx`); build succeeds.
+Expected: lint and tsc clean; **961 tests pass in 40 files** (950 before + 8 developer in `colours.test.tsx` + 3 tester in `inspector.tester.test.tsx`); build succeeds.
 Browser checks: `npm run dev`, Playwright + headless Chromium installed in /tmp.
 
 ## Cases (real browser)
@@ -24,4 +24,4 @@ Browser checks: `npm run dev`, Playwright + headless Chromium installed in /tmp.
 colours.test.tsx: single colour + undo (1), Default (2), multi apply + one undo (3), junction-only multi has no row (4), pipe ends/open + pipe colour (5), direction after result (6), invalid draft never committed (7), one edit one undo + draft reset (8).
 
 ## Full suite
-`cd ui && npx vitest run` → 958 passed (39 files). CI must be green for `ci` and `portability (windows)`; macOS is ignored.
+`cd ui && npx vitest run` → 961 passed (40 files). CI must be green for `ci` and `portability (windows)`; macOS is ignored.

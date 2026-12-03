@@ -16,7 +16,7 @@ The right-hand Inspector now has a colour row (8 swatches plus Default) for comp
 ## Files to read, in order
 1. `ui/src/inspector/Inspector.tsx`: ColorRow, pipe info, MultiView.
 2. `ui/src/inspector/inspector.css`: swatch styling.
-3. `ui/src/inspector/colours.test.tsx`: 8 new tests (suite total 958 in 39 files).
+3. `ui/src/inspector/colours.test.tsx`: 8 new tests (suite total 961 in 40 files, including 3 tester tests in inspector.tester.test.tsx).
 
 ## Limits
 Swatch outline visibility across all swatches in both themes relies on existing canvas CSS and is for the tester's screenshots; not covered by unit tests. Pipe ends show ids, not names. No store or model changes.
