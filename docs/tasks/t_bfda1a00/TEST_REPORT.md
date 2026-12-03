@@ -40,3 +40,20 @@ See the final verdict on the card (recorded after checks complete on the final h
 ## Round 1 note (developer)
 
 The tester's `p2_t18_live_binary_tester.rs` now lives in `docs/tasks/t_bfda1a00/tester/` as evidence and is not built by Cargo (the PR's Files list excludes `api/`). The counts above (312, 307 + 5) are the round-0 numbers; the delivered tree has 309 tests. The tester re-verifies against the real binary for round 1.
+
+## Round 1 re-verification (tester), developer head ae77119
+
+Harness: `docs/tasks/t_bfda1a00/tester/live_check.py` (Python, starts the real `target/debug/fluid-api` on a free port via `FLUID_ADDR`, POSTs to `/api/v1/calculate`). Run: `cargo build -p fluid-api && python3 docs/tasks/t_bfda1a00/tester/live_check.py`. Result: 0 failures.
+
+| Case | Result |
+|---|---|
+| R, v1 and v2, X both ways: `ok`, X = 4.640771319312989 lb/hr, `a_to_b`/`b_to_a` per drawing, four runs identical (rel 1e-12) | PASS |
+| R with Ja renamed Jc: `ok`, same X | PASS |
+| R0, v1 and v2, X both ways: `invalid`, one `zero_flow` on X, empty results | PASS |
+| H and H' (J1/J2 swapped), v1 and v2, X both ways: one `zero_flow` on X, empty results | PASS |
+| Hub Z (JZ), v2 and v1, X drawn both ways: `invalid`, exactly three `zero_flow` errors on X1, X2, X3, empty results, no `internal_error` | PASS |
+| Hub Z' (J0) and Z'' (J2b), v2, X both ways: same | PASS |
+
+Suite on the exact head: `cargo fmt --check` clean; `cargo clippy --all-targets -- -D warnings` clean; `cargo test --workspace`: 309 passed, 0 failed (298 main + 11 developer). The old `p2_t18_live_binary_tester.rs` is under docs/ and not in the Cargo tree. Task docs and PR body use `/api/v1/calculate` and 309. Diff against main touches only `docs/PLAN.md`, `docs/tasks/t_bfda1a00/**`, `engine/src/{lib,orient}.rs`, `engine/tests/{direction,orient}.rs`.
+
+Unreachable through the API (covered by the developer's engine tests, which pass): re-orientation counts, forced-backwards source `reverse_flow`, 60-shuffle determinism. Handoff was accurate. CI results are in the card verdict.
