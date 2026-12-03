@@ -4,14 +4,12 @@ import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { EMPTY_DOC, useFluidStore } from '../store'
 import { NO_POINTER_HANDLERS, type CanvasPointer, type Hit } from './gestureTypes'
-import { handleKeyDown } from './keyboard'
 import { DraftLayer } from './pipe/DraftLayer'
 import { pipeGestures } from './pipe/pipeGestures'
 import { GhostLayer } from './place/GhostLayer'
 import { placeTool } from './place/placeTool'
 import { BoxOverlay } from './select/BoxOverlay'
 import { segmentGestures } from './select/segmentGestures'
-import { selectGestures } from './select/selectGestures'
 
 const p: CanvasPointer = {
   button: 0,
@@ -28,7 +26,6 @@ const hits: Hit[] = [{ kind: 'pane' }, { kind: 'node', id: 'C1' }, { kind: 'segm
 
 describe('wave-5 stub modules', () => {
   it.each([
-    ['selectGestures', selectGestures],
     ['segmentGestures', segmentGestures],
     ['placeTool', placeTool],
     ['pipeGestures', pipeGestures],
@@ -40,12 +37,6 @@ describe('wave-5 stub modules', () => {
     h.pointerUp(p)
     expect(useFluidStore.getState()).toBe(before)
     expect(h).toBe(NO_POINTER_HANDLERS)
-  })
-
-  it('keyboard: the handler consumes nothing and never calls preventDefault', () => {
-    const ev = new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true })
-    expect(handleKeyDown(ev)).toBe(false)
-    expect(ev.defaultPrevented).toBe(false)
   })
 
   it.each([

@@ -1,0 +1,62 @@
+[
+ [
+  "v1 P2-5 100 arrows junction-alone @k=0.50 sel=J1",
+  false,
+  "bad=100 prevented=100/100 noScroll=true  press#1 ArrowLeft J1 moved (0.00,1.00) expected (-1,0) tally={\"ArrowLeft:0,1\":18,\"ArrowUp:1,0\":29,\"ArrowDown:1,2\":27,\"ArrowRight:2,1\":26}"
+ ],
+ [
+  "v1 P2-5 100 arrows component-alone @k=0.50 sel=B1",
+  true,
+  "bad=0 prevented=100/100 noScroll=true   tally={\"ArrowLeft:-1,0\":28,\"ArrowRight:1,0\":27,\"ArrowDown:0,1\":19,\"ArrowUp:0,-1\":26}"
+ ],
+ [
+  "v1 P2-5 100 arrows junctions-multi @k=0.50 sel=J1+J2+J3",
+  false,
+  "bad=300 prevented=100/100 noScroll=true  press#1 ArrowLeft J1 moved (0.00,1.00) expected (-1,0) tally={\"ArrowLeft:0,1\":66,\"ArrowRight:2,1\":90,\"ArrowDown:1,2\":69,\"ArrowUp:1,0\":75}"
+ ],
+ [
+  "v1 P2-5 100 arrows mixed @k=0.50 sel=B1+C1+J1+J2",
+  false,
+  "bad=200 prevented=100/100 noScroll=true  press#1 ArrowLeft J1 moved (0.00,1.00) expected (-1,0) tally={\"ArrowLeft:0,1\":48,\"ArrowLeft:-1,0\":48,\"ArrowDown:1,2\":58,\"ArrowDown:0,1\":58,\"ArrowRight:2,1\":44,\"ArrowRight:1,0\":44,\"ArrowUp:1,0\":50,\"ArrowUp:0,-1\":50}"
+ ],
+ [
+  "v1 P2-5 100 arrows junction-alone @k=1.00 sel=J1",
+  false,
+  "bad=100 prevented=100/100 noScroll=true  press#1 ArrowUp J1 moved (1.00,0.00) expected (0,-1) tally={\"ArrowUp:1,0\":27,\"ArrowLeft:0,1\":22,\"ArrowRight:2,1\":28,\"ArrowDown:1,2\":23}"
+ ],
+ [
+  "v1 P2-5 100 arrows component-alone @k=1.00 sel=B1",
+  true,
+  "bad=0 prevented=100/100 noScroll=true   tally={\"ArrowUp:0,-1\":25,\"ArrowDown:0,1\":37,\"ArrowRight:1,0\":18,\"ArrowLeft:-1,0\":20}"
+ ],
+ [
+  "v1 P2-5 100 arrows junctions-multi @k=1.00 sel=J1+J2+J3",
+  false,
+  "bad=300 prevented=100/100 noScroll=true  press#1 ArrowDown J1 moved (1.00,2.00) expected (0,1) tally={\"ArrowDown:1,2\":72,\"ArrowLeft:0,1\":54,\"ArrowRight:2,1\":78,\"ArrowUp:1,0\":96}"
+ ],
+ [
+  "v1 P2-5 100 arrows mixed @k=1.00 sel=B1+C1+J1+J2",
+  false,
+  "bad=200 prevented=100/100 noScroll=true  press#1 ArrowLeft J1 moved (0.00,1.00) expected (-1,0) tally={\"ArrowLeft:0,1\":38,\"ArrowLeft:-1,0\":38,\"ArrowRight:2,1\":56,\"ArrowRight:1,0\":56,\"ArrowUp:1,0\":62,\"ArrowUp:0,-1\":62,\"ArrowDown:1,2\":44,\"ArrowDown:0,1\":44}"
+ ],
+ [
+  "v1 P2-5 100 arrows junction-alone @k=2.00 sel=J1",
+  false,
+  "bad=100 prevented=100/100 noScroll=true  press#1 ArrowDown J1 moved (1.00,2.00) expected (0,1) tally={\"ArrowDown:1,2\":25,\"ArrowRight:2,1\":25,\"ArrowUp:1,0\":21,\"ArrowLeft:0,1\":29}"
+ ],
+ [
+  "v1 P2-5 100 arrows component-alone @k=2.00 sel=C1",
+  false,
+  "bad=100 prevented=0/100 noScroll=true  press#1 ArrowRight C1 moved (0.00,0.00) expected (1,0) tally={\"ArrowRight:0,0\":30,\"ArrowUp:0,0\":20,\"ArrowDown:0,0\":21,\"ArrowLeft:0,0\":29}"
+ ],
+ [
+  "v1 P2-5 100 arrows junctions-multi @k=2.00 sel=J1+J2+J3",
+  false,
+  "bad=300 prevented=100/100 noScroll=true  press#1 ArrowRight J1 moved (2.00,1.00) expected (1,0) tally={\"ArrowRight:2,1\":90,\"ArrowUp:1,0\":63,\"ArrowDown:1,2\":54,\"ArrowLeft:0,1\":93}"
+ ],
+ [
+  "v1 P2-5 100 arrows mixed @k=2.00 sel=J1+J2",
+  false,
+  "bad=200 prevented=0/100 noScroll=true  press#1 ArrowLeft J1 moved (0.00,0.00) expected (-1,0) tally={\"ArrowLeft:0,0\":48,\"ArrowRight:0,0\":50,\"ArrowDown:0,0\":46,\"ArrowUp:0,0\":56}"
+ ]
+]
