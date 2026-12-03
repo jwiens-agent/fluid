@@ -55,3 +55,21 @@ All eight P2-8a points (select and highlight with Inspector, sideways drag with 
 ## CI
 
 See the verdict on the card for the `ci` and `portability (windows)` results on the final head.
+
+## Round 1 re-verification (head d74e0a1: merge of main ac09fc9 plus the Esc/undo cancel fix)
+
+Commands, in `ui/`: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`: all clean; 52 files / 1129 tests pass (includes the developer's 6 "cancelling a drag (Esc, undo)" tests and my 4 earlier tester tests). `git merge-tree` of the branch with origin/main (ac09fc9, still the tip) is clean.
+
+Real browser (headless Chromium, Playwright core in /tmp/pw13, `npx vite --port 15131`; real mouse and keyboard input):
+- `node docs/tasks/t_bfcb0c7a/browser-harness/run.js`: all earlier P2-8a checks (cases 1 to 13), 35 checks, 0 fail, with P2-T10's real selection and keyboard handling on the branch.
+- `node docs/tasks/t_bfcb0c7a/browser-harness/run-round1.js` (new): 12 checks, 0 fail.
+
+| # | Case | Result |
+|---|---|---|
+| R1 | Press segment, move 2 cells, Esc (preview gone, gesture null), release: route unchanged, no history, no notice | pass |
+| R2 | After Esc move further and release: preview does not return, nothing committed; a fresh drag afterwards commits exactly once | pass |
+| R3 | Commit a drag, press another segment, move, Ctrl+Z, release: doc equals the undone doc, no history entry, no other segment moved | pass |
+| R3b | Ctrl+Z after press, before any move, then move and release: nothing committed | pass |
+| R4 | Control without Esc: exactly one undo step; Ctrl+Z restores the original | pass |
+
+Uncovered criteria: none. Handoff notes: the TEST_HANDOFF round-1 table was clear and accurate; the command counts match.
