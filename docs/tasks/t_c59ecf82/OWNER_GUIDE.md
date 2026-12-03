@@ -17,10 +17,10 @@ npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 npx vitest run src/model/routing.selected.test.ts src/model/selection.segments.test.ts
 ```
-Expected: everything green, 1188 tests in 56 files, 29 in the two new files.
+Expected: everything green, 1209 tests in 57 files (including the tester's `routing.tester.test.ts`), 32 in the two new files.
 
 ## Manual checks
-1. Run the focused command above: 29 tests pass. The test names read as the PLAN cases (worked example, jog, boundary).
+1. Run the focused command above: 32 tests pass. The test names read as the PLAN cases (worked example, jog, boundary, selection order, collapse detour).
 2. `npm run dev` and use the editor: moving objects and dragging segments behaves as before (no wiring changed).
 3. Open `routing.selected.test.ts`, find "the 25.4 worked example": result (7,6),(12,6),(12,10),(16,10) (the plan example shifted by (6,5)).
 
@@ -31,7 +31,10 @@ Expected: everything green, 1188 tests in 56 files, 29 in the two new files.
 4. `ui/src/model/selection.segments.test.ts`: helper tests.
 
 ## Known limits
-- Refs on unknown pipes or bad indexes are ignored and dropped from a successful result (PLAN does not say they must be kept).
+- Segments move sideways only, except when their whole pipe is translated (both ends move, or the pipe itself is selected with no fixed end): then the segment moves by the full delta with its pipe.
+- A segment that collapses to zero length during a move is dropped from the selection. Refs on unknown pipes or bad indexes are ignored and dropped too.
+- Returned refs keep the selection's insertion order (PLAN 25.1), not document pipe order.
+- If the whole route collapses to one point, the existing 1x1 detour is used; its points are exempt from the point-displacement property, and the result must still pass R-VALID.
 - Pipes in cases 1 and 2 keep their ref index as PLAN 25.5 states, with an out-of-range guard.
 - Store, canvas, notices and arrow-key wiring are out of scope and untested here.
 - Commits do not use `[skip ci]` (card instruction), so CI runs on each push.

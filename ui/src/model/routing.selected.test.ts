@@ -166,6 +166,40 @@ describe('moveSelected: combined rule, exact routes', () => {
     expect(r.segments).toEqual([seg('P', 0)])
     expect(route(moveSelected(d, ['B1'], [], P(1, 2)).doc, 'P')).toEqual(route(moveObjects(d, ['B1'], P(1, 2)), 'P'))
   })
+  it('returns refs in selection insertion order, not document pipe order (25.1)', () => {
+    const d = junctions({}, [
+      ['P', undefined, undefined, [P(0, 0), P(0, 5)]],
+      ['Q', undefined, undefined, [P(10, 0), P(10, 5)]],
+    ])
+    const r = moveSelected(d, [], [seg('Q', 0), seg('P', 0)], P(1, 0))
+    expect(r.refused).toBe(false)
+    expect(route(r.doc, 'P')).toEqual([P(1, 0), P(1, 5)])
+    expect(route(r.doc, 'Q')).toEqual([P(11, 0), P(11, 5)])
+    expect(r.segments).toEqual([seg('Q', 0), seg('P', 0)])
+  })
+  it('keeps selection order with a case-3 pipe selected before a case-1 pipe that comes first in the document', () => {
+    const d = junctions(
+      { J1: P(0, 0), J2: P(10, 10) },
+      [
+        ['Q', undefined, undefined, [P(20, 0), P(20, 5)]],
+        ['P', 'J1', 'J2', [P(0, 0), P(5, 0), P(5, 10), P(10, 10)]],
+      ],
+    )
+    // P:0 is case 3 (fixed ends, jog shifts it to index 1); Q is case 1 (selected pipe with no fixed end)
+    const r = moveSelected(d, ['Q'], [seg('P', 0), seg('Q', 0)], P(1, 2))
+    expect(r.refused).toBe(false)
+    expect(route(r.doc, 'P')).toEqual([P(0, 0), P(0, 2), P(5, 2), P(5, 10), P(10, 10)])
+    expect(route(r.doc, 'Q')).toEqual([P(21, 2), P(21, 7)])
+    expect(r.segments).toEqual([seg('P', 1), seg('Q', 0)])
+  })
+  it('a full route collapse uses the 1x1 detour, keeps no segments and stays valid', () => {
+    const d = junctions({}, [['E', undefined, undefined, [P(0, 0), P(2, 0), P(2, 2)]]])
+    const r = moveSelected(d, [], [seg('E', 0), seg('E', 1)], P(-2, 2))
+    expect(r.refused).toBe(false)
+    expect(route(r.doc, 'E')).toEqual([P(0, 2), P(1, 2), P(1, 3), P(0, 3), P(0, 2)])
+    expect(r.segments).toEqual([])
+    expect(parseDrawing(clone(r.doc)).ok).toBe(true)
+  })
   it('ignores refs to unknown pipes and bad indexes', () => {
     const d = zig()
     const r = moveSelected(d, [], [seg('NOPE', 0), seg('P', 9), seg('P', -1), seg('P', 1)], P(1, 0))
@@ -282,21 +316,29 @@ const docs = (rand: () => number, n: number): SystemDescription[] =>
 describe('moveSelected: randomized (fixed seeds)', () => {
   it('equivalence with moveObjects and dragSegment (2,000 cases)', () => {
     const rand = rng(20261203)
-    let n = 0
-    for (const doc of docs(rand, 2000)) {
-      const { ids, refs, d } = randomCase(rand, doc)
-      expect(moveSelected(doc, ids, [], d).doc).toEqual(moveObjects(doc, ids, d))
-      if (refs.length > 0) {
-        const ref = refs[Math.floor(rand() * refs.length)]
+    let none = 0
+    let single = 0
+    // draw until 2,000 comparisons of each kind have run (fixtures and generated docs alternate)
+    for (const doc of docs(rand, 6000)) {
+      if (none >= 2000 && single >= 2000) break
+      const { ids, d } = randomCase(rand, doc)
+      if (none < 2000) {
+        expect(moveSelected(doc, ids, [], d).doc).toEqual(moveObjects(doc, ids, d))
+        none++
+      }
+      const all: SegmentRef[] = doc.pipes.flatMap((p) => p.route.slice(1).map((_, i) => seg(p.id, i)))
+      if (single < 2000 && all.length > 0) {
+        const ref = all[Math.floor(rand() * all.length)]
         const pipe = doc.pipes.find((p) => p.id === ref.pipeId)!
         const horizontal = pipe.route[ref.index].y === pipe.route[ref.index + 1].y
         const t = horizontal ? d.y : d.x
         expect(moveSelected(doc, [], [ref], d).doc).toEqual(dragSegment(doc, ref, t))
-        n++
+        single++
       }
     }
-    expect(n).toBeGreaterThan(500)
-  }, 30_000)
+    expect(none).toBeGreaterThanOrEqual(2000)
+    expect(single).toBeGreaterThanOrEqual(2000)
+  }, 60_000)
 
   it('invariants over 1,200 random selections', () => {
     const rand = rng(77)

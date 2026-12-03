@@ -148,7 +148,7 @@ function levelPass(
   eb: EndState,
   dx: number,
   dy: number,
-): { route: GridPoint[]; refs: SegmentRef[] } {
+): { route: GridPoint[]; refs: { from: number; index: number }[] } {
   const p = pipe.route
   const n = p.length - 1
   const sel = new Set(ks)
@@ -177,7 +177,7 @@ function levelPass(
     out.push({ x: p[n].x + 0, y: p[n].y + 0 })
   } else out.push(star[n])
   const route = normalizeRoute(out)
-  const refs: SegmentRef[] = []
+  const refs: { from: number; index: number }[] = []
   for (const k of ks) {
     const h = horiz(k)
     const a = star[k]
@@ -186,7 +186,7 @@ function levelPass(
     const hi = h ? Math.max(a.x, b.x) : Math.max(a.y, b.y)
     if (lo === hi) continue
     const idx = movedSegmentIndexIn(route, h, h ? a.y : a.x, lo, hi)
-    if (idx >= 0) refs.push({ pipeId: pipe.id, index: idx })
+    if (idx >= 0) refs.push({ from: k, index: idx })
   }
   return { route, refs }
 }
@@ -241,7 +241,8 @@ export function moveSelected(
   const components = doc.components.map((c) => (moved(c.id) ? { ...c, position: add(c.position, dx, dy) } : c))
   const nodes = doc.nodes.map((n) => (moved(n.id) ? { ...n, position: add(n.position, dx, dy) } : n))
   const state = (end: Pipe['a']): EndState => (!end ? 'open' : moved(end.id) ? 'moving' : 'fixed')
-  const remapped: SegmentRef[] = []
+  const remapped = new Map<string, SegmentRef>() // original (pipeId, index) -> remapped ref; absent = dropped
+  const rkey = (pipeId: string, index: number): string => `${pipeId}\u0000${index}`
   let changed = components.some((c, i) => c !== doc.components[i]) || nodes.some((n, i) => n !== doc.nodes[i])
   const pipes = doc.pipes.map((pipe) => {
     const a = state(pipe.a)
@@ -251,13 +252,13 @@ export function moveSelected(
     let next: Pipe
     if (noFixed && (a === 'moving' || b === 'moving' || sel.has(pipe.id))) {
       next = movePipe(pipe, a, b, sel.has(pipe.id), dx, dy) // (1)
-      for (const k of ks) remapped.push({ pipeId: pipe.id, index: k })
+      for (const k of ks) remapped.set(rkey(pipe.id, k), { pipeId: pipe.id, index: k })
     } else if (ks.length === 0) {
       next = movePipe(pipe, a, b, sel.has(pipe.id), dx, dy) // (2)
     } else {
       const r = levelPass(pipe, ks, a, b, dx, dy) // (3)
       next = { ...pipe, route: r.route }
-      remapped.push(...r.refs)
+      for (const m of r.refs) remapped.set(rkey(pipe.id, m.from), { pipeId: pipe.id, index: m.index })
     }
     if (next !== pipe && sameRoute(next.route, pipe.route)) return pipe
     if (next !== pipe) changed = true
@@ -266,12 +267,14 @@ export function moveSelected(
   if (!changed) return { doc, segments: input, refused: false }
   const out = { ...doc, components, nodes, pipes }
   if (!parseDrawing(JSON.parse(JSON.stringify(out))).ok) return { doc, segments: input, refused: true }
-  // keep refs inside their (possibly renumbered) route; unique, in order
+  // emit in selection insertion order (25.1): unique, dropping collapsed or invalid refs
   const seen = new Set<string>()
   const refs: SegmentRef[] = []
-  for (const r of remapped) {
+  for (const ref of segments) {
+    const r = remapped.get(rkey(ref.pipeId, ref.index))
+    if (!r) continue
     const route = pipes.find((q) => q.id === r.pipeId)?.route
-    const key = `${r.pipeId}\u0000${r.index}`
+    const key = rkey(r.pipeId, r.index)
     if (!route || r.index + 1 >= route.length || seen.has(key)) continue
     seen.add(key)
     refs.push(r)
