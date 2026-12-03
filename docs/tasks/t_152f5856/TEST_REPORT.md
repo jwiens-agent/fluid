@@ -54,4 +54,4 @@ P2-7 (break on the vertical, none at a junction), P2-8 (canvas caps and Issues p
 - A stale `vite` from another job held port 15180 and served old code. I used `--strictPort` on a new port.
 
 ## CI
-See the final section appended below once checks finish.
+On head d59aae7 (developer 8efbf4c plus tester files): `ci` pass (1m6s), `portability (windows)` pass (2m20s), `portability (macos)` pass (ignored by owner decision). The report-only commit that records this reruns CI; it changes no code.
