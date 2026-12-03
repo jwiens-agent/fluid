@@ -1,18 +1,20 @@
-# fluid v1: owner guide
+# fluid (Phase 2): owner guide
 
 fluid lets you draw a boiler or chiller system on a grid and see the water
 flow and temperatures worked out for you. You draw in the browser. A separate
 calculation program (the "engine", written in Rust) does the math. Everything
 runs on your own machine.
 
-This guide takes you from a fresh clone to a calculated drawing of the
+This guide takes you from a fresh clone to a calculated, saved drawing of the
 reference example (SPEC acceptance criterion 5, "AC5"): one boiler at 180 F
-feeding three heating coils in parallel.
+feeding three heating coils in parallel, drawn with the **Pipe** tool.
 
 Contents: 1 Prerequisites, 2 Install, 3 Start the engine and the UI,
-4 Draw the AC5 example, 5 Read the results, 6 Read the errors, 7 Where data is
-stored and how to reset, 8 Run the tests, 9 Troubleshooting, 10 v1
-limitations, 11 SPEC traceability table.
+4 Draw the AC5 example, 5 Read the results, 6 Read the errors, 7 Edit the
+drawing (selection, shortcuts, undo, copy and paste, segment dragging),
+8 Themes and colours, 9 Files, saved data and v1 drawings, 10 Run the tests,
+11 Troubleshooting, 12 Limitations, 13 SPEC traceability (v1 criteria AC1 to
+AC9), 14 Phase 2 traceability (P2-1 to P2-12).
 
 ---
 
@@ -92,15 +94,21 @@ there):
 curl.exe http://localhost:5173/api/v1/health
 ```
 
-Expected: `{"status":"ok","engine_version":"0.1.0","schema_version":1}`. That
+Expected: `{"status":"ok","engine_version":"0.1.0","schema_version":2}`. That
 request went to the UI server, which passed it on to the engine, so it proves
 the whole chain works.
 
-Open **http://localhost:5173** in your browser. You see a toolbar on top
-(title, **Calculate** button, **New drawing** button), a palette on the left
-(**Boiler**, **Chiller**, **Coil**, **Junction**), the grid canvas in the
-middle, and a side panel on the right with three tabs: **Inspector**,
-**JSON**, **Issues**.
+Open **http://localhost:5173** in your browser. You see:
+
+- a toolbar on top: the title, the **Calculate** button, **New drawing**,
+  **Save to file**, **Open file…**, and a **System / Light / Dark** switch on
+  the right;
+- a palette on the left with five buttons: **Boiler**, **Chiller**, **Coil**,
+  **Junction**, **Pipe**;
+- the grid canvas in the middle (the window is filled with no page
+  scrollbars, down to 1024×640);
+- a side panel on the right with three tabs: **Inspector**, **JSON**,
+  **Issues**.
 
 To stop, press Ctrl-C in each terminal.
 
@@ -111,88 +119,142 @@ side, a supply junction before the coils and a return junction after them.
 
 ```
               ┌── C1 (60,000 BTU/hr, dT 20) ──┐
- Boiler ─ S ──┼── C2 (40,000 BTU/hr, dT 15) ──┼── R ─ (back to the boiler)
+ Boiler ─ J1 ─┼── C2 (40,000 BTU/hr, dT 15) ──┼── J2 ─ (back to the boiler)
               └── C3 (25,000 BTU/hr, dT 10) ──┘
 ```
 
+Nothing on the canvas shows grid coordinates, so this guide counts **grid
+squares** (the cells of the background grid). At the starting zoom one square
+is 20 px. Keep the starting zoom while you place objects (the mouse wheel
+zooms, the middle mouse button drags the view). Everything you place or click
+snaps to a grid crossing.
+
+If you would rather not draw it, skip to section 4.5.
+
 ### 4.1 Place the objects
 
-1. Click **Boiler** in the palette once. A boiler appears in the middle of
-   the canvas. Its id is `B1`.
-2. Click **Coil** three times. The coils get the ids `C1`, `C2`, `C3` in the
-   order you create them. Each new object is shifted one grid cell from the
-   previous one so they do not sit exactly on top of each other.
-3. Click **Junction** twice (`J1`, `J2`). A junction is a small circle where
-   pipes join or split.
-4. Drag the objects apart by their boxes so there is room (everything snaps
-   to a 20 px grid). A layout that works well: the boiler on the left,
-   `J1` (the supply junction) to its right, the three coils stacked in a
-   column further right, and `J2` (the return junction) below the boiler
-   row, to the right of the coils.
+Choosing a palette button does not drop an object at once. A translucent
+"ghost" follows the pointer on the grid, and **one click** places the real
+object with its centre on that grid point. The new object is selected and
+gets the next id of its kind. **Esc**, or choosing another palette button,
+cancels with nothing placed.
+
+Pick any empty spot for the boiler's centre and call it the **origin**. Then
+place the others, counting squares from the origin (right is +x, down is +y):
+
+| Click palette button | Centre (squares from the origin) | Id you get |
+|---|---|---|
+| **Boiler** | 0, 0 | `B1` |
+| **Junction** | 8 right, 0 | `J1` (the supply junction) |
+| **Coil** | 15 right, 4 up | `C1` |
+| **Coil** | 15 right, 0 | `C2` |
+| **Coil** | 15 right, 4 down | `C3` |
+| **Junction** | 21 right, 0 | `J2` (the return junction) |
+
+A boiler or coil is a box 4 squares wide and 2 high. Its **in** connector
+(dot) is 2 squares left of its centre and its **out** connector is 2 squares
+right. A junction is a small circle; its centre is the point where pipes
+join. To undo a wrong placement press Ctrl/Cmd+Z, or select the object and
+press Delete.
 
 ### 4.2 Set the inputs
 
-Click an object. The **Inspector** tab shows its inputs.
+Click an object (with no palette button or Pipe tool active). The
+**Inspector** tab shows its inputs.
 
 | Object | Field | Value |
 |---|---|---|
 | Boiler `B1` | Supply temperature | 180 (already the default) |
 | Coil `C1` | Load (BTU/hr) | 60000 |
-| Coil `C1` | Design dT (F) | 20 |
+| Coil `C1` | Design dT (F) | 20 (already the default) |
 | Coil `C2` | Load (BTU/hr) | 40000 |
 | Coil `C2` | Design dT (F) | 15 |
 | Coil `C3` | Load (BTU/hr) | 25000 |
 | Coil `C3` | Design dT (F) | 10 |
 
-Leave every coil's mode on **heating**. A bad value (empty, text, zero or
-negative load or dT, a supply temperature outside 32 to 250 F) shows a red
-message under the field and is not saved. Calculate stays greyed out until
-every field is valid.
+A new coil starts at 10,000 BTU/hr, dT 20 F, heating. Leave every coil's mode
+on **heating**. A bad value (empty, text, zero or negative load or dT, a
+supply temperature outside 32 to 250 F) shows a red message under the field
+and is not saved. Calculate stays greyed out until every field is valid.
 
-### 4.3 Draw the pipes
+### 4.3 Draw the pipes with the Pipe tool
 
-Drag from a dot to a dot. On a component, the dot on its **right** edge is
-`out` and the dot on its **left** edge is `in`. A junction has one dot in
-the centre that works as both its inlet and its outlet. Flow runs from the
-dot you start at to the dot you end at. Draw all eight pipes:
+Click **Pipe** in the palette. It stays highlighted until you turn it off.
+How the tool works:
 
-1. Boiler `out` to `J1`
-2. `J1` to `C1` `in`
-3. `J1` to `C2` `in`
-4. `J1` to `C3` `in`
-5. `C1` `out` to `J2`
-6. `C2` `out` to `J2`
-7. `C3` `out` to `J2`
-8. `J2` to Boiler `in`
+- **First click** starts a pipe on a connector, a junction, a point of an
+  existing pipe, or empty grid. Nothing is stored yet.
+- **Every further click** adds to the pipe. A click on empty grid adds a bend.
+  A click on a connector, a junction or another pipe **ends** the pipe there.
+- A dashed preview follows the pointer. When the pointer is not in line with
+  the last point the preview is an L (horizontal first, unless the last piece
+  was horizontal, then vertical first), and the L is what you get when you
+  click. A ring shows what is under the pointer: blue is accepted, red is
+  refused.
+- Refused clicks show a short notice and keep what you have drawn. They are:
+  a connector that already has a pipe, a component's body (not its
+  connector), the point where the pipe already ends, doubling back along the
+  previous piece, and ending on the object you started from.
+- **Esc** ends a pipe in progress with an open end (if it has at least one
+  piece). With nothing in progress, Esc turns the Pipe tool off.
+- Flow direction does not depend on which way you draw: the engine works it
+  out (section 5).
 
-Pipes are drawn with square corners and an arrow at the end. If you try an
-illegal connection (`in` to `in`, `out` to `out`, an object to itself, a
-second pipe on a component dot) nothing is drawn. Each component dot takes
-exactly one pipe; use a junction wherever you need a branch. To delete
-something, click it and press Delete or Backspace.
+Draw all eight pipes. Coordinates are in squares from the origin, as in 4.1.
+"Empty (x, y)" means click the grid crossing at that spot to add a bend. The
+Pipe tool stays on between pipes. Click exactly on a connector's dot or a
+junction's centre.
 
-Open the **JSON** tab at any time to see exactly what will be sent to the
-engine. It is read-only and updates as you draw.
+| # | Pipe | Clicks, in order |
+|---|---|---|
+| 1 | Boiler to `J1` | `B1` out connector, then `J1` |
+| 2 | `J1` to `C1` | `J1`, empty (8, -4), `C1` in connector |
+| 3 | `J1` to `C2` | `J1`, `C2` in connector |
+| 4 | `J1` to `C3` | `J1`, empty (8, 4), `C3` in connector |
+| 5 | `C1` to `J2` | `C1` out connector, `J2` |
+| 6 | `C2` to `J2` | `C2` out connector, `J2` |
+| 7 | `C3` to `J2` | `C3` out connector, `J2` |
+| 8 | `J2` back to the boiler | `J2`, empty (24, 0), empty (24, 9), empty (-5, 9), empty (-5, 0), `B1` in connector |
 
-### 4.4 Calculate
+The new pipes are numbered `P1` to `P8` in the order you draw them. When you
+have drawn all eight, press **Esc** once to turn the Pipe tool off.
 
-Click **Calculate**. The status next to the button changes to
-`Calculated`. See section 5 for what you should see.
+Notes:
 
-### Shortcut: load the finished drawing instead of drawing it
+- Each component connector takes exactly **one** pipe. Use a junction wherever
+  you need a branch. If you click on the middle of an existing pipe, the tool
+  creates a junction there and splits the pipe in two (both halves keep the
+  pipe's colour), so you can also branch that way instead of placing a
+  junction first.
+- A pipe that crosses another without ending on it is **not** connected. The
+  vertical one is drawn with a small break at the crossing so it never looks
+  like a connection. A pipe that ends on another pipe makes a junction dot,
+  with no break.
+- A pipe may pass over a component (nothing prevents it). Use bends to keep it
+  clear.
+- Open the **JSON** tab at any time to see exactly what will be sent to the
+  engine and saved. It is read-only, updates as you draw, and has a **Copy**
+  button.
 
-If you only want to see the result, open the browser's developer tools
-console on http://localhost:5173 and run (replace `PASTE` with the full
-text of `schema/examples/valid/ac5-parallel-coils.json`, which you can print
-with `cat schema/examples/valid/ac5-parallel-coils.json`):
+### 4.4 Calculate and save
 
-```js
-localStorage.setItem('fluid.drawing.v1', String.raw`PASTE`)
-```
+Click **Calculate**. The status next to the button changes to `Calculated`.
+Every pipe gets an arrow along the flow the engine worked out, with its result
+label beside it. See section 5 for the numbers you should see.
 
-Reload the page (the drawing loads as if you had saved it), then click
-**Calculate**. The shortcut file uses the ids `B1`, `C1`, `C2`, `C3` and so
-on, the same naming as above.
+Then click **Save to file**. Your browser downloads `fluid-drawing.json`
+(see section 9). The drawing is also saved in the browser automatically.
+
+### 4.5 Shortcut: open the finished drawing instead of drawing it
+
+Click **Open file…** in the toolbar and choose
+`schema/examples/v2/valid/ac5-parallel-coils.json` from your clone. The app
+asks `Replace the current drawing with ac5-parallel-coils.json?`. Click OK.
+The finished AC5 drawing appears, with the same ids (`B1`, `C1`, `C2`, `C3`,
+`J1`, `J2`, `P1` to `P8`). Press **Calculate**. (This replaces the old
+developer-console shortcut: you no longer need to touch `localStorage`.) The
+shipped file routes a few pipes with different bends than the walk-through
+above, which makes no difference to the numbers.
 
 ## 5. Read the results
 
@@ -207,7 +269,16 @@ block of numbers under its box, and every pipe has a one-line label.
 | Pipe | mass flow (lb/hr), GPM at the pipe temperature, temperature |
 
 Click a component: the Inspector's **Results** section also lists its load
-(for a boiler, the heat it adds; for a chiller, the heat it removes).
+(for a boiler, the heat it adds; for a chiller, the heat it removes). Click a
+pipe: the Inspector shows its **Ends** (for example `B1 out ↔ J1`, or `open`)
+and, after Calculate, its **Flow direction**.
+
+**Arrows.** After Calculate every pipe has an arrow pointing the way the
+engine found the water flows (the result's `direction`). The arrow and the
+label sit at the middle of the pipe's longest piece. If a crossing sits right
+there they slide along the pipe to the nearest clear spot, so the crossing
+stays visibly broken. Before Calculate, and after any edit, there are no
+arrows.
 
 Display rounding: lb/hr and BTU/hr whole numbers with commas, GPM two
 decimals, temperatures one decimal. The engine itself returns full-precision
@@ -235,9 +306,9 @@ an enthalpy balance, not a plain average.
 Two behaviours to know:
 
 - **Any edit clears the results.** Changing a value, moving, adding or
-  deleting an object, renaming or drawing a pipe removes every number at once,
-  so you never see stale values. Selecting an object does not clear them.
-  Press **Calculate** again.
+  deleting an object, renaming or drawing a pipe, and also undo and redo,
+  removes every number and arrow at once, so you never see stale values.
+  Selecting an object does not clear them. Press **Calculate** again.
 - GPM is flow at the temperature of that point, from the water density at
   that temperature. fluid never uses the rule of thumb `GPM = Q / (500 × dT)`
   (which is about 2.6% off for C1).
@@ -255,63 +326,200 @@ engine returns either results or errors, never a mix.
   (system-level problems such as an empty drawing) come first and are not
   clickable.
 - An **amber outline** is a warning. Numbers are still shown.
+- **Open ends are shown before you calculate.** A pipe end that is not
+  connected shows a red open circle. The **Issues** tab lists it in a
+  **Drawing** group (click the row to select the pipe), and hovering the pipe
+  at the circle shows `Open end: connect it or delete the pipe`. To connect
+  it, start or finish another pipe on the open circle: that creates a junction
+  there and attaches the open end to it. Open ends do not stop you drawing,
+  but Calculate reports them as `pipe_open_end` errors.
 
 Common messages and what to do:
 
 | Code | What it means | Fix |
 |---|---|---|
 | `empty_system` | nothing on the canvas | add components |
+| `pipe_open_end` | a pipe end is not connected to anything | connect the end (see above) or delete the pipe |
 | `port_unconnected` | a component dot has no pipe | connect it or delete the component |
 | `port_multiple_pipes` | a component dot has two pipes | use a junction to branch |
-| `node_no_inlet` / `node_no_outlet` | a junction has nothing coming in, or going out | connect the missing pipe |
+| `junction_dead_end` | a junction has fewer than two pipes | connect the missing pipe or delete the junction |
+| `direction_conflict` | a pipe, or a chain of pipes through junctions, joins two `out` connectors or two `in` connectors (for example boiler `out` to coil `out`) | redraw it from an `out` connector to an `in` connector |
+| `node_no_inlet` / `node_no_outlet` | a branching junction only receives flow, or only sends it, so it cannot balance | connect the missing pipe |
 | `no_source` | nothing here is fed by a boiler or chiller | connect a source upstream, or draw the loop through a source |
 | `flow_undetermined` | no coil fixes the split of the flow (two sources in parallel on a common header, a bypass or decoupler with no coil) | give each source branch its own coil, or remove the bypass |
 | `flow_conflict` | two series coils need different flows (more than 0.5% apart), or the coil flows cannot balance at a junction | make the series coils' load/dT agree, or put them in parallel |
-| `reverse_flow` / `zero_flow` | a pipe is drawn against the flow, or carries nothing | redraw the pipe in the flow direction, or remove the dead branch |
+| `reverse_flow` / `zero_flow` | the flow balance needs water to run backwards through a boiler or chiller, or a pipe carries nothing | rearrange the loop, or remove the dead branch |
 | `temperature_out_of_range` | a computed temperature leaves 32 to 250 F (for example a heating coil at 40 F supply with dT 20) | change the supply temperature or dT |
 | `invalid_parameter` | a bad number in the engine | the Inspector normally prevents this |
+| `schema_violation` / `unsupported_version` | the engine could not read the request | the app never sends these; they appear only when you call the engine yourself |
 | `mode_conflict` (warning) | a heating coil with no boiler upstream, or a cooling coil with no chiller upstream | check the mode |
 | `source_load_reversed` (warning) | a boiler removing heat or a chiller adding heat (for example two sources in series) | check the layout |
 | `series_dt_adjusted` (warning) | a downstream series coil runs at a different dT than entered, because the flow is set by the upstream coil | informational |
 
-The full list with every field is in [docs/SCHEMA.md](SCHEMA.md).
+`pipe_open_end`, `junction_dead_end` and `direction_conflict` are new in
+Phase 2. Pipes no longer carry a direction of their own, so `reverse_flow`
+now means the water would have to run backwards through a source, not that
+"a pipe was drawn against the flow". The full list (26 codes) with every field
+is in [SCHEMA.md](SCHEMA.md).
 
 If the engine is not running, a red banner next to the button reads
 ``Engine not reachable — start it with `cargo run -p fluid-api` ``. Start the
 engine (section 3) and press **Calculate** again. The banner goes away.
 
-## 7. Where data is stored and how to reset
+## 7. Edit the drawing
 
-fluid has no server-side storage, no account and no cloud. The **only** thing
-saved is your current drawing, in your browser's `localStorage`, under the key
-`fluid.drawing.v1`:
+### 7.1 Selecting
 
-- It is saved automatically half a second after every change and loaded when
-  the page opens, so a drawing survives a page reload.
-- It is the same JSON you see in the **JSON** tab.
+| Do this | Result |
+|---|---|
+| Click an object (component, junction or pipe piece) | selects it; the Inspector shows it |
+| Ctrl/Cmd+click another | adds it to the selection |
+| Shift+click a selected one | removes it from the selection |
+| Click empty canvas | clears the selection |
+| Drag on empty canvas | a blue box; on release everything fully inside is selected (hold Ctrl/Cmd to add to the current selection) |
+
+With several objects selected, the Inspector shows `N objects selected`, the
+colour row (section 8) and **Delete**.
+
+### 7.2 Moving and nudging
+
+- **Drag** a selected component or junction: everything selected moves, the
+  pipes attached follow, the JSON updates on release, and the whole drag is
+  **one undo step**. Esc during a drag cancels it.
+- **Arrow keys** move the selection exactly one grid square, in every
+  direction, including junctions (the v1 bug where a junction moved two
+  squares right/down and not at all left/up is fixed). The canvas must have
+  focus (click it first). The page never scrolls.
+
+### 7.3 Keyboard shortcuts
+
+On macOS use Cmd where Ctrl is shown. Shortcuts do nothing while you type in a
+text box.
+
+| Key | Action |
+|---|---|
+| Ctrl/Cmd+Z | undo |
+| Ctrl/Cmd+Y, or Ctrl/Cmd+Shift+Z | redo |
+| Ctrl/Cmd+C, X, V | copy, cut, paste |
+| Delete or Backspace (canvas focused) | delete the selection (deleting a component or junction also removes its pipes) |
+| Arrow keys (canvas focused, something selected) | move the selection one square |
+| Esc | in order: cancel a drag, else finish the pipe in progress or turn the Pipe tool off, else cancel a pending placement, else clear the selection |
+
+### 7.4 Undo and redo
+
+Every edit is one undo step: a placement, a pipe, a drag, a nudge, a delete, a
+paste, a colour change, **New drawing** and **Open file…**. Typing in one
+Inspector field counts as one step until you leave the field. Up to 200 steps
+are kept, in memory only (a reload starts with empty history). Selecting,
+zooming, panning and switching theme are not undo steps. Undo and redo also
+clear any Calculate results.
+
+### 7.5 Copy, cut and paste
+
+Ctrl/Cmd+C copies the selected **components** (junctions and pipes are not
+copied). Ctrl/Cmd+X cuts them (the cut components' pipes are removed, in one
+undo step). Ctrl/Cmd+V pastes the copies centred on the pointer (or the middle
+of the view if the pointer is not over the canvas), as one undo step. Each copy
+gets the next free id and keeps its name, parameters and colour. Pasted objects
+are not connected to anything and become the new selection.
+
+### 7.6 Dragging a pipe segment
+
+Click any straight piece of a pipe: the whole pipe gets a highlight and the
+clicked piece a thicker one; the Inspector shows the pipe. **Drag that piece
+sideways.** The neighbouring pieces stretch so every piece stays horizontal or
+vertical. Ends that are attached to a connector or junction stay put, and a
+small jog is added there. Open ends move with the piece. A piece that shrinks
+to zero length disappears. Dragging never connects the pipe to anything it
+passes over. One drag is one undo step. A drag that would leave the drawing
+area (±1,000,000 squares) is refused with a notice. Esc, or undo, before you
+release cancels it. A click without moving only selects.
+
+## 8. Themes and colours
+
+**Theme.** The **System / Light / Dark** switch in the toolbar sets the look.
+**System** (the default) follows your operating system's appearance, live.
+Light and Dark override it, and the choice is remembered in the browser
+(`localStorage` key `fluid.theme`). In dark mode uncoloured pipes and junction
+dots are white; in light mode they are near-black.
+
+**Colours.** Select a component or a pipe and use the **Colour** row in the
+Inspector: 8 swatches (red, orange, green, teal, blue, indigo, purple, pink)
+plus **Default**, which returns to the theme's colour. A component's colour
+applies to its outline and type label. With several objects selected, the
+colour applies to every component and pipe in the selection, as one undo step.
+Junctions have no colour. Colours are saved in the drawing and the file. Each
+swatch is checked for readable contrast on both the light and the dark canvas.
+
+## 9. Files, saved data and v1 drawings
+
+### 9.1 What is stored where
+
+fluid has no server-side storage, no account and no cloud. The drawing lives in
+your browser and in files you choose to save:
+
+- **Autosave.** The current drawing is saved automatically half a second after
+  every change, and when you leave the page, in your browser's `localStorage`
+  under the key `fluid.drawing.v2`. It is loaded when the page opens, so a
+  drawing survives a reload. It is the same JSON you see in the **JSON** tab,
+  so the saved drawing is exactly what you drew.
 - It belongs to one browser profile and one address. `http://localhost:5173`
-  and `http://localhost:4173` (the preview server in section 9) are
+  and `http://localhost:4173` (the preview server in section 11) are
   different places and do not share drawings.
 - Calculation results are not saved. Press **Calculate** after a reload.
-- If the saved data is damaged or from a different schema version, the app
-  starts empty and shows a notice with a **Dismiss** button. The stored value
-  is left untouched until you make your first edit.
+- If the saved data is damaged, the app starts empty and shows a notice with a
+  **Dismiss** button. The stored value is left untouched until you make your
+  first edit.
+- Your theme choice is stored separately (`fluid.theme`).
 
-To reset:
+### 9.2 Save to file and Open file
+
+- **Save to file** downloads `fluid-drawing.json`, the same JSON as the JSON
+  tab, pretty-printed.
+- **Open file…** reads a `.json` file. It checks the file first. If the file is
+  acceptable it asks `Replace the current drawing with <file name>?`; OK loads
+  it as **one undo step** (Ctrl/Cmd+Z brings your old drawing back), Cancel
+  changes nothing. If the file is not acceptable (not JSON, wrong structure, a
+  pipe whose route does not start at its connector, and so on) a readable
+  message appears, there is no confirmation, and the drawing is unchanged.
+  Dismiss clears the message.
+- Save then open gives back exactly the same drawing.
+- Open ends, an unconnected connector and two pipes on one connector are not
+  refused by Open file. They load and show as errors, so you can fix them.
+
+### 9.3 v1 drawings
+
+- **At start.** If the browser has no v2 drawing but has an old v1 drawing
+  (key `fluid.drawing.v1`, saved by `release/v1`), it is converted to the new
+  grid format when the page opens, with no prompt. The old v1 entry is only
+  read: it is never changed or deleted. Your edits are saved under
+  `fluid.drawing.v2`. So the **`release/v1` branch still opens your old
+  drawing**, exactly as it was.
+- **From a file.** **Open file…** also accepts a v1 file (for example
+  `schema/examples/valid/ac5-parallel-coils.json`) and converts it.
+- **How it is converted.** Ids, names, parameters and component order are kept.
+  Positions become whole grid squares (the old pixel position divided by 20 and
+  rounded). Each v1 pipe becomes a pipe between the same two connectors, with
+  v1 `from` as end `a` and `to` as end `b`, and a square-cornered route that
+  bends halfway between the two ends (like the v1 pipe did). Nothing is
+  coloured. The converted drawing calculates to the same numbers. The exact
+  rules are in `docs/PLAN.md` section 14.5 and `docs/SCHEMA.md` ("version 1").
+- If the v2 key exists but is corrupted, the app starts empty and does **not**
+  fall back to v1 (the v2 key wins, even when broken).
+- The engine itself still accepts v1 requests.
+
+### 9.4 Reset
 
 - Click **New drawing** in the toolbar and confirm. This clears the canvas and
-  replaces the saved drawing with an empty one.
-- Or in the developer tools console: `localStorage.removeItem('fluid.drawing.v1')`,
-  then reload.
-
-To keep a copy of a drawing, use the **Copy** button in the **JSON** tab and
-save the text yourself. Loading a drawing from a file is not a v1 feature
-(JSON is one-way: canvas to JSON).
+  replaces the saved drawing with an empty one. It is one undo step.
+- To also stop a v1 drawing from being converted again, use **New drawing**
+  rather than deleting storage keys: if you remove `fluid.drawing.v2` and reload
+  while `fluid.drawing.v1` still exists, the app converts the v1 drawing again.
 
 Build output goes to `target/` (Rust) and `ui/node_modules/`, `ui/dist/`
 (UI). All three are git-ignored and safe to delete.
 
-## 8. Run the tests
+## 10. Run the tests
 
 These are the same checks CI runs. From the repo root:
 
@@ -321,7 +529,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: no formatting or lint output, then **196 passed, 0 failed** across
+Expected: no formatting or lint output, then **298 passed, 0 failed** across
 all test files.
 
 ```
@@ -333,17 +541,21 @@ npm run build
 cd ..
 ```
 
-Expected: no lint or type errors, **296 passed (21 test files)**, and a
-finished build.
+Expected: no lint or type errors, **1159 passed (54 test files)**, and a
+finished build. (On Windows PowerShell type `npm.cmd` instead of `npm`.)
 
-(Test counts are for the v1 release; they grow if tests are added.)
+(Test counts are for the Phase 2 release; they grow if tests are added.)
 
-## 9. Troubleshooting
+The `portability` workflow (`.github/workflows/portability.yml`) repeats the
+build and tests on real macOS and Windows runners for every code pull request.
+Pull requests that change only Markdown skip CI by design.
+
+## 11. Troubleshooting
 
 | Problem | What to do |
 |---|---|
 | `failed to bind 127.0.0.1:8080: Address already in use` when starting the engine | Something is already on port 8080 (often an earlier engine). Stop it, or pick another port: `FLUID_ADDR=127.0.0.1:9000 cargo run -p fluid-api`. Then start the UI with the matching address: `cd ui`, then `FLUID_API_URL=http://127.0.0.1:9000 npm run dev`. **Windows PowerShell:** `$env:FLUID_ADDR="127.0.0.1:9000"; cargo run -p fluid-api`, then in `ui`: `$env:FLUID_API_URL="http://127.0.0.1:9000"; npm.cmd run dev` (cmd: `set FLUID_ADDR=127.0.0.1:9000` on its own line first). |
-| UI says port 5173 is in use | Vite then uses the next free port and prints it (for example 5174). Open the address it prints. Drawings are saved per address (section 7). |
+| UI says port 5173 is in use | Vite then uses the next free port and prints it (for example 5174). Open the address it prints. Drawings are saved per address (section 9). |
 | Banner: "Engine not reachable" | The engine is not running or is on a different port. Start `cargo run -p fluid-api` in the repo root. Check with `curl http://127.0.0.1:8080/api/v1/health` (Windows PowerShell: `curl.exe`). If you changed the engine port, restart the UI with `FLUID_API_URL` (above). |
 | Banner: "The engine sent an unexpected reply" | Another program is answering on the engine port. Stop it, or move the engine with `FLUID_ADDR`. |
 | `npm ci` complains about the Node version, or the UI will not build | Use Node 24 LTS (`node --version`). **macOS/Linux with nvm:** `cd ui`, then `nvm install`, then `nvm use` (one per line; it reads `ui/.nvmrc`). **Windows:** install Node 24 LTS from nodejs.org, or with nvm-windows run `nvm install 24`, then `nvm use 24` (nvm-windows does not read `.nvmrc`). |
@@ -354,15 +566,17 @@ finished build.
 | `cargo` downloads a toolchain on first run, or says the toolchain is missing | Expected: `rust-toolchain.toml` pins Rust 1.100.1 and rustup installs it. You need internet access once. If `cargo` is not found at all, install rustup from https://rustup.rs and open a new terminal. |
 | First `cargo run` seems stuck | It is compiling the dependencies. Allow a few minutes the first time. |
 | The page is blank or errors in the console with `504 (Outdated Optimize Dep)` | A known quirk of the Vite dev server on a fresh browser profile. Reload once. If it persists, build and use the preview server instead (it has the same `/api` proxy): `cd ui`, then `npm run build`, then `npm run preview -- --port 4173` (one per line; `npm.cmd` in Windows PowerShell), and open http://localhost:4173. If you changed the engine port, set `FLUID_API_URL` for the preview exactly as for `npm run dev`. |
-| My drawing disappeared | Drawings live in the browser (section 7). A different browser, profile, private window or address (5173 vs 4173) shows a different, probably empty, drawing. |
+| My drawing disappeared | Drawings live in the browser (section 9). A different browser, profile, private window or address (5173 vs 4173) shows a different, probably empty, drawing. Use **Save to file** to keep a copy. |
 | Calculate is greyed out | A field in the Inspector is invalid. Select each object and fix the red message. |
 | Numbers vanished | You edited the drawing after calculating. Press **Calculate** again. |
+| Arrow keys, Delete or Backspace do nothing | They act only while the canvas has focus: click the canvas (or an object) first. They are ignored while you are typing in a text box. |
+| A click with the Pipe tool shows a notice and draws nothing | The click was refused (section 4.3 lists the reasons). Click a connector, a junction, a pipe or empty grid. |
 
-## 10. v1 limitations
+## 12. Limitations
 
 ### What the engine supports (docs/PLAN.md section 4.6)
 
-| Arrangement | v1 behaviour |
+| Arrangement | Behaviour |
 |---|---|
 | One source, supply/return headers, N parallel coils (the SPEC acceptance case) | Solved |
 | Series coils with consistent flows (within 0.5%) | Solved, the upstream coil sets the flow |
@@ -371,9 +585,35 @@ finished build.
 | Two sources in series in one loop, including boiler + chiller | Solved. The second source resets the temperature. Warnings flag reversed loads and mode conflicts. |
 | Injection or recirculation loop where every stream's flow is fixed by coils | Solved |
 | Two sources in parallel, each branch with its own coil in series | Solved (each branch flow is fixed by its coil) |
-| Two sources in parallel on a common header (no coil in the source branches) | `flow_undetermined` (v1 sources have no flow input) |
+| Two sources in parallel on a common header (no coil in the source branches) | `flow_undetermined` (sources have no flow input) |
 | Bypass or decoupler pipe with no coil | `flow_undetermined` |
 | Closed loop with no source | `no_source` |
+
+### Drawing limits (Phase 2)
+
+- **No obstacle avoidance.** Pipes follow exactly the points you click. A pipe
+  can pass over a component or run along another pipe; nothing re-routes it.
+  Add bends to keep it clear.
+- **Deleting a junction removes the pipes attached to it** (as v1 did). It is
+  one undo step, so Ctrl/Cmd+Z brings them back. They are not left with open
+  ends (PLAN Q-P2-2).
+- **Collinear overlaps and bends touching another pipe are allowed and not
+  flagged** (PLAN Q-P2-3). The Pipe tool cannot create them by clicking (a
+  click on a pipe always ends there); an L-corner or a segment drag can. Only a
+  proper crossing (one horizontal and one vertical piece cutting each other)
+  is drawn with a break; an overlap or a bend that merely touches another pipe
+  gets no break and no junction.
+- **Colours** are the 8 swatches plus Default; there is no free colour
+  picker (PLAN Q-P2-4). Junctions cannot be coloured.
+- **A neighbouring pipe's result label can sit over another pipe's crossing
+  gap** (accepted known issue from the P2-T14 review). The break itself is
+  always drawn; only the label can cover part of it. Result labels are one line
+  of text, and labels of neighbouring pipes can also overlap on dense drawings
+  or very short pipes. Spread the drawing out.
+- If no clear spot exists on any piece of a pipe, the arrow stays at the
+  midpoint of its longest piece, even over a crossing.
+- Open file and New drawing are undoable; the load at start-up is not.
+- History is kept in memory only: a reload clears undo and redo.
 
 ### Other limits to know
 
@@ -383,29 +623,29 @@ finished build.
   temperatures outside that are errors, not extrapolations. Property error is
   below 0.1% (docs/PLAN.md section 3).
 - US customary units only (BTU/hr, F, GPM, lb/hr).
-- A component dot takes exactly one pipe. Branch with junctions.
-- Pipes are square-cornered lines between dots. You cannot place your own
-  bend points; use junctions to bend or branch (docs/PLAN.md Q1; bend points
-  are suggested for v1.1).
+- A component dot takes exactly one pipe. Branch with junctions or by landing
+  a pipe on a pipe.
 - Coil mode (heating/cooling) is set by you and only checked, with a
   `mode_conflict` warning. A boiler and a chiller in one loop is allowed when
   the layout is well-posed.
-- One drawing at a time, kept in browser localStorage. No file save, no
-  export, no loading JSON back into the canvas (the JSON view is read-only).
-- The engine only listens on your own machine (`127.0.0.1`). It is not
-  exposed to the network, and there is no hosted version.
-- Pipe result labels are one line of text and can overlap on very short
-  pipes. Spread the drawing out.
+- One drawing at a time in the browser. Save to file and Open file give you
+  copies; the JSON tab is read-only (you cannot edit the JSON to change the
+  canvas).
+- By default the engine listens only on your own machine (`127.0.0.1`). It is
+  not exposed to the network, and there is no hosted version. If you change the
+  port with `FLUID_ADDR`, keep the `127.0.0.1:` part.
+- Real-browser behaviour (pointer, zoom, panning, downloads) is checked by the
+  testers by hand; the automated UI tests run in jsdom (no real browser).
 - When validation fails the engine reports validation errors first; for
   example an unconnected port hides flow errors until you fix it.
 
-### Out of scope for v1 (SPEC)
+### Out of scope (SPEC)
 
 Pipe sizing, pressure drop, pumps, valves, controls, glycol, SI units, other
 component types, editing the JSON to change the canvas, user accounts, cloud
 storage, hosting, export to PDF or CAD.
 
-### Design note for v1.1: seed-based first-pass checks
+### Design note for a later version: seed-based first-pass checks
 
 *(From the architect's review note on PR #13, "Design note for the owner".)*
 The engine starts each calculation with a first guess of every coil's inlet
@@ -417,27 +657,59 @@ Example: a 240 F boiler, then a heating coil with a 40 F dT, then a cooling
 coil with a 20 F dT. The cooling coil is seeded at 240 F, which gives a 260 F
 outlet and a `temperature_out_of_range` error. Series conflicts can likewise
 be judged on seeded flows. These arrangements already draw `mode_conflict`
-warnings. The implementation follows the plan exactly; the idea for **v1.1**
-is a clamped seed, plus judging series conflicts only after convergence.
-Ordinary parallel systems, like AC5, are not affected.
+warnings. The implementation follows the plan exactly; the idea for a later
+version is a clamped seed, plus judging series conflicts only after
+convergence. Ordinary parallel systems, like AC5, are not affected.
 
-## 11. SPEC traceability table
+## 13. SPEC traceability: v1 criteria AC1 to AC9
 
 Every acceptance criterion in [SPEC.md](../SPEC.md) maps to automated tests
-(run in section 8) and, where it concerns what you see in a browser, to a
-manual step in this guide.
+(run in section 10) and, where it concerns what you see in a browser, to a
+manual step in this guide. These were written for v1 and still hold; the
+Phase 2 changes are in section 14.
 
 | SPEC | Criterion (short) | Automated tests | Manual step |
 |---|---|---|---|
-| AC1 | Place chiller, boiler, coil on a snapping grid; move, delete, connect with pipes | `ui/src/canvas/canvas.test.tsx`, `ui/src/canvas/canvas.tester.test.tsx`, `ui/src/model/connections.test.ts`, `ui/src/model/ids.test.ts`, `ui/src/store.test.ts`, `ui/src/store.tester.test.ts` | Section 4.1 and 4.3: place, drag (snaps to the 20 px grid), draw pipes, try illegal connections, delete with Delete |
+| AC1 | Place chiller, boiler, coil on a snapping grid; move, delete, connect with pipes | `ui/src/canvas/canvas.test.tsx`, `ui/src/canvas/place/place.test.tsx`, `ui/src/canvas/select/select.test.tsx`, `ui/src/canvas/pipe/pipe.test.tsx`, `ui/src/model/ids.test.ts`, `ui/src/store.test.ts` | Sections 4.1 and 4.3: place, draw pipes, try refused clicks, move and delete (section 7) |
 | AC2 | Inputs editable and validated (numeric, positive where required) | `ui/src/inspector/validation.test.ts`, `ui/src/inspector/Inspector.test.tsx`, `ui/src/inspector/tester.integration.test.tsx` | Section 4.2: type `0` into a coil's Design dT and see the red message and the greyed-out Calculate |
-| AC3 | UI shows the JSON system description | `ui/src/json/JsonView.test.tsx`, `ui/src/model/serialize.test.ts`, `ui/src/model/schema.test.ts`, `ui/src/model/schema.tester.test.ts`, `engine/tests/contract.rs` | Section 4.3: open the **JSON** tab while drawing |
+| AC3 | UI shows the JSON system description | `ui/src/json/JsonView.test.tsx`, `ui/src/model/schema.test.ts`, `ui/src/model/schema.v2.test.ts`, `engine/tests/contract.rs` | Section 4.3: open the **JSON** tab while drawing |
 | AC4 | Calculate sends to the engine and shows mass flow, GPM, temperatures on components and pipes | `api/tests/http.rs`, `ui/src/api/client.test.ts`, `ui/src/results/results.test.tsx`, `ui/src/results/format.test.ts` | Sections 3, 4.4 and 5: Calculate on the AC5 drawing |
 | AC5 | Boiler 180 F with three parallel coils matches an independent calculation within 0.5% | `engine/tests/acceptance.rs` (prints the actual deviation) | Section 4 and the table in section 5 |
 | AC6 | Mixing at a converging junction matches a hand energy balance | `engine/tests/mixing.rs` | none (engine test only) |
-| AC7 | Invalid systems give readable errors on the offending objects | `engine/tests/validation.rs`, `engine/tests/flow.rs`, `engine/tests/topology.rs`, `ui/src/results/results.test.tsx` | Section 6: leave a coil port unconnected, Calculate, hover the red coil, open the **Issues** tab and click the line |
-| AC8 | Drawing saves to and loads from localStorage and survives a reload | `ui/src/storage/persistence.test.tsx`, `ui/src/storage/persistence.fixtures.tester.test.tsx` | Section 7: draw, wait one second, reload the page, the drawing is still there |
-| AC9 | Engine unit tests (properties, mixing, conservation, topology-agnostic, errors); UI serialization tests; CI runs both; owner guide explains how to run | properties `engine/tests/water.rs`; mixing and conservation `engine/tests/mixing.rs`, `engine/tests/topology.rs`, `engine/tests/acceptance.rs`; topology-agnostic `engine/tests/topology.rs`, `engine/tests/flow.rs`; errors `engine/tests/validation.rs`, `engine/tests/topology.rs`; serialization `ui/src/model/serialize.test.ts`; CI `.github/workflows/ci.yml` | This guide, followed on a fresh clone, reaches a calculated AC5 drawing |
+| AC7 | Invalid systems give readable errors on the offending objects | `engine/tests/validation.rs`, `engine/tests/flow.rs`, `engine/tests/topology.rs`, `ui/src/results/results.test.tsx` | Section 6: leave a coil connector without a pipe, Calculate, hover the red coil, open the **Issues** tab and click the line |
+| AC8 | Drawing saves to and loads from localStorage and survives a reload | `ui/src/storage/persistence.test.tsx`, `ui/src/storage/persistence.fixtures.tester.test.tsx` | Section 9.1: draw, wait one second, reload the page, the drawing is still there |
+| AC9 | Engine unit tests (properties, mixing, conservation, topology-agnostic, errors); UI serialization tests; CI runs both; owner guide explains how to run | properties `engine/tests/water.rs`; mixing and conservation `engine/tests/mixing.rs`, `engine/tests/topology.rs`, `engine/tests/acceptance.rs`; topology-agnostic `engine/tests/topology.rs`, `engine/tests/flow.rs`; errors `engine/tests/validation.rs`, `engine/tests/topology.rs`; serialization `ui/src/model/checkDrawing.test.ts`; CI `.github/workflows/ci.yml` | This guide, followed on a fresh clone, reaches a calculated AC5 drawing |
 
 The `*tester*` files were added by the independent test reviews of each
 task; they are part of the suites above.
+
+## 14. Phase 2 traceability: P2-1 to P2-12
+
+Each Phase 2 criterion (the P2 criteria in [SPEC.md](../SPEC.md); the plan is
+`docs/PLAN.md` sections 20 and 21) maps to automated tests, and to a manual
+step you can do in a browser. Paths are under the repo root. "Task" is the
+Phase 2 task in `docs/PLAN.md`.
+
+| SPEC | Criterion | Automated tests | Task | Manual step in a browser |
+|---|---|---|---|---|
+| P2-1 | Layout fills the window, no page scrollbars, usable at 1024×640 | `ui/src/App.test.tsx`, `ui/src/side-panel.accessibility.test.tsx`, `ui/src/theme/theme.test.ts` (shell, tabs and theme; live resize and no-scroll are checked in a real browser: `docs/tasks/t_56664d23/TEST_REPORT.md`) | P2-T4 | Section 3: resize the window; the toolbar stays one slim row and nothing scrolls |
+| P2-2 | Copy, cut and paste | `ui/src/model/clipboard.test.ts`, `ui/src/canvas/keyboard.test.tsx`, `ui/src/canvas/keyboard.tester.test.tsx`, `ui/src/store.test.ts` | P2-T6, P2-T10 | Section 7.5: select a coil, Ctrl/Cmd+C, move the pointer, Ctrl/Cmd+V |
+| P2-3 | Undo and redo | `ui/src/model/history.test.ts`, `ui/src/store.test.ts`, `ui/src/canvas/keyboard.test.tsx`, `ui/src/inspector/colours.test.tsx`, `ui/src/inspector/inspector.tester.test.tsx` | P2-T6, P2-T9, P2-T15 | Section 7.4: place, drag, colour, then Ctrl/Cmd+Z and Ctrl/Cmd+Y |
+| P2-4 | Selection (click, add, remove, box) | `ui/src/model/selection.test.ts`, `ui/src/canvas/select/select.test.tsx` | P2-T6, P2-T10 | Section 7.1 |
+| P2-5 | Nudging with the arrow keys, junctions included | `ui/src/model/routing.test.ts`, `ui/src/model/routing.property.test.ts`, `ui/src/canvas/keyboard.test.tsx`, `ui/src/canvas/keyboard.tester.test.tsx` | P2-T7, P2-T10 | Section 7.2: select a junction, press each arrow once; it moves exactly one square |
+| P2-6 | Pipe tool draws AC5 | `ui/src/model/pipeTool.test.ts`, `ui/src/model/pipeTool.tester.test.ts`, `ui/src/canvas/pipe/pipe.test.tsx`, `ui/src/canvas/pipe/pipe.tester.test.tsx` | P2-T8, P2-T12 | Sections 4.3 and 4.4: draw, calculate, save AC5 |
+| P2-7 | A crossing is not a junction | `ui/src/model/geometry.test.ts`, `ui/src/model/pipeTool.test.ts`, `ui/src/canvas/pipeRendering.test.tsx`, `ui/src/canvas/pipeRendering.tester.test.tsx` | P2-T5, P2-T8, P2-T14 | Section 4.3 notes: cross one pipe over another (a break, no dot), then end one on another (a dot, no break) |
+| P2-8 | Open ends and Esc | `ui/src/model/pipeTool.test.ts`, `ui/src/canvas/pipeRendering.test.tsx`, `ui/src/canvas/pipe/pipe.test.tsx`, `ui/src/results/results.test.tsx` | P2-T8, P2-T12, P2-T14 | Section 6: with the Pipe tool, click an empty grid point, click a different empty grid point, then press Esc; a red open circle and a **Drawing** row appear. Press Esc again; the Pipe tool turns off |
+| P2-8a | Segment dragging | `ui/src/model/routing.test.ts`, `ui/src/canvas/select/segmentGestures.test.tsx`, `ui/src/canvas/select/segmentGestures.tester.test.tsx` | P2-T7, P2-T13 | Section 7.6 |
+| P2-8b | Placement with a ghost under the pointer | `ui/src/canvas/place/place.test.tsx`, `ui/src/canvas/place/place.tester.test.tsx` | P2-T11 | Section 4.1: click **Boiler**, a ghost follows the pointer, click to place |
+| P2-8c | Exact save and load | `ui/src/model/checkDrawing.test.ts`, `ui/src/store.test.ts`, `ui/src/storage/persistence.test.tsx`, `ui/src/storage/fileio.test.tsx`, `ui/src/storage/files.tester.test.tsx` | P2-T5, P2-T9, P2-T16 | Section 9.2: Save to file, New drawing, Open file with the saved file; the JSON tab text is identical |
+| P2-9 | Engine works out the flow direction | `engine/tests/direction.rs`, `engine/tests/orient.rs`, `engine/tests/openend_port_tester.rs`, `api/tests/direction_live_binary_tester.rs`, `ui/src/canvas/pipeRendering.test.tsx` | P2-T2, P2-T3, P2-T14 | Open file… `schema/examples/v2/valid/ac5-backwards.json`, Calculate; every arrow points along the flow (flow direction is explained in section 5) |
+| P2-10 | v1 drawings convert | `ui/src/model/migrate.test.ts`, `engine/tests/contract.rs`, `api/tests/v2_live_binary_tester.rs`, `ui/src/storage/persistence.v1.test.tsx` | P2-T2, P2-T5, P2-T16 | Section 9.3: open `schema/examples/valid/ac5-parallel-coils.json` (a v1 file) with Open file… |
+| P2-11 | Themes and colours | `ui/src/theme/theme.test.ts`, `ui/src/theme/colors.test.ts`, `ui/src/inspector/colours.test.tsx` | P2-T4, P2-T15 | Section 8: flip System / Light / Dark, then colour a coil and a pipe |
+| P2-12 | Tests, CI and this guide | all of the above; `.github/workflows/ci.yml`, `.github/workflows/portability.yml`, `tests/portability/check_docs_vs_workflow.sh` | all; PLAN section 18 | This guide, followed on a fresh clone (section 4 end to end) |
+
+Notes: the criterion wording is shortened from SPEC.md (P2-1 to P2-12); the
+table follows `docs/PLAN.md` section 21. Code pull
+requests need both the `ci` and the `portability` checks green; a
+Markdown-only pull request such as the one that added this guide skips CI by
+design, and its check is the tester's walk-through.

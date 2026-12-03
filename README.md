@@ -5,9 +5,11 @@ coils on a snapping grid, press **Calculate**, and a Rust calculation engine
 returns mass flow (lb/hr), GPM and temperatures for every component and pipe.
 Water only, US units, runs entirely on your machine.
 
-- [docs/OWNER_GUIDE.md](docs/OWNER_GUIDE.md): the full guide (install, the
-  step-by-step AC5 example, reading results and errors, data and reset,
-  troubleshooting, v1 limitations, SPEC traceability table). Start here.
+- [docs/OWNER_GUIDE.md](docs/OWNER_GUIDE.md): the full guide (install, drawing
+  the AC5 example with the Pipe tool, reading results and errors, selection,
+  shortcuts, undo, copy and paste, segment dragging, themes and colours, files
+  and v1 drawings, troubleshooting, limitations, SPEC traceability tables).
+  Start here.
 - [SPEC.md](SPEC.md): the product spec.
 - [docs/PLAN.md](docs/PLAN.md): architecture and implementation plan.
 - [docs/SCHEMA.md](docs/SCHEMA.md): the JSON contract between the UI and the engine.
@@ -69,7 +71,9 @@ curl.exe http://localhost:5173/api/v1/health
 Expected: `{"status":"ok","engine_version":"0.1.0","schema_version":2}`. Then open
 <http://localhost:5173>. The first `cargo run` compiles the
 dependencies and takes a few minutes. The first calculation to try is the
-boiler with three parallel coils in section 4 of the owner guide.
+boiler with three parallel coils: draw it with the Pipe tool (section 4 of the
+owner guide), or in the app click **Open file…** and choose
+`schema/examples/v2/valid/ac5-parallel-coils.json`, then press **Calculate**.
 
 **Different engine port** (default 8080): set `FLUID_ADDR` for the engine and
 `FLUID_API_URL` for the UI.
@@ -93,9 +97,10 @@ $env:FLUID_API_URL="http://127.0.0.1:9000"; npm.cmd run dev
 In Windows `cmd`, put `set FLUID_ADDR=127.0.0.1:9000` on its own line first.
 
 Your drawing is saved automatically in the browser (`localStorage`, key
-`fluid.drawing.v2`). **New drawing** in the toolbar clears it. (Phase 2 work in
-progress: `main` is not owner-usable until wave 5 of `docs/PLAN.md` lands. Keep
-using `release/v1` until then.)
+`fluid.drawing.v2`). **New drawing** in the toolbar clears it. **Save to file**
+downloads `fluid-drawing.json` and **Open file…** loads one back. A drawing
+saved by the v1 release (`fluid.drawing.v1`) is converted when the app starts and no v2 drawing is saved yet;
+the old entry is never changed, so `release/v1` still opens it.
 
 ## Tests and lint (same as CI)
 
@@ -107,7 +112,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: 196 Rust tests pass.
+Expected: 298 Rust tests pass.
 
 ```
 cd ui
@@ -118,7 +123,8 @@ npm run build
 cd ..
 ```
 
-Expected: 296 UI tests pass (21 files). The last line returns to the repo root.
+Expected: 1159 UI tests pass (54 files). The last line returns to the repo root.
+On Windows PowerShell type `npm.cmd` instead of `npm`.
 
 The `portability` workflow (`.github/workflows/portability.yml`) runs on every
 code PR on real macOS and Windows runners. On both it runs `cargo test`,
@@ -130,4 +136,7 @@ the health endpoint. `cargo fmt`, `cargo clippy`, `npm run lint` and
 ## Status
 
 v1 is complete (tasks T1 to T13 in [docs/PLAN.md](docs/PLAN.md) section 11).
-Known limits and the v1.1 ideas are listed in section 10 of the owner guide.
+Phase 2 (pipe tool, selection, undo, copy and paste, segment dragging, themes
+and colours, files, engine-computed flow direction; tasks P2-T1 to P2-T17 in
+`docs/PLAN.md` section 20) is complete. Known limits are in section 12 of the
+owner guide; the P2-1 to P2-12 traceability table is section 14.
