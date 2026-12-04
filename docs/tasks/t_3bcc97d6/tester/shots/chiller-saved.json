@@ -1,0 +1,96 @@
+{
+  "version": 2,
+  "components": [
+    {
+      "id": "X1",
+      "type": "chiller",
+      "name": "Chiller 1",
+      "connectors": {
+        "sides": "bottom",
+        "switched": true
+      },
+      "position": {
+        "x": 20,
+        "y": 12
+      },
+      "parameters": {
+        "supply_temp_f": 44
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "J1",
+      "position": {
+        "x": 10,
+        "y": 12
+      }
+    },
+    {
+      "id": "J2",
+      "position": {
+        "x": 32,
+        "y": 12
+      }
+    },
+    {
+      "id": "K1",
+      "position": {
+        "x": 10,
+        "y": 22
+      }
+    },
+    {
+      "id": "K2",
+      "position": {
+        "x": 32,
+        "y": 22
+      }
+    }
+  ],
+  "pipes": [
+    {
+      "id": "P1",
+      "a": {
+        "id": "J1"
+      },
+      "route": [
+        {
+          "x": 10,
+          "y": 12
+        },
+        {
+          "x": 14,
+          "y": 12
+        },
+        {
+          "x": 14,
+          "y": 9
+        },
+        {
+          "x": 18,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "id": "P0",
+      "a": {
+        "id": "K1"
+      },
+      "b": {
+        "id": "K2"
+      },
+      "route": [
+        {
+          "x": 10,
+          "y": 22
+        },
+        {
+          "x": 32,
+          "y": 22
+        }
+      ]
+    }
+  ]
+}

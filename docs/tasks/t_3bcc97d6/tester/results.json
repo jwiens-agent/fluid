@@ -1,0 +1,1367 @@
+[
+ {
+  "case": "boiler [light] default: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "boiler [light] default: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "boiler [light] switch on: radios/switch (sw=True, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "boiler [light] switch on: canvas markers in=right, out=left",
+  "ok": true,
+  "detail": "got ('right', 'left')"
+ },
+ {
+  "case": "boiler [light] picture triangles flip with switch",
+  "ok": true,
+  "detail": "['in:4,20 -4,25 -4,15', 'out:84,20 76,25 76,15'] -> ['in:76,20 84,15 84,25', 'out:-4,20 4,15 4,25']"
+ },
+ {
+  "case": "boiler [light] switch off: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "boiler [light] switch off: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "boiler [light] click Sides/Vertical: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "boiler [light] click Sides/Vertical: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "boiler [light] click Arrangement/Same side: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "boiler [light] click Arrangement/Same side: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "boiler [light] click Sides/Right: radios/switch (sw=False, right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Right\"]}"
+ },
+ {
+  "case": "boiler [light] click Sides/Right: canvas markers in=right, out=right",
+  "ok": true,
+  "detail": "got ('right', 'right')"
+ },
+ {
+  "case": "boiler [light] click Sides/Bottom: radios/switch (sw=False, bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "boiler [light] click Sides/Bottom: canvas markers in=bottom, out=bottom",
+  "ok": true,
+  "detail": "got ('bottom', 'bottom')"
+ },
+ {
+  "case": "boiler [light] click Sides/Left: radios/switch (sw=False, left)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "boiler [light] click Sides/Left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "boiler [light] click Sides/Top: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "boiler [light] click Sides/Top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "boiler [light] click Arrangement/Opposite sides: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "boiler [light] click Arrangement/Opposite sides: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "boiler [light] click Sides/Horizontal: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "boiler [light] click Sides/Horizontal: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "boiler [light] switched + same side left: radios/switch (sw=True, left)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "boiler [light] switched + same side left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "boiler [light] switched + top: radios/switch (sw=True, top)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "boiler [light] switched + top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "boiler [light] switched + opposite (top-bottom): radios/switch (sw=True, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "boiler [light] switched + opposite (top-bottom): canvas markers in=bottom, out=top",
+  "ok": true,
+  "detail": "got ('bottom', 'top')"
+ },
+ {
+  "case": "boiler [light] no page errors",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "boiler [dark] default: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "boiler [dark] default: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "boiler [dark] switch on: radios/switch (sw=True, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "boiler [dark] switch on: canvas markers in=right, out=left",
+  "ok": true,
+  "detail": "got ('right', 'left')"
+ },
+ {
+  "case": "boiler [dark] picture triangles flip with switch",
+  "ok": true,
+  "detail": "['in:4,20 -4,25 -4,15', 'out:84,20 76,25 76,15'] -> ['in:76,20 84,15 84,25', 'out:-4,20 4,15 4,25']"
+ },
+ {
+  "case": "boiler [dark] switch off: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "boiler [dark] switch off: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "boiler [dark] click Sides/Vertical: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "boiler [dark] click Sides/Vertical: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "boiler [dark] click Arrangement/Same side: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "boiler [dark] click Arrangement/Same side: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "boiler [dark] click Sides/Right: radios/switch (sw=False, right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Right\"]}"
+ },
+ {
+  "case": "boiler [dark] click Sides/Right: canvas markers in=right, out=right",
+  "ok": true,
+  "detail": "got ('right', 'right')"
+ },
+ {
+  "case": "boiler [dark] click Sides/Bottom: radios/switch (sw=False, bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "boiler [dark] click Sides/Bottom: canvas markers in=bottom, out=bottom",
+  "ok": true,
+  "detail": "got ('bottom', 'bottom')"
+ },
+ {
+  "case": "boiler [dark] click Sides/Left: radios/switch (sw=False, left)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "boiler [dark] click Sides/Left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "boiler [dark] click Sides/Top: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "boiler [dark] click Sides/Top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "boiler [dark] click Arrangement/Opposite sides: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "boiler [dark] click Arrangement/Opposite sides: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "boiler [dark] click Sides/Horizontal: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "boiler [dark] click Sides/Horizontal: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "boiler [dark] switched + same side left: radios/switch (sw=True, left)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "boiler [dark] switched + same side left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "boiler [dark] switched + top: radios/switch (sw=True, top)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "boiler [dark] switched + top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "boiler [dark] switched + opposite (top-bottom): radios/switch (sw=True, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "boiler [dark] switched + opposite (top-bottom): canvas markers in=bottom, out=top",
+  "ok": true,
+  "detail": "got ('bottom', 'top')"
+ },
+ {
+  "case": "boiler [dark] no page errors",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "boiler switch: pipes keep routes",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler switch: pipe ends swap ports (P1 end in->out, P2 end out->in)",
+  "ok": true,
+  "detail": "{'id': 'X1', 'port': 'out'} {'id': 'X1', 'port': 'in'}"
+ },
+ {
+  "case": "boiler switch: no notice",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler switch: Ends text shows X1 out for P1",
+  "ok": true,
+  "detail": "Inspector JSON Issues Pipe ID P1 Name Ends J1 \u2194 X1 out Colour Default Delete"
+ },
+ {
+  "case": "boiler switch: one Ctrl+Z restores",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler side change (both ends): notice text",
+  "ok": true,
+  "detail": "Connector layout changed: 2 pipe sections removed."
+ },
+ {
+  "case": "boiler side change (both ends): P1 lost only its end section",
+  "ok": true,
+  "detail": "[{'x': 10, 'y': 12}, {'x': 14, 'y': 12}, {'x': 14, 'y': 9}, {'x': 18, 'y': 9}]"
+ },
+ {
+  "case": "boiler side change (both ends): P0 untouched",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler side change (both ends): P2 lost only its end section",
+  "ok": true,
+  "detail": "[{'x': 26, 'y': 12}, {'x': 26, 'y': 16}, {'x': 32, 'y': 16}, {'x': 32, 'y': 12}]"
+ },
+ {
+  "case": "boiler side change (both ends): open-end errors listed (2)",
+  "ok": true,
+  "detail": "2"
+ },
+ {
+  "case": "boiler side change (both ends): one Ctrl+Z restores doc",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler side change (both ends): open-end errors gone after undo",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "case": "boiler side change (in end only): notice text",
+  "ok": true,
+  "detail": "Connector layout changed: 1 pipe section removed."
+ },
+ {
+  "case": "boiler side change (in end only): P1 lost only its end section",
+  "ok": true,
+  "detail": "[{'x': 10, 'y': 12}, {'x': 14, 'y': 12}, {'x': 14, 'y': 9}, {'x': 18, 'y': 9}]"
+ },
+ {
+  "case": "boiler side change (in end only): P0 untouched",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler side change (in end only): no P2 present",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler side change (in end only): open-end errors listed (1)",
+  "ok": true,
+  "detail": "1"
+ },
+ {
+  "case": "boiler side change (in end only): one Ctrl+Z restores doc",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler side change (in end only): open-end errors gone after undo",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "case": "boiler no-op click on checked picture changes nothing",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler no-op click on checked arrangement",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler undo 1 -> before side click",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler undo 2 -> before arrangement click",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler undo 3 -> original (no extra step from no-ops)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "boiler reload keeps layout",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "boiler saved file keeps layout",
+  "ok": true,
+  "detail": "{'sides': 'bottom', 'switched': True}"
+ },
+ {
+  "case": "boiler Open file keeps layout",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "boiler copy/paste keeps layout",
+  "ok": true,
+  "detail": "{'sides': 'bottom', 'switched': True}"
+ },
+ {
+  "case": "chiller [light] default: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "chiller [light] default: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "chiller [light] switch on: radios/switch (sw=True, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "chiller [light] switch on: canvas markers in=right, out=left",
+  "ok": true,
+  "detail": "got ('right', 'left')"
+ },
+ {
+  "case": "chiller [light] picture triangles flip with switch",
+  "ok": true,
+  "detail": "['in:4,20 -4,25 -4,15', 'out:84,20 76,25 76,15'] -> ['in:76,20 84,15 84,25', 'out:-4,20 4,15 4,25']"
+ },
+ {
+  "case": "chiller [light] switch off: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "chiller [light] switch off: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "chiller [light] click Sides/Vertical: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "chiller [light] click Sides/Vertical: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "chiller [light] click Arrangement/Same side: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "chiller [light] click Arrangement/Same side: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "chiller [light] click Sides/Right: radios/switch (sw=False, right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Right\"]}"
+ },
+ {
+  "case": "chiller [light] click Sides/Right: canvas markers in=right, out=right",
+  "ok": true,
+  "detail": "got ('right', 'right')"
+ },
+ {
+  "case": "chiller [light] click Sides/Bottom: radios/switch (sw=False, bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "chiller [light] click Sides/Bottom: canvas markers in=bottom, out=bottom",
+  "ok": true,
+  "detail": "got ('bottom', 'bottom')"
+ },
+ {
+  "case": "chiller [light] click Sides/Left: radios/switch (sw=False, left)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "chiller [light] click Sides/Left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "chiller [light] click Sides/Top: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "chiller [light] click Sides/Top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "chiller [light] click Arrangement/Opposite sides: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "chiller [light] click Arrangement/Opposite sides: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "chiller [light] click Sides/Horizontal: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "chiller [light] click Sides/Horizontal: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "chiller [light] switched + same side left: radios/switch (sw=True, left)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "chiller [light] switched + same side left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "chiller [light] switched + top: radios/switch (sw=True, top)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "chiller [light] switched + top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "chiller [light] switched + opposite (top-bottom): radios/switch (sw=True, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "chiller [light] switched + opposite (top-bottom): canvas markers in=bottom, out=top",
+  "ok": true,
+  "detail": "got ('bottom', 'top')"
+ },
+ {
+  "case": "chiller [light] no page errors",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "chiller [dark] default: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "chiller [dark] default: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "chiller [dark] switch on: radios/switch (sw=True, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "chiller [dark] switch on: canvas markers in=right, out=left",
+  "ok": true,
+  "detail": "got ('right', 'left')"
+ },
+ {
+  "case": "chiller [dark] picture triangles flip with switch",
+  "ok": true,
+  "detail": "['in:4,20 -4,25 -4,15', 'out:84,20 76,25 76,15'] -> ['in:76,20 84,15 84,25', 'out:-4,20 4,15 4,25']"
+ },
+ {
+  "case": "chiller [dark] switch off: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "chiller [dark] switch off: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "chiller [dark] click Sides/Vertical: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "chiller [dark] click Sides/Vertical: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "chiller [dark] click Arrangement/Same side: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "chiller [dark] click Arrangement/Same side: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "chiller [dark] click Sides/Right: radios/switch (sw=False, right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Right\"]}"
+ },
+ {
+  "case": "chiller [dark] click Sides/Right: canvas markers in=right, out=right",
+  "ok": true,
+  "detail": "got ('right', 'right')"
+ },
+ {
+  "case": "chiller [dark] click Sides/Bottom: radios/switch (sw=False, bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "chiller [dark] click Sides/Bottom: canvas markers in=bottom, out=bottom",
+  "ok": true,
+  "detail": "got ('bottom', 'bottom')"
+ },
+ {
+  "case": "chiller [dark] click Sides/Left: radios/switch (sw=False, left)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "chiller [dark] click Sides/Left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "chiller [dark] click Sides/Top: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "chiller [dark] click Sides/Top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "chiller [dark] click Arrangement/Opposite sides: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "chiller [dark] click Arrangement/Opposite sides: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "chiller [dark] click Sides/Horizontal: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "chiller [dark] click Sides/Horizontal: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "chiller [dark] switched + same side left: radios/switch (sw=True, left)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "chiller [dark] switched + same side left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "chiller [dark] switched + top: radios/switch (sw=True, top)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "chiller [dark] switched + top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "chiller [dark] switched + opposite (top-bottom): radios/switch (sw=True, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "chiller [dark] switched + opposite (top-bottom): canvas markers in=bottom, out=top",
+  "ok": true,
+  "detail": "got ('bottom', 'top')"
+ },
+ {
+  "case": "chiller [dark] no page errors",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "chiller switch: pipes keep routes",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller switch: pipe ends swap ports (P1 end in->out, P2 end out->in)",
+  "ok": true,
+  "detail": "{'id': 'X1', 'port': 'out'} {'id': 'X1', 'port': 'in'}"
+ },
+ {
+  "case": "chiller switch: no notice",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller switch: Ends text shows X1 out for P1",
+  "ok": true,
+  "detail": "Inspector JSON Issues Pipe ID P1 Name Ends J1 \u2194 X1 out Colour Default Delete"
+ },
+ {
+  "case": "chiller switch: one Ctrl+Z restores",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller side change (both ends): notice text",
+  "ok": true,
+  "detail": "Connector layout changed: 2 pipe sections removed."
+ },
+ {
+  "case": "chiller side change (both ends): P1 lost only its end section",
+  "ok": true,
+  "detail": "[{'x': 10, 'y': 12}, {'x': 14, 'y': 12}, {'x': 14, 'y': 9}, {'x': 18, 'y': 9}]"
+ },
+ {
+  "case": "chiller side change (both ends): P0 untouched",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller side change (both ends): P2 lost only its end section",
+  "ok": true,
+  "detail": "[{'x': 26, 'y': 12}, {'x': 26, 'y': 16}, {'x': 32, 'y': 16}, {'x': 32, 'y': 12}]"
+ },
+ {
+  "case": "chiller side change (both ends): open-end errors listed (2)",
+  "ok": true,
+  "detail": "2"
+ },
+ {
+  "case": "chiller side change (both ends): one Ctrl+Z restores doc",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller side change (both ends): open-end errors gone after undo",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "case": "chiller side change (in end only): notice text",
+  "ok": true,
+  "detail": "Connector layout changed: 1 pipe section removed."
+ },
+ {
+  "case": "chiller side change (in end only): P1 lost only its end section",
+  "ok": true,
+  "detail": "[{'x': 10, 'y': 12}, {'x': 14, 'y': 12}, {'x': 14, 'y': 9}, {'x': 18, 'y': 9}]"
+ },
+ {
+  "case": "chiller side change (in end only): P0 untouched",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller side change (in end only): no P2 present",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller side change (in end only): open-end errors listed (1)",
+  "ok": true,
+  "detail": "1"
+ },
+ {
+  "case": "chiller side change (in end only): one Ctrl+Z restores doc",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller side change (in end only): open-end errors gone after undo",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "case": "chiller no-op click on checked picture changes nothing",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller no-op click on checked arrangement",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller undo 1 -> before side click",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller undo 2 -> before arrangement click",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller undo 3 -> original (no extra step from no-ops)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "chiller reload keeps layout",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "chiller saved file keeps layout",
+  "ok": true,
+  "detail": "{'sides': 'bottom', 'switched': True}"
+ },
+ {
+  "case": "chiller Open file keeps layout",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "chiller copy/paste keeps layout",
+  "ok": true,
+  "detail": "{'sides': 'bottom', 'switched': True}"
+ },
+ {
+  "case": "coil [light] default: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "coil [light] default: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "coil [light] switch on: radios/switch (sw=True, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "coil [light] switch on: canvas markers in=right, out=left",
+  "ok": true,
+  "detail": "got ('right', 'left')"
+ },
+ {
+  "case": "coil [light] picture triangles flip with switch",
+  "ok": true,
+  "detail": "['in:4,20 -4,25 -4,15', 'out:84,20 76,25 76,15'] -> ['in:76,20 84,15 84,25', 'out:-4,20 4,15 4,25']"
+ },
+ {
+  "case": "coil [light] switch off: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "coil [light] switch off: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "coil [light] click Sides/Vertical: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "coil [light] click Sides/Vertical: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "coil [light] click Arrangement/Same side: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "coil [light] click Arrangement/Same side: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "coil [light] click Sides/Right: radios/switch (sw=False, right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Right\"]}"
+ },
+ {
+  "case": "coil [light] click Sides/Right: canvas markers in=right, out=right",
+  "ok": true,
+  "detail": "got ('right', 'right')"
+ },
+ {
+  "case": "coil [light] click Sides/Bottom: radios/switch (sw=False, bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "coil [light] click Sides/Bottom: canvas markers in=bottom, out=bottom",
+  "ok": true,
+  "detail": "got ('bottom', 'bottom')"
+ },
+ {
+  "case": "coil [light] click Sides/Left: radios/switch (sw=False, left)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "coil [light] click Sides/Left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "coil [light] click Sides/Top: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "coil [light] click Sides/Top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "coil [light] click Arrangement/Opposite sides: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "coil [light] click Arrangement/Opposite sides: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "coil [light] click Sides/Horizontal: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "coil [light] click Sides/Horizontal: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "coil [light] switched + same side left: radios/switch (sw=True, left)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "coil [light] switched + same side left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "coil [light] switched + top: radios/switch (sw=True, top)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "coil [light] switched + top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "coil [light] switched + opposite (top-bottom): radios/switch (sw=True, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "coil [light] switched + opposite (top-bottom): canvas markers in=bottom, out=top",
+  "ok": true,
+  "detail": "got ('bottom', 'top')"
+ },
+ {
+  "case": "coil [light] no page errors",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "coil [dark] default: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "coil [dark] default: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "coil [dark] switch on: radios/switch (sw=True, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "coil [dark] switch on: canvas markers in=right, out=left",
+  "ok": true,
+  "detail": "got ('right', 'left')"
+ },
+ {
+  "case": "coil [dark] picture triangles flip with switch",
+  "ok": true,
+  "detail": "['in:4,20 -4,25 -4,15', 'out:84,20 76,25 76,15'] -> ['in:76,20 84,15 84,25', 'out:-4,20 4,15 4,25']"
+ },
+ {
+  "case": "coil [dark] switch off: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "coil [dark] switch off: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "coil [dark] click Sides/Vertical: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "coil [dark] click Sides/Vertical: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "coil [dark] click Arrangement/Same side: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "coil [dark] click Arrangement/Same side: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "coil [dark] click Sides/Right: radios/switch (sw=False, right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Right\"]}"
+ },
+ {
+  "case": "coil [dark] click Sides/Right: canvas markers in=right, out=right",
+  "ok": true,
+  "detail": "got ('right', 'right')"
+ },
+ {
+  "case": "coil [dark] click Sides/Bottom: radios/switch (sw=False, bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "coil [dark] click Sides/Bottom: canvas markers in=bottom, out=bottom",
+  "ok": true,
+  "detail": "got ('bottom', 'bottom')"
+ },
+ {
+  "case": "coil [dark] click Sides/Left: radios/switch (sw=False, left)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "coil [dark] click Sides/Left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "coil [dark] click Sides/Top: radios/switch (sw=False, top)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "coil [dark] click Sides/Top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "coil [dark] click Arrangement/Opposite sides: radios/switch (sw=False, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "coil [dark] click Arrangement/Opposite sides: canvas markers in=top, out=bottom",
+  "ok": true,
+  "detail": "got ('top', 'bottom')"
+ },
+ {
+  "case": "coil [dark] click Sides/Horizontal: radios/switch (sw=False, left-right)",
+  "ok": true,
+  "detail": "{\"switch\": false, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Horizontal\"]}"
+ },
+ {
+  "case": "coil [dark] click Sides/Horizontal: canvas markers in=left, out=right",
+  "ok": true,
+  "detail": "got ('left', 'right')"
+ },
+ {
+  "case": "coil [dark] switched + same side left: radios/switch (sw=True, left)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Left\"]}"
+ },
+ {
+  "case": "coil [dark] switched + same side left: canvas markers in=left, out=left",
+  "ok": true,
+  "detail": "got ('left', 'left')"
+ },
+ {
+  "case": "coil [dark] switched + top: radios/switch (sw=True, top)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Top\"]}"
+ },
+ {
+  "case": "coil [dark] switched + top: canvas markers in=top, out=top",
+  "ok": true,
+  "detail": "got ('top', 'top')"
+ },
+ {
+  "case": "coil [dark] switched + opposite (top-bottom): radios/switch (sw=True, top-bottom)",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Opposite sides\"], \"sides_labels\": [\"Horizontal\", \"Vertical\"], \"sides_checked\": [\"Vertical\"]}"
+ },
+ {
+  "case": "coil [dark] switched + opposite (top-bottom): canvas markers in=bottom, out=top",
+  "ok": true,
+  "detail": "got ('bottom', 'top')"
+ },
+ {
+  "case": "coil [dark] no page errors",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "coil switch: pipes keep routes",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil switch: pipe ends swap ports (P1 end in->out, P2 end out->in)",
+  "ok": true,
+  "detail": "{'id': 'X1', 'port': 'out'} {'id': 'X1', 'port': 'in'}"
+ },
+ {
+  "case": "coil switch: no notice",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil switch: Ends text shows X1 out for P1",
+  "ok": true,
+  "detail": "Inspector JSON Issues Pipe ID P1 Name Ends J1 \u2194 X1 out Colour Default Delete"
+ },
+ {
+  "case": "coil switch: one Ctrl+Z restores",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil side change (both ends): notice text",
+  "ok": true,
+  "detail": "Connector layout changed: 2 pipe sections removed."
+ },
+ {
+  "case": "coil side change (both ends): P1 lost only its end section",
+  "ok": true,
+  "detail": "[{'x': 10, 'y': 12}, {'x': 14, 'y': 12}, {'x': 14, 'y': 9}, {'x': 18, 'y': 9}]"
+ },
+ {
+  "case": "coil side change (both ends): P0 untouched",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil side change (both ends): P2 lost only its end section",
+  "ok": true,
+  "detail": "[{'x': 26, 'y': 12}, {'x': 26, 'y': 16}, {'x': 32, 'y': 16}, {'x': 32, 'y': 12}]"
+ },
+ {
+  "case": "coil side change (both ends): open-end errors listed (2)",
+  "ok": true,
+  "detail": "2"
+ },
+ {
+  "case": "coil side change (both ends): one Ctrl+Z restores doc",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil side change (both ends): open-end errors gone after undo",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "case": "coil side change (in end only): notice text",
+  "ok": true,
+  "detail": "Connector layout changed: 1 pipe section removed."
+ },
+ {
+  "case": "coil side change (in end only): P1 lost only its end section",
+  "ok": true,
+  "detail": "[{'x': 10, 'y': 12}, {'x': 14, 'y': 12}, {'x': 14, 'y': 9}, {'x': 18, 'y': 9}]"
+ },
+ {
+  "case": "coil side change (in end only): P0 untouched",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil side change (in end only): no P2 present",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil side change (in end only): open-end errors listed (1)",
+  "ok": true,
+  "detail": "1"
+ },
+ {
+  "case": "coil side change (in end only): one Ctrl+Z restores doc",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil side change (in end only): open-end errors gone after undo",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "case": "coil no-op click on checked picture changes nothing",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil no-op click on checked arrangement",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil undo 1 -> before side click",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil undo 2 -> before arrangement click",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil undo 3 -> original (no extra step from no-ops)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "coil reload keeps layout",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "coil saved file keeps layout",
+  "ok": true,
+  "detail": "{'sides': 'bottom', 'switched': True}"
+ },
+ {
+  "case": "coil Open file keeps layout",
+  "ok": true,
+  "detail": "{\"switch\": true, \"arr_labels\": [\"Opposite sides\", \"Same side\"], \"arr_checked\": [\"Same side\"], \"sides_labels\": [\"Top\", \"Right\", \"Bottom\", \"Left\"], \"sides_checked\": [\"Bottom\"]}"
+ },
+ {
+  "case": "coil copy/paste keeps layout",
+  "ok": true,
+  "detail": "{'sides': 'bottom', 'switched': True}"
+ },
+ {
+  "case": "pipe selected: no Connectors group",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "junction selected: no Connectors group",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "AC5 default calculates with 6 result cards",
+  "ok": true,
+  "detail": "('Calculated', {'rf__node-B1': '8,154 lb/hr 16.78 GPM 164.7 \u2192 180.0 F', 'rf__node-C1': '2,996 lb/hr 6.17 GPM 180.0 \u2192 160.0 F', 'rf__node-C2': '2,662 lb/hr 5.48 GPM 180.0 \u2192 165.0 F', 'rf__node-C3': '2,495 lb/hr 5.13 GPM 180.0 \u2192 170.0 F', 'rf__node-J1': '8,154 lb/hr 180.0 F', 'rf__node-J2': '8,154 lb/"
+ },
+ {
+  "case": "AC5 with non-default layouts (fixture): same results",
+  "ok": true,
+  "detail": "('Calculated', {'rf__node-B1': '8,154 lb/hr 16.78 GPM 164.7 \u2192 180.0 F', 'rf__node-C1': '2,996 lb/hr 6.17 GPM 180.0 \u2192 160.0 F', 'rf__node-C2': '2,662 lb/hr 5.48 GPM 180.0 \u2192 165.0 F', 'rf__node-C3': '2,495 lb/hr 5.13 GPM 180.0 \u2192 170.0 F', 'rf__node-J1': '8,154 lb/hr 180.0 F', 'rf__node-J2': '8,154 lb/"
+ },
+ {
+  "case": "AC5 UI: all components switched",
+  "ok": true,
+  "detail": "[{'sides': 'left-right', 'switched': True}, {'sides': 'left-right', 'switched': True}, {'sides': 'left-right', 'switched': True}, {'sides': 'left-right', 'switched': True}]"
+ },
+ {
+  "case": "AC5 UI-switched (all 4): component results identical to default",
+  "ok": true,
+  "detail": "('Calculated', {'rf__node-B1': '8,154 lb/hr 16.78 GPM 164.7 \u2192 180.0 F', 'rf__node-C1': '2,996 lb/hr 6.17 GPM 180.0 \u2192 160.0 F', 'rf__node-C2': '2,662 lb/hr 5.48 GPM 180.0 \u2192 165.0 F', 'rf__node-C3': '2,495 lb/hr 5.13 GPM 180.0 \u2192 170.0 F', 'rf__node-J1': '8,154 lb/hr 164.7 F', 'rf__node-J2': '8,154 lb/"
+ },
+ {
+  "case": "AC5 UI-switched (all 4): junction cards J1/J2 trade (loop mirrored)",
+  "ok": true,
+  "detail": "8,154 lb/hr 164.7 F / 8,154 lb/hr 180.0 F"
+ },
+ {
+  "case": "AC5 UI: after side change (pipes cut) Calculate does not report Calculated",
+  "ok": true,
+  "detail": "4 errors \u2014 see the Issues tab"
+ },
+ {
+  "case": "AC5 UI-switched: no pipe lost",
+  "ok": true,
+  "detail": ""
+ }
+]
