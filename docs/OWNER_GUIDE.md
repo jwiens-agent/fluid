@@ -748,17 +748,20 @@ like a component or a junction.
   a box-selected pipe selects only that segment (Q-P3-4, section 15.6). To
   move a box selection, press one of its components or junctions.
 
-Try it: click **Open file…** and choose `schema/examples/v2/valid/ac5-bent.json`.
+Try it: click **Open file…** and choose `schema/examples/v2/valid/ac5-bent.json` and accept the prompt to replace
+the drawing.
 
-1. Click one pipe segment. Expect a thick halo on that segment, a thin halo
-   on its pipe, and the pipe in the Inspector.
-2. Ctrl/Cmd+click a segment of another pipe, then Ctrl/Cmd+click a coil.
-   Expect all three highlighted and the Inspector saying `3 objects selected`.
-3. Press any one of the three and drag it sideways. Expect all three to move
+1. Click one **vertical** pipe segment. Expect a thick halo on that segment, a
+   thin halo on its pipe, and the pipe in the Inspector.
+2. Ctrl/Cmd+click a **vertical** segment of another pipe, then Ctrl/Cmd+click
+   a coil. Expect all three highlighted and the Inspector saying `3 objects selected`.
+3. Press any one of the three and drag it **left or right**. Expect all three to move
    (each segment only across its own direction), the highlights to stay,
    and every pipe to stay horizontal and vertical.
 4. Press Ctrl/Cmd+Z once. Expect the drawing back exactly as it was.
-5. Click one of the selected objects without moving. Expect only it selected.
+5. Select the same three again as in steps 1 and 2 (undo drops segments whose
+   pipe changed), then click one of them without moving. Expect only it
+   selected.
 6. Select two vertical segments and press the right arrow twice. Expect
    both to move one square per press. Undo twice returns them. Select one
    horizontal segment and press Right: nothing happens. Press Up: it moves.
@@ -826,13 +829,18 @@ Try it:
   (for example `Connector layout changed: 1 pipe section removed.`). The
   layout change and the removals are **one undo step**.
 
-Try it: place a boiler and a coil and join them with the Pipe tool (section 4.3).
+Try it: place a boiler, and a coil at least six squares to the right and two
+rows lower (not on the same row). With the Pipe tool click the boiler's `out`
+connector, then the coil's `in` connector: the pipe is an L of two sections
+(section 4.3). Press Esc to turn the Pipe tool off.
 
 1. Select the boiler, click **Same side**. Expect the notice
-   `Connector layout changed: 1 pipe section removed.`, the pipe to lose its
-   end at the boiler, and an open end there.
+   `Connector layout changed: 1 pipe section removed.`, the pipe's section
+   from the boiler to the bend gone, and a red open end at the bend. (A pipe
+   of one straight section is removed whole, with the same notice.)
 2. Press Ctrl/Cmd+Z once. Expect the layout and the pipe back together.
-3. Tick **Switch in/out**. Expect the triangles to swap, the pipe to stay
+3. Select the boiler again if needed, then tick **Switch in/out**. Expect the
+   triangles to swap, the pipe to stay
    attached, and no notice.
 4. Select the pipe. Expect its Ends row to name the other port of the boiler.
 
@@ -858,14 +866,19 @@ Try it:
 1. Place three coils. Give them different Load values and the same Design dT.
    Box-select all three. Expect `3 coils selected`, the dT shown, and Load
    empty with the hint `mixed`.
-2. Type a new dT. Expect all three to change. Press Ctrl/Cmd+Z once. Expect
-   all three back.
+2. Type a new dT. Expect all three to change. Click an empty spot of the
+   canvas (shortcuts need canvas focus, section 7.3; this also clears the
+   selection), press Ctrl/Cmd+Z once, then box-select the three again. Expect
+   all three back to the old dT.
 3. Type `0` in Design dT. Expect a red message and Calculate greyed out.
    Type `25`: the message goes.
 4. Click **Switch in/out** in the Connectors group. Expect all three coils to
-   switch. Undo reverts all three in one step.
-5. Select a boiler and a coil. Expect only `2 objects selected`, colour and
-   Delete. Select two coils and a pipe: the same count-only view.
+   switch. Click an empty spot of the canvas, then press Ctrl/Cmd+Z once.
+   Expect all three back in one step.
+5. Place a boiler and join it to one coil with the Pipe tool, then press Esc.
+   Click the boiler and Ctrl/Cmd+click a coil. Expect only `2 objects
+   selected`, colour and Delete. Click a coil, then Ctrl/Cmd+click a second
+   coil and the pipe: the same count-only view.
 
 ### 15.5 Saving, copying and the engine
 
@@ -939,11 +952,13 @@ T6 `t_c89ac259`, T7 `t_9987fe6e`, T8 `t_3bcc97d6`, T9 `t_99fc6d51`.
 | P3-3 | Triangles on every connector, all layouts, both themes, preview | `ui/src/model/connectors.test.ts` ("all 12 spots of one centre are distinct, integer, on the box edge"); `ui/src/canvas/nodes/markers.test.tsx` ("every layout has exactly two markers, in/out, with the spec points", "shows the two default-layout markers for a component, none for a junction"); `ui/src/canvas/nodes/markers.tester.test.tsx` | T5 `docs/tasks/t_a89e881c/` (screenshots of all 12 layouts, both themes, ghosts and three zoom levels under `tester/`) | 15.2 steps 1 to 3 |
 | P3-4 | Connectors group and pictures | `ui/src/inspector/connectors.test.tsx` ("default layout: switch off, Opposite sides and Horizontal checked, two side pictures", "same side shows four pictures and exactly one is checked", "picture geometry: anchors are the documented grid points for every layout"); `ui/src/model/connectors.test.ts` (table cases); `ui/src/model/connectors.contract.test.ts` | T8 `docs/tasks/t_3bcc97d6/` (`tester/browser_check.py`, screenshots); T1 `docs/tasks/t_d31a0e05/` (table check against PLAN 24.2) | 15.2 steps 4 to 6 |
 | P3-5 | Switch keeps pipes, side change cuts end sections, notice, one undo | `ui/src/model/layout.test.ts` ("swaps the pipe port on the component and nothing else", "a pipe between two changed components loses both end sections; 2 segments go entirely", "has the exact texts"); `ui/src/model/layout.tester.test.ts`; `ui/src/store.segments.test.tsx` ("a switch changes the layout and the pipe ends in one step, with no notice", "is one history entry, shows the cut notice, and undo restores the cut pipes too"); `ui/src/inspector/connectors.test.tsx` ("a side change cuts only the moved end section, leaves an open end, shows the count, one undo") | T8 `docs/tasks/t_3bcc97d6/`; T4 `docs/tasks/t_dbff8323/`; T6 `docs/tasks/t_c89ac259/` | 15.3 steps 1 to 4 |
-| P3-6 | Save and load, copy and paste, Phase 2 files, results unchanged | `ui/src/storage/persistence.layouts.test.tsx` ("Save to file -> Open file gives JSON.stringify equality", "autosave -> reload gives JSON.stringify equality", "copy -> paste keeps every layout"); `engine/tests/connectors.rs` (`ac5_layouts_result_is_byte_identical_to_the_default_layout`, `layout_invariance_over_every_v2_valid_fixture_and_layout`, `all_layouts_gives_exactly_24_open_end_errors_and_nothing_else`); `ui/src/model/connectors.contract.test.ts` | T2 `docs/tasks/t_3e7bb595/` (`tester/post_connectors.py`, real binary); T4 `docs/tasks/t_dbff8323/` (persistence); T1 `docs/tasks/t_d31a0e05/` | 15.5 |
-| P3-7 | Multi-edit of one type, "mixed", one undo, invalid refused | `ui/src/inspector/multiEdit.test.tsx` ("shows a shared value, and an empty \"mixed\" field where values differ", "one edit sets all, leaves other fields alone, and one undo restores all", "refuses an invalid value, shows the message, registers it and disables Calculate until fixed", "keeps the count view for mixed types"); `ui/src/model/ops.many.test.ts` (`updateParametersMany`); `ui/src/inspector/inspector.tester.test.tsx` | T9 `docs/tasks/t_99fc6d51/` (`tester/browser_check.py`, 44 of 44 checks) | 15.4 steps 1 to 5 |
+| P3-6 | Save and load, copy and paste, Phase 2 files, results unchanged | `ui/src/storage/persistence.layouts.test.tsx` ("Save to file -> Open file gives JSON.stringify equality", "autosave -> reload gives JSON.stringify equality", "copy -> paste keeps every layout"); `engine/tests/connectors.rs` (`ac5_layouts_result_is_byte_identical_to_the_default_layout`, `layout_invariance_over_every_v2_valid_fixture_and_layout`, `all_layouts_gives_exactly_24_open_end_errors_and_nothing_else`); `ui/src/model/connectors.contract.test.ts` | T2 `docs/tasks/t_3e7bb595/` (`tester/post_connectors.py`, real binary); T4 `docs/tasks/t_dbff8323/` (persistence); T1 `docs/tasks/t_d31a0e05/`; T8 `docs/tasks/t_3bcc97d6/` (reload, Save/Open, copy and paste keep the layout; Calculate on `ac5-layouts.json` equals `ac5-bent`) | 15.5 |
+| P3-7 | Multi-edit of one type, "mixed", one undo, invalid refused | `ui/src/inspector/multiEdit.test.tsx` ("shows a shared value, and an empty \"mixed\" field where values differ", "one edit sets all, leaves other fields alone, and one undo restores all", "refuses an invalid value, shows the message, registers it and disables Calculate until fixed", "keeps the count view for mixed types"); `ui/src/model/ops.many.test.ts` (`updateParametersMany`); `ui/src/store.segments.test.tsx` (`updateParametersMany` block); `ui/src/inspector/inspector.tester.test.tsx` | T9 `docs/tasks/t_99fc6d51/` (`tester/browser_check.py`, 44 of 44 checks) | 15.4 steps 1 to 5 |
 | P3-8 | Unit tests, real-browser checks, CI, this guide | the whole suite of section 10 (1501 UI tests in 72 files and 306 engine tests at the time of writing); `.github/workflows/ci.yml`, `.github/workflows/portability.yml` | every task's `TEST_REPORT.md` above; the walk-through of this guide: `docs/tasks/t_9bd9b4db/` | sections 15.1 to 15.5 followed on a fresh clone |
 
 Notes: the criterion wording is shortened from SPEC.md. Phase 3 code pull
 requests needed `ci` and `portability (windows)` green on their exact head.
-The pull request that added sections 15 and 16 changes only Markdown and
-skips CI by design; its check is the tester's walk-through of section 15.
+The pull request that added sections 15 and 16 changes only files under
+`docs/`, which both workflows ignore (`paths-ignore`), so it runs no CI by
+design. Its checks are the tester's walk-through of section 15 and
+`tests/portability/check_docs_vs_workflow.sh`.
