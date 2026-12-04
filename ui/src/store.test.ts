@@ -260,7 +260,7 @@ describe('not undo steps', () => {
     st().selectAdd(['C2'])
     st().selectRemove('C1')
     st().setSelection(['B1', 'P1'])
-    st().select('P1', { pipeId: 'P1', index: 1 })
+    st().selectSegment({ pipeId: 'P1', index: 1 })
     st().copy()
     st().setTool({ kind: 'place', object: 'coil' })
     st().setGesture({ kind: 'move', delta: { x: 1, y: 1 } })
@@ -322,17 +322,18 @@ describe('selection actions', () => {
     expect(st().selection).toEqual([])
   })
 
-  it('a segment ref is kept only for a selected pipe with that segment', () => {
+  it('a segment is selected only by its ref; refs of vanished pipes or bad indexes are dropped', () => {
     const ref = { pipeId: 'P1', index: 0 }
-    st().select('P1', ref)
-    expect(st().activeSegment).toEqual(ref)
-    st().select('P1', { pipeId: 'P1', index: 99 })
-    expect(st().activeSegment).toBeNull()
-    st().select('P1', ref)
-    st().selectAdd(['C1'])
-    expect(st().activeSegment).toEqual(ref)
-    st().setSelection(['C1'])
-    expect(st().activeSegment).toBeNull()
+    st().selectSegment(ref)
+    expect(st().segments).toEqual([ref])
+    expect(st().selection).toEqual([])
+    st().selectSegment({ pipeId: 'P1', index: 99 })
+    expect(st().segments).toEqual([])
+    st().selectSegment(ref)
+    st().selectAdd(['C1']) // leaves segments alone
+    expect(st().segments).toEqual([ref])
+    st().setSelection(['C1']) // replaces both lists
+    expect(st().segments).toEqual([])
   })
 })
 
@@ -428,9 +429,10 @@ describe('selectShownDoc', () => {
     )
   })
 
-  it('applies a segment gesture', () => {
+  it('applies a move gesture, with the selected segments', () => {
     const doc = st().doc
-    st().setGesture({ kind: 'segment', ref: { pipeId: 'P1', index: 0 }, offset: 1 })
+    st().selectSegment({ pipeId: 'P1', index: 0 })
+    st().setGesture({ kind: 'move', delta: { x: 0, y: 1 } })
     const shown = selectShownDoc(st())
     expect(shown.pipes.find((p) => p.id === 'P1')?.route).not.toEqual(doc.pipes.find((p) => p.id === 'P1')?.route)
     expect(st().doc).toBe(doc)

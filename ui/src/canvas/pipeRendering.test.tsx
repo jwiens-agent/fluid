@@ -307,7 +307,7 @@ describe('crossing cue survives overlays, arrows and tooltips (round 1)', () => 
     st().resetDocument(docOf([H, V]))
     await mount()
     act(() => {
-      st().select('P2', { pipeId: 'P2', index: 0 })
+      st().selectSegment({ pipeId: 'P2', index: 0 })
       st().setResult(issueResult('not_converged', 'P2', 'Pipe P2: did not converge.'))
     })
     const g = screen.getByTestId('pipe-P2')
@@ -325,9 +325,9 @@ describe('crossing cue survives overlays, arrows and tooltips (round 1)', () => 
     const bent = pipe('P2', [pt(10, 0), pt(10, 10), pt(14, 10)])
     st().resetDocument(docOf([H, bent]))
     await mount()
-    act(() => st().select('P2', { pipeId: 'P2', index: 1 }))
+    act(() => st().selectSegment({ pipeId: 'P2', index: 1 }))
     expect(screen.getByTestId('pipe-active-P2').getAttribute('d')).toBe('M200 200 L280 200')
-    act(() => st().select('P2', { pipeId: 'P2', index: 0 }))
+    act(() => st().selectSegment({ pipeId: 'P2', index: 0 }))
     expect(screen.getByTestId('pipe-active-P2').getAttribute('d')).toBe(BROKEN)
   })
 

@@ -22,15 +22,27 @@ import {
   type History,
 } from './model/history'
 import {
+  NOTICE_LAYOUT_REFUSED,
+  layoutNotice,
+  setConnectorLayout as setConnectorLayoutOp,
+  type LayoutChange,
+} from './model/layout'
+import {
   addObject as addObjectOp,
   deleteObjects,
   rename as renameOp,
   setColor as setColorOp,
   updateParameters as updateParametersOp,
+  updateParametersMany as updateParametersManyOp,
   type ParameterPatch,
 } from './model/ops'
 import { click as pipeToolClick, escape as pipeToolEscape, type PipeDraft } from './model/pipeTool'
-import { dragSegment as dragSegmentOp, moveObjects, type SegmentRef } from './model/routing'
+import {
+  dragSegment as dragSegmentOp,
+  moveSelected,
+  type MoveSelectedResult,
+  type SegmentRef,
+} from './model/routing'
 import type {
   CalculationResult,
   Color,
@@ -40,9 +52,17 @@ import type {
   SystemDescription,
 } from './model/schema'
 import { SCHEMA_VERSION } from './model/schema'
-import { addToSelection, pruneSelection, removeFromSelection } from './model/selection'
+import {
+  addSegments,
+  addToSelection,
+  keepSegments,
+  pruneSelection,
+  removeFromSelection,
+  selectedObjectIds as selectedObjectIdsOf,
+  shiftRemoveSegment,
+} from './model/selection'
 
-export type { GridPoint, ParameterPatch, PipeDraft, SegmentRef }
+export type { GridPoint, LayoutChange, ParameterPatch, PipeDraft, SegmentRef }
 
 export type CalcState = { state: 'idle' | 'running' | 'error'; message?: string }
 
@@ -53,11 +73,13 @@ export type Tool =
 
 export type Gesture =
   | { kind: 'move'; delta: GridPoint }
-  | { kind: 'segment'; ref: SegmentRef; offset: number }
   | { kind: 'box'; from: { x: number; y: number }; to: { x: number; y: number }; additive: boolean }
 
 /** Shown when a placement or paste would leave the ±1,000,000 drawing area (R-VALID). */
 export const NOTICE_NO_ROOM = 'Not enough room here: the drawing area ends at ±1,000,000.'
+
+/** Shown once when a move (drag or arrow key) would leave the drawing area (R-VALID, PLAN 25.6). */
+export const NOTICE_MOVE_REFUSED = 'That move would leave the drawing area.'
 
 export const EMPTY_DOC: SystemDescription = {
   version: SCHEMA_VERSION,
@@ -74,8 +96,8 @@ export interface EditorStore {
   revision: number
   /** Ids of components, junctions and pipes; unique; insertion order. */
   selection: string[]
-  /** Highlighted segment of a selected pipe. */
-  activeSegment: SegmentRef | null
+  /** Selected pipe segments (PLAN 25.1); unique by (pipeId, index). Set by segment clicks only. */
+  segments: SegmentRef[]
   tool: Tool
   gesture: Gesture | null
   /** Last pointer grid point over the canvas; null when outside. */
@@ -90,7 +112,10 @@ export interface EditorStore {
 
   // Document actions: one undo step each.
   addObject: (object: ComponentType | 'junction', at: GridPoint) => string
+  /** Deletes `selectedObjectIds`: the whole pipe of a selected segment goes too. */
   deleteSelection: () => void
+  setConnectorLayout: (ids: string[], change: LayoutChange) => void
+  updateParametersMany: (ids: string[], patch: ParameterPatch, coalesceKey?: string) => void
   updateParameters: (id: string, patch: ParameterPatch, coalesceKey?: string) => void
   rename: (id: string, name: string, coalesceKey?: string) => void
   setColor: (ids: string[], color: string | null) => void
@@ -109,10 +134,18 @@ export interface EditorStore {
   // Not undo steps.
   resetDocument: (doc: SystemDescription) => void
   copy: () => void
-  select: (id: string | null, segment?: SegmentRef) => void
+  /** Plain click on a node: `selection = [id]` (or `[]`), `segments = []`. */
+  select: (id: string | null) => void
+  /** Plain click on a segment: `selection = []`, `segments = [ref]`. */
+  selectSegment: (ref: SegmentRef) => void
+  /** Ctrl/Cmd click on a segment. */
+  addSegment: (ref: SegmentRef) => void
+  /** Shift click on a segment; also removes `ref.pipeId` from `selection`. */
+  removeSegment: (ref: SegmentRef) => void
   selectAdd: (ids: string[]) => void
   selectRemove: (id: string) => void
-  setSelection: (ids: string[]) => void
+  /** Replaces both lists; `segments` default `[]`. */
+  setSelection: (ids: string[], segments?: SegmentRef[]) => void
   setTool: (tool: Tool) => void
   setGesture: (g: Gesture | null) => void
   setPointer: (p: GridPoint | null) => void
@@ -124,15 +157,13 @@ export interface EditorStore {
 
 type Patch = Partial<EditorStore>
 
-/** A segment ref that still points at a segment of a selected pipe. */
-function liveSegment(
-  segment: SegmentRef | null,
-  doc: SystemDescription,
-  selection: readonly string[],
-): SegmentRef | null {
-  if (!segment || !selection.includes(segment.pipeId)) return null
-  const pipe = doc.pipes.find((p) => p.id === segment.pipeId)
-  return pipe && segment.index >= 0 && segment.index < pipe.route.length - 1 ? segment : null
+/** Refs that point at a segment of a pipe that exists in `doc`, without duplicates. */
+function validSegments(segments: readonly SegmentRef[], doc: SystemDescription): SegmentRef[] {
+  const ok = segments.filter((r) => {
+    const pipe = doc.pipes.find((p) => p.id === r.pipeId)
+    return pipe !== undefined && r.index >= 0 && r.index < pipe.route.length - 1
+  })
+  return addSegments([], ok)
 }
 
 /** A pipe draft is only valid for the document it was drawn on: drop it when the document is replaced. */
@@ -143,55 +174,47 @@ function dropDraft(t: Tool): Tool {
 /**
  * The state change for a document edit `s.doc → next`: one history entry
  * (coalesced by `key`), `result = null`, vanished ids pruned from the
- * selection. `{}` when `next` is the same reference (a no-op).
+ * selection, segment refs kept only on unchanged routes (25.5) unless the
+ * caller passes already remapped `segments`. `{}` when `next` is the same
+ * reference (a no-op).
  */
-function applyDoc(s: EditorStore, next: SystemDescription, key?: string, selection?: string[]): Patch {
+function applyDoc(
+  s: EditorStore,
+  next: SystemDescription,
+  key?: string,
+  selection?: string[],
+  segments?: SegmentRef[],
+): Patch {
   if (next === s.doc) return {}
-  const sel = pruneSelection(selection ?? s.selection, next)
   return {
     doc: next,
     history: commit(s.history, s.doc, next, key),
     result: null,
-    selection: sel,
-    activeSegment: liveSegment(s.activeSegment, next, sel),
+    selection: pruneSelection(selection ?? s.selection, next),
+    segments: segments ?? keepSegments(s.segments, s.doc, next),
   }
 }
 
 /** The state after the document was replaced wholesale (undo, redo, load, reset). */
 function replaced(s: EditorStore, doc: SystemDescription, history: History): Patch {
-  const selection = pruneSelection(s.selection, doc)
   return {
     doc,
     history,
     revision: s.revision + 1,
-    selection,
-    activeSegment: liveSegment(s.activeSegment, doc, selection),
+    selection: pruneSelection(s.selection, doc),
+    segments: keepSegments(s.segments, s.doc, doc),
     gesture: null,
     tool: dropDraft(s.tool),
     result: null,
   }
 }
 
-/**
- * The routing functions return a fresh document even when nothing moved (an
- * empty selection, a zero delta). Hand back the original reference then, so
- * the action is a no-op with no history entry.
- */
-function unlessSame(doc: SystemDescription, next: SystemDescription): SystemDescription {
-  return next === doc || JSON.stringify(next) === JSON.stringify(doc) ? doc : next
-}
-
-const withSelection = (s: EditorStore, selection: string[]): Patch => ({
-  selection,
-  activeSegment: liveSegment(s.activeSegment, s.doc, selection),
-})
-
 export const useFluidStore = create<EditorStore>((set, get) => ({
   doc: EMPTY_DOC,
   history: emptyHistory(),
   revision: 0,
   selection: [],
-  activeSegment: null,
+  segments: [],
   tool: { kind: 'select' },
   gesture: null,
   pointer: null,
@@ -211,7 +234,19 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
     return added.id
   },
 
-  deleteSelection: () => set((s) => applyDoc(s, deleteObjects(s.doc, s.selection))),
+  deleteSelection: () =>
+    set((s) => applyDoc(s, deleteObjects(s.doc, selectedObjectIdsOf(s.selection, s.segments)))),
+
+  setConnectorLayout: (ids, change) =>
+    set((s) => {
+      const r = setConnectorLayoutOp(s.doc, ids, change)
+      if (r.refused) return { notice: NOTICE_LAYOUT_REFUSED }
+      const notice = layoutNotice(r.removed)
+      return { ...applyDoc(s, r.doc), ...(notice !== null ? { notice } : {}) }
+    }),
+
+  updateParametersMany: (ids, patch, coalesceKey) =>
+    set((s) => applyDoc(s, updateParametersManyOp(s.doc, ids, patch), coalesceKey)),
 
   updateParameters: (id, patch, coalesceKey) =>
     set((s) => applyDoc(s, updateParametersOp(s.doc, id, patch), coalesceKey)),
@@ -220,10 +255,14 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
 
   setColor: (ids, color) => set((s) => applyDoc(s, setColorOp(s.doc, ids, color as Color | null))),
 
-  moveSelection: (delta) => set((s) => applyDoc(s, unlessSame(s.doc, moveObjects(s.doc, s.selection, delta)))),
+  moveSelection: (delta) =>
+    set((s) => {
+      const r = moveSelected(s.doc, s.selection, s.segments, delta)
+      if (r.refused) return { notice: NOTICE_MOVE_REFUSED }
+      return applyDoc(s, r.doc, undefined, undefined, r.segments)
+    }),
 
-  dragSegment: (ref, offset) =>
-    set((s) => applyDoc(s, unlessSame(s.doc, dragSegmentOp(s.doc, ref, offset)))),
+  dragSegment: (ref, offset) => set((s) => applyDoc(s, dragSegmentOp(s.doc, ref, offset))),
 
   pipeClick: (at) =>
     set((s) => {
@@ -264,7 +303,7 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
     set((s) => ({
       ...replaced(s, doc, commit(s.history, s.doc, doc)),
       selection: [],
-      activeSegment: null,
+      segments: [],
       invalidFields: {},
     })),
 
@@ -275,7 +314,7 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
       return {
         ...replaced(s, doc, empty ? s.history : commit(s.history, s.doc, doc)),
         selection: [],
-        activeSegment: null,
+        segments: [],
         invalidFields: {},
       }
     }),
@@ -298,7 +337,7 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
     set((s) => ({
       ...replaced(s, doc, emptyHistory()),
       selection: [],
-      activeSegment: null,
+      segments: [],
       invalidFields: {},
     })),
 
@@ -308,15 +347,18 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
       return c === null ? {} : { clipboard: c }
     }),
 
-  select: (id, segment) =>
-    set((s) => {
-      const selection = id === null ? [] : [id]
-      return { selection, activeSegment: segment ? liveSegment(segment, s.doc, selection) : null }
-    }),
+  select: (id) => set({ selection: id === null ? [] : [id], segments: [] }),
 
-  selectAdd: (ids) => set((s) => withSelection(s, addToSelection(s.selection, ids))),
-  selectRemove: (id) => set((s) => withSelection(s, removeFromSelection(s.selection, id))),
-  setSelection: (ids) => set((s) => withSelection(s, addToSelection([], ids))),
+  selectSegment: (ref) => set((s) => ({ selection: [], segments: validSegments([ref], s.doc) })),
+
+  addSegment: (ref) => set((s) => ({ segments: validSegments(addSegments(s.segments, [ref]), s.doc) })),
+
+  removeSegment: (ref) => set((s) => shiftRemoveSegment(s.selection, s.segments, ref)),
+
+  selectAdd: (ids) => set((s) => ({ selection: addToSelection(s.selection, ids) })),
+  selectRemove: (id) => set((s) => ({ selection: removeFromSelection(s.selection, id) })),
+  setSelection: (ids, segments = []) =>
+    set((s) => ({ selection: addToSelection([], ids), segments: validSegments(segments, s.doc) })),
 
   setTool: (t) => set({ tool: t }),
   setGesture: (g) => set({ gesture: g }),
@@ -335,20 +377,51 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
   setResult: (result) => set({ result }),
 }))
 
-let shown: { doc: SystemDescription; selection: string[]; gesture: Gesture; out: SystemDescription } | null =
-  null
+let objectIds: { selection: string[]; segments: SegmentRef[]; out: string[] } | null = null
+
+/** `selection` plus the pipes of selected segments (25.1). Memoized: safe as a selector. */
+export function selectedObjectIds(s: Pick<EditorStore, 'selection' | 'segments'>): string[] {
+  if (objectIds && objectIds.selection === s.selection && objectIds.segments === s.segments) return objectIds.out
+  const out = selectedObjectIdsOf(s.selection, s.segments)
+  objectIds = { selection: s.selection, segments: s.segments, out }
+  return out
+}
+
+let shown: {
+  doc: SystemDescription
+  selection: string[]
+  segments: SegmentRef[]
+  gesture: Gesture
+  out: MoveSelectedResult
+} | null = null
+
+/** The previewed move of the running `move` gesture, always from the original document (25.4); null otherwise. */
+function shownMove(s: EditorStore): MoveSelectedResult | null {
+  const g = s.gesture
+  if (g === null || g.kind !== 'move') return null
+  if (
+    shown &&
+    shown.doc === s.doc &&
+    shown.selection === s.selection &&
+    shown.segments === s.segments &&
+    shown.gesture === g
+  )
+    return shown.out
+  const out = moveSelected(s.doc, s.selection, s.segments, g.delta)
+  shown = { doc: s.doc, selection: s.selection, segments: s.segments, gesture: g, out }
+  return out
+}
 
 /**
  * The document with the running gesture applied, for rendering only. A move
- * is always `moveObjects` from the original document, never incremental. The
- * result is memoized so a selector using it does not re-render needlessly.
+ * is always `moveSelected` from the original document, never incremental. A
+ * refused preview shows the unchanged document. Memoized for selectors.
  */
 export function selectShownDoc(s: EditorStore): SystemDescription {
-  const g = s.gesture
-  if (g === null || (g.kind !== 'move' && g.kind !== 'segment')) return s.doc
-  if (shown && shown.doc === s.doc && shown.selection === s.selection && shown.gesture === g) return shown.out
-  const out =
-    g.kind === 'move' ? moveObjects(s.doc, s.selection, g.delta) : dragSegmentOp(s.doc, g.ref, g.offset)
-  shown = { doc: s.doc, selection: s.selection, gesture: g, out }
-  return out
+  return shownMove(s)?.doc ?? s.doc
+}
+
+/** The segment refs as remapped by the previewed move, so the halo follows the dragged segment. */
+export function selectShownSegments(s: EditorStore): SegmentRef[] {
+  return shownMove(s)?.segments ?? s.segments
 }

@@ -12,7 +12,7 @@
  * drafts re-sync after undo, redo and load.
  */
 import { useEffect, useState } from 'react'
-import { useFluidStore } from '../store'
+import { selectedObjectIds, useFluidStore } from '../store'
 import type { CoilMode } from '../model/schema'
 import { SWATCHES } from '../theme/colors'
 import type { PipeEnd } from '../model/schema'
@@ -235,7 +235,7 @@ function MultiView({ ids }: { ids: string[] }) {
 }
 
 export function Inspector() {
-  const selection = useFluidStore((s) => s.selection)
+  const selection = useFluidStore(selectedObjectIds)
   const revision = useFluidStore((s) => s.revision)
   if (selection.length === 0) {
     return (

@@ -31,13 +31,13 @@ function consume(ev: KeyboardEvent): true {
   return true
 }
 
-/** Esc, in order: cancel a gesture, else the pipe tool, else a placement, else clear the selection. */
+/** Esc, in order: cancel a gesture, else the pipe tool, else a placement, else clear the selection (objects and segments). */
 function escape(): void {
   const s = useFluidStore.getState()
   if (s.gesture !== null) s.setGesture(null)
   else if (s.tool.kind === 'pipe') s.pipeEscape()
   else if (s.tool.kind === 'place') s.setTool({ kind: 'select' })
-  else if (s.selection.length > 0) s.setSelection([])
+  else if (s.selection.length > 0 || s.segments.length > 0) s.setSelection([])
 }
 
 export const handleKeyDown: KeyHandler = (ev) => {
@@ -81,7 +81,7 @@ export const handleKeyDown: KeyHandler = (ev) => {
   }
 
   const dir = ARROWS[ev.key]
-  if (dir && s.selection.length > 0) {
+  if (dir && (s.selection.length > 0 || s.segments.length > 0)) {
     s.moveSelection(dir)
     return consume(ev)
   }
