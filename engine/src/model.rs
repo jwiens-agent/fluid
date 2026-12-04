@@ -62,6 +62,40 @@ pub enum Component {
     Coil(CoilComponent),
 }
 
+/// Connector layout of a boiler, chiller or coil (SCHEMA 1.4). The engine
+/// parses it so the schema and the engine agree, and then ignores it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, remote = "Self")]
+pub struct Connectors {
+    /// Which sides of the box carry the in and out connectors.
+    pub sides: ConnectorSides,
+    /// Whether the in and out connectors are swapped. Omitted is `None`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub switched: Option<bool>,
+}
+
+/// The six allowed `sides` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ConnectorSides {
+    /// In on the left, out on the right (the default).
+    LeftRight,
+    /// In on the top, out on the bottom.
+    TopBottom,
+    /// Both on the top.
+    Top,
+    /// Both on the right.
+    Right,
+    /// Both on the bottom.
+    Bottom,
+    /// Both on the left.
+    Left,
+}
+
 /// Fields of a boiler or chiller.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, remote = "Self")]
@@ -82,6 +116,13 @@ pub struct SourceComponent {
         deserialize_with = "de_present"
     )]
     pub color: Option<String>,
+    /// Optional connector layout. Parsed and kept, never read by the engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub connectors: Option<Connectors>,
     /// Centre of the component box in grid units. Ignored by the engine.
     pub position: GridPoint,
     /// Supply temperature.
@@ -116,6 +157,13 @@ pub struct CoilComponent {
         deserialize_with = "de_present"
     )]
     pub color: Option<String>,
+    /// Optional connector layout. Parsed and kept, never read by the engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub connectors: Option<Connectors>,
     /// Centre of the component box in grid units. Ignored by the engine.
     pub position: GridPoint,
     /// Load, design dT and mode.
@@ -300,6 +348,7 @@ object_only!(
     SourceParameters,
     CoilComponent,
     CoilParameters,
+    Connectors,
     Junction,
     Pipe,
     PipeEnd,
@@ -557,6 +606,7 @@ pub mod v1 {
                         id: s.id,
                         name: s.name,
                         color: None,
+                        connectors: None,
                         position: origin,
                         parameters: s.parameters,
                     }),
@@ -564,6 +614,7 @@ pub mod v1 {
                         id: s.id,
                         name: s.name,
                         color: None,
+                        connectors: None,
                         position: origin,
                         parameters: s.parameters,
                     }),
@@ -571,6 +622,7 @@ pub mod v1 {
                         id: k.id,
                         name: k.name,
                         color: None,
+                        connectors: None,
                         position: origin,
                         parameters: k.parameters,
                     }),
