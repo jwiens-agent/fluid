@@ -1,0 +1,177 @@
+[
+ {
+  "case": "15.1 setup: prompt shown (accepted) and ac5-bent loaded",
+  "ok": true,
+  "detail": "['Replace the current drawing with ac5-bent.json?']"
+ },
+ {
+  "case": "15.1.1 thick halo on the clicked vertical segment",
+  "ok": true,
+  "detail": "['P1:1']"
+ },
+ {
+  "case": "15.1.1 thin halo on its pipe",
+  "ok": true,
+  "detail": "1"
+ },
+ {
+  "case": "15.1.1 pipe in the Inspector",
+  "ok": true,
+  "detail": "Pipe | ID | P1 | Name | Ends | B1 out \u2194 J1 | Colour | Default | Delete"
+ },
+ {
+  "case": "15.1.2 all three highlighted, \"3 objects selected\"",
+  "ok": true,
+  "detail": "('3 objects selected', ['P1:1', 'P2:1'])"
+ },
+ {
+  "case": "15.1.3 coil moved right",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.3 both selected segments moved",
+  "ok": true,
+  "detail": "['P1', 'P2', 'P5']"
+ },
+ {
+  "case": "15.1.3 highlights stay",
+  "ok": true,
+  "detail": "(['P1:1', 'P2:1'], '3 objects selected')"
+ },
+ {
+  "case": "15.1.3 every pipe horizontal/vertical",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.4 one Ctrl+Z restores the drawing exactly",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.5 setup: the same three selected again",
+  "ok": true,
+  "detail": "('3 objects selected', ['P1:1', 'P2:1'])"
+ },
+ {
+  "case": "15.1.5 click without moving: only it selected",
+  "ok": true,
+  "detail": "('coil', [])"
+ },
+ {
+  "case": "15.1 no page errors",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "15.3 setup: coil >= 6 squares right and >= 2 rows lower",
+  "ok": true,
+  "detail": "{'B1': {'x': 9, 'y': 13}, 'C1': {'x': 32, 'y': 22}}"
+ },
+ {
+  "case": "15.3 setup: one pipe, an L of two sections (3 route points)",
+  "ok": true,
+  "detail": "[{'x': 11, 'y': 13}, {'x': 30, 'y': 13}, {'x': 30, 'y': 22}]"
+ },
+ {
+  "case": "15.3.1 notice \"Connector layout changed: 1 pipe section removed.\"",
+  "ok": true,
+  "detail": "Connector layout changed: 1 pipe section removed."
+ },
+ {
+  "case": "15.3.1 pipe still exists, section boiler->bend gone (route shortened to 2 points)",
+  "ok": true,
+  "detail": "[{'id': 'P1', 'b': {'id': 'C1', 'port': 'in'}, 'route': [{'x': 30, 'y': 13}, {'x': 30, 'y': 22}]}]"
+ },
+ {
+  "case": "15.3.1 open end at the bend (boiler end unattached) and an open-end marker is drawn",
+  "ok": true,
+  "detail": "(None, 1, 0)"
+ },
+ {
+  "case": "15.3.2 one Ctrl+Z restores layout and pipe together",
+  "ok": true,
+  "detail": "BODY[]"
+ },
+ {
+  "case": "15.3.3 triangles swap",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.3.3 pipe stays attached, no notice",
+  "ok": true,
+  "detail": "([{'id': 'P1', 'a': {'id': 'B1', 'port': 'in'}, 'b': {'id': 'C1', 'port': 'in'}, 'route': [{'x': 11, 'y': 13}, {'x': 30, 'y': 13}, {'x': 30, 'y': 22}]}], '')"
+ },
+ {
+  "case": "15.3.4 Ends row names the other port of the boiler",
+  "ok": true,
+  "detail": "Pipe | ID | P1 | Name | Ends | B1 in \u2194 C1 in | Colour | Default | Delete"
+ },
+ {
+  "case": "15.3 no page errors",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "15.4.1 \"3 coils selected\", dT shown, Load empty with hint mixed",
+  "ok": true,
+  "detail": "('3 coils selected', '20', 'mixed')"
+ },
+ {
+  "case": "15.4.2 all three change",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.4.2 box-select again: all three back to the old dT",
+  "ok": true,
+  "detail": "('3 coils selected', '20')"
+ },
+ {
+  "case": "15.4.3 0 -> red message, Calculate greyed",
+  "ok": true,
+  "detail": "['Must be greater than 0.']"
+ },
+ {
+  "case": "15.4.3 25 -> message gone",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.4.4 setup: still three coils selected",
+  "ok": true,
+  "detail": "3 coils selected"
+ },
+ {
+  "case": "15.4.4 all three coils switch",
+  "ok": true,
+  "detail": "['{\"sides\": \"left-right\", \"switched\": true}', '{\"sides\": \"left-right\", \"switched\": true}', '{\"sides\": \"left-right\", \"switched\": true}']"
+ },
+ {
+  "case": "15.4.4 all three back in one step",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.4.5 setup: boiler joined to a coil by a pipe",
+  "ok": true,
+  "detail": "[{'id': 'P1', 'a': {'id': 'B1', 'port': 'out'}, 'b': {'id': 'C1', 'port': 'in'}, 'route': [{'x': 11, 'y': 33}, {'x': 17, 'y': 33}, {'x': 17, 'y': 8}]}]"
+ },
+ {
+  "case": "15.4.5 boiler + coil: only \"2 objects selected\", colour, Delete",
+  "ok": true,
+  "detail": "2 objects selected"
+ },
+ {
+  "case": "15.4.5 two coils + pipe: count-only view",
+  "ok": true,
+  "detail": "('3 objects selected', '3 Objects Selected | Colour | Default | Delete')"
+ },
+ {
+  "case": "15.4 no page errors",
+  "ok": true,
+  "detail": "[]"
+ }
+]

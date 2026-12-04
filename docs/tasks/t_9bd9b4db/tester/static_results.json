@@ -1,0 +1,157 @@
+[
+ {
+  "case": "spot table left-right: unswitched in=first, out=second",
+  "ok": true,
+  "detail": "[[-2, 0], [2, 0]]"
+ },
+ {
+  "case": "spot table left-right: switched reverses in/out",
+  "ok": true,
+  "detail": "[[2, 0], [-2, 0]]"
+ },
+ {
+  "case": "spot table top-bottom: unswitched in=first, out=second",
+  "ok": true,
+  "detail": "[[0, -1], [0, 1]]"
+ },
+ {
+  "case": "spot table top-bottom: switched reverses in/out",
+  "ok": true,
+  "detail": "[[0, 1], [0, -1]]"
+ },
+ {
+  "case": "spot table top: unswitched in=first, out=second",
+  "ok": true,
+  "detail": "[[-1, -1], [1, -1]]"
+ },
+ {
+  "case": "spot table top: switched reverses in/out",
+  "ok": true,
+  "detail": "[[1, -1], [-1, -1]]"
+ },
+ {
+  "case": "spot table bottom: unswitched in=first, out=second",
+  "ok": true,
+  "detail": "[[-1, 1], [1, 1]]"
+ },
+ {
+  "case": "spot table bottom: switched reverses in/out",
+  "ok": true,
+  "detail": "[[1, 1], [-1, 1]]"
+ },
+ {
+  "case": "spot table left: unswitched in=first, out=second",
+  "ok": true,
+  "detail": "[[-2, -1], [-2, 1]]"
+ },
+ {
+  "case": "spot table left: switched reverses in/out",
+  "ok": true,
+  "detail": "[[-2, 1], [-2, -1]]"
+ },
+ {
+  "case": "spot table right: unswitched in=first, out=second",
+  "ok": true,
+  "detail": "[[2, -1], [2, 1]]"
+ },
+ {
+  "case": "spot table right: switched reverses in/out",
+  "ok": true,
+  "detail": "[[2, 1], [2, -1]]"
+ },
+ {
+  "case": "12 layouts (6 x switch) all give distinct (in,out) pairs",
+  "ok": true,
+  "detail": "12"
+ },
+ {
+  "case": "every spot is an integer on the 4x2 box edge (x -2..2, y -1..1)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "section 16 has rows P3-1..P3-8 in order",
+  "ok": true,
+  "detail": "['P3-1', 'P3-2', 'P3-3', 'P3-4', 'P3-5', 'P3-6', 'P3-7', 'P3-8']"
+ },
+ {
+  "case": "all 30 cited paths exist",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "cited tester scripts exist",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "docs/tasks/t_3bcc97d6/ has TEST_HANDOFF/TEST_REPORT/OWNER_GUIDE",
+  "ok": true,
+  "detail": "{'TEST_HANDOFF.md': True, 'TEST_REPORT.md': True, 'OWNER_GUIDE.md': True}"
+ },
+ {
+  "case": "docs/tasks/t_3e7bb595/ has TEST_HANDOFF/TEST_REPORT/OWNER_GUIDE",
+  "ok": true,
+  "detail": "{'TEST_HANDOFF.md': True, 'TEST_REPORT.md': True, 'OWNER_GUIDE.md': True}"
+ },
+ {
+  "case": "docs/tasks/t_9987fe6e/ has TEST_HANDOFF/TEST_REPORT/OWNER_GUIDE",
+  "ok": true,
+  "detail": "{'TEST_HANDOFF.md': True, 'TEST_REPORT.md': True, 'OWNER_GUIDE.md': True}"
+ },
+ {
+  "case": "docs/tasks/t_99fc6d51/ has TEST_HANDOFF/TEST_REPORT/OWNER_GUIDE",
+  "ok": true,
+  "detail": "{'TEST_HANDOFF.md': True, 'TEST_REPORT.md': True, 'OWNER_GUIDE.md': True}"
+ },
+ {
+  "case": "docs/tasks/t_9bd9b4db/ has TEST_HANDOFF/TEST_REPORT/OWNER_GUIDE",
+  "ok": false,
+  "detail": "{'TEST_HANDOFF.md': True, 'TEST_REPORT.md': False, 'OWNER_GUIDE.md': True}"
+ },
+ {
+  "case": "docs/tasks/t_a89e881c/ has TEST_HANDOFF/TEST_REPORT/OWNER_GUIDE",
+  "ok": true,
+  "detail": "{'TEST_HANDOFF.md': True, 'TEST_REPORT.md': True, 'OWNER_GUIDE.md': True}"
+ },
+ {
+  "case": "docs/tasks/t_c59ecf82/ has TEST_HANDOFF/TEST_REPORT/OWNER_GUIDE",
+  "ok": true,
+  "detail": "{'TEST_HANDOFF.md': True, 'TEST_REPORT.md': True, 'OWNER_GUIDE.md': True}"
+ },
+ {
+  "case": "docs/tasks/t_c89ac259/ has TEST_HANDOFF/TEST_REPORT/OWNER_GUIDE",
+  "ok": true,
+  "detail": "{'TEST_HANDOFF.md': True, 'TEST_REPORT.md': True, 'OWNER_GUIDE.md': True}"
+ },
+ {
+  "case": "docs/tasks/t_d31a0e05/ has TEST_HANDOFF/TEST_REPORT/OWNER_GUIDE",
+  "ok": true,
+  "detail": "{'TEST_HANDOFF.md': True, 'TEST_REPORT.md': True, 'OWNER_GUIDE.md': True}"
+ },
+ {
+  "case": "docs/tasks/t_dbff8323/ has TEST_HANDOFF/TEST_REPORT/OWNER_GUIDE",
+  "ok": true,
+  "detail": "{'TEST_HANDOFF.md': True, 'TEST_REPORT.md': True, 'OWNER_GUIDE.md': True}"
+ },
+ {
+  "case": "card list T1..T9 present",
+  "ok": true,
+  "detail": "['t_d31a0e05', 't_3e7bb595', 't_c59ecf82', 't_dbff8323', 't_a89e881c', 't_c89ac259', 't_9987fe6e', 't_3bcc97d6', 't_99fc6d51']"
+ },
+ {
+  "case": "every card id in the list has a docs/tasks folder",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "all 29 quoted test titles / Rust fns exist in the cited files",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "guide states 1501 UI tests in 72 files and 306 engine tests",
+  "ok": true,
+  "detail": ""
+ }
+]
