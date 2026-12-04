@@ -36,3 +36,24 @@ R11 / P3-3 (triangle on every component connector, `in` points in and `out` poin
 ## Handoff notes
 - The handoff says the SVG offset of -2px puts the anchor on the "border centre line". In the browser the triangle centre lands on the outer edge of the box (the node element is 80 wide including border), which matches the PLAN anchor A. Not a defect. Only the wording is imprecise.
 - `all-layouts.json` has 12 layouts, not 8 (6 sides x switched). All 12 were checked.
+
+---
+
+# Round 1 re-check (head 77b352a, developer fix for the architect decision)
+
+Environment: headless Chromium via Playwright against `npx vite --port 15199`; script `tester/recheck.py`, raw numbers `tester/r1-results.json`, screenshots `tester/r1-*.png`. Calculate used `schema/examples/v2/results/ac5.result.json` as the controlled `/api/v1/calculate` response. Files were loaded with **Open file…** (confirm dialog accepted).
+
+| Case | Result |
+|---|---|
+| `.node-result` margin-top is 6px, `.junction-result` still 4px (diff inspected; `markers.test.tsx` regression test passes) | PASS |
+| ac5-layouts.json, Calculate, B1 bottom `in` marker, light, zoom ~1 | PASS: card top is 2.04 screen px below the marker polygon bottom; marker pixels identical before and after results |
+| Same, dark | PASS (same numbers; `r1-ac5-dark-after.png` shows the full triangle) |
+| Reflected fixture (y -> 34-y, top/bottom swapped, switched inverted for top-bottom/left/right, P1 route per decision), B1 bottom `out` marker, light | PASS: gap 2.04 px; pixels before = after |
+| Reflected fixture, dark | PASS |
+| all-layouts.json via Open file…, light and dark, zoom 0.5 / 1 / 2 | PASS: 12 components, 24 marker polygons at each zoom, no page errors; screenshots `r1-all-{light,dark}-z{0.5,1.0,2.0}.png` |
+
+Notes: measured zooms were 0.517, 1.007 and 1.905 (wheel zoom, so only approximately 0.5, 1, 2). The decision's reflection rule inverts `switched` for `left`, `right` and `top-bottom`; `left-right` must not be inverted (doing so makes P4's route fail validation: "route does not end at its connector"). TEST_HANDOFF step 6 does not say this; minor.
+
+Commands (in `ui/`): `npm ci && npm run lint && npm run typecheck && npm test && npm run build` gave lint and typecheck clean, `Test Files 66 passed`, `Tests 1402 passed (1402)`, build ok. Then `python3 docs/tasks/t_a89e881c/tester/recheck.py`.
+
+Uncovered criteria: none. CI: reported in the card handoff (exact-head runs).
