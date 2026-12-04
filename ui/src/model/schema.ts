@@ -52,9 +52,21 @@ interface ObjectBase {
   position: GridPoint
 }
 
+/** The six connector layouts (PLAN 24.2). Mirrors `CONNECTOR_SIDES` in `connectors.ts`. */
+export type ConnectorSides = 'left-right' | 'top-bottom' | 'top' | 'right' | 'bottom' | 'left'
+
+/** Optional connector layout. Absent means `left-right`, not switched. */
+export interface Connectors {
+  sides: ConnectorSides
+  /** Written only when true. */
+  switched?: boolean
+}
+
 interface ComponentBase extends ObjectBase {
   /** Optional colour. The engine ignores it. */
   color?: Color
+  /** Optional connector layout. Omitted for the default layout. */
+  connectors?: Connectors
 }
 
 export interface BoilerComponent extends ComponentBase {

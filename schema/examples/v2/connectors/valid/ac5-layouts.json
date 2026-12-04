@@ -1,0 +1,304 @@
+{
+  "version": 2,
+  "components": [
+    {
+      "id": "B1",
+      "type": "boiler",
+      "name": "Boiler 1",
+      "connectors": {
+        "sides": "top-bottom",
+        "switched": true
+      },
+      "position": {
+        "x": 10,
+        "y": 12
+      },
+      "parameters": {
+        "supply_temp_f": 180
+      }
+    },
+    {
+      "id": "C1",
+      "type": "coil",
+      "name": "Coil 1",
+      "connectors": {
+        "sides": "top"
+      },
+      "position": {
+        "x": 26,
+        "y": 9
+      },
+      "parameters": {
+        "load_btu_hr": 60000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C2",
+      "type": "coil",
+      "name": "Coil 2",
+      "connectors": {
+        "sides": "right",
+        "switched": true
+      },
+      "position": {
+        "x": 26,
+        "y": 15
+      },
+      "parameters": {
+        "load_btu_hr": 40000,
+        "dt_f": 15,
+        "mode": "heating"
+      }
+    },
+    {
+      "id": "C3",
+      "type": "coil",
+      "name": "Coil 3",
+      "connectors": {
+        "sides": "left-right",
+        "switched": true
+      },
+      "position": {
+        "x": 26,
+        "y": 21
+      },
+      "parameters": {
+        "load_btu_hr": 25000,
+        "dt_f": 10,
+        "mode": "heating"
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "J1",
+      "position": {
+        "x": 10,
+        "y": 6
+      }
+    },
+    {
+      "id": "J2",
+      "position": {
+        "x": 32,
+        "y": 24
+      }
+    }
+  ],
+  "pipes": [
+    {
+      "id": "P1",
+      "a": {
+        "id": "B1",
+        "port": "out"
+      },
+      "b": {
+        "id": "J1"
+      },
+      "route": [
+        {
+          "x": 10,
+          "y": 11
+        },
+        {
+          "x": 10,
+          "y": 6
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "a": {
+        "id": "J1"
+      },
+      "b": {
+        "id": "C1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 10,
+          "y": 6
+        },
+        {
+          "x": 25,
+          "y": 6
+        },
+        {
+          "x": 25,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "a": {
+        "id": "J1"
+      },
+      "b": {
+        "id": "C2",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 10,
+          "y": 6
+        },
+        {
+          "x": 34,
+          "y": 6
+        },
+        {
+          "x": 34,
+          "y": 16
+        },
+        {
+          "x": 28,
+          "y": 16
+        }
+      ]
+    },
+    {
+      "id": "P4",
+      "a": {
+        "id": "J1"
+      },
+      "b": {
+        "id": "C3",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 10,
+          "y": 6
+        },
+        {
+          "x": 34,
+          "y": 6
+        },
+        {
+          "x": 34,
+          "y": 21
+        },
+        {
+          "x": 28,
+          "y": 21
+        }
+      ]
+    },
+    {
+      "id": "P5",
+      "a": {
+        "id": "C1",
+        "port": "out"
+      },
+      "b": {
+        "id": "J2"
+      },
+      "route": [
+        {
+          "x": 27,
+          "y": 8
+        },
+        {
+          "x": 27,
+          "y": 7
+        },
+        {
+          "x": 32,
+          "y": 7
+        },
+        {
+          "x": 32,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "id": "P6",
+      "a": {
+        "id": "C2",
+        "port": "out"
+      },
+      "b": {
+        "id": "J2"
+      },
+      "route": [
+        {
+          "x": 28,
+          "y": 14
+        },
+        {
+          "x": 30,
+          "y": 14
+        },
+        {
+          "x": 30,
+          "y": 24
+        },
+        {
+          "x": 32,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "id": "P7",
+      "a": {
+        "id": "C3",
+        "port": "out"
+      },
+      "b": {
+        "id": "J2"
+      },
+      "route": [
+        {
+          "x": 24,
+          "y": 21
+        },
+        {
+          "x": 22,
+          "y": 21
+        },
+        {
+          "x": 22,
+          "y": 26
+        },
+        {
+          "x": 32,
+          "y": 26
+        },
+        {
+          "x": 32,
+          "y": 24
+        }
+      ]
+    },
+    {
+      "id": "P8",
+      "a": {
+        "id": "J2"
+      },
+      "b": {
+        "id": "B1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 32,
+          "y": 24
+        },
+        {
+          "x": 10,
+          "y": 24
+        },
+        {
+          "x": 10,
+          "y": 13
+        }
+      ]
+    }
+  ]
+}

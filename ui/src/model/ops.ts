@@ -5,7 +5,8 @@
  * `next === doc` as "no history entry".
  *
  * Key order is fixed (PLAN 16.15) so save → open gives the same JSON string:
- *   component `id, type, name, color, position, parameters`
+ *   component `id, type, name, color, connectors, position, parameters`
+ *             (`connectors` is `sides, switched`; omitted for the default layout)
  *   junction  `id, name, position`
  *   pipe      `id, name, color, a, b, route`
  * Optional keys are omitted, never set to undefined or null.
@@ -18,6 +19,7 @@ import type {
   Color,
   Component,
   ComponentType,
+  Connectors,
   GridPoint,
   Junction,
   Pipe,
@@ -51,12 +53,19 @@ export function makeComponent(src: {
   type: ComponentType
   name?: string
   color?: Color
+  connectors?: Connectors
   position: GridPoint
   parameters: SourceParameters | CoilParameters
 }): Component {
   const out: Record<string, unknown> = { id: src.id, type: src.type }
   if (src.name !== undefined) out.name = src.name
   if (src.color !== undefined) out.color = src.color
+  if (src.connectors !== undefined) {
+    // Key order inside: sides, switched.
+    const k: Record<string, unknown> = { sides: src.connectors.sides }
+    if (src.connectors.switched !== undefined) k.switched = src.connectors.switched
+    out.connectors = k
+  }
   out.position = gridPoint(src.position)
   out.parameters = { ...src.parameters }
   return out as unknown as Component
