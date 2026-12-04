@@ -34,3 +34,26 @@
 
 ## CI
 See the PR checks; the verdict is recorded on the card.
+
+---
+
+# Round 1 re-test (PR #46, developer head ef77ddf)
+
+## Commands (in ui/)
+- `npm run lint`, `npm run typecheck`, `npm run build`: clean. `npm test`: 67 files, 1413 passed.
+- `npx vitest run src/store.loadDocument.tester.test.tsx`: 3 passed (new tester file).
+- Browser: `npm run dev -- --port 5199` (port was taken, Vite used 5200), then `BASE=http://localhost:5200/ node docs/tasks/t_c89ac259/tester/browser-check.mjs` in headless Chromium: 30/30 pass.
+
+## Cases
+| Case | Result |
+|---|---|
+| B4b Ctrl-press drag of a segment, Esc with Ctrl still held, release: doc unchanged, no notice, no undo step | PASS |
+| B4b mutation check: with keyboard.ts from 26ed546 put back temporarily, B4b FAILS (29/30). The test detects the old bug. Reverted afterwards. | PASS |
+| B4c select P2:1, reopen same ac5-bent.json via the file input: P2:1 stays selected, doc unchanged | PASS |
+| L1 loadDocument of an identical doc keeps P2:1 and P5:1 | PASS |
+| L2 loadDocument without P5 drops only the P5 ref | PASS |
+| L3 loadDocument with a changed P2 route drops the ref; resetDocument still clears | PASS |
+| B1-B9 (earlier P3-1/P3-2 browser checks) re-run on the new head | PASS (all) |
+| U1-U12 and T1-T3, plus developer's new Esc-with-ctrl/meta tests | PASS (in full suite) |
+
+Uncovered criteria: none. Handoff: B4b and B4c steps are accurate and could be followed.
