@@ -8,12 +8,12 @@ Phase 3 lets boilers, chillers and coils carry a `connectors` layout (which side
 cd /Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_3e7bb595
 cargo test --workspace
 ```
-Expect everything green (305 tests, 7 of them new in `engine/tests/connectors.rs`).
+Expect everything green (306 tests, 8 of them new in `engine/tests/connectors.rs`).
 
 ## Manual checks
-1. `cargo test -p fluid-engine --test connectors` -> 7 passed.
+1. `cargo test -p fluid-engine --test connectors` -> 8 passed.
 2. `cargo run -p fluid-api`, then POST `schema/examples/v2/connectors/valid/ac5-layouts.json` and `schema/examples/v2/valid/ac5-parallel-coils.json` to `/api/v1/calculate`: the two results are identical.
-3. POST `connectors/invalid/bad-sides.json`: a `schema_violation` naming `components[1]` and `diagonal`.
+3. POST `connectors/invalid/bad-sides.json`: a `schema_violation` naming `components[1]`, `connectors.sides` and `diagonal`.
 4. POST `connectors/valid/all-layouts.json`: 24 `pipe_open_end` errors, nothing else.
 
 ## Files worth reading, in order
@@ -21,6 +21,6 @@ Expect everything green (305 tests, 7 of them new in `engine/tests/connectors.rs
 2. `engine/tests/connectors.rs`: the seven tests for the acceptance criteria.
 
 ## Known limits
-- For errors inside a component's `connectors`, the reported JSON path stops at `components[N]` (existing behaviour of the tagged component type); the message names the cause.
+- Errors inside a component's `connectors` name the full field path (for example `components[1]` and `connectors.sides`) plus the cause.
 - Nothing reads the field; geometry rules (spots, anchors) are enforced only by the UI.
 - The Windows CI job was not run locally.

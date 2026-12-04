@@ -79,7 +79,7 @@ pub struct Connectors {
 }
 
 /// The six allowed `sides` values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ConnectorSides {
     /// In on the left, out on the right (the default).
@@ -120,7 +120,7 @@ pub struct SourceComponent {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "de_present"
+        deserialize_with = "de_connectors"
     )]
     pub connectors: Option<Connectors>,
     /// Centre of the component box in grid units. Ignored by the engine.
@@ -161,7 +161,7 @@ pub struct CoilComponent {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "de_present"
+        deserialize_with = "de_connectors"
     )]
     pub connectors: Option<Connectors>,
     /// Centre of the component box in grid units. Ignored by the engine.
@@ -363,6 +363,27 @@ where
     T::deserialize(d).map(Some)
 }
 
+/// The optional `connectors` field of a component. The internally tagged
+/// `Component` buffers its content, so the outer path tracker cannot see inside
+/// it; decode here with its own tracker and prefix the message with the field
+/// path (`connectors.sides`, ...). Omitted is `None`; `null` is an error.
+fn de_connectors<'de, D>(d: D) -> Result<Option<Connectors>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    serde_path_to_error::deserialize::<_, Connectors>(d)
+        .map(Some)
+        .map_err(|e| {
+            let inner = e.path().to_string();
+            let prefix = if inner == "." {
+                "`connectors`".to_string()
+            } else {
+                format!("`connectors.{inner}`")
+            };
+            de::Error::custom(format!("{prefix}: {}", e.inner()))
+        })
+}
+
 /// `version` and grid coordinates: any JSON number with an integral value that fits in `i64`
 /// (`1.0` is `1`). Fractions, strings and out-of-range values are errors.
 pub(crate) fn de_integral<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
@@ -431,6 +452,18 @@ macro_rules! string_enum_deserialize {
     };
 }
 
+string_enum_deserialize!(
+    ConnectorSides,
+    "a connector sides string (\"left-right\", \"top-bottom\", \"top\", \"right\", \"bottom\" or \"left\")",
+    [
+        ("left-right", LeftRight),
+        ("top-bottom", TopBottom),
+        ("top", Top),
+        ("right", Right),
+        ("bottom", Bottom),
+        ("left", Left)
+    ]
+);
 string_enum_deserialize!(
     Port,
     "a port name string (\"in\" or \"out\")",

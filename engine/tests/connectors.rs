@@ -82,12 +82,12 @@ fn valid_and_geometry_invalid_fixtures_pass_schema_and_parse() {
 fn invalid_fixtures_fail_schema_and_give_schema_violation_with_path() {
     let schema = v2_schema();
     for (name, path_part, cause) in [
-        ("bad-sides.json", "components[1]", "diagonal"),
-        ("null-connectors.json", "components[1]", "null"),
-        ("unknown-connectors-field.json", "components[1]", "`flip`"),
+        ("bad-sides.json", "connectors.sides", "diagonal"),
+        ("null-connectors.json", "`connectors`", "null"),
+        ("unknown-connectors-field.json", "connectors.flip", "`flip`"),
         (
             "switched-string.json",
-            "components[1]",
+            "connectors.switched",
             "expected a boolean",
         ),
         (
@@ -116,6 +116,13 @@ fn invalid_fixtures_fail_schema_and_give_schema_violation_with_path() {
             "{name}: message should say {cause:?}: {}",
             issue.message
         );
+        if !name.contains("junction") && !name.contains("pipe") {
+            assert!(
+                issue.message.contains("components[1]"),
+                "{name}: message should name components[1]: {}",
+                issue.message
+            );
+        }
         let r = calculate_json(&text);
         assert_eq!(r.errors.len(), 1, "{name}");
         assert_eq!(r.errors[0].code, IssueCode::SchemaViolation, "{name}");
@@ -192,4 +199,41 @@ fn all_layouts_gives_exactly_24_open_end_errors_and_nothing_else() {
         r.errors
     );
     assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+}
+
+/// AC5 drawing with C1's `connectors` replaced.
+fn ac5_with_c1_connectors(connectors: Value) -> String {
+    let mut doc: Value =
+        serde_json::from_str(&fixture("v2/valid", "ac5-parallel-coils.json")).unwrap();
+    let c1 = doc["components"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|c| c["id"] == "C1")
+        .expect("C1");
+    c1["connectors"] = connectors;
+    serde_json::to_string(&doc).unwrap()
+}
+
+#[test]
+fn sides_object_form_is_rejected_and_string_form_is_accepted() {
+    let schema = v2_schema();
+    let bad = ac5_with_c1_connectors(json!({"sides": {"top": null}}));
+    let value: Value = serde_json::from_str(&bad).unwrap();
+    assert!(
+        !schema.is_valid(&value),
+        "schema must reject the object form"
+    );
+    let issue = parse_system(&bad).expect_err("object-valued sides");
+    assert_eq!(issue.code, IssueCode::SchemaViolation);
+    assert!(
+        issue.message.contains("connectors.sides"),
+        "{}",
+        issue.message
+    );
+
+    let good = ac5_with_c1_connectors(json!({"sides": "top"}));
+    let value: Value = serde_json::from_str(&good).unwrap();
+    assert!(schema.is_valid(&value));
+    parse_system(&good).unwrap_or_else(|e| panic!("{}", e.message));
 }
