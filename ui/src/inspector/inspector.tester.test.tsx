@@ -23,7 +23,7 @@ describe('Inspector (tester): multi-select colours and drafts', () => {
     const user = userEvent.setup()
     act(() => st().setSelection([a, b]))
     render(<Inspector />)
-    expect(screen.getByTestId('inspector-multi')).toHaveTextContent('2 objects selected')
+    expect(screen.getByTestId('inspector-multi')).toHaveTextContent('2 coils selected')
     for (const sw of SWATCHES) {
       await user.click(screen.getByRole('button', { name: sw.name }))
       expect(st().doc.components.map((c) => c.color)).toEqual([sw.value, sw.value])
