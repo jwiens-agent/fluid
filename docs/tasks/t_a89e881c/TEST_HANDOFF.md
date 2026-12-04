@@ -25,11 +25,13 @@ Existing `results.test.tsx` "node markup keeps its two port dots" must still pas
 
 ## Real-browser checks (tester; headless Chromium)
 Run `npm run dev` in `ui/`, or `npm run build && npm run preview`.
-1. Open fixture `all-layouts.json` (Open file; find it with `git ls-files | grep all-layouts`; if absent, build a doc with the 12 layouts via the JSON view). Screenshot in light and dark theme at zoom 0.5, 1, 2. Expect triangles centred on grid-point spots on the border, `in` pointing into the box, `out` pointing out, visible against fill and border.
+1. Open fixture `schema/examples/v2/connectors/valid/all-layouts.json` with **Open file…** (not seeded storage; the JSON tab is read-only). Screenshot in light and dark theme at zoom 0.5, 1, 2, keeping each target inside the canvas before cropping (no single-colour crops). Expect triangles centred on grid-point spots on the border, `in` pointing into the box, `out` pointing out, visible against fill and border.
 2. Same with components coloured with at least 3 swatches: triangle takes the component colour (default: outline colour); a 1 px canvas-colour edge separates it from pipes.
 3. With a pipe attached to a port: marker still visible over the pipe end.
 4. Palette -> Boiler, move pointer over canvas: ghost shows two default-layout markers (in left pointing right, out right pointing right). Junction ghost has none.
-5. Click on a marker still selects the component (SVG is `pointer-events: none`).
+5. Click on the in-box part of a marker on an unattached connector still selects the component (SVG is `pointer-events: none`; an attached pipe may take the click).
+6. Result card vs bottom marker (regression for the 6 px `.node-result` margin): **Open file…** `schema/examples/v2/connectors/valid/ac5-layouts.json`, click **Calculate** with `schema/examples/v2/results/ac5.result.json` as the controlled HTTP response. The bottom `in` marker on B1 must be fully visible, light and dark, zoom 1. Repeat for a bottom `out` marker using a reflected fixture (`y -> 34 - y` for positions and route points; swap `top`/`bottom` and invert `switched` for `top-bottom`, `left`, `right`; route P1 `(10,23) -> (7,23) -> (7,28) -> (10,28)`). Record the marker point pixel before and after results; they must match.
+7. Report the exact-head `ci` and `portability (windows)` runs in the handoff (macOS is ignored), not in TEST_REPORT.
 Store scripts and screenshots under `docs/tasks/t_a89e881c/tester/`.
 
 ## Edge cases

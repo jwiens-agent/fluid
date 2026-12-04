@@ -1,6 +1,8 @@
 // P3-T5: connector markers (PLAN 26). Geometry for every layout, in the
 // rendered node and on the placement ghost, and the colour variable.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CONNECTOR_SIDES, spotOffset, type Side } from '../../model/connectors'
 import type { Component, ConnectorSides } from '../../model/schema'
@@ -85,9 +87,21 @@ describe('markers on a rendered component', () => {
     }
   })
 
-  it('the SVG does not take pointer input and may overflow the box', () => {
+  it('the SVG carries the connector-markers hook class (pointer-events and overflow are CSS)', () => {
     const { container } = render(<ConnectorMarkers />)
     expect(container.querySelector('svg.connector-markers')).not.toBeNull()
+  })
+
+  it('result card clears the bottom marker: .node-result margin-top is at least 6px', () => {
+    // Marker tip reaches y=44.5 (box bottom 40 + 4 + 0.5 stroke); card starts at 40 + margin.
+    const css = readFileSync(resolve(__dirname, '../canvas.css'), 'utf8')
+    const rule = css.match(/\.node-result\s*\{([^}]*)\}/)
+    expect(rule).not.toBeNull()
+    const m = rule![1].match(/margin-top:\s*(\d+(?:\.\d+)?)px/)
+    expect(m).not.toBeNull()
+    expect(40 + Number(m![1])).toBeGreaterThan(44.5)
+    expect(Number(m![1])).toBe(6)
+    expect(css).toMatch(/\.junction-result\s*\{\s*margin-top:\s*4px;/)
   })
 
   it('fill uses the component colour variable with the outline fallback; stroke is the canvas background', async () => {

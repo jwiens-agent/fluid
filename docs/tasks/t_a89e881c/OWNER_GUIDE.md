@@ -14,8 +14,9 @@ Open the printed URL.
 2. Click to place; the real node shows the same triangles.
 3. Toggle dark theme: triangles stay visible.
 4. Set a colour on the component (Inspector): triangles take that colour.
-5. To see other layouts, edit the JSON view and add `"connectors": {"sides": "top-bottom"}` (or `top`, `bottom`, `left`, `right`, plus `"switched": true`) to a component: markers move and flip. (The Inspector controls come in a later task.)
-6. Click on a triangle: it selects the component as before.
+5. To see the other layouts, use **Open file…** and choose `schema/examples/v2/connectors/valid/all-layouts.json` (all 12 layouts, each with pipes attached). To try one layout on your own drawing, save it, add `"connectors": {"sides": "top-bottom"}` (or `top`, `bottom`, `left`, `right`, optionally with `"switched": true`) to a component in a text editor, then reopen the file. (The Inspector controls come in a later task.)
+6. Click the part of a triangle that lies inside the box, on a connector with no pipe attached: it selects the component as before. Where a pipe is attached, the pipe can take the click, as in Phase 2.
+7. After Calculate, the result card sits 6 px below the box, so it no longer covers a bottom-edge triangle.
 
 ## Files to read, in order
 1. `ui/src/canvas/nodes/ConnectorMarkers.tsx` (new): triangle geometry and the SVG.
