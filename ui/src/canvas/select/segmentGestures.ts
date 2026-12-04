@@ -1,40 +1,45 @@
 /**
- * Pipe segment selection and dragging (`gesture: segment`, PLAN 16.3, 16.5).
+ * Pipe segment selection and dragging (PLAN 16.3, 25.2, P3-T6).
  *
- *  - pointerdown on a segment hit path: a plain press selects only that pipe
- *    and highlights that segment (`select(pipeId, segment)`) and starts a
- *    possible drag. Ctrl/Cmd adds the pipe, Shift removes it (selection only,
- *    no drag).
- *  - pointermove: the perpendicular offset (grid units, rounded) goes to
- *    `gesture: {kind: 'segment'}`; the canvas renders `dragSegment` from the
- *    original document, so the preview is never incremental. An offset the
- *    model refuses (R-VALID) previews as the unchanged route.
- *  - pointerup: one `dragSegment` call, so one undo step. An offset of 0 is a
- *    plain click. A refused offset changes nothing and shows a notice.
+ *  - pointerdown on a segment hit path:
+ *      plain    → `selectSegment(ref)` (selection = [], segments = [ref]) and a
+ *                 possible drag;
+ *      Ctrl/Cmd → `addSegment(ref)` and a possible drag of the whole selection;
+ *      Shift    → `removeSegment(ref)` (also drops the pipe from `selection`),
+ *                 no drag.
+ *  - pointermove: once the pointer has moved 4 px (or a whole grid step), the
+ *    rounded delta from the press goes to `gesture: {kind: 'move', delta}`.
+ *    The canvas previews `moveSelected` from the original document, so the
+ *    preview is never incremental. The `segment` gesture kind no longer
+ *    exists: a segment drag is a move of a selection that holds that segment.
+ *  - pointerup: one `moveSelection(delta)`, so one undo step. The store
+ *    remaps `segments`; a refused move (R-VALID) shows the notice once and
+ *    leaves the document unchanged. A press without a drag is a plain click.
  *
- * Delete removes the whole pipe through `deleteSelection` (the pipe is the
- * selection). Nothing here ever writes `a`/`b`, so a drag never connects.
+ * A gesture cleared by Esc or undo is cancelled: nothing is committed and no
+ * notice is shown. Delete removes the whole pipe through `deleteSelection`
+ * (`selectedObjectIds`). Nothing here ever writes `a`/`b`, so a drag never
+ * connects.
+ *
+ * Interim gap (closed by P3-T7): a plain press on an already selected
+ * segment narrows the selection to it at press time.
  */
 import type { GridPoint } from '../../model/schema'
 import { type SegmentRef } from '../../model/routing'
-import { clickSelection } from '../../model/selection'
 import { useFluidStore } from '../../store'
 import type { CanvasPointer, Hit, PointerHandlers } from '../gestureTypes'
 
-export const NOTICE_SEGMENT_REFUSED = 'That move would leave the drawing area.'
+/** A press that moved less than this many px (and less than half a grid step) is a click (PLAN 16.3). */
+const SLOP_PX = 4
 
 interface Drag {
-  ref: SegmentRef
-  horizontal: boolean
-  /** Unrounded grid position of the press. */
+  /** Unrounded grid position of the press, and its client position. */
   start: { x: number; y: number }
-  /** Constant coordinate of the pressed segment and its extent along the other axis. */
-  coord: number
-  lo: number
-  hi: number
+  clientX: number
+  clientY: number
   /** The document at press; a different one means an undo/redo/load replaced it. */
   doc: unknown
-  /** True once this drag has published a `segment` gesture. */
+  /** True once this drag has published a `move` gesture. */
   published: boolean
 }
 
@@ -73,10 +78,9 @@ export function movedSegmentIndex(
   return -1
 }
 
-/** The offset the pointer implies: perpendicular to the segment, rounded to the grid. */
-function offsetOf(d: Drag, p: CanvasPointer): number {
-  const raw = d.horizontal ? p.exact.y - d.start.y : p.exact.x - d.start.x
-  return Math.round(raw) + 0
+/** The grid delta the pointer implies from the press point, rounded (-0 becomes 0). */
+function deltaOf(d: Drag, p: CanvasPointer): GridPoint {
+  return { x: Math.round(p.exact.x - d.start.x) + 0, y: Math.round(p.exact.y - d.start.y) + 0 }
 }
 
 export const segmentGestures: PointerHandlers = {
@@ -85,26 +89,13 @@ export const segmentGestures: PointerHandlers = {
     if (hit.kind !== 'segment') return false
     const s = useFluidStore.getState()
     const ref: SegmentRef = { pipeId: hit.pipeId, index: hit.index }
-    if (p.ctrlKey || p.metaKey || p.shiftKey) {
-      s.setSelection(clickSelection(s.selection, hit.pipeId, p))
+    if (p.shiftKey) {
+      s.removeSegment(ref)
       return true
     }
-    const pipe = s.doc.pipes.find((q) => q.id === hit.pipeId)
-    const a = pipe?.route[hit.index]
-    const b = pipe?.route[hit.index + 1]
-    s.select(hit.pipeId, ref)
-    if (!pipe || !a || !b) return true
-    const horizontal = a.y === b.y
-    drag = {
-      ref,
-      horizontal,
-      start: p.exact,
-      coord: horizontal ? a.y : a.x,
-      lo: horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y),
-      hi: horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y),
-      doc: s.doc,
-      published: false,
-    }
+    if (p.ctrlKey || p.metaKey) s.addSegment(ref)
+    else s.selectSegment(ref)
+    drag = { start: p.exact, clientX: p.clientX, clientY: p.clientY, doc: s.doc, published: false }
     return true
   },
 
@@ -115,37 +106,29 @@ export const segmentGestures: PointerHandlers = {
       drag = null // Esc or an undo ended the gesture: never publish again
       return
     }
-    const offset = offsetOf(drag, p)
-    const g = s.gesture
-    if (offset === 0) {
-      if (g !== null) s.setGesture(null)
-      drag.published = false
-      return
+    const delta = deltaOf(drag, p)
+    if (!drag.published) {
+      const moved = Math.hypot(p.clientX - drag.clientX, p.clientY - drag.clientY)
+      if (moved < SLOP_PX && delta.x === 0 && delta.y === 0) return
     }
-    if (g && g.kind === 'segment' && g.offset === offset) return
-    s.setGesture({ kind: 'segment', ref: drag.ref, offset })
+    const g = s.gesture
+    if (!(g && g.kind === 'move' && g.delta.x === delta.x && g.delta.y === delta.y)) {
+      s.setGesture({ kind: 'move', delta })
+    }
     drag.published = true
   },
 
   pointerUp(p: CanvasPointer): void {
+    // A release far from the press with no move event in between still counts as a drag.
+    if (drag && !drag.published) segmentGestures.pointerMove(p)
     const d = drag
     drag = null
     if (!d) return
     const s = useFluidStore.getState()
     if (isCancelled(d, s)) return // cancelled: commit nothing, no notice
-    const offset = offsetOf(d, p)
+    if (!d.published) return // a click: the selection was set at press
+    const delta = deltaOf(d, p)
     s.setGesture(null)
-    if (offset === 0) return
-    const before = s.doc
-    s.dragSegment(d.ref, offset)
-    const after = useFluidStore.getState()
-    if (after.doc === before) {
-      s.showNotice(NOTICE_SEGMENT_REFUSED)
-      return
-    }
-    const pipe = after.doc.pipes.find((q) => q.id === d.ref.pipeId)
-    if (!pipe) return
-    const idx = movedSegmentIndex(pipe.route, d.horizontal, d.coord + offset, d.lo, d.hi)
-    after.select(d.ref.pipeId, idx >= 0 ? { pipeId: d.ref.pipeId, index: idx } : undefined)
+    s.moveSelection(delta)
   },
 }

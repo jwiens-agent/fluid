@@ -16,7 +16,6 @@
  *  - `window` keydown goes to `keyboard.handleKeyDown`, except while the
  *    focus is in an editable element.
  */
-import { clickSelection } from '../model/selection'
 import type { GridPoint } from '../model/schema'
 import { useFluidStore } from '../store'
 import type { CanvasPointer, Hit, KeyHandler, PointerHandlers } from './gestureTypes'
@@ -61,12 +60,17 @@ function handlersFor(hit: Hit): PointerHandlers {
 /** Default select-tool behaviour, used while the handler modules are stubs. */
 function defaultClick(hit: Hit, p: CanvasPointer): void {
   const s = useFluidStore.getState()
+  const add = p.ctrlKey || p.metaKey
   if (hit.kind === 'node') {
-    s.setSelection(clickSelection(s.selection, hit.id, p))
+    // Ctrl/Cmd and Shift leave selected segments alone (25.2); a plain click selects only the node.
+    if (p.shiftKey) s.selectRemove(hit.id)
+    else if (add) s.selectAdd([hit.id])
+    else s.select(hit.id)
   } else if (hit.kind === 'segment') {
-    const plain = !p.ctrlKey && !p.metaKey && !p.shiftKey
-    if (plain) s.select(hit.pipeId, { pipeId: hit.pipeId, index: hit.index })
-    else s.setSelection(clickSelection(s.selection, hit.pipeId, p))
+    const ref = { pipeId: hit.pipeId, index: hit.index }
+    if (p.shiftKey) s.removeSegment(ref)
+    else if (add) s.addSegment(ref)
+    else s.selectSegment(ref)
   } else {
     s.setSelection([])
   }

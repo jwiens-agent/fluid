@@ -6,12 +6,12 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { parseDrawing } from '../../model/checkDrawing'
 import type { GridPoint, SystemDescription } from '../../model/schema'
-import { EMPTY_DOC, useFluidStore } from '../../store'
+import { EMPTY_DOC, NOTICE_MOVE_REFUSED, selectedObjectIds, selectShownSegments, useFluidStore } from '../../store'
 import { Canvas } from '../Canvas'
 import type { CanvasPointer } from '../gestureTypes'
 import { handleKeyDown } from '../keyboard'
-import { activeSegmentIndex } from '../PipeLayer'
-import { movedSegmentIndex, NOTICE_SEGMENT_REFUSED, segmentGestures } from './segmentGestures'
+import { activeSegmentIndexes } from '../PipeLayer'
+import { movedSegmentIndex, segmentGestures } from './segmentGestures'
 
 const root = `${process.cwd()}/../schema/examples`
 const load = (name: string): SystemDescription => {
@@ -62,37 +62,55 @@ beforeEach(() => {
 })
 
 describe('selecting a segment', () => {
-  it('every straight segment of the bent pipe can be selected: the pipe is selected and the segment active', () => {
+  it('every straight segment of the bent pipe can be selected: the segment is selected, the pipe shows as an object', () => {
     const n = route('P1').length - 1
     expect(n).toBeGreaterThanOrEqual(4)
     for (let i = 0; i < n; i++) {
       expect(segmentGestures.pointerDown(seg('P1', i), ptr(0, 0))).toBe(true)
       segmentGestures.pointerUp(ptr(0, 0))
-      expect(st().selection).toEqual(['P1'])
-      expect(st().activeSegment).toEqual({ pipeId: 'P1', index: i })
+      expect(st().selection).toEqual([])
+      expect(st().segments).toEqual([{ pipeId: 'P1', index: i }])
+      expect(selectedObjectIds(st())).toEqual(['P1'])
     }
     expect(st().history.past).toHaveLength(0)
   })
 
-  it('a plain press replaces a larger selection; Ctrl/Cmd adds the pipe; Shift removes it', () => {
+  it('a plain press replaces a larger selection; Ctrl/Cmd adds the segment; Shift removes it and its pipe', () => {
     st().setSelection(['C1', 'C2'])
     segmentGestures.pointerDown(seg('P1', 1), ptr(0, 0))
     segmentGestures.pointerUp(ptr(0, 0))
-    expect(st().selection).toEqual(['P1'])
+    expect(st().selection).toEqual([])
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 1 }])
     segmentGestures.pointerDown(seg('P2', 0), ptr(0, 0, { ctrlKey: true }))
-    expect(st().selection).toEqual(['P1', 'P2'])
-    segmentGestures.pointerDown(seg('P1', 0), ptr(0, 0, { shiftKey: true }))
-    expect(st().selection).toEqual(['P2'])
+    segmentGestures.pointerUp(ptr(0, 0))
+    expect(st().segments).toEqual([
+      { pipeId: 'P1', index: 1 },
+      { pipeId: 'P2', index: 0 },
+    ])
+    st().setSelection(['P1'], st().segments)
+    segmentGestures.pointerDown(seg('P1', 1), ptr(0, 0, { shiftKey: true }))
+    expect(st().selection).toEqual([]) // its pipe left the whole-object selection too
+    expect(st().segments).toEqual([{ pipeId: 'P2', index: 0 }])
     segmentGestures.pointerDown(seg('P3', 0), ptr(0, 0, { metaKey: true }))
-    expect(st().selection).toEqual(['P2', 'P3'])
+    segmentGestures.pointerUp(ptr(0, 0))
+    expect(st().segments).toEqual([
+      { pipeId: 'P2', index: 0 },
+      { pipeId: 'P3', index: 0 },
+    ])
   })
 
-  it('a modifier press never starts a drag', () => {
-    segmentGestures.pointerDown(seg('P1', 1), ptr(10, 9, { ctrlKey: true }))
+  it('a Shift press never starts a drag; a Ctrl press drags the whole selection', () => {
+    segmentGestures.pointerDown(seg('P1', 1), ptr(10, 9, { shiftKey: true }))
     segmentGestures.pointerMove(ptr(12, 9))
     expect(st().gesture).toBeNull()
     segmentGestures.pointerUp(ptr(12, 9))
     expect(st().doc).toBe(BENT)
+    segmentGestures.pointerDown(seg('P1', 1), ptr(10, 9, { ctrlKey: true }))
+    segmentGestures.pointerMove(ptr(12, 9))
+    expect(st().gesture).toEqual({ kind: 'move', delta: pt(2, 0) })
+    segmentGestures.pointerUp(ptr(12, 9))
+    expect(st().history.past).toHaveLength(1)
+    expect(route('P1')[1]).toEqual(pt(12, 11))
   })
 
   it('pointerDown on a node or the pane is not taken', () => {
@@ -104,8 +122,8 @@ describe('selecting a segment', () => {
     drag('P1', 2, [11, 8], [11.3, 8.2])
     expect(st().history.past).toHaveLength(0)
     expect(st().doc).toBe(BENT)
-    expect(st().selection).toEqual(['P1'])
-    expect(st().activeSegment).toEqual({ pipeId: 'P1', index: 2 })
+    expect(st().selection).toEqual([])
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 2 }])
     expect(st().gesture).toBeNull()
   })
 })
@@ -117,7 +135,8 @@ describe('dragging a segment', () => {
     expect(route('P1')).toEqual([pt(9, 11), pt(12, 11), pt(12, 8), pt(13, 8), pt(13, 10)])
     orthogonal(route('P1'))
     expect(st().history.past).toHaveLength(1)
-    expect(st().selection).toEqual(['P1'])
+    expect(st().selection).toEqual([])
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 1 }])
   })
 
   it('moves a horizontal segment up or down (perpendicular only)', () => {
@@ -228,10 +247,10 @@ describe('dragging a segment', () => {
 
   it('after the commit the highlight follows the moved segment (indexes shift with a jog)', () => {
     drag('P1', 0, [9.5, 11], [9.5, 13])
-    expect(st().activeSegment).toEqual({ pipeId: 'P1', index: 1 }) // (9,13)→(10,13)
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 1 }]) // (9,13)→(10,13)
     drag('P1', 1, [9.5, 13], [9.5, 11]) // back to y = 11: jog merges away
     expect(route('P1')).toEqual(BENT.pipes[0].route)
-    expect(st().activeSegment).toEqual({ pipeId: 'P1', index: 0 })
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 0 }])
   })
 
   it('Delete removes the whole pipe through deleteSelection', () => {
@@ -326,28 +345,37 @@ describe('cancelling a drag (Esc, undo): nothing is committed', () => {
   })
 })
 
-describe('live preview (gesture: segment)', () => {
-  it('moves publish gesture segment with the rounded offset; the stored doc is untouched until release', () => {
+describe('live preview (gesture: move)', () => {
+  it('moves publish gesture move with the rounded delta; the stored doc is untouched until release', () => {
     segmentGestures.pointerDown(seg('P1', 1), ptr(10, 9))
     segmentGestures.pointerMove(ptr(11.8, 9))
-    expect(st().gesture).toEqual({ kind: 'segment', ref: { pipeId: 'P1', index: 1 }, offset: 2 })
+    expect(st().gesture).toEqual({ kind: 'move', delta: pt(2, 0) })
     expect(st().doc).toBe(BENT)
     segmentGestures.pointerMove(ptr(10.1, 9))
-    expect(st().gesture).toBeNull()
+    expect(st().gesture).toEqual({ kind: 'move', delta: pt(0, 0) })
     segmentGestures.pointerUp(ptr(10.1, 9))
+    expect(st().gesture).toBeNull()
+    expect(st().history.past).toHaveLength(0)
   })
 
-  it('activeSegmentIndex tracks the dragged segment in the previewed route', () => {
-    const orig = BENT.pipes[0]
-    const jogged = { ...orig, route: [pt(9, 11), pt(9, 13), pt(10, 13), pt(10, 8), pt(13, 8), pt(13, 10)] }
-    const active = { pipeId: 'P1', index: 0 }
-    const g = { kind: 'segment' as const, ref: active, offset: 2 }
-    expect(activeSegmentIndex(jogged, orig, active, g)).toBe(1)
-    expect(activeSegmentIndex(orig, orig, active, null)).toBe(0)
-    expect(activeSegmentIndex(orig, orig, null, null)).toBeNull()
-    expect(activeSegmentIndex(orig, orig, { pipeId: 'P2', index: 0 }, null)).toBeNull()
-    // a refused offset previews the unchanged route
-    expect(activeSegmentIndex(orig, orig, active, g)).toBe(0)
+  it('selectShownSegments follows the dragged segment in the previewed route; indexes shift with a jog', () => {
+    st().selectSegment({ pipeId: 'P1', index: 0 })
+    st().setGesture({ kind: 'move', delta: pt(0, 2) })
+    expect(selectShownSegments(st())).toEqual([{ pipeId: 'P1', index: 1 }])
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 0 }]) // the stored refs are untouched
+    st().setGesture(null)
+    expect(selectShownSegments(st())).toBe(st().segments)
+  })
+
+  it('activeSegmentIndexes lists the selected segments of one pipe, ascending', () => {
+    const refs = [
+      { pipeId: 'P1', index: 3 },
+      { pipeId: 'P2', index: 0 },
+      { pipeId: 'P1', index: 1 },
+    ]
+    expect(activeSegmentIndexes('P1', refs)).toEqual([1, 3])
+    expect(activeSegmentIndexes('P2', refs)).toEqual([0])
+    expect(activeSegmentIndexes('P9', refs)).toEqual([])
   })
 
   it('movedSegmentIndex returns -1 when the segment vanished', () => {
@@ -380,8 +408,8 @@ describe('R-VALID: a drag past the range edge is refused', () => {
     expect(st().doc).toBe(doc)
     expect(st().history.past).toHaveLength(0)
     expect(st().gesture).toBeNull()
-    expect(st().notice).toBe(NOTICE_SEGMENT_REFUSED)
-    expect(st().selection).toEqual(['P1'])
+    expect(st().notice).toBe(NOTICE_MOVE_REFUSED)
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 0 }])
   })
 
   it('the edge in the negative direction is refused too', () => {
@@ -389,7 +417,7 @@ describe('R-VALID: a drag past the range edge is refused', () => {
     st().resetDocument(doc)
     drag('P1', 0, [-1_000_000, 2], [-1_000_003, 2])
     expect(st().doc).toBe(doc)
-    expect(st().notice).toBe(NOTICE_SEGMENT_REFUSED)
+    expect(st().notice).toBe(NOTICE_MOVE_REFUSED)
   })
 })
 
@@ -402,11 +430,11 @@ describe('through the Canvas dispatcher (real hit paths)', () => {
     await screen.findByTestId('pipe-layer')
     const el = hit('P1', 1)
     fireEvent.pointerDown(el, { button: 0, clientX: 200, clientY: 180 })
-    expect(st().selection).toEqual(['P1'])
-    expect(st().activeSegment).toEqual({ pipeId: 'P1', index: 1 })
+    expect(st().selection).toEqual([])
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 1 }])
     expect(screen.getByTestId('pipe-active-P1')).toBeTruthy()
     fireEvent.pointerMove(el, { clientX: 240, clientY: 180 })
-    expect(st().gesture).toEqual({ kind: 'segment', ref: { pipeId: 'P1', index: 1 }, offset: 2 })
+    expect(st().gesture).toEqual({ kind: 'move', delta: pt(2, 0) })
     expect(st().history.past).toHaveLength(0)
     fireEvent.pointerUp(el, { button: 0, clientX: 240, clientY: 180 })
     expect(st().gesture).toBeNull()
@@ -419,7 +447,7 @@ describe('through the Canvas dispatcher (real hit paths)', () => {
   it('the highlight renders on the active segment only, and not for an unselected pipe', async () => {
     render(<Canvas />)
     await screen.findByTestId('pipe-layer')
-    act(() => st().select('P1', { pipeId: 'P1', index: 2 }))
+    act(() => st().selectSegment({ pipeId: 'P1', index: 2 }))
     const active = await screen.findByTestId('pipe-active-P1')
     expect(active.getAttribute('d')).toBe('M200 160 L260 160')
     expect(document.querySelectorAll('[data-testid^="pipe-active-"]')).toHaveLength(1)

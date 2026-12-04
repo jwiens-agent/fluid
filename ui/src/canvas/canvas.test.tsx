@@ -253,20 +253,26 @@ describe('click selection through the dispatcher', () => {
     expect(st().result).toBe(AC5_RESULT)
   })
 
-  it('a pipe segment click selects the pipe and the segment; modifiers add and remove the pipe', async () => {
+  it('a pipe segment click selects the segment; Ctrl/Cmd adds one and Shift removes one', async () => {
     mount()
     await screen.findByTestId('pipe-layer')
     const hit = (pipe: string, i: number) =>
       document.querySelector(`.pipe-hit[data-pipe-id="${pipe}"][data-segment="${i}"]`) as Element
     expect(hit('P1', 0)).not.toBeNull()
     down(hit('P1', 1))
-    expect(st().selection).toEqual(['P1'])
-    expect(st().activeSegment).toEqual({ pipeId: 'P1', index: 1 })
+    expect(st().selection).toEqual([])
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 1 }])
+    down(hit('P1', 0), { ctrlKey: true })
+    expect(st().segments).toEqual([
+      { pipeId: 'P1', index: 1 },
+      { pipeId: 'P1', index: 0 },
+    ])
+    down(hit('P1', 1), { shiftKey: true })
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 0 }])
+    // Interim gap (P3-T7 closes it): Ctrl+click on a node still replaces the selection through selectGestures.
     down(screen.getByTestId('node-C1'), { ctrlKey: true })
-    expect(st().selection).toEqual(['P1', 'C1'])
-    down(hit('P1', 0), { shiftKey: true })
     expect(st().selection).toEqual(['C1'])
-    expect(st().activeSegment).toBeNull()
+    expect(st().segments).toEqual([])
   })
 
   it('every segment of every pipe has a hit path', async () => {

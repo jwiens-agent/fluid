@@ -7,9 +7,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { parseDrawing } from '../../model/checkDrawing'
 import type { SystemDescription } from '../../model/schema'
 import { Inspector } from '../../inspector/Inspector'
-import { EMPTY_DOC, useFluidStore } from '../../store'
+import { EMPTY_DOC, NOTICE_MOVE_REFUSED, useFluidStore } from '../../store'
 import { Canvas } from '../Canvas'
-import { NOTICE_SEGMENT_REFUSED } from './segmentGestures'
 
 const load = (name: string): SystemDescription => {
   const r = parseDrawing(
@@ -48,8 +47,8 @@ describe('tester: segment click and the Inspector', () => {
       expect(el).toBeTruthy()
       fireEvent.pointerDown(el, { button: 0, clientX: 100, clientY: 100 })
       fireEvent.pointerUp(el, { button: 0, clientX: 100, clientY: 100 })
-      expect(st().selection).toEqual(['P1'])
-      expect(st().activeSegment).toEqual({ pipeId: 'P1', index: i })
+      expect(st().selection).toEqual([])
+      expect(st().segments).toEqual([{ pipeId: 'P1', index: i }])
       expect(screen.getByTestId('pipe-active-P1')).toBeTruthy()
       expect(screen.getByTestId('inspector-id').textContent).toBe('P1')
       expect(screen.getByRole('heading', { name: 'pipe' })).toBeTruthy()
@@ -71,7 +70,7 @@ describe('tester: segment click and the Inspector', () => {
     fireEvent.pointerDown(hit('P2', 2), { button: 0, clientX: 0, clientY: 0 })
     fireEvent.pointerUp(hit('P2', 2), { button: 0, clientX: 0, clientY: 0 })
     expect(screen.getByTestId('inspector-id').textContent).toBe('P2')
-    expect(st().selection).toEqual(['P2'])
+    expect(st().segments).toEqual([{ pipeId: 'P2', index: 2 }])
   })
 })
 
@@ -111,7 +110,7 @@ describe('tester: R-VALID refusal through the DOM', () => {
     expect(st().doc).toBe(doc)
     expect(st().history.past).toHaveLength(0)
     expect(st().gesture).toBeNull()
-    expect((await screen.findByTestId('canvas-notice')).textContent).toBe(NOTICE_SEGMENT_REFUSED)
+    expect((await screen.findByTestId('canvas-notice')).textContent).toBe(NOTICE_MOVE_REFUSED)
     act(() => st().showNotice(null))
   })
 })

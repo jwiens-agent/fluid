@@ -7,8 +7,10 @@
  * the v1 result label at the midpoint of its longest segment.
  *
  * Each straight segment has a transparent hit path (P2-T13, the only part
- * that takes pointer events) and the active segment of a selected pipe gets
- * a thicker halo. P2-T14 adds the crossing breaks, open-end caps and arrowheads.
+ * that takes pointer events) and every selected segment (`segments`, PLAN
+ * 25.1; the previewed refs during a move) gets a thicker halo. A selected
+ * pipe (`selectedObjectIds`) gets the pipe halo. P2-T14 adds the crossing
+ * breaks, open-end caps and arrowheads.
  */
 import { memo, useMemo } from 'react'
 import { GRID } from '../model/defaults'
@@ -17,8 +19,7 @@ import type { SegmentRef } from '../model/routing'
 import type { GridPoint, Pipe, SystemDescription } from '../model/schema'
 import { pipeLabel } from '../results/format'
 import { OPEN_END_MESSAGE, issueClass, issuesFor, openEnds } from '../results/issues'
-import { selectShownDoc, useFluidStore, type Gesture } from '../store'
-import { movedSegmentIndex } from './select/segmentGestures'
+import { selectedObjectIds, selectShownDoc, selectShownSegments, useFluidStore } from '../store'
 
 const px = (p: GridPoint): string => `${p.x * GRID} ${p.y * GRID}`
 
@@ -152,8 +153,8 @@ export function arrowSpot(route: readonly GridPoint[], marks: Map<number, number
 interface PipeViewProps {
   pipe: Pipe
   selected: boolean
-  /** Index of the highlighted segment, or null. */
-  active: number | null
+  /** Indexes of the highlighted (selected) segments. */
+  active: number[]
   /** Crossing breaks in this pipe's vertical segments. */
   gaps?: Map<number, number[]>
   /** Crossings on each segment of this pipe, either role (keeps the arrow clear of them). */
@@ -193,23 +194,27 @@ const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }:
       horizontal: best.horizontal,
     }
   }, [result, spot])
-  const activeGaps = active !== null ? gaps?.get(active) : undefined
   return (
     <g data-pipe-id={pipe.id} data-testid={`pipe-${pipe.id}`}>
       {tooltip && <title>{tooltip}</title>}
       {outline && <path className={`pipe-issue ${outline}`} d={gapped} style={BUTT} />}
       {selected && <path className="pipe-halo-outer" d={gapped} style={BUTT} />}
       {selected && <path className="pipe-halo" d={gapped} style={BUTT} />}
-      {selected && active !== null && pipe.route[active + 1] && (
-        <path
-          className="pipe-halo-active"
-          data-testid={`pipe-active-${pipe.id}`}
-          d={strokePath(
-            [pipe.route[active], pipe.route[active + 1]],
-            activeGaps ? new Map([[0, activeGaps]]) : undefined,
-          )}
-          style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 10, strokeLinecap: 'butt' }}
-        />
+      {active.map(
+        (k) =>
+          pipe.route[k + 1] && (
+            <path
+              key={k}
+              className="pipe-halo-active"
+              data-testid={`pipe-active-${pipe.id}`}
+              data-active-segment={k}
+              d={strokePath(
+                [pipe.route[k], pipe.route[k + 1]],
+                gaps?.get(k) ? new Map([[0, gaps.get(k) as number[]]]) : undefined,
+              )}
+              style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 10, strokeLinecap: 'butt' }}
+            />
+          ),
       )}
       <path className="pipe-path" d={strokePath(pipe.route, gaps)} style={{ stroke }} data-color={pipe.color ?? ''} />
       {segments(pipe.route).map((s, _i, all) => {
@@ -261,41 +266,30 @@ const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }:
   )
 })
 
-/**
- * Index of the highlighted segment of `shown` (the route as drawn). While a
- * segment drag runs, the route may have a jog or merged runs, so the
- * highlight follows the dragged segment found in the previewed route.
- */
-export function activeSegmentIndex(
-  shown: Pipe,
-  original: Pipe | undefined,
-  active: SegmentRef | null,
-  gesture: Gesture | null,
-): number | null {
-  if (!active || active.pipeId !== shown.id) return null
-  if (gesture?.kind !== 'segment' || gesture.ref.pipeId !== shown.id) return active.index
-  const a = original?.route[gesture.ref.index]
-  const b = original?.route[gesture.ref.index + 1]
-  if (!a || !b) return null
-  const horizontal = a.y === b.y
-  const lo = horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y)
-  const hi = horizontal ? Math.max(a.x, b.x) : Math.max(a.y, b.y)
-  const moved = movedSegmentIndex(shown.route, horizontal, (horizontal ? a.y : a.x) + gesture.offset, lo, hi)
-  if (moved >= 0) return moved
-  // A refused offset previews the unchanged route.
-  const same = movedSegmentIndex(shown.route, horizontal, horizontal ? a.y : a.x, lo, hi)
-  return same >= 0 ? same : null
+/** Indexes of the selected segments of pipe `pipeId`, ascending (the refs as shown, 25.5). */
+export function activeSegmentIndexes(pipeId: string, segments: readonly SegmentRef[]): number[] {
+  return segments
+    .filter((r) => r.pipeId === pipeId)
+    .map((r) => r.index)
+    .sort((a, b) => a - b)
 }
+
+const NO_ACTIVE: number[] = []
 
 export function PipeLayer() {
   const doc: SystemDescription = useFluidStore(selectShownDoc)
-  const original = useFluidStore((s) => s.doc)
-  const selection = useFluidStore((s) => s.selection)
-  const activeSegment = useFluidStore((s) => s.activeSegment)
-  const gesture = useFluidStore((s) => s.gesture)
-  const selected = useMemo(() => new Set(selection), [selection])
+  const objects = useFluidStore(selectedObjectIds)
+  const segments = useFluidStore(selectShownSegments)
+  const selected = useMemo(() => new Set(objects), [objects])
   const gaps = useMemo(() => gapMap(doc), [doc])
   const marks = useMemo(() => markMap(doc), [doc])
+  const active = useMemo(() => {
+    const out = new Map<string, number[]>()
+    for (const r of segments) {
+      if (!out.has(r.pipeId)) out.set(r.pipeId, activeSegmentIndexes(r.pipeId, segments))
+    }
+    return out
+  }, [segments])
   return (
     <svg className="pipe-layer" data-testid="pipe-layer" width={1} height={1} overflow="visible">
       {doc.pipes.map((p) => (
@@ -305,7 +299,7 @@ export function PipeLayer() {
           selected={selected.has(p.id)}
           gaps={gaps.get(p.id)}
           marks={marks.get(p.id)}
-          active={activeSegmentIndex(p, original.pipes.find((q) => q.id === p.id), activeSegment, gesture)}
+          active={active.get(p.id) ?? NO_ACTIVE}
         />
       ))}
     </svg>
