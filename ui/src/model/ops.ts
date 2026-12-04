@@ -203,6 +203,40 @@ export function updateParameters(doc: SystemDescription, id: string, patch: Para
 }
 
 /**
+ * Apply one parameter patch to every listed component whose type has every
+ * key of the patch (PLAN 28). Others are untouched. Same document when
+ * nothing changes or when the result would not pass `parseDrawing`.
+ */
+export function updateParametersMany(
+  doc: SystemDescription,
+  ids: Iterable<string>,
+  patch: ParameterPatch,
+): SystemDescription {
+  const target = new Set(ids)
+  const entries = Object.entries(patch).filter(([, v]) => v !== undefined)
+  if (entries.length === 0) return doc
+  let changed = false
+  const components = doc.components.map((c) => {
+    if (!target.has(c.id)) return c
+    const params = c.parameters as unknown as Record<string, unknown>
+    if (!entries.every(([k]) => k in params)) return c
+    const next: Record<string, unknown> = { ...params }
+    let diff = false
+    for (const [k, v] of entries) {
+      if (params[k] === v) continue
+      next[k] = v
+      diff = true
+    }
+    if (!diff) return c
+    changed = true
+    return makeComponent({ ...c, parameters: next as unknown as Component['parameters'] })
+  })
+  if (!changed) return doc
+  const out = withDoc(doc, { components })
+  return reopens(out) ? out : doc
+}
+
+/**
  * Set or clear (empty string) the display name of a component, junction or
  * pipe. A name longer than 64 characters (code points) or any other result
  * that would not pass `parseDrawing` is refused (same document). Same
