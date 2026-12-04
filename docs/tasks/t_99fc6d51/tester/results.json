@@ -1,0 +1,222 @@
+[
+ {
+  "case": "1 title \"3 coils selected\"",
+  "ok": true,
+  "detail": "3 coils selected"
+ },
+ {
+  "case": "1 dT shows shared 20",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "1 Load empty with placeholder mixed",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "1 Mode shows heating",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "1 no Name/ID field",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "1 Connectors group + Delete + colour visible",
+  "ok": true,
+  "detail": "3 Coils Selected\nColour\nDefault\nLoad (BTU/hr)\nDesign dT (F)\nMode\nheating\ncooling\nConnectors\nSwitch in/out\nDelete"
+ },
+ {
+  "case": "2 dT draft 205",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "2 all three dT 205, loads kept",
+  "ok": true,
+  "detail": "[205, 205, 205]"
+ },
+ {
+  "case": "2 other fields unchanged (mode)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "2 one undo restores all dT to 20",
+  "ok": true,
+  "detail": "[20, 20, 20]"
+ },
+ {
+  "case": "2 field shows 20 after undo",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "3 all loads 750",
+  "ok": true,
+  "detail": "[750, 750, 750]"
+ },
+ {
+  "case": "3 dT unchanged",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "3 undo restores 1000/2000/3000 in one step",
+  "ok": true,
+  "detail": "[1000, 2000, 3000]"
+ },
+ {
+  "case": "3 field is mixed again",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "3 mode cooling on all",
+  "ok": true,
+  "detail": "['cooling', 'cooling', 'cooling']"
+ },
+ {
+  "case": "3 mode undo one step",
+  "ok": true,
+  "detail": "['heating', 'heating', 'heating']"
+ },
+ {
+  "case": "3 mode mixed shows disabled \"mixed\"",
+  "ok": true,
+  "detail": "mixed"
+ },
+ {
+  "case": "4 empty -> \"Enter a number.\" and Calculate disabled",
+  "ok": true,
+  "detail": "['Enter a number.']"
+ },
+ {
+  "case": "4 nothing committed on empty",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "4 0 -> \"Must be greater than 0.\" still disabled",
+  "ok": true,
+  "detail": "['Must be greater than 0.']"
+ },
+ {
+  "case": "4 abc refused, Calculate disabled",
+  "ok": true,
+  "detail": "['Enter a number.']"
+ },
+ {
+  "case": "4 25 valid: message gone, Calculate enabled, all 25",
+  "ok": true,
+  "detail": "[25, 25, 25]"
+ },
+ {
+  "case": "4 mixed field click/Space: no message, Calculate enabled, nothing committed",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "4 pending invalid disables Calculate",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "4 selection change re-enables Calculate",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "4 stored dT never 0",
+  "ok": true,
+  "detail": "[20, 20, 20]"
+ },
+ {
+  "case": "5 title 2 boilers selected",
+  "ok": true,
+  "detail": "2 boilers selected"
+ },
+ {
+  "case": "5 supply empty mixed",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "5 150 sets both",
+  "ok": true,
+  "detail": "[150, 150]"
+ },
+ {
+  "case": "5 300 refused with message",
+  "ok": true,
+  "detail": "['Must be between 32 and 250 F.']"
+ },
+ {
+  "case": "6 Switch in/out changes all three",
+  "ok": true,
+  "detail": "['{\"sides\": \"left-right\", \"switched\": true}', '{\"sides\": \"left-right\", \"switched\": true}', '{\"sides\": \"left-right\", \"switched\": true}']"
+ },
+ {
+  "case": "6 one undo restores all",
+  "ok": true,
+  "detail": "['null', 'null', 'null']"
+ },
+ {
+  "case": "6 Same side + Top applies to all",
+  "ok": true,
+  "detail": "['{\"sides\": \"top\"}', '{\"sides\": \"top\"}', '{\"sides\": \"top\"}']"
+ },
+ {
+  "case": "7 boiler+coil: \"2 objects selected\"",
+  "ok": true,
+  "detail": "2 objects selected"
+ },
+ {
+  "case": "7 no fields / no connectors group, has Delete + colour",
+  "ok": true,
+  "detail": "2 Objects Selected\nColour\nDefault\nDelete"
+ },
+ {
+  "case": "8 2 coils + junction: count view only",
+  "ok": true,
+  "detail": "3 objects selected | '3 Objects Selected\\nColour\\nDefault\\nDelete'"
+ },
+ {
+  "case": "8 2 coils + pipe: count view only",
+  "ok": true,
+  "detail": "3 objects selected | '3 Objects Selected\\nColour\\nDefault\\nDelete'"
+ },
+ {
+  "case": "8 coil + junction: count view only",
+  "ok": true,
+  "detail": "2 objects selected | '2 Objects Selected\\nColour\\nDefault\\nDelete'"
+ },
+ {
+  "case": "8 boiler + pipe: count view only",
+  "ok": true,
+  "detail": "2 objects selected | '2 Objects Selected\\nColour\\nDefault\\nDelete'"
+ },
+ {
+  "case": "9 Delete removes all three coils",
+  "ok": true,
+  "detail": "['B1', 'B2']"
+ },
+ {
+  "case": "9 one undo restores all three",
+  "ok": true,
+  "detail": "['C1', 'C2', 'C3', 'B1', 'B2']"
+ },
+ {
+  "case": "single coil: Name field present",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "no page errors",
+  "ok": true,
+  "detail": "[]"
+ }
+]
