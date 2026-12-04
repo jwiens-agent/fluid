@@ -8,6 +8,7 @@ import { GRID } from '../../model/defaults'
 import { useFluidStore } from '../../store'
 import { isEditableTarget } from '../gestures'
 import { COMPONENT_PX, JUNCTION_PX } from '../nodes'
+import { ConnectorMarkers } from '../nodes/ConnectorMarkers'
 import { cancelPlacement } from './placeTool'
 import '../canvas.css'
 
@@ -40,7 +41,14 @@ export function GhostLayer() {
       style={style}
       aria-hidden="true"
     >
-      {isJunction ? <span className="junction-dot" /> : <span className="node-type">{tool.object}</span>}
+      {isJunction ? (
+        <span className="junction-dot" />
+      ) : (
+        <>
+          <ConnectorMarkers />
+          <span className="node-type">{tool.object}</span>
+        </>
+      )}
     </div>
   )
 }

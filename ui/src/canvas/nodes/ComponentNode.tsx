@@ -13,6 +13,8 @@ import type { NodeProps } from '@xyflow/react'
 import { resultLines } from '../../results/format'
 import { issueClass, issueTooltip, useObjectResult } from '../../results/issues'
 import type { FlowNode } from '../nodes'
+import { layoutOf } from '../../model/connectors'
+import { ConnectorMarkers } from './ConnectorMarkers'
 import '../canvas.css'
 
 export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
@@ -30,10 +32,9 @@ export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
         data-node-id={id}
         title={issueTooltip(issues)}
       >
-        <span className="port-dot in" data-port="in" aria-label="in" title="in" />
+        <ConnectorMarkers layout={layoutOf(c)} />
         <span className="node-type">{c.type}</span>
         <span className="node-name">{c.name || id}</span>
-        <span className="port-dot out" data-port="out" aria-label="out" title="out" />
       </div>
       {result && (
         <div className="node-result" data-testid={`result-${id}`}>
