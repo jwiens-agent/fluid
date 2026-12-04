@@ -8,7 +8,7 @@
  * as one undo step. Esc clears `gesture`, which cancels the drag: this module
  * then ignores the rest of the pointer stream.
  */
-import { boxSelect, clickSelection } from '../../model/selection'
+import { boxSelect } from '../../model/selection'
 import { useFluidStore } from '../../store'
 import { CLICK_SLOP_PX } from '../gestures'
 import type { CanvasPointer, PointerHandlers } from '../gestureTypes'
@@ -49,12 +49,12 @@ export const selectGestures: PointerHandlers = {
     }
     const wasSelected = s.selection.includes(hit.id)
     if (p.shiftKey) {
-      s.setSelection(clickSelection(s.selection, hit.id, p))
+      s.selectRemove(hit.id) // keeps `segments` (25.2)
       press = { ...base, kind: 'node', id: hit.id, draggable: false, narrowOnClick: false }
       return true
     }
     if (isAdd(p)) {
-      s.setSelection(clickSelection(s.selection, hit.id, p))
+      s.selectAdd([hit.id]) // keeps `segments` (25.2)
     } else if (!wasSelected) {
       s.setSelection([hit.id])
     }
@@ -63,7 +63,7 @@ export const selectGestures: PointerHandlers = {
       kind: 'node',
       id: hit.id,
       draggable: true,
-      narrowOnClick: !isAdd(p) && wasSelected && s.selection.length > 1,
+      narrowOnClick: !isAdd(p) && wasSelected && s.selection.length + s.segments.length > 1,
     }
     return true
   },
@@ -101,7 +101,9 @@ export const selectGestures: PointerHandlers = {
       s.moveSelection(g.delta)
     } else if (g?.kind === 'box') {
       s.setGesture(null)
-      s.setSelection(boxSelect(useFluidStore.getState().doc, s.selection, g.from, p.exact, g.additive))
+      const ids = boxSelect(useFluidStore.getState().doc, s.selection, g.from, p.exact, g.additive)
+      // Additive box selection keeps `segments`; a plain one replaces everything (25.2).
+      s.setSelection(ids, g.additive ? s.segments : [])
     } else if (cur.kind === 'pane') {
       s.setSelection([]) // a click on empty canvas
     } else if (cur.narrowOnClick) {

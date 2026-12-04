@@ -269,10 +269,10 @@ describe('click selection through the dispatcher', () => {
     ])
     down(hit('P1', 1), { shiftKey: true })
     expect(st().segments).toEqual([{ pipeId: 'P1', index: 0 }])
-    // Interim gap (P3-T7 closes it): Ctrl+click on a node still replaces the selection through selectGestures.
+    // P3-T7: Ctrl+click on a node adds it and keeps the selected segments (25.2).
     down(screen.getByTestId('node-C1'), { ctrlKey: true })
     expect(st().selection).toEqual(['C1'])
-    expect(st().segments).toEqual([])
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 0 }])
   })
 
   it('every segment of every pipe has a hit path', async () => {
