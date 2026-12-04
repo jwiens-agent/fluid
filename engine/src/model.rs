@@ -62,6 +62,40 @@ pub enum Component {
     Coil(CoilComponent),
 }
 
+/// Connector layout of a boiler, chiller or coil (SCHEMA 1.4). The engine
+/// parses it so the schema and the engine agree, and then ignores it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, remote = "Self")]
+pub struct Connectors {
+    /// Which sides of the box carry the in and out connectors.
+    pub sides: ConnectorSides,
+    /// Whether the in and out connectors are swapped. Omitted is `None`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub switched: Option<bool>,
+}
+
+/// The six allowed `sides` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ConnectorSides {
+    /// In on the left, out on the right (the default).
+    LeftRight,
+    /// In on the top, out on the bottom.
+    TopBottom,
+    /// Both on the top.
+    Top,
+    /// Both on the right.
+    Right,
+    /// Both on the bottom.
+    Bottom,
+    /// Both on the left.
+    Left,
+}
+
 /// Fields of a boiler or chiller.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, remote = "Self")]
@@ -82,6 +116,13 @@ pub struct SourceComponent {
         deserialize_with = "de_present"
     )]
     pub color: Option<String>,
+    /// Optional connector layout. Parsed and kept, never read by the engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_connectors"
+    )]
+    pub connectors: Option<Connectors>,
     /// Centre of the component box in grid units. Ignored by the engine.
     pub position: GridPoint,
     /// Supply temperature.
@@ -116,6 +157,13 @@ pub struct CoilComponent {
         deserialize_with = "de_present"
     )]
     pub color: Option<String>,
+    /// Optional connector layout. Parsed and kept, never read by the engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_connectors"
+    )]
+    pub connectors: Option<Connectors>,
     /// Centre of the component box in grid units. Ignored by the engine.
     pub position: GridPoint,
     /// Load, design dT and mode.
@@ -300,6 +348,7 @@ object_only!(
     SourceParameters,
     CoilComponent,
     CoilParameters,
+    Connectors,
     Junction,
     Pipe,
     PipeEnd,
@@ -312,6 +361,27 @@ where
     T: Deserialize<'de>,
 {
     T::deserialize(d).map(Some)
+}
+
+/// The optional `connectors` field of a component. The internally tagged
+/// `Component` buffers its content, so the outer path tracker cannot see inside
+/// it; decode here with its own tracker and prefix the message with the field
+/// path (`connectors.sides`, ...). Omitted is `None`; `null` is an error.
+fn de_connectors<'de, D>(d: D) -> Result<Option<Connectors>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    serde_path_to_error::deserialize::<_, Connectors>(d)
+        .map(Some)
+        .map_err(|e| {
+            let inner = e.path().to_string();
+            let prefix = if inner == "." {
+                "`connectors`".to_string()
+            } else {
+                format!("`connectors.{inner}`")
+            };
+            de::Error::custom(format!("{prefix}: {}", e.inner()))
+        })
 }
 
 /// `version` and grid coordinates: any JSON number with an integral value that fits in `i64`
@@ -382,6 +452,18 @@ macro_rules! string_enum_deserialize {
     };
 }
 
+string_enum_deserialize!(
+    ConnectorSides,
+    "a connector sides string (\"left-right\", \"top-bottom\", \"top\", \"right\", \"bottom\" or \"left\")",
+    [
+        ("left-right", LeftRight),
+        ("top-bottom", TopBottom),
+        ("top", Top),
+        ("right", Right),
+        ("bottom", Bottom),
+        ("left", Left)
+    ]
+);
 string_enum_deserialize!(
     Port,
     "a port name string (\"in\" or \"out\")",
@@ -557,6 +639,7 @@ pub mod v1 {
                         id: s.id,
                         name: s.name,
                         color: None,
+                        connectors: None,
                         position: origin,
                         parameters: s.parameters,
                     }),
@@ -564,6 +647,7 @@ pub mod v1 {
                         id: s.id,
                         name: s.name,
                         color: None,
+                        connectors: None,
                         position: origin,
                         parameters: s.parameters,
                     }),
@@ -571,6 +655,7 @@ pub mod v1 {
                         id: k.id,
                         name: k.name,
                         color: None,
+                        connectors: None,
                         position: origin,
                         parameters: k.parameters,
                     }),
