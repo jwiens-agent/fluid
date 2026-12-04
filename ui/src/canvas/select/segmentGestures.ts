@@ -21,11 +21,13 @@
  * (`selectedObjectIds`). Nothing here ever writes `a`/`b`, so a drag never
  * connects.
  *
- * Interim gap (closed by P3-T7): a plain press on an already selected
- * segment narrows the selection to it at press time.
+ * 25.2 in full (P3-T7): a plain press on an already selected segment does not
+ * narrow the selection at press time; a drag moves the whole (mixed)
+ * selection, and a release without a drag selects only that segment.
  */
 import type { GridPoint } from '../../model/schema'
 import { type SegmentRef } from '../../model/routing'
+import { sameSegment } from '../../model/selection'
 import { useFluidStore } from '../../store'
 import type { CanvasPointer, Hit, PointerHandlers } from '../gestureTypes'
 
@@ -41,6 +43,9 @@ interface Drag {
   doc: unknown
   /** True once this drag has published a `move` gesture. */
   published: boolean
+  /** Plain press on an already selected segment of a larger selection: a click narrows to it. */
+  narrow: boolean
+  ref: SegmentRef
 }
 
 /**
@@ -93,9 +98,13 @@ export const segmentGestures: PointerHandlers = {
       s.removeSegment(ref)
       return true
     }
-    if (p.ctrlKey || p.metaKey) s.addSegment(ref)
-    else s.selectSegment(ref)
-    drag = { start: p.exact, clientX: p.clientX, clientY: p.clientY, doc: s.doc, published: false }
+    const wasSelected = s.segments.some((x) => sameSegment(x, ref))
+    const add = p.ctrlKey || p.metaKey
+    if (add) s.addSegment(ref)
+    else if (!wasSelected) s.selectSegment(ref)
+    // A plain press on a selected segment keeps the selection; a release without drag narrows it.
+    const narrow = !add && wasSelected && s.selection.length + s.segments.length > 1
+    drag = { start: p.exact, clientX: p.clientX, clientY: p.clientY, doc: s.doc, published: false, narrow, ref }
     return true
   },
 
@@ -126,7 +135,10 @@ export const segmentGestures: PointerHandlers = {
     if (!d) return
     const s = useFluidStore.getState()
     if (isCancelled(d, s)) return // cancelled: commit nothing, no notice
-    if (!d.published) return // a click: the selection was set at press
+    if (!d.published) {
+      if (d.narrow) s.selectSegment(d.ref) // a click on a selected object selects only it
+      return
+    }
     const delta = deltaOf(d, p)
     s.setGesture(null)
     s.moveSelection(delta)
