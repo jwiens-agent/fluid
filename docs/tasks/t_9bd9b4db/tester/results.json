@@ -1,0 +1,322 @@
+[
+ {
+  "case": "15.1 setup: Open file asked for confirmation and loaded",
+  "ok": true,
+  "detail": "['Replace the current drawing with ac5-bent.json?']"
+ },
+ {
+  "case": "15.1.1 one thick halo on the clicked segment",
+  "ok": true,
+  "detail": "['P1:1']"
+ },
+ {
+  "case": "15.1.1 pipe shown in Inspector",
+  "ok": true,
+  "detail": "pipe"
+ },
+ {
+  "case": "15.1.2 three highlighted, \"3 objects selected\"",
+  "ok": true,
+  "detail": "('3 objects selected', ['P1:1', 'P2:1'])"
+ },
+ {
+  "case": "15.1 grid cell estimate sane",
+  "ok": true,
+  "detail": "20.0"
+ },
+ {
+  "case": "15.1.3 coil moved",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.3 both selected segments moved (their pipes changed)",
+  "ok": true,
+  "detail": "['P1', 'P2', 'P5']"
+ },
+ {
+  "case": "15.1.3 highlights stay",
+  "ok": true,
+  "detail": "(['P1:1', 'P2:1'], '3 objects selected')"
+ },
+ {
+  "case": "15.1.3 every pipe stays horizontal/vertical",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.4 one Ctrl+Z restores exactly",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.5 click narrows to the clicked object only",
+  "ok": true,
+  "detail": "('coil', [])"
+ },
+ {
+  "case": "15.1 Shift+click removes a segment",
+  "ok": true,
+  "detail": "['P1:1']"
+ },
+ {
+  "case": "15.1.6 Right moves both vertical segments (their pipes change) once",
+  "ok": true,
+  "detail": "['P1', 'P2']"
+ },
+ {
+  "case": "15.1.6 undo twice returns them",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.6 Up moves the horizontal segment",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.6 Right on a horizontal segment: nothing happens, no notice",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.6 one undo returns to the start: Right added no undo entry",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.7 setup: one real move made",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.7 Esc before release: nothing changes",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1.7 ... and no new undo step (one undo undoes the earlier move)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.1 no page errors",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "15.2.1 all-layouts opens, components with layouts",
+  "ok": true,
+  "detail": "(12, 12)"
+ },
+ {
+  "case": "15.2.1 12 distinct layouts (incl. default) in the file",
+  "ok": true,
+  "detail": "12"
+ },
+ {
+  "case": "15.2.1 two triangles (in/out) on each component",
+  "ok": true,
+  "detail": "24"
+ },
+ {
+  "case": "15.2.1 pipes attached",
+  "ok": true,
+  "detail": "24"
+ },
+ {
+  "case": "15.2.2 triangles visible in dark theme",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.2.2 and in light theme",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.2.3 ghost shows two triangles, both pointing right",
+  "ok": true,
+  "detail": "[['in', '4,20 -4,25 -4,15'], ['out', '84,20 76,25 76,15']]"
+ },
+ {
+  "case": "15.2.3 boiler placed",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.2.3 placed boiler matches the ghost",
+  "ok": true,
+  "detail": "([['in', '4,20 -4,25 -4,15'], ['out', '84,20 76,25 76,15']], [['in', '4,20 -4,25 -4,15'], ['out', '84,20 76,25 76,15']])"
+ },
+ {
+  "case": "15.2.4 Connectors group shows",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.2.4 Switch unticked",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.2.4 Opposite sides + Horizontal selected",
+  "ok": true,
+  "detail": "('true', 'true')"
+ },
+ {
+  "case": "15.2.5 Same side: four side pictures",
+  "ok": true,
+  "detail": "4"
+ },
+ {
+  "case": "15.2.5 Left selected",
+  "ok": true,
+  "detail": "true"
+ },
+ {
+  "case": "15.2.6 each side picture changes the stored layout to that side",
+  "ok": true,
+  "detail": "[('Top', {'sides': 'top'}), ('Right', {'sides': 'right'}), ('Bottom', {'sides': 'bottom'}), ('Left', {'sides': 'left'})]"
+ },
+ {
+  "case": "15.3 setup: boiler and coil joined by a pipe",
+  "ok": true,
+  "detail": "[{'id': 'P1', 'a': {'id': 'B1', 'port': 'out'}, 'b': {'id': 'C1', 'port': 'in'}, 'route': [{'x': 11, 'y': 13}, {'x': 27, 'y': 13}]}]"
+ },
+ {
+  "case": "15.3.1 notice is exactly \"Connector layout changed: 1 pipe section removed.\"",
+  "ok": true,
+  "detail": "Connector layout changed: 1 pipe section removed."
+ },
+ {
+  "case": "15.3.1 pipe lost its end at the boiler (removed whole: one segment)",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "15.3.2 one undo restores layout and pipe together",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.3.3 Switch: pipe stays attached",
+  "ok": true,
+  "detail": "[{'id': 'P1', 'a': {'id': 'B1', 'port': 'in'}, 'b': {'id': 'C1', 'port': 'in'}, 'route': [{'x': 11, 'y': 13}, {'x': 27, 'y': 13}]}]"
+ },
+ {
+  "case": "15.3.3 Switch: no notice",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.3.3 Switch: triangles swapped",
+  "ok": true,
+  "detail": "([['in', '4,20 -4,25 -4,15'], ['out', '84,20 76,25 76,15'], ['in', '4,20 -4,25 -4,15'], ['out', '84,20 76,25 76,15'], ['in', '4,20 -4,25 -4,15'], ['out', '84,20 76,25 76,15'], ['in', '4,0 -4,5 -4,-5'], ['out', '-4,40 4,35 4,45'], ['in', '4,20 -4,25 -4,15'], ['out', '84,20 76,25 76,15'], ['in', '40,4 35,-4 45,-4'], ['out', '40,44 35,36 45,36']], [['in', '76,20 84,15 84,25'], ['out', '-4,20 4,15 4,25'], ['in', '4,20 -4,25 -4,15'], ['out', '84,20 76,25 76,15'], ['in', '76,20 84,15 84,25'], ['out', "
+ },
+ {
+  "case": "15.3.3 Switch: boiler end of the pipe now on the other port",
+  "ok": true,
+  "detail": "{\"id\": \"P1\", \"a\": {\"id\": \"B1\", \"port\": \"in\"}, \"b\": {\"id\": \"C1\", \"port\": \"in\"}, \"route\": [{\"x\": 11, \"y\": 13}, {\"x\": 27, \"y\": 13}]}"
+ },
+ {
+  "case": "15.3.4 pipe Ends row names the other port of the boiler",
+  "ok": true,
+  "detail": "Pipe | ID | P1 | Name | Ends | B1 in \u2194 C1 in | Colour | Default | Delete"
+ },
+ {
+  "case": "15.4.1 setup: three coils placed",
+  "ok": true,
+  "detail": "['C1', 'C2', 'C3']"
+ },
+ {
+  "case": "15.4.1 box select: \"3 coils selected\"",
+  "ok": true,
+  "detail": "3 coils selected"
+ },
+ {
+  "case": "15.4.1 dT shows shared value",
+  "ok": true,
+  "detail": "20"
+ },
+ {
+  "case": "15.4.1 Load empty with hint \"mixed\"",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.4.2 one edit changes all three",
+  "ok": true,
+  "detail": "[15, 15, 15]"
+ },
+ {
+  "case": "15.4.2 one undo restores all",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.4.3 0 -> red message and Calculate greyed",
+  "ok": true,
+  "detail": "['Must be greater than 0.']"
+ },
+ {
+  "case": "15.4.3 25 -> message gone, Calculate enabled",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.4.4 Switch applies to all three",
+  "ok": true,
+  "detail": "['{\"sides\": \"left-right\", \"switched\": true}', '{\"sides\": \"left-right\", \"switched\": true}', '{\"sides\": \"left-right\", \"switched\": true}']"
+ },
+ {
+  "case": "15.4.4 undo (canvas focused) reverts all three in one step",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.4.5 boiler + coil: only \"2 objects selected\", colour, Delete",
+  "ok": true,
+  "detail": "2 Objects Selected | Colour | Default | Delete"
+ },
+ {
+  "case": "15.5 reload brings back the same drawing and layouts",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.5 New drawing empties the canvas",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.5 JSON tab text identical after Save -> New -> Open",
+  "ok": true,
+  "detail": "(9500, 9500)"
+ },
+ {
+  "case": "15.5 saved file equals the example drawing content",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "case": "15.5 paste adds two copies keeping their layouts",
+  "ok": true,
+  "detail": "[{'sides': 'left-right', 'switched': True}, {'sides': 'top-bottom'}]"
+ },
+ {
+  "case": "15.5 no page errors",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "case": "15.5 Calculate on ac5-layouts.json shows the AC5 table numbers",
+  "ok": true,
+  "detail": "([], ['1', '8,154', '16.78', '164.7', '180.0', '1', '2,996', '6.17', '180.0', '160.0', '2', '2,662', '5.48', '180.0', '165.0', '3', '2,495', '5.13', '180.0', '170.0', '8,154', '180.0', '8,154', '164.7', '8,154', '16.78', '180.0', '2,996', '6.17', '180.0', '2,662', '5.48', '180.0', '2,495', '5.13', '180.0', '2,996', '6.12', '160.0', '2,662', '5.45', '165.0', '2,495', '5.12', '170.0', '8,154', '16.69', '164.7'])"
+ },
+ {
+  "case": "15.5 no issues/errors reported",
+  "ok": true,
+  "detail": " 6.17 GPM \u00b7 180.0 F\n2,662 lb/hr \u00b7 5.48 GPM \u00b7 180.0 F\n2,495 lb/hr \u00b7 5.13 GPM \u00b7 180.0 F\n2,996 lb/hr \u00b7 6.12 GPM \u00b7 160.0 F\n2,662 lb/hr \u00b7 5.45 GPM \u00b7 165.0 F\n2,495 lb/hr \u00b7 5.12 GPM \u00b7 170.0 F\n8,154 lb/hr \u00b7 16.69 GPM \u00b7 164.7 F\nReact Flow\nInspector\nJSON\nIssues\nSelect a component, junction or pipe to edit it."
+ }
+]
