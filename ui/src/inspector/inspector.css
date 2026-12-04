@@ -11,3 +11,12 @@
 .swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--accent); }
 .swatch:focus-visible, .swatch-default:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .swatch-default[aria-pressed='true'] { border-color: var(--accent); font-weight: 600; }
+.connectors-group { gap: 0.4rem; }
+.connectors-switch { display: flex; align-items: center; gap: 0.4rem; }
+.connectors-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.connector-choice { padding: 2px; border: 2px solid var(--border); border-radius: 4px; background: transparent; cursor: pointer; line-height: 0; }
+.connector-choice[aria-checked='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.connector-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.connector-picture .picture-box { fill: none; stroke: var(--node-outline, currentColor); stroke-width: 3; }
+.connector-picture .picture-marker { fill: var(--node-outline, currentColor); stroke: var(--canvas-bg, transparent); stroke-width: 1; }
+.connector-picture .picture-dot { fill: var(--text-muted, currentColor); }
