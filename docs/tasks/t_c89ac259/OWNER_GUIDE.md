@@ -21,7 +21,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173/ and load the AC5 example from the toolbar.
+Open http://localhost:5173/, click **Open file…** in the toolbar and choose `schema/examples/v2/valid/ac5-bent.json`.
 
 ## Manual checks
 
@@ -29,15 +29,21 @@ Open http://localhost:5173/ and load the AC5 example from the toolbar.
    pipe. The Inspector shows the pipe.
 2. Ctrl (Cmd on Mac) click another segment, also on a different pipe. Expect a halo on each,
    and the Inspector says `2 objects selected`.
-3. Press and drag one of the selected segments sideways. Expect all selected segments to
-   move (each only across its own direction) and stay selected. Undo once puts everything back.
+3. Hold Ctrl (Cmd on Mac), press one of the selected segments and drag it sideways. Expect all
+   selected segments to move (each only across its own direction) and stay selected. Undo once
+   puts everything back. A plain press without Ctrl/Cmd narrows the selection to the pressed
+   segment; moving the whole selection with a plain press is P3-T7.
 4. Start a drag and press Esc before letting go. Expect nothing to change.
-5. Select two vertical segments and press the right arrow twice. Each press moves both one
+5. Start the same Ctrl/Cmd drag and press Esc while still holding Ctrl/Cmd, then release.
+   Expect nothing to change.
+6. With a segment selected, click **Open file…** and choose the same `ac5-bent.json` again.
+   Expect the segment to stay selected.
+7. Select two vertical segments and press the right arrow twice. Each press moves both one
    cell. Undo twice returns them.
-6. Select one horizontal segment and press the right arrow: nothing happens (it can only move
+8. Select one horizontal segment and press the right arrow: nothing happens (it can only move
    up or down). The up arrow moves it.
-7. Select a segment and press Delete. The whole pipe goes. Ctrl+Z brings it back.
-8. Press Esc with a segment selected. The selection clears.
+9. Select a segment and press Delete. The whole pipe goes. Ctrl+Z brings it back.
+10. Press Esc with a segment selected. The selection clears.
 
 ## Files worth reading, in order
 

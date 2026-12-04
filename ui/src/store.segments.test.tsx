@@ -99,10 +99,25 @@ describe('segment selection actions', () => {
     expect(past()).toBe(0)
   })
 
-  it('loadDocument, resetDocument and clearDrawing clear segments', () => {
-    st().selectSegment(ref('P1', 0))
-    st().loadDocument(BENT)
+  it('loadDocument keeps segments whose route is unchanged and drops changed or missing ones', () => {
+    st().selectSegment(ref('P2', 1))
+    st().loadDocument(structuredClone(BENT))
+    expect(st().segments).toEqual([ref('P2', 1)])
+    expect(st().selection).toEqual([])
+
+    const changed = structuredClone(BENT)
+    const p2 = changed.pipes.find((p) => p.id === 'P2')!
+    p2.route = p2.route.map((q, i) => (i === 1 || i === 2 ? { ...q, x: q.x + 1 } : q))
+    st().loadDocument(changed)
     expect(st().segments).toEqual([])
+
+    st().resetDocument(BENT)
+    st().selectSegment(ref('P2', 1))
+    st().loadDocument({ ...BENT, pipes: BENT.pipes.filter((p) => p.id !== 'P2') })
+    expect(st().segments).toEqual([])
+  })
+
+  it('resetDocument and clearDrawing clear segments', () => {
     st().selectSegment(ref('P1', 0))
     st().resetDocument(BENT)
     expect(st().segments).toEqual([])
@@ -453,5 +468,28 @@ describe('on the real Canvas and Inspector', () => {
     expect(screen.getByTestId('pipe-P1').querySelector('path.pipe-halo')).not.toBeNull()
     expect(screen.getByTestId('pipe-P2').querySelector('path.pipe-halo')).not.toBeNull()
     expect(screen.getByTestId('pipe-P3').querySelector('path.pipe-halo')).toBeNull()
+  })
+})
+
+describe('Esc cancels a Ctrl/Cmd-press segment drag while the modifier is still held', () => {
+  const hit = (pipe: string, i: number) =>
+    document.querySelector(`.pipe-hit[data-pipe-id="${pipe}"][data-segment="${i}"]`) as Element
+
+  it.each([['ctrlKey'], ['metaKey']])('%s', async (mod) => {
+    st().selectSegment(ref('P2', 1))
+    render(<Canvas />)
+    await screen.findByTestId('pipe-layer')
+    const before = st().doc
+    const el = hit('P1', 1)
+    fireEvent.pointerDown(el, { button: 0, clientX: 200, clientY: 180, [mod]: true })
+    expect(st().segments).toHaveLength(2)
+    fireEvent.pointerMove(el, { clientX: 240, clientY: 180, [mod]: true })
+    expect(st().gesture).not.toBeNull()
+    fireEvent.keyDown(screen.getByTestId('canvas'), { key: 'Escape', [mod]: true })
+    expect(st().gesture).toBeNull()
+    fireEvent.pointerUp(el, { button: 0, clientX: 240, clientY: 180, [mod]: true })
+    expect(st().doc).toBe(before)
+    expect(past()).toBe(0)
+    expect(st().notice).toBeNull()
   })
 })

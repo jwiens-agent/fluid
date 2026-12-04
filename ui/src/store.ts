@@ -303,7 +303,6 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
     set((s) => ({
       ...replaced(s, doc, commit(s.history, s.doc, doc)),
       selection: [],
-      segments: [],
       invalidFields: {},
     })),
 

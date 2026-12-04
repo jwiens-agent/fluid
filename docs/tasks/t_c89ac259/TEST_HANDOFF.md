@@ -53,16 +53,18 @@ Run only these: `npx vitest run src/store.segments.test.tsx` (expect 36 passed).
 
 ## Real-browser checks (headless Chromium, acceptance 5; P3-1 and P3-2 as far as this task delivers)
 
-Start the app: `npm run dev` in `ui/`, open http://localhost:5173/, load the AC5 example
-(`schema/examples/v2/valid/ac5-bent.json`, via Load). Keep scripts under
+Start the app: `npm run dev` in `ui/`, open http://localhost:5173/, open `schema/examples/v2/valid/ac5-bent.json` with **Open file…**
+Keep scripts under
 `docs/tasks/t_c89ac259/tester/`.
 
 | # | Do | Expected |
 |---|---|---|
 | B1 | Click one segment of a pipe | Thick blue halo on that segment only, the pipe halo around the pipe, Inspector shows the pipe |
 | B2 | Ctrl+click a second segment of the same pipe, then a segment of another pipe | A halo on each of the three segments, Inspector says `2 objects selected` |
-| B3 | Drag one selected segment sideways by 2 cells | All selected segments move by their across part, stay selected, halo follows; one undo step restores |
+| B3 | Ctrl/Cmd-press one selected segment and drag it sideways by 2 cells | All selected segments move by their across part, stay selected, halo follows; one undo step restores |
 | B4 | Press Escape mid-drag, then release | Nothing changes, no notice, no undo step |
+| B4b | Ctrl/Cmd-press and drag a segment, press Escape while still holding Ctrl/Cmd, then release | Nothing changes, no notice, no undo step |
+| B4c | Select a segment, then reopen the same `ac5-bent.json` via **Open file…** | The segment stays selected |
 | B5 | Select two vertical segments of different pipes, press ArrowRight, ArrowRight | Each press moves both segments one cell right; two undo steps |
 | B6 | With one horizontal segment selected press ArrowRight | Nothing moves, no notice, no undo step. ArrowUp then moves it one cell |
 | B7 | Select a segment, press Delete | Its whole pipe is removed; Ctrl+Z brings it back |

@@ -43,6 +43,12 @@ function escape(): void {
 export const handleKeyDown: KeyHandler = (ev) => {
   const s = useFluidStore.getState()
 
+  // Esc cancels a live gesture whatever modifiers are held (a Ctrl/Cmd-press drag is still live).
+  if (ev.key === 'Escape' && s.gesture !== null) {
+    s.setGesture(null)
+    return consume(ev)
+  }
+
   if (ev.ctrlKey || ev.metaKey) {
     if (ev.altKey) return false
     switch (ev.key.toLowerCase()) {
