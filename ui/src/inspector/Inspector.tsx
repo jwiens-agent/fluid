@@ -16,6 +16,7 @@ import { selectedObjectIds, useFluidStore } from '../store'
 import type { CoilMode } from '../model/schema'
 import { SWATCHES } from '../theme/colors'
 import type { PipeEnd } from '../model/schema'
+import { ConnectorsGroup } from './ConnectorsGroup'
 import { ObjectResults } from '../results/ObjectResults'
 import './inspector.css'
 import { NAME_MAX_LENGTH, clampName, fieldKey, validateField, type NumericField } from './validation'
@@ -206,6 +207,7 @@ function Details({ id }: { id: string }) {
           </div>
         </>
       )}
+      {comp && <ConnectorsGroup ids={[id]} />}
       <ObjectResults id={id} />
       <button type="button" className="inspector-delete" onClick={deleteSelection}>
         Delete
