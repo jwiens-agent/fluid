@@ -14,44 +14,13 @@
 import { useEffect, useState } from 'react'
 import { selectedObjectIds, useFluidStore } from '../store'
 import type { CoilMode } from '../model/schema'
-import { SWATCHES } from '../theme/colors'
+import { ColorRow } from './ColorRow'
+import { SameTypeView, sameComponentType } from './SameTypeView'
 import type { PipeEnd } from '../model/schema'
 import { ConnectorsGroup } from './ConnectorsGroup'
 import { ObjectResults } from '../results/ObjectResults'
 import './inspector.css'
 import { NAME_MAX_LENGTH, clampName, fieldKey, validateField, type NumericField } from './validation'
-
-/** Colour row: 8 swatches + Default, applied to `ids` (one undo step). */
-function ColorRow({ ids, current }: { ids: string[]; current?: string | null }) {
-  const setColor = useFluidStore((s) => s.setColor)
-  return (
-    <div className="inspector-field" role="group" aria-label="Colour">
-      <span className="inspector-label">Colour</span>
-      <div className="swatch-row">
-        {SWATCHES.map((sw) => (
-          <button
-            key={sw.name}
-            type="button"
-            className="swatch"
-            title={sw.name}
-            aria-label={sw.name}
-            aria-pressed={current === sw.value}
-            style={{ background: sw.value }}
-            onClick={() => setColor(ids, sw.value)}
-          />
-        ))}
-        <button
-          type="button"
-          className="swatch-default"
-          aria-pressed={current === undefined}
-          onClick={() => setColor(ids, null)}
-        >
-          Default
-        </button>
-      </div>
-    </div>
-  )
-}
 
 function endText(e: PipeEnd | undefined): string {
   if (!e) return 'open'
@@ -239,6 +208,7 @@ function MultiView({ ids }: { ids: string[] }) {
 export function Inspector() {
   const selection = useFluidStore(selectedObjectIds)
   const revision = useFluidStore((s) => s.revision)
+  const doc = useFluidStore((s) => s.doc)
   if (selection.length === 0) {
     return (
       <div className="inspector inspector-empty">
@@ -246,7 +216,13 @@ export function Inspector() {
       </div>
     )
   }
-  if (selection.length > 1) return <MultiView ids={selection} />
+  if (selection.length > 1) {
+    // One component type (R13): multi-edit; every other multi-selection keeps the count view.
+    if (sameComponentType(doc, selection) !== null) {
+      return <SameTypeView key={`${selection.join(',')}:${revision}`} ids={selection} />
+    }
+    return <MultiView ids={selection} />
+  }
   // key: fresh drafts for each selected object, and after undo/redo/load.
   return <Details key={`${selection[0]}:${revision}`} id={selection[0]} />
 }
