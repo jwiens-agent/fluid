@@ -81,21 +81,14 @@
 .component-node.chiller { background: var(--fill-chiller); }
 .component-node.coil { background: var(--fill-coil); }
 
-/* The two port anchors sit on grid points: centred on the left and right edge. */
-.port-dot {
+/* Port triangles (PLAN 26): an SVG over the node box, offset past its 2px border. */
+.connector-markers {
   position: absolute;
-  top: 50%;
-  width: 8px;
-  height: 8px;
-  margin-top: -4px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: var(--handle-fill);
-  border: 1px solid var(--handle-ring);
+  left: -2px;
+  top: -2px;
+  overflow: visible;
   pointer-events: none;
 }
-.port-dot.in { left: -5px; }
-.port-dot.out { right: -5px; }
 
 .junction-node {
   position: relative;
