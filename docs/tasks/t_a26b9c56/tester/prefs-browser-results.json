@@ -46,8 +46,8 @@
  },
  {
   "n": "[Light] click outside: focus returns to gear",
-  "ok": false,
-  "d": "activeElement=BODY"
+  "ok": true,
+  "d": "activeElement=BUTTON"
  },
  {
   "n": "[Light] Ctrl+Shift+, does not open",
@@ -156,8 +156,8 @@
  },
  {
   "n": "[Dark] click outside: focus returns to gear",
-  "ok": false,
-  "d": "activeElement=BODY"
+  "ok": true,
+  "d": "activeElement=BUTTON"
  },
  {
   "n": "[Dark] Ctrl+Shift+, does not open",
