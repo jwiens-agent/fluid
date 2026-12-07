@@ -4,7 +4,7 @@ Status: proposed by the architect, for owner approval.
 Source of truth for requirements: [SPEC.md](../SPEC.md). This plan says how it gets built.
 Where this plan and SPEC.md disagree, SPEC.md wins and the conflict is a defect in this plan.
 
-> **Three parts.** Part 1 (sections 1–11 and Appendix A) is the v1 plan. All of it was built (T1–T13) and it is kept unchanged as history. **Part 2 (sections 12–21) is the Phase 2 plan** ("editing and pipe drawing", SPEC Phase 2). **Part 3 (sections 22–33) is the Phase 3 plan** ("connector layout and multi-object editing", SPEC Phase 3). Where parts disagree, the later part wins.
+> **Four parts.** Part 1 (sections 1–11 and Appendix A) is the v1 plan. All of it was built (T1–T13) and it is kept unchanged as history. **Part 2 (sections 12–21) is the Phase 2 plan** ("editing and pipe drawing", SPEC Phase 2). **Part 3 (sections 22–33) is the Phase 3 plan** ("connector layout and multi-object editing", SPEC Phase 3). **Part 4 (sections 34–41) is the Phase 3.1 plan** ("result text size and visibility", SPEC Phase 3.1). Where parts disagree, the later part wins.
 
 ---
 
@@ -2354,3 +2354,336 @@ Legend:
 | P3-6 save/load, copy/paste, Phase 2 files, results unchanged | P3-T1, P3-T2 (layout invariance), P3-T4 (persistence) | P3-T8 |
 | P3-7 multi-edit and mixed | P3-T4 (`updateParametersMany`), P3-T6, P3-T9 | P3-T9 |
 | P3-8 tests, CI, guide | all; section 30 gate | P3-T10 |
+
+---
+
+# Part 4: Phase 3.1, result text size and visibility
+
+Source: SPEC.md section "Phase 3.1: result text size and visibility" (R14, P3.1-1…P3.1-3), approved by the owner in PR #51. Phase 3 (P3-T1…P3-T10) is complete on main.
+
+Phase 3.1 is UI work only. The engine, the contract (`docs/SCHEMA.md`, the v2 schema) and the drawing data do not change. Section 34 gives the picture, section 35 the decisions, sections 36–37 the design, section 38 the files and CI gate, section 39 the risks, open questions and Part 3 errata, section 40 the tasks and section 41 traceability. Everything in Parts 1–3 still applies unless this part changes it.
+
+---
+
+## 34. What changes, in one picture
+
+```
+ Phase 3:   result card (.node-result, .junction-result): HTML in the node, font-size 10px  ─┐ flow px: React Flow's
+            pipe label (.pipe-label): SVG <text> in PipeLayer, font-size 10px, centre 12 px ─┘ viewport scale(zoom) applies
+            → on screen: 5 px at zoom 0.5, 10 px at zoom 1, 20 px at zoom 2
+
+ Phase 3.1: .canvas carries --result-scale = 1 / zoom (set imperatively from React Flow's store, section 36.1)
+            result card:  font-size 10pt, transform … scale(var(--result-scale))   → 10 pt on screen at every zoom
+            pipe label:   font-size calc(10pt * var(--result-scale)), placed by its near edge 9 flow px from the pipe
+            positions stay in flow px, so cards and labels follow the drawing; arrows, markers, gaps are unchanged
+
+            "Show results" toolbar button (aria-pressed) ─► view/viewPrefs.ts (own zustand store)
+                 └─ localStorage "fluid.showResults" = "on" | "off"     not in the doc, the file, the undo history
+            showResults = false → cards and pipe labels are not rendered; result, doc and history untouched
+```
+
+---
+
+## 35. Phase 3.1 decisions (one-line reasons)
+
+| # | Decision | Reason |
+|---|---|---|
+| H1 | **Counter-scale in place.** Result text stays where it is (cards in the node, labels in PipeLayer) and is scaled by `1 / zoom` through one CSS custom property `--result-scale` on the `.canvas` element. No screen-space overlay layer. | Positions stay in flow px, so the text follows the drawing with no extra code. An overlay would duplicate the placement logic, re-render every label on each pan and zoom frame, change the stacking order and break the existing `result-<id>` and `.pipe-label` tests. |
+| H2 | `--result-scale` is written **imperatively** (`style.setProperty`) by a subscription to React Flow's store (`useStoreApi().subscribe`), not through React state. | A wheel zoom then changes one style value. No node, pipe or React Flow child re-renders. |
+| H3 | Result cards scale **as a whole** (`transform: translateX(-50%) scale(var(--result-scale, 1))`, `transform-origin: 50% 0`), designed at screen size (`font-size: 10pt`, padding `1px 3px`). Pipe labels scale by **font size** (`font-size: calc(10pt * var(--result-scale, 1))`, halo `stroke-width: calc(3px * var(--result-scale, 1))`). | A card is a box with padding and a background, so one transform keeps all of it in proportion. An SVG `<text>` keeps its `x`/`y` in flow px only if its font size changes, not its transform. |
+| H4 | **Offsets that keep text clear of drawn things stay in flow px**: the card's 6 px gap below the box (P3-T5) and its 4 px junction override, and the label's new 9 px gap from the pipe axis. | The things to clear (connector markers, arrows, halos) are drawn in flow px and scale with the zoom. A gap in flow px clears them at every zoom. |
+| H5 | The pipe label is placed by its **near edge**, not its centre: above a horizontal segment with its bottom edge 9 flow px above the axis (`dominant-baseline: text-after-edge`), right of a vertical segment with its start 9 flow px from the axis. | With a fixed 12 px centre offset, the taller zoomed-out text (26.7 flow px at zoom 0.5) would reach across the pipe and its arrow. Edge placement keeps the gap whatever the text height. |
+| H6 | `arrowSpot` and every §16.8 crossing rule are unchanged. The label keeps sharing the arrow's spot. | Arrows are not result text (R14: arrows are not affected). The arrow and gap sizes are flow px, so the 13 px clearance is still exact. |
+| H7 | The show/hide state lives in a **separate view-preference store** `ui/src/view/viewPrefs.ts`, key **`fluid.showResults`** (`"on"` / `"off"`, default on), and **not** in `store.ts`. | R14 says it is a view preference, not drawing data and not an undo step. A separate store cannot reach the doc, the file or the history, and it survives New drawing and Open file. `theme.ts` (`fluid.theme`) is the precedent, and `store.ts` is a known hotspot. |
+| H8 | Hidden text is **not rendered** (conditional rendering in the three result sites), not hidden by CSS. | jsdom tests can check it directly (no element). Vitest does not load CSS, so a CSS-only hide could be tested only in a browser. |
+| H9 | The toggle is a toolbar **button with `aria-pressed`** labelled "Show results", placed right after Calculate, not a checkbox. | `isEditableTarget` (`canvas/gestures.ts`) treats any focused `input` as a text field. A focused checkbox would block Ctrl+Z, Delete and the arrow keys until the canvas is clicked (owner backlog item from P3-T10). A button is a toggle with no such effect, as in the theme switch. |
+| H10 | No new dependency. | Spec constraint. CSS and a few lines of TypeScript are enough. |
+
+---
+
+## 36. Constant on-screen size (SPEC R14, P3.1-1)
+
+### 36.1 The scale variable
+
+React Flow draws nodes and the `<ViewportPortal>` content inside `.react-flow__viewport`, which has `transform: translate(x, y) scale(zoom)`. Everything there is in flow px, and its on-screen size is flow px × zoom. Result text must instead be 10 pt = 40/3 CSS px ≈ 13.33 px on screen at every zoom (React Flow's default range, 0.5 to 2, which the Canvas does not change).
+
+`ui/src/canvas/resultText.ts` (P3.1-T1, new):
+
+```ts
+export const RESULT_FONT_PT = 10
+export const RESULT_FONT_PX = 40 / 3                   // 10 pt in CSS px
+export const RESULT_SCALE_VAR = '--result-scale'
+export const LABEL_GAP = 9                              // flow px, pipe axis → near edge of the label (36.3)
+
+/** 1 / zoom; 1 for a zoom that is not a finite number > 0. */
+export function resultScale(zoom: number): number
+
+/** Sets --result-scale on `el` to String(resultScale(zoom)) now and on every zoom change; returns the unsubscribe.
+ *  Writes only when the zoom changed (a pan does not write). */
+export function bindResultScale(
+  el: HTMLElement,
+  store: { getState(): { transform: readonly [number, number, number] }; subscribe(l: (s: { transform: readonly [number, number, number] }) => void): () => void },
+): () => void
+
+/** Where the label of a pipe goes (36.3). `horizontal` is the arrow's segment orientation, null when there is no arrow. */
+export function labelPlacement(spot: { x: number; y: number }, horizontal: boolean | null): {
+  x: number; y: number; textAnchor: 'middle' | 'start'; dominantBaseline: 'text-after-edge' | 'central'
+}
+```
+
+`Canvas.tsx` (`CanvasInner`, which is inside `ReactFlowProvider`): `const rfStore = useStoreApi()` and `useEffect(() => bindResultScale(container.current!, rfStore), [rfStore])`. The variable sits on the `.canvas` element, so nodes and the viewport portal both inherit it. Every CSS use has the fallback `var(--result-scale, 1)`, so text outside a mounted canvas (tests, a future preview) behaves as at zoom 1.
+
+**On-screen size.** Card: 10 pt × (1/zoom) × zoom = 10 pt. Label: calc(10 pt × 1/zoom) × zoom = 10 pt. The same holds at every zoom, not only at 0.5, 1 and 2.
+
+### 36.2 Result cards (`.node-result`, `.junction-result`)
+
+`canvas.css`, the `.node-result` rule (other declarations unchanged):
+
+```css
+.node-result {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%) scale(var(--result-scale, 1));
+  transform-origin: 50% 0;
+  margin-top: 6px;
+  font-size: 10pt;
+  /* display, flex column, white-space, line-height 1.2, background, colour, padding 1px 3px,
+     border-radius 2px, pointer-events none, tabular-nums: unchanged */
+}
+.junction-result { margin-top: 4px; }   /* unchanged */
+```
+
+**Card geometry at the new size:**
+- The scale origin is the card's top centre. The top edge therefore stays exactly where Phase 3 put it, 6 flow px below the 40 px box (y = 46 flow px), and the card grows downward and to both sides from there.
+- The bottom connector markers reach y = 44.5 flow px (tip 44 + 0.5 stroke, P3-T5). They are in flow px, so the 6 px flow gap clears them at every zoom: 0.75 screen px at 0.5, 1.5 at 1, 3 at 2. The P3-T5 test (`margin-top` is 6 px, junction 4 px) stays valid unedited.
+- A junction card stays 4 flow px below the 20 px junction box. Junctions have no markers.
+- The card stays horizontally centred on the node at every zoom (`left: 50%` plus the −50 % translate about the top centre).
+- The card is absolutely positioned, so React Flow's measured node size (80 × 40, 20 × 20) does not change.
+- On screen the card has a constant size, so relative to the drawing it covers twice as much at zoom 0.5 as at zoom 1, and half as much at zoom 2. A card over a pipe or a neighbour is accepted (SPEC Phase 3.1 out of scope; Q-P3.1-1).
+- The card still overlaps the bottom edge of a component's dashed issue outline (outline offset 6 + 2 px). This is unchanged from Phase 3 and needs no fix.
+
+**Pre-approved fallback.** If the tester finds card text visibly blurry in Chromium under the nested scale, the developer may replace the card's `scale(...)` with `font-size: calc(10pt * var(--result-scale, 1))` and `padding: calc(1px * var(--result-scale, 1)) calc(3px * var(--result-scale, 1))`, keeping `transform: translateX(-50%)`. The measured size is the same, and the tests of 36.5 change only in the asserted declarations.
+
+### 36.3 Pipe labels (`.pipe-label` in `PipeLayer.tsx`)
+
+`canvas.css`:
+
+```css
+.pipe-label {
+  font-size: calc(10pt * var(--result-scale, 1));
+  stroke-width: calc(3px * var(--result-scale, 1));   /* the label halo: 3 screen px at every zoom */
+  /* fill, stroke var(--label-halo), paint-order stroke, pointer-events none, tabular-nums: unchanged */
+}
+```
+
+**Placement** (`labelPlacement`, used by `PipeView` for the `<text>` attributes; `x`/`y` in flow px):
+
+| Arrow's segment | `x` | `y` | `text-anchor` | `dominant-baseline` |
+|---|---|---|---|---|
+| horizontal, or no arrow (`horizontal = null`) | `spot.x` | `spot.y − LABEL_GAP` | `middle` | `text-after-edge` (bottom edge of the text on `y`) |
+| vertical | `spot.x + LABEL_GAP` | `spot.y` | `start` | `central` |
+
+`spot` is `arrowSpot(...)` as now. This replaces the §16.8 "12 px above a horizontal segment, 12 px right of a vertical one".
+
+**Why 9 flow px.** The things on the pipe axis reach at most 5 flow px out: the arrow (half-width 4.5 + 0.5 stroke), the selection halos (8 px wide: 4) and the selected-segment halo (10 px: 5). The label halo reaches 1.5 screen px past the glyphs, which is 3 flow px at zoom 0.5. So the label's halo edge is at least 9 − 3 = 6 flow px from the axis, clear of all of them at every zoom. The dashed issue outline (12 px: 6) is drawn under the label and may touch the halo edge at zoom 0.5, which is harmless.
+
+**Crossing and arrow rules (§16.8) at the new size:**
+- `arrowSpot`, `CROSSING_GAP` (12), `ARROW_HALF` (7), the 13 px clearance and the fallback order are unchanged, because the arrow and the gap are flow px.
+- The label is off the pipe axis by at least 6 flow px (halo edge), so it never paints over its own pipe's gap on the arrow's segment: the gap is on the axis. This keeps the P2-T14 round 1 rule (a pipe's own arrow and label keep its own gaps visible).
+- A label is one line of text. At zoom 0.5 it is twice as long relative to the drawing as at zoom 1, so it covers more neighbouring strokes, other pipes' gaps and nodes. This is the §16.8 known limitation (owner decision, 2026-12-03), and SPEC Phase 3.1 keeps card and label placement out of scope. The Show results toggle (section 37) is the owner's remedy on dense drawings.
+
+### 36.4 How "10 pt on screen" is measured (P3.1-1)
+
+The tester measures every result element in a real browser (Chromium) at zoom 0.5, 1 and 2 (React Flow's limits and its start zoom: wheel out until it stops for 0.5, wheel in until it stops for 2, reload for 1), in both themes:
+- HTML card `el` (`.node-result`): `parseFloat(getComputedStyle(el).fontSize) × el.getBoundingClientRect().height / el.offsetHeight`.
+- SVG label `el` (`text.pipe-label`): `parseFloat(getComputedStyle(el).fontSize) × el.getBoundingClientRect().height / el.getBBox().height`.
+
+Each value must be 13.33 ± 0.5. Both formulas measure the size after every transform, so they stay valid if the 36.2 fallback is used. The zoom itself is read from `.react-flow__viewport`'s transform and recorded with each sample.
+
+### 36.5 Unit-testable rule
+
+Vitest runs in jsdom with no CSS and no layout, so the unit tests check the parts that make up the rule:
+1. `resultScale(z) × z = 1` for z ∈ {0.5, 0.75, 1, 1.5, 2} (within 1e-12), and `resultScale` returns 1 for 0, −1, NaN and Infinity.
+2. `bindResultScale` with a fake store: it writes `String(1 / z)` at bind and on each zoom change, it does not write on a pan-only change, and after unsubscribe it writes nothing.
+3. The real `Canvas` mounted in jsdom has `--result-scale` = `"1"` on `[data-testid=canvas]`.
+4. `canvas.css` (read as text, the P3-T5 precedent): the `.node-result` rule has exactly the 36.2 `transform`, `transform-origin`, `font-size: 10pt` and `margin-top: 6px`. The `.pipe-label` rule has exactly the 36.3 `font-size` and `stroke-width`. Neither rule still has `font-size: 10px`.
+5. `labelPlacement` gives the 36.3 table for a horizontal spot, a vertical spot and `null`. On the real `Canvas`, the AC5 labels carry those attributes.
+
+---
+
+## 37. Show results (SPEC R14, P3.1-2)
+
+### 37.1 State: `ui/src/view/viewPrefs.ts` (P3.1-T2, new)
+
+```ts
+export const RESULTS_STORAGE_KEY = 'fluid.showResults'
+export interface ViewPrefsState { showResults: boolean; setShowResults(v: boolean): void }
+export const useViewPrefs: UseBoundStore<StoreApi<ViewPrefsState>>   // zustand, like theme.ts
+export function readShowResults(): boolean     // "off" → false; "on", missing, any other value or a throwing storage → true
+```
+
+- The initial state is `readShowResults()`, read when the module loads. The first render after a reload is already correct, and `App.tsx` needs no init call.
+- `setShowResults(v)` writes `"on"` / `"off"` (in a try/catch, as in `theme.ts`) and sets the state. If storage throws, the setting still applies for this session.
+- Nothing in `store.ts`, `history.ts`, `storage/**` or the schema changes. The toggle therefore cannot change the document, the file, the autosave key `fluid.drawing.v2` or the undo history, and New drawing, Open file, Undo and Redo do not change it.
+
+### 37.2 The control: `ui/src/view/ResultsToggle.tsx` (P3.1-T2, new)
+
+- `<button type="button" className="results-toggle" aria-pressed={showResults}>Show results</button>` in the toolbar, mounted in `App.tsx` right after `<CalculateButton />`.
+- A click flips `showResults`. The label stays "Show results", and the pressed state is shown by `aria-pressed` and a pressed style in `App.css` (it may reuse the look of `.theme-option.active`).
+- It is enabled at all times, including before any Calculate. It does not trigger Calculate, does not clear `result` and does not touch the notice.
+- The 48 px toolbar has `overflow: hidden`. At a 1280 px wide window every toolbar control must stay visible and clickable (P2-T4 lesson).
+
+### 37.3 What it hides
+
+| Element | `showResults = false` |
+|---|---|
+| `.node-result` cards in `ComponentNode` and `JunctionNode` | not rendered |
+| `text.pipe-label` in `PipeView` | not rendered |
+| pipe arrows (`pipe-arrow-*`), open-end caps, crossing gaps, connector markers | unchanged |
+| issue outlines and tooltips on nodes and pipes | unchanged |
+| Issues panel, the Inspector's Results section (`ObjectResults`), the Calculate status | unchanged: they are not canvas text (R14 defines "result text" as the canvas cards and labels) |
+| `result` in the store, `doc`, history, `revision`, the JSON tab | unchanged |
+
+With `showResults = true` the three sites render exactly as in 36.2–36.3 from the current `result`. Showing again needs no Calculate and shows the latest results, or none if an edit has cleared them since.
+
+---
+
+## 38. Files, CI gate and tests (Phase 3.1)
+
+```
+ui/src/canvas/resultText.ts (NEW)  canvas/Canvas.tsx (bind only)  canvas/canvas.css (.node-result, .pipe-label only)
+   canvas/PipeLayer.tsx (label <text> placement only)                                              (P3.1-T1)
+ui/src/view/viewPrefs.ts (NEW)  view/ResultsToggle.tsx (NEW)  App.tsx (mount only)  App.css (toggle style only)
+   canvas/nodes/ComponentNode.tsx, canvas/nodes/JunctionNode.tsx, canvas/PipeLayer.tsx (result-text render condition only)
+   docs/OWNER_GUIDE.md                                                                              (P3.1-T2)
+```
+
+- **Order:** P3.1-T2 depends on P3.1-T1 because both edit the label `<text>` in `PipeLayer.tsx`, and the owner guide describes the finished behaviour of both. Running them one after the other gives the same critical path as a parallel pair plus a separate docs card, with one card fewer.
+- **CI gate (owner, Phase 3, unchanged):** each code task is mergeable only with green **`ci`** and **`portability (windows)`** on the PR's **exact head**. `portability (macos)` is ignored. Workflows are unchanged.
+- **Tests:** new behaviour gets new test files. Existing tests must pass **unedited**, in particular `canvas/nodes/markers.test.tsx` (card margins), `canvas/pipeRendering.test.tsx` (label beside its arrow, clear of crossings), `canvas/canvas.test.tsx` ("result labels") and `results/results.test.tsx` (cards after Calculate). Tester `*.tester.test.ts(x)` files beside a module on the task's Files list are allowed under the PR #42 ruling (section 39.3). Real-browser scripts, screenshots and reports go under `docs/tasks/<card>/`.
+- **Dependencies:** none new (H10).
+
+---
+
+## 39. Risks, open questions and Part 3 errata
+
+### 39.1 Open questions
+
+Each has a default that this plan implements unless the owner says otherwise:
+
+| # | Question | Default |
+|---|---|---|
+| Q-P3.1-1 | At zoom 0.5, 10 pt text covers twice as much of the drawing as at zoom 1, so cards and labels overlap neighbours more on dense drawings. | Accepted. SPEC Phase 3.1 keeps placement out of scope, and Show results is the remedy. |
+| Q-P3.1-2 | Does "result text" include the Inspector's Results section? | No. R14 defines it as the canvas cards and pipe labels, and the side panel is not scaled by zoom. The toggle leaves the Inspector and the Issues panel as they are. |
+| Q-P3.1-3 | The toggle is a pressed/unpressed button, not a checkbox (H9). | As designed. It looks and behaves like the theme switch buttons, and keyboard shortcuts keep working after a click. |
+| Q-P3.1-4 | With results hidden, Calculate gives no visible numbers on the canvas (the status, arrows and Issues panel still update). | As designed. The button's pressed state shows that results are hidden. No extra cue. |
+
+### 39.2 Risks
+
+- **Text sharpness under nested scale** (card `scale(1/zoom)` inside the viewport `scale(zoom)`). Mitigation: the tester takes screenshots at 0.5, 1 and 2, and 36.2 pre-approves a font-size fallback with the same measured size.
+- **`dominant-baseline: text-after-edge`** places the bottom of the label's text box. Chromium, Firefox and WebKit support it. Mitigation: the tester checks at zoom 0.5 that no label touches its arrow or its pipe. The unit tests pin the attribute.
+- **The toolbar gets one more button** in a 48 px `overflow: hidden` bar. Mitigation: the tester checks visibility and clicking at 1280 px width (37.2).
+- **Hotspot:** `PipeLayer.tsx` is edited by both tasks, one after the other (section 38). Each task edits only the label `<text>` element and its condition.
+
+### 39.3 Part 3 errata (recorded here, so Parts 1–3 stay unchanged as written)
+
+- §24.2 says "the two spots of a layout are always 2 cells apart". That is wrong for `left-right`, whose spots are 4 cells apart. The table governs, and so does the code on main.
+- §32 says tester evidence goes under `docs/tasks/<card>/`. That covers non-CI evidence only (reports, browser scripts, screenshots). A tester test file `<module>.tester.test.ts(x)` beside a module on the task's Files list is allowed if: it is new; the tester edits no production, test or fixture file; it is green on the exact head; and it reads no `docs/**` input except a frozen snapshot under its own `docs/tasks/<card>/` (PR #42 ruling, issuecomment-7393852854). The same applies to Phase 3.1.
+
+---
+
+## 40. Phase 3.1 task list
+
+Legend:
+- Neither task needs **owner approval before merge**. Both are UI-only and reversible. There is no data or schema change, no credentials and no network access. The new browser key `fluid.showResults` holds only a view preference.
+- "Files" lists the only files a task may create or edit. A task that needs another file flags it on its card. Tester evidence goes under `docs/tasks/<card>/`. Tester test files follow 39.3.
+- Every code task must be green on `ci` and `portability (windows)` on its exact head (section 38).
+- The two tasks run one after the other (section 38).
+
+| Order | Task | Depends on |
+|---|---|---|
+| 1 | P3.1-T1 Result text: constant 10 pt on screen | – |
+| 2 | P3.1-T2 Show results toggle and owner guide | P3.1-T1 |
+
+---
+
+### P3.1-T1: Result text: constant 10 pt on screen
+
+- **Depends on:** none
+- **Build:** section 36.
+  - `canvas/resultText.ts`: the constants, `resultScale`, `bindResultScale` and `labelPlacement` (36.1, 36.3);
+  - `Canvas.tsx`: bind `--result-scale` on the `.canvas` element through `useStoreApi()` (36.1). No other change;
+  - `canvas.css`: the `.node-result` declarations of 36.2 and the `.pipe-label` declarations of 36.3. No other rule changes;
+  - `PipeLayer.tsx`: the label `<text>` takes `x`, `y`, `textAnchor` and `dominantBaseline` from `labelPlacement(at, flow ? flow.horizontal : null)`, and its doc comment says so. Nothing else in the file changes.
+- **Files:** `ui/src/canvas/resultText.ts` (new), `ui/src/canvas/Canvas.tsx`, `ui/src/canvas/canvas.css`, `ui/src/canvas/PipeLayer.tsx`, new test `ui/src/canvas/resultText.test.tsx`.
+- **Acceptance criteria:**
+  1. **Size rule (unit, 36.5 items 1–4):**
+     - `resultScale(z) × z = 1` for z ∈ {0.5, 0.75, 1, 1.5, 2}, and `resultScale` is 1 for 0, −1, NaN and Infinity;
+     - `bindResultScale` writes `String(1/z)` at bind and on each zoom change, not on a pan-only change, and nothing after unsubscribe;
+     - a mounted real `Canvas` has `--result-scale: 1` on `[data-testid=canvas]`;
+     - the `canvas.css` declarations are exactly as in 36.2 and 36.3, and the old `font-size: 10px` is gone from both rules.
+  2. **Placement (unit):**
+     - `labelPlacement` matches the 36.3 table for horizontal, vertical and `null`;
+     - on the real `Canvas` with AC5 (`ac5-parallel-coils.json`) and `AC5_RESULT`, every `text.pipe-label` has the attributes `labelPlacement` gives for its pipe's `arrowSpot`;
+     - card and label counts are as before (one card per component and junction, one label per pipe).
+  3. **No regressions:** every existing test passes unedited, in particular the P3-T5 margin test (6 px, junction 4 px), the `pipeRendering` crossing and label tests and the "result labels" tests.
+  4. `npm run lint && npm run typecheck && npm test && npm run build` pass. `ci` and `portability (windows)` are green on the exact head.
+  5. **Tester, real browser (P3.1-1):**
+     - with AC5 opened (Open file…) and calculated, at zoom 0.5, 1 and 2, in the light and dark themes, every `.node-result` and `text.pipe-label` measures 13.33 ± 0.5 px by the 36.4 formulas. Record a table of zoom, theme, element id and measured px in `TEST_REPORT.md`;
+     - cards and labels stay beside their component, junction and pipe after wheel zoom and middle-button pan;
+     - at each zoom, no card covers a bottom connector marker (use `schema/examples/v2/connectors/valid/ac5-layouts.json`, whose boiler B1 is `top-bottom` and so has a marker on its bottom edge), and no label touches its own arrow or pipe stroke;
+     - text is sharp. Screenshots at the three zooms in both themes go under `docs/tasks/<card>/`.
+- **Tests required:** `resultText.test.tsx` (criteria 1 and 2).
+
+### P3.1-T2: Show results toggle and owner guide
+
+- **Depends on:** P3.1-T1
+- **Build:** section 37, and the owner guide.
+  - `view/viewPrefs.ts` and `view/ResultsToggle.tsx` (37.1, 37.2);
+  - `App.tsx`: mount `<ResultsToggle />` right after `<CalculateButton />`. No other change;
+  - `App.css`: the `.results-toggle` style (normal and `[aria-pressed='true']`). No other rule changes;
+  - `ComponentNode.tsx` and `JunctionNode.tsx`: render the `.node-result` card only when `result && showResults`;
+  - `PipeLayer.tsx`: render the label `<text>` only when `showResults` (arrow and everything else unchanged);
+  - `docs/OWNER_GUIDE.md`:
+    - a new section 17, "Phase 3.1: result text size and Show results": 10 pt at every zoom, where the toggle is, what it hides and keeps, that it is remembered in this browser only and is not saved in the file or undone;
+    - a new section 18, "Phase 3.1 traceability: P3.1-1 to P3.1-3" (criterion → tests and tester steps, as in section 16);
+    - section 5 ("Read the results"): the label sits beside the arrow and the text keeps its size when zooming;
+    - section 12 (Limitations): one bullet saying that zoomed out, result text covers more of the drawing, and Show results hides it.
+- **Files:** `ui/src/view/viewPrefs.ts` (new), `ui/src/view/ResultsToggle.tsx` (new), `ui/src/App.tsx`, `ui/src/App.css`, `ui/src/canvas/nodes/ComponentNode.tsx`, `ui/src/canvas/nodes/JunctionNode.tsx`, `ui/src/canvas/PipeLayer.tsx`, `docs/OWNER_GUIDE.md`, new tests `ui/src/view/viewPrefs.test.ts` and `ui/src/view/resultsToggle.test.tsx`.
+- **Acceptance criteria:**
+  1. **Preference (unit):**
+     - `readShowResults()` is true with no key, with `"on"`, with any other value and when `localStorage.getItem` throws, and false with `"off"`;
+     - `setShowResults` writes `"on"` / `"off"` under `fluid.showResults` and updates the state, and when `setItem` throws the state still updates;
+     - a fresh module load (`vi.resetModules()` and re-import) with `"off"` stored starts hidden (the reload case).
+  2. **Toggle (jsdom, P3.1-2), with `Canvas`, `ResultsToggle` and the JSON view mounted on AC5 plus `setResult(AC5_RESULT)`:**
+     - the button has the accessible name "Show results" and `aria-pressed="true"`;
+     - after a click: no `.node-result` and no `text.pipe-label` remain, `aria-pressed="false"`, and the number of `pipe-arrow-*` elements is unchanged;
+     - with a result that has an error and a warning, the issue classes on nodes and pipes are unchanged;
+     - after a second click: the same cards and labels (count and text) as before;
+     - across both clicks, `st().result`, `st().doc` and the history (`past`, `future`) keep the same references, `revision` is unchanged, the JSON view text is unchanged and `fluid.drawing.v2` is not written;
+     - after a doc edit, toggling and then pressing Ctrl+Z undoes the edit (not the toggle), and the button stays as set;
+     - `resetDocument`, `loadDocument` and New drawing do not change `showResults`.
+  3. **No regressions:** every existing test passes unedited (the default is on). `ci` and `portability (windows)` are green on the exact head. `npm run lint && npm run typecheck && npm test && npm run build` pass.
+  4. **Tester, real browser (P3.1-2):**
+     - after Calculate on AC5, the button hides all cards and pipe labels and shows them again;
+     - arrows, issue markers (use a drawing with an open end and with an engine error) and the Issues panel stay;
+     - the JSON tab is identical before and after, and Ctrl+Z after a toggle undoes the last drawing edit;
+     - with results hidden, a reload keeps them hidden, and Save to file gives a file without any view setting;
+     - at a 1280 px wide window every toolbar control is visible and clickable;
+     - the P3.1-1 table of P3.1-T1 is re-measured on this head at zoom 1 in one theme (hide/show did not change the size);
+     - the tester follows the new guide sections 17 and 18 on a fresh clone. Screenshots go under `docs/tasks/<card>/`.
+  5. Section 18 of the guide covers P3.1-1…P3.1-3 with test names and tester folders for both tasks.
+- **Tests required:** `viewPrefs.test.ts` (criterion 1) and `resultsToggle.test.tsx` (criterion 2).
+
+---
+
+## 41. Traceability: Phase 3.1 criteria → tasks
+
+| SPEC | Automated (tasks) | Real-browser tester check |
+|---|---|---|
+| R14 constant size, position follows the drawing | P3.1-T1 (`resultText.test.tsx`: scale, binding, CSS declarations, placement) | P3.1-T1 (pan and zoom) |
+| P3.1-1 10 pt at zoom 0.5, 1, 2, both themes, ±0.5 px | P3.1-T1 (rule parts, 36.5) | P3.1-T1 (36.4 measurement table); P3.1-T2 (re-check at zoom 1) |
+| R14 show/hide toggle, default on, view preference | P3.1-T2 (`viewPrefs.test.ts`, `resultsToggle.test.tsx`) | P3.1-T2 |
+| P3.1-2 hides and shows all; arrows and issue markers stay; results, JSON and undo unchanged; survives reload | P3.1-T2 (`resultsToggle.test.tsx`, `viewPrefs.test.ts` reload case) | P3.1-T2 |
+| P3.1-3 unit tests, browser checks, CI, owner guide | P3.1-T1, P3.1-T2; section 38 gate | P3.1-T2 (guide sections 17 and 18 walkthrough) |
