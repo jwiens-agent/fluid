@@ -18,6 +18,7 @@ import { GRID } from '../model/defaults'
 import { crossings, segments, type Segment } from '../model/geometry'
 import type { SegmentRef } from '../model/routing'
 import type { GridPoint, Pipe, SystemDescription } from '../model/schema'
+import { usePrefs } from '../prefs/prefs'
 import { pipeLabel } from '../results/format'
 import { OPEN_END_MESSAGE, issueClass, issuesFor, openEnds, useShownResult } from '../results/issues'
 import { selectedObjectIds, selectShownDoc, selectShownSegments, useFluidStore } from '../store'
@@ -168,6 +169,7 @@ const BUTT = { strokeLinecap: 'butt' } as const
 
 const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }: PipeViewProps) {
   const calc = useShownResult()
+  const showResults = usePrefs((s) => s.showResults)
   const issues = useMemo(() => issuesFor(calc, pipe.id), [calc, pipe.id])
   const outline = issueClass(issues)
   const result = calc?.results[pipe.id]
@@ -253,7 +255,7 @@ const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }:
           style={{ fill: stroke, stroke: 'var(--label-halo)', strokeWidth: 1, pointerEvents: 'none' }}
         />
       )}
-      {result && at && (
+      {result && at && showResults && (
         <text
           className="pipe-label"
           {...labelPlacement(at, flow ? flow.horizontal : null)}
