@@ -61,3 +61,38 @@ No checks exist on PR #65 (Markdown-only, `paths-ignore`). My push adds only doc
 - `bash tests/portability/check_docs_vs_workflow.sh`: exit 0, no FAIL. Local main equals origin/main (eba6d50).
 - Diff against origin/main touches only docs/OWNER_GUIDE.md and docs/tasks/t_6fd64cec/.
 - CI: none on this docs-only PR by design (no checks reported).
+
+## Round 3: AC2 literal re-test after fix round 1 (head d446f31)
+
+Verdict: **PASS**. Sections 17.1, 17.6 steps 1 to 14 and 17.7 steps 1 to 5 were followed literally, in ONE fresh Playwright Chromium context (1400x850), against an engine started from this clone (`cargo run -p fluid-api`, I stopped a stale engine left by an older worktree first) and the UI from `cd ui && npm ci && npm run dev` (http://localhost:5173). The script adds no closes or reopens the guide does not state; it accepts or cancels browser confirms as the guide says. Result cards counted with `.node-result`. No click was swallowed by the Preferences backdrop. Script: `tester/r3-walk.js`; full output: `tester/r3-walk-stdout.txt`; screenshots `tester/r3-*.png`.
+
+| Step | Observed | Result |
+|---|---|---|
+| 17.1 | Preferences, Reset to defaults, Close; New drawing, confirm `Start a new drawing?...`; dialog closed, 0 components | PASS |
+| 17.6.1 | Open file confirm accepted, Calculate: `Calculated`, `.node-result` = 6 (4 components + 2 junctions); C1 card `2,996 lb/hr 6.17 GPM 180.0 → 160.0 F` (matches guide) | PASS |
+| 17.6.2 | Gear opens `Preferences` (Display...); Esc closes, gear focused; Ctrl+, opens; click outside closes, gear focused | PASS |
+| 17.6.3 | Result text 16 pt: card font 13.33 px to 21.33 px; zoom out: component box 80 to 46 px, card box 179x79 unchanged | PASS |
+| 17.6.4 | Toolbar Show results: `.node-result` 0, 16 arrow shapes stay; dialog box unticked; tick: 6 cards, toolbar pressed true | PASS |
+| 17.6.5 | Dialog still open from step 4 (as written); Flow unticked: no GPM on canvas; Close, select C1 (upper part): header `Coil`, Inspector Results lists Mass flow, Flow `6.17 GPM`, temperatures, Load; reopen, tick Flow: GPM back | PASS |
+| 17.6.6 | Decimals 3: C1 card `2,996.004 lb/hr 6.165 GPM 180.000 → 160.000 F`; Inspector `2,996.004 lb/hr`, `6.165 GPM`; back to Standard | PASS |
+| 17.6.7 | Label size 16 pt: `.node-label` 21.33 px; back to 8 pt | PASS |
+| 17.6.8 | Dark: `data-theme=dark`, toolbar Dark active; System: toolbar System active | PASS |
+| 17.6.9 | Grid elements 1, 0, 1 for on/off/on | PASS |
+| 17.6.10 | Same side, Close, palette Boiler: ghost ports equal placed boiler ports and differ from B1; B1 unchanged; Ctrl+Z: 5 to 4 components | PASS |
+| 17.6.11 | Click C1: header `Coil`; Shift+Right: x 512 to 612 (5 squares of 20 px); Ctrl+Z: 512 | PASS |
+| 17.6.12 | Open, tick Confirm large deletes, N=2, Close; select B1: header `Boiler`; Delete: `Delete 3 objects? You can undo this with Ctrl+Z.`; Cancel: 4 comps/9 pipes unchanged; Delete + accept: 3/7; one Ctrl+Z: 4/9; open, untick, Close | PASS |
+| 17.6.13 | Reload: drawing still has 4 components; Reset to defaults: dialog stays open, stored JSON equals the section 17.4 defaults (10 pt, 8 pt, grid on, left-right, step 5, confirm off, N 5, ip) | PASS |
+| 17.6.14 | Close; click C1 (header `Coil`), Right: x 512 to 532 (one square); JSON tab text before and after setting Decimal places 2 and Close: identical; click C1, Ctrl+Z: x back to 512 and Decimal places still 2; set back to Standard | PASS |
+| 17.7 precondition | After the reload in 17.6.13 results are gone (status empty, 0 cards), so I clicked Calculate, as the 17.7 lead-in says ("open and calculated as in step 1"): `Calculated`, 6 cards | PASS (see note 1) |
+| 17.7.1 | SI: C1 `0.377 kg/s 0.389 L/s 82.2 → 71.1 °C`, no IP units on cards or labels | PASS |
+| 17.7.2 | B1: `Supply temperature (°C)` = `82.2222`; typing 80: JSON `supply_temp_f: 176` | PASS |
+| 17.7.3 | C1: `Load (kW)` 17.5843, `Design dT (K)` 11.1111; typing 10: JSON C1 `dt_f: 18` | PASS |
+| 17.7.4 | B1 130: `Must be between 0 and 121.1 °C.`, Calculate disabled | PASS |
+| 17.7.5 | Preferences, IP, Close: JSON B1 `supply_temp_f: 176`, C1 `dt_f: 18` (130 dropped), Calculate enabled | PASS |
+
+Notes (none is a defect):
+1. A literal reader who finishes 17.6 (step 13 reloads the page) has no results on screen, so 17.7 needs one Calculate. The 17.7 lead-in already says the drawing is "open and calculated as in step 1", so I did that; a reader may miss that it means pressing Calculate again.
+2. In step 13 my check of the Same side button state read an attribute that does not exist (empty), so "choices still set after reload" is only shown for the stored JSON after Reset; the set-after-reload part is covered by the round 1 run (size 12 survived reload).
+3. Live numbers in the guide (`2,996 lb/hr`, `6.17 GPM`, `6.165 GPM`) match the app.
+
+Other checks: `tests/portability/check_docs_vs_workflow.sh` with local `main` = origin/main = eba6d50: all PASS, 0 FAIL, exit 0. Diff `git diff --name-only main...HEAD` touches only `docs/OWNER_GUIDE.md` and `docs/tasks/t_6fd64cec/`. No CI exists on the PR (Markdown only, by design).
