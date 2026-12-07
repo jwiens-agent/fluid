@@ -2604,7 +2604,7 @@ Legend:
 | Order | Task | Depends on |
 |---|---|---|
 | 1 | P3.1-T1 Result text: constant 10 pt on screen | – |
-| 2 | P3.1-T2 Show results toggle and owner guide | P3.1-T1 |
+| 2 | P3.1-T2 Show results toggle and owner guide (**superseded by Part 5**) | P3.1-T1 |
 
 ---
 
@@ -2636,7 +2636,9 @@ Legend:
      - text is sharp. Screenshots at the three zooms in both themes go under `docs/tasks/<card>/`.
 - **Tests required:** `resultText.test.tsx` (criteria 1 and 2).
 
-### P3.1-T2: Show results toggle and owner guide
+### P3.1-T2: Show results toggle and owner guide (superseded by Part 5)
+
+> **Superseded by Part 5.** This task is not built. SPEC Phase 3.2 delivers Show results on the preferences store, with the toolbar button in P3.2-T3, the rendering in P3.2-T5 and the owner guide in P3.2-T9. The text below is kept as written.
 
 - **Depends on:** P3.1-T1
 - **Build:** section 37, and the owner guide.
@@ -2687,3 +2689,790 @@ Legend:
 | R14 show/hide toggle, default on, view preference | P3.1-T2 (`viewPrefs.test.ts`, `resultsToggle.test.tsx`) | P3.1-T2 |
 | P3.1-2 hides and shows all; arrows and issue markers stay; results, JSON and undo unchanged; survives reload | P3.1-T2 (`resultsToggle.test.tsx`, `viewPrefs.test.ts` reload case) | P3.1-T2 |
 | P3.1-3 unit tests, browser checks, CI, owner guide | P3.1-T1, P3.1-T2; section 38 gate | P3.1-T2 (guide sections 17 and 18 walkthrough) |
+
+
+---
+
+# Part 5: Phase 3.2, user preferences
+
+Source: SPEC.md section "Phase 3.2: user preferences" (R15–R18, P3.2-1…P3.2-8), approved by the owner in PR #54. Phase 3 is complete on main. Phase 3.1 is delivered by P3.1-T1 (PR #53: constant 10 pt result text through `--result-scale`, `canvas/resultText.ts`). P3.1-T2 is **superseded** by this part (see the marker in section 40).
+
+**Precondition:** PR #53 (P3.1-T1) is merged before any Part 5 card starts. P3.2-T4 and P3.2-T5 edit `PipeLayer.tsx` and `canvas.css` on top of it.
+
+Phase 3.2 is UI work only. The engine, the API, the contract (`docs/SCHEMA.md`, the v2 schema) and the drawing data do not change, and every stored drawing value stays in IP units. Section 42 gives the picture, section 43 the decisions, sections 44–48 the design, section 49 the files, waves, CI gate and tests, section 50 the risks and open questions, section 51 the tasks and section 52 traceability. Everything in Parts 1–4 still applies unless this part changes it. Part 4's section 37 (`view/viewPrefs.ts`, key `fluid.showResults`) is **not built**: section 44 replaces it.
+
+---
+
+## 42. What changes, in one picture
+
+```
+ toolbar:  fluid | Calculate | [Show results] | Drawing menu | System Light Dark | [⚙]
+                                   │ aria-pressed                     │ theme.ts      │ gear: opens the dialog
+                                   ▼                                  ▼ (unchanged)   ▼   (also Ctrl/Cmd+,)
+            prefs/prefs.ts  ── usePrefs (zustand) ── localStorage "fluid.preferences.v1" (JSON, per-field validation)
+              │   resultTextPt, showResults, cardValues, decimals, labelTextPt, showGrid,
+              │   defaultLayout, nudgeStep, confirmDeletes, confirmDeleteOver, units
+              │                                   theme stays in theme.ts ("fluid.theme"); the dialog shows <ThemeSwitch/>
+              ├─ bindPrefsCss(<html>) → --result-font: 10pt, --label-font: 8pt   (CSS, with --result-scale = 1/zoom)
+              ├─ canvas cards / pipe labels / node labels / grid read the store (render conditions, text)
+              ├─ keyboard.ts: Shift+arrow → moveSelection(dir × nudgeStep); Delete → canvas/deleteGuard.ts (confirm)
+              ├─ placeTool / GhostLayer: new components get defaultLayout (stored canonically: default = no field)
+              └─ units/units.ts: one conversion module, IP ⇄ SI, used for every display and every input
+                     doc, file, autosave, undo history, engine request: IP, byte-identical whatever the preferences
+
+ dialog (portal on <body>, role="dialog", aria-modal="true"): Display | Editing | Units | [Reset to defaults] [Close]
+        Esc, Close, pointer-down on the backdrop close it; Tab is trapped; focus returns to the gear.
+        canvas shortcuts ignore every key event from inside [aria-modal="true"] (isEditableTarget).
+```
+
+---
+
+## 43. Phase 3.2 decisions (one-line reasons)
+
+| # | Decision | Reason |
+|---|---|---|
+| K1 | **One preferences module** `ui/src/prefs/prefs.ts`: a zustand store `usePrefs` holding every preference except the theme, persisted as one JSON object under **`fluid.preferences.v1`**. | One place for defaults, validation and storage. One key is written atomically, so Reset is a single write. The `.v1` suffix follows `fluid.drawing.v2` and leaves room for a later schema. |
+| K2 | **Per-field validation with fallback.** Each field is read separately. A missing or invalid field takes its default, and unknown keys are ignored. Unparsable JSON, a non-object value or a throwing storage gives all defaults. | SPEC R15: "Invalid or missing stored values fall back to the defaults." One bad field should not reset the other ten. |
+| K3 | **The theme stays in `theme/theme.ts`** (key `fluid.theme`, unchanged). The dialog renders the existing `<ThemeSwitch/>`, and Reset calls `useTheme.getState().setPreference('system')`. | Toolbar and dialog then use the same store and agree by construction (P3.2-4). No key migration, and the 126-line theme test stays valid unedited. |
+| K4 | **Show results lives in `usePrefs`** (`showResults`). The toolbar button (`prefs/ResultsToggle.tsx`, Part 4's 37.2 design: an `aria-pressed` button) and the dialog checkbox both read and write that one field. | Same reason as K3: one source of truth, so they always agree. `fluid.showResults` was never shipped, so nothing needs migrating. |
+| K5 | Text sizes reach CSS through **custom properties on `<html>`**: `--result-font` and `--label-font` (for example `12pt`), written imperatively by `bindPrefsCss`, which is called once in `App.tsx`. The CSS multiplies by Phase 3.1's `--result-scale`. | It reuses the `--result-scale` approach. A size change re-renders nothing. Every use has a fallback (`var(--result-font, 10pt)`), so a canvas mounted without `App` (tests) looks as it does today. |
+| K6 | **Component labels are counter-scaled as a block**: a new `.node-label` wrapper around `.node-type` and `.node-name`, centred on the box, with `transform: translate(-50%, -50%) scale(var(--result-scale, 1))`. | It is the same technique as the result cards (H3), so it is constant on screen at every zoom. The box keeps its 80 × 40 flow size, so geometry and hit testing do not change. |
+| K7 | The dialog is a **React portal on `document.body`** with `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, its own focus trap and Esc handling. It is not the native `<dialog>`. | jsdom does not implement `showModal()`, so a native dialog could not be unit-tested. A portal also escapes the 48 px toolbar's `overflow: hidden` (P2-T4 lesson). |
+| K8 | **`isEditableTarget` also returns true inside `[aria-modal="true"]`.** | Both canvas keyboard paths (`installKeyboard` and the GhostLayer Esc listener) already skip editable targets. One selector change stops Ctrl+Z, Delete, arrows and Esc in the dialog from editing the drawing behind it. |
+| K9 | **Ctrl/Cmd+, has its own window listener**, installed by the gear button component. It works even when a text field has focus, and it is not added to `keyboard.ts`. | Ctrl+, has no text-editing meaning, so it is safe from fields. `keyboard.ts` stays the canvas shortcut table, and the dialog task does not touch it. |
+| K10 | Bounded number preferences use **`<select>` controls** (8–16, 2–10, 2–50, decimals). | A select can only hold valid values, so there are no invalid drafts, and no validation UI or tests are needed for them. |
+| K11 | **Units: one pure module `ui/src/units/units.ts`** (factors, `fromIP`/`toIP`, formatting, input text and parsing) and **`units/messages.ts`** (SI rewrite of engine issue messages). Conversion is applied only at display and at input commit. | SPEC R18: the file and the engine request stay IP. One module means one set of factors for every place that shows or reads a value. |
+| K12 | **SI input is converted to IP at commit with no rounding**, and validation runs **on the IP value** against the existing IP limits. The limits are only *shown* converted. | It is the same physical rule in both systems, with one implementation. Exact conversion makes round trips deterministic (80 °C → 176 F exactly). |
+| K13 | **Issue messages are converted in one place:** `useShownResult()` in `results/issues.ts` returns the store result with messages rewritten for the active units (the same reference in IP). `useObjectResult`, `IssuesPanel` and `PipeLayer` read it. | Node tooltips and the Inspector's Issues list already go through `useObjectResult`, so `ComponentNode`/`JunctionNode`/`ObjectResults` need no edit for messages. Result numbers are untouched. |
+| K14 | **Shift+arrow is one `moveSelection(dir × nudgeStep)` call**, which is the same operation as a drag by that many cells. | It gives one undo step, it is refused as a whole at ±1,000,000, and it follows R4/R10 exactly as a drag does (25.4). No store change. |
+| K15 | **Delete confirmation is a guard module** `canvas/deleteGuard.ts` that every Delete path calls (keyboard Delete/Backspace and the three Inspector Delete buttons). It uses `window.confirm`. | `store.ts` stays untouched. `window.confirm` is the app's existing confirmation (New drawing, Open file), and tests already mock it. |
+| K16 | **The default connector layout is passed in, not read by the model.** `placeTool` passes `usePrefs.getState().defaultLayout` to `store.addObject(object, at, layout?)`, which passes it to `ops.addObject`. That stores `canonicalConnectors(layout)`. | `ops.ts` stays pure. With the default layout the component has no `connectors` field, so files are byte-identical to today. Paste and copy keep their own layouts (R17). |
+| K17 | No new dependency. | Spec constraint. React, zustand and CSS are enough. |
+
+---
+
+## 44. Preferences store (SPEC R15, P3.2-2)
+
+### 44.1 `ui/src/prefs/prefs.ts` (P3.2-T1, new)
+
+```ts
+import type { Layout } from '../model/connectors'
+
+export const PREFS_STORAGE_KEY = 'fluid.preferences.v1'
+export const RESULT_FONT_VAR = '--result-font'
+export const LABEL_FONT_VAR = '--label-font'
+
+export interface CardValues { massFlow: boolean; flow: boolean; temperature: boolean }
+
+export interface Preferences {
+  resultTextPt: number                       // integer 8..16                     default 10   (R16.1)
+  showResults: boolean                       //                                   default true (R16.2)
+  cardValues: CardValues                     //                                   default all true (R16.3)
+  decimals: 'standard' | 0 | 1 | 2 | 3       // 'standard' = today's formatting   default 'standard' (R16.4)
+  labelTextPt: number                        // integer 8..16                     default 8    (R16.5, Q-P3.2-1)
+  showGrid: boolean                          //                                   default true (R16.7)
+  defaultLayout: Layout                      // { sides, switched }               default DEFAULT_LAYOUT (R17.8)
+  nudgeStep: number                          // integer 2..10                     default 5    (R17.9)
+  confirmDeletes: boolean                    //                                   default false (R17.10)
+  confirmDeleteOver: number                  // integer 2..50 (N)                 default 5    (R17.10)
+  units: 'ip' | 'si'                         //                                   default 'ip' (R18.11)
+}
+// R16.6 Theme: theme/theme.ts, unchanged (K3).
+
+export const DEFAULT_PREFERENCES: Readonly<Preferences>
+export const PREF_RANGES: { resultTextPt: [8, 16]; labelTextPt: [8, 16]; nudgeStep: [2, 10]; confirmDeleteOver: [2, 50] }
+
+/** Pure: parse a stored string (or null) into complete preferences, field by field (44.2). */
+export function readPreferences(raw: string | null): Preferences
+/** True when `value` is valid for `key` (the same rules as readPreferences). */
+export function isValidPref<K extends keyof Preferences>(key: K, value: unknown): value is Preferences[K]
+
+export interface PrefsState extends Preferences {
+  /** Sets one preference. An invalid value is ignored (no state change, no write). */
+  setPref<K extends keyof Preferences>(key: K, value: Preferences[K]): void
+}
+export const usePrefs: UseBoundStore<StoreApi<PrefsState>>   // initial state = readPreferences(localStorage value), read at module load
+
+/** Every preference back to its default (one write), and the theme back to 'system' (K3). */
+export function resetPreferences(): void
+
+/** Writes --result-font = `${resultTextPt}pt` and --label-font = `${labelTextPt}pt` on `el` now and on every change. Returns the unsubscribe. */
+export function bindPrefsCss(el: HTMLElement): () => void
+```
+
+- `units` and `decimals` use the same literal unions as `units/units.ts` (`UnitSystem`, `Decimals`, section 48). TypeScript types are structural, so values pass between the two modules without casts. P3.2-T1 and P3.2-T2 run in parallel, so neither imports the other.
+- Reading happens once, when the module loads. The first render after a reload is already correct, and `App.tsx` needs no init call for the values (only `bindPrefsCss`).
+- Every `setPref` and `resetPreferences` writes the complete object, with its keys in the interface order, as `JSON.stringify` inside a try/catch (as in `theme.ts`). If storage throws, the change still applies for this session.
+- Nothing in `store.ts`, `history.ts`, `storage/**` or the schema reads or writes preferences. A preference change therefore cannot change `doc`, `revision`, the history, the autosave key `fluid.drawing.v2` or a saved file. New drawing, Open file, Undo and Redo do not change preferences.
+- Preferences are not synced live between tabs. Each tab reads at load, and the last write wins (Q-P3.2-5).
+
+### 44.2 Validation rules (`readPreferences`, `isValidPref`)
+
+| Field | Valid | Otherwise |
+|---|---|---|
+| `resultTextPt`, `labelTextPt`, `nudgeStep`, `confirmDeleteOver` | `Number.isInteger(v)` and inside `PREF_RANGES` | default |
+| `showResults`, `showGrid`, `confirmDeletes` | `typeof v === 'boolean'` | default |
+| `cardValues` | an object. Each of `massFlow`, `flow` and `temperature` is checked on its own: a boolean, or else that sub-field's default (true). | `{ true, true, true }` |
+| `decimals` | `'standard'`, 0, 1, 2 or 3 | `'standard'` |
+| `defaultLayout` | an object with `sides` ∈ `CONNECTOR_SIDES` and `switched` boolean | `DEFAULT_LAYOUT` |
+| `units` | `'ip'` or `'si'` | `'ip'` |
+| whole value | `JSON.parse` succeeds and gives a non-null, non-array object | all defaults |
+
+Unknown keys are ignored, and the next write drops them.
+
+### 44.3 How the toolbar and the dialog share state (P3.2-4)
+
+| Setting | Single source | Toolbar control | Dialog control |
+|---|---|---|---|
+| Theme | `useTheme` (`theme.ts`) | `<ThemeSwitch/>` (unchanged) | the same `<ThemeSwitch/>` component |
+| Show results | `usePrefs.showResults` | `<ResultsToggle/>`: an `aria-pressed` button "Show results" | a checkbox "Show results" |
+
+Both controls of a pair subscribe to the same store field, so neither copies the other's value. While the dialog is open the toolbar is behind the modal backdrop, but the rule holds anyway.
+
+---
+
+## 45. The Preferences dialog (SPEC R15, P3.2-1)
+
+### 45.1 Components (P3.2-T3)
+
+- `prefs/PrefsButton.tsx`: the gear `<button type="button" aria-label="Preferences" title="Preferences (Ctrl+,)" aria-haspopup="dialog" aria-expanded={open}>` (glyph ⚙, `aria-hidden`), placed last in the toolbar. It owns `open` (React state) and a ref to itself. It also installs the Ctrl/Cmd+, listener (45.3) and renders `<PreferencesDialog onClose=…/>` while it is open.
+- `prefs/PreferencesDialog.tsx`: the dialog, rendered by `createPortal` into `document.body`:
+
+```
+<div class="prefs-backdrop" data-testid="prefs-backdrop">              fixed, inset 0, translucent; pointer-down on itself closes
+  <div class="prefs-dialog" role="dialog" aria-modal="true" aria-labelledby="prefs-title">
+    <h2 id="prefs-title">Preferences</h2>
+    <fieldset><legend>Display</legend> … </fieldset>
+    <fieldset><legend>Editing</legend> … </fieldset>
+    <fieldset><legend>Units</legend>   … </fieldset>
+    <div class="prefs-actions"><button>Reset to defaults</button> <button>Close</button></div>
+  </div>
+</div>
+```
+
+- `prefs/ResultsToggle.tsx`: Part 4 37.2, with `usePrefs` in place of `useViewPrefs`. It is mounted right after `<CalculateButton/>`.
+- `prefs/LayoutPicker.tsx`: the R12 controls for one `Layout` value (45.4).
+- `prefs/prefs.css`: dialog, backdrop, gear and toggle styles. It uses only the theme custom properties that already exist (panel background, text, border and accent), so both themes work (P3.2-1).
+- `App.tsx`: mounts `<ResultsToggle/>` and `<PrefsButton/>`, and adds `useEffect(() => bindPrefsCss(document.documentElement), [])` next to `initTheme`.
+
+### 45.2 Open, close and focus
+
+| Event | Effect |
+|---|---|
+| gear click, or Ctrl/Cmd+, while closed | opens. Focus goes to the first focusable control in the dialog. |
+| Ctrl/Cmd+, while open | nothing (focus stays) |
+| Esc with focus inside the dialog | closes (`preventDefault`) |
+| Close button | closes |
+| `pointerdown` whose target is the backdrop itself (not the dialog or its children) | closes. The canvas does not receive the event, because the backdrop covers it. |
+| any close | focus returns to the gear button, however the dialog was opened |
+| Tab on the last focusable / Shift+Tab on the first | wraps to the first / last (focus trap) |
+
+Changes apply at once: every control calls `setPref` (or `setPreference` for the theme) in its change handler. There is no Save button and no draft state. **Reset to defaults** calls `resetPreferences()`, and the dialog stays open with focus on the Reset button.
+
+### 45.3 Keyboard interplay
+
+- **Ctrl/Cmd+,** (K9): a `keydown` listener on `window`, installed by `PrefsButton` in a `useEffect`. It matches when `(ctrlKey || metaKey) && !altKey && !shiftKey && (key === ',' || code === 'Comma')`. It calls `preventDefault()` and opens the dialog. It runs whether or not the focus is in a text field. `keyboard.ts` returns false for this key (its `default:` branch), so nothing else happens.
+- **Canvas shortcuts while the dialog is open** (K8): `isEditableTarget` (`canvas/gestures.ts`) gains `[aria-modal="true"]` in its `closest(...)` selector, and its doc comment says so. Every key event whose target is inside the dialog is then skipped by `installKeyboard` (undo, redo, copy, cut, paste, Delete, arrows, Esc) and by GhostLayer's Esc listener. The focus trap keeps every key event inside the dialog. `closest` also works after the dialog is unmounted, because the detached target keeps its ancestors inside the removed subtree.
+- Esc while the dialog is open closes only the dialog. A pending placement, a live gesture and the selection stay as they were.
+
+### 45.4 Contents (labels are the accessible names the tests use)
+
+| Group | Control | Kind | Preference |
+|---|---|---|---|
+| Display | "Result text size" | select 8…16, shown as "10 pt" | `resultTextPt` |
+| Display | "Show results" | checkbox | `showResults` |
+| Display | group "Values on result cards": "Mass flow", "Flow", "Temperature" | 3 checkboxes | `cardValues.*` |
+| Display | "Decimal places" | select: "Standard", "0", "1", "2", "3" | `decimals` |
+| Display | "Component label size" | select 8…16 pt | `labelTextPt` |
+| Display | "Theme" | `<ThemeSwitch/>` (System / Light / Dark) | `theme.ts` |
+| Display | "Show grid" | checkbox | `showGrid` |
+| Editing | group "Default connector layout" | `<LayoutPicker/>`: "Switch in/out" checkbox, "Arrangement" radiogroup, "Sides" radiogroup, with the `ConnectorPicture` images of ConnectorsGroup | `defaultLayout` |
+| Editing | "Shift+arrow step" | select 2…10 ("5 grid steps") | `nudgeStep` |
+| Editing | "Confirm large deletes" | checkbox | `confirmDeletes` |
+| Editing | "Ask when deleting more than" | select 2…50 objects, disabled while "Confirm large deletes" is off | `confirmDeleteOver` |
+| Units | radiogroup "Unit system": "IP (F, BTU/hr, lb/hr, GPM)", "SI (°C, kW, kg/s, L/s)" | 2 radio inputs | `units` |
+
+`LayoutPicker` uses the same arrangement and sides rule as the Inspector. P3.2-T3 exports `nextLayout` from `model/layout.ts` (it is private today; only the `export` keyword changes) and the picker calls `setPref('defaultLayout', nextLayout(current, change))`. `ConnectorsGroup.tsx` is not edited.
+
+Between P3.2-T3 and the tasks that add each effect (T4–T8), some controls store a value that nothing reads yet. This is an expected interim gap, not a defect (section 49).
+
+---
+
+## 46. Display preferences on the canvas (SPEC R16, P3.2-3, P3.2-5)
+
+### 46.1 Result text size (item 1) (P3.2-T5)
+
+`canvas.css` changes only these declarations from P3.1-T1:
+
+```css
+.node-result { font-size: var(--result-font, 10pt); }                                   /* was 10pt */
+.pipe-label  { font-size: calc(var(--result-font, 10pt) * var(--result-scale, 1)); }     /* was calc(10pt * …) */
+```
+
+Everything else in 36.1–36.3 stays as it is: the card's scale and transform origin, the 6/4 flow px gaps, `LABEL_GAP = 9` (near-edge placement does not depend on the text height) and the halo `stroke-width`. On-screen size = `resultTextPt` pt at every zoom, by the 36.1 argument. The 36.2 pre-approved fallback becomes `font-size: calc(var(--result-font, 10pt) * var(--result-scale, 1))` with scaled padding.
+
+The two `toContain` assertions on `font-size` in `canvas/resultText.test.tsx` (`'font-size: 10pt;'` for `.node-result` and `'font-size: calc(10pt * var(--result-scale, 1));'` for `.pipe-label`) are **updated by P3.2-T5** to the new declarations. This edit is forced by R16. It is the only edit to an existing test that Part 5 allows besides 49.4's list.
+
+### 46.2 Component label size (item 5) (P3.2-T5; the ghost in P3.2-T8)
+
+`ComponentNode.tsx` wraps the two existing spans: `<span className="node-label"><span className="node-type">…</span><span className="node-name">…</span></span>`. Classes, text and order do not change.
+
+```css
+.node-label {
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%) scale(var(--result-scale, 1));
+  transform-origin: 50% 50%;
+  display: flex; flex-direction: column; align-items: center;
+  font-size: var(--label-font, 8pt); line-height: 1.2; white-space: nowrap;
+  pointer-events: none;
+}
+.component-node .node-name { max-width: calc(72px / var(--result-scale, 1)); }   /* was 72px */
+```
+
+- On screen the label is `labelTextPt` pt at every zoom (the 36.1 argument), centred on the box.
+- The name is still cut with an ellipsis at the box's inner width: 72 flow px = 72 × zoom screen px, which is the pre-scale width written above.
+- `pointer-events: none`: only the 80 × 40 box is a hit target, as today. Text that spills past the box when zoomed out does not catch clicks meant for a neighbour.
+- At zoom 0.5 a two-line label (2 × 1.2 × 8 pt × 2 ≈ 51 flow px) is taller than the 40 px box and overlaps the top and bottom connector markers. The text has no background, so the markers stay visible. This is accepted (Q-P3.2-10), as Q-P3.1-1 is for result text.
+- The default is **8 pt** (10.67 px), not today's 10 px (7.5 pt), because SPEC sets the range to 8–16 pt (Q-P3.2-1).
+- The placement ghost uses the same wrapper (P3.2-T8), so a new component looks like its ghost.
+
+### 46.3 Show results (item 2) (P3.2-T5)
+
+The same as Part 4 37.3, with `usePrefs((s) => s.showResults)`: `ComponentNode` and `JunctionNode` render the `.node-result` card only when `result && showResults`, and `PipeView` renders `text.pipe-label` only when `showResults`. Arrows, open-end caps, gaps, markers, issue outlines and tooltips, the Issues panel, the Inspector's Results and the Calculate status do not change.
+
+### 46.4 Values on result cards and decimal places (items 3, 4) (P3.2-T7)
+
+`results/format.ts` gets an options argument, and the defaults reproduce today's output exactly:
+
+```ts
+import type { CardValues } from '../prefs/prefs'
+import type { Decimals, UnitSystem } from '../units/units'
+export interface DisplayOptions { units: UnitSystem; decimals: Decimals }
+export const IP_STANDARD: DisplayOptions = { units: 'ip', decimals: 'standard' }
+export const ALL_VALUES: CardValues = { massFlow: true, flow: true, temperature: true }
+
+export function resultLines(r: ObjectResult, opts = IP_STANDARD, values = ALL_VALUES): string[]
+export function pipeLabel(r: ObjectResult, opts = IP_STANDARD, values = ALL_VALUES): string   // lines joined by ' · '; '' when none
+export function resultRows(r: ObjectResult, opts = IP_STANDARD): [string, string][]          // the Inspector rows, always all values
+export function useDisplayOptions(): DisplayOptions                                          // from usePrefs (units, decimals)
+// formatMassFlow / formatGpm / formatTemp / formatLoad and their *Unit forms keep their signatures and IP output.
+```
+
+| Value (checkbox) | Component card line | Junction card line | Pipe label part |
+|---|---|---|---|
+| Mass flow | `2,995 lb/hr` | `2,995 lb/hr` | `2,995 lb/hr` |
+| Flow | `6.16 GPM` | (junctions have none) | `6.16 GPM` |
+| Temperature | `180.0 → 160.0 F` | `164.7 F` | `180.0 F` |
+
+- Lines keep this order. An unticked value is left out. When no line is left for an object, its card or label is **not rendered** (no empty box).
+- **Decimal places:** with `'standard'` every value uses the standard decimals of its quantity and unit system (48.2). With 0–3 every result value (mass flow, flow, temperatures, load) uses that number of decimals, keeping the en-US thousands separators. It applies to canvas cards, pipe labels and the Inspector's Results rows, in both unit systems.
+- **Inspector Results** (`ObjectResults.tsx`) always shows every row (R16.3). It uses `resultRows(r, useDisplayOptions())`, so decimals and units apply there.
+- Inputs are not affected by Decimal places (48.3).
+- Load is not a card value today and is not offered as a checkbox (Q-P3.2-2).
+
+### 46.5 Grid (item 7) (P3.2-T6)
+
+`Canvas.tsx` renders `<Background variant={BackgroundVariant.Lines} gap={GRID}/>` only when `showGrid`. The canvas draws grid lines, not dots, so the control is called "Show grid" (Q-P3.2-3). Snapping, placement and every grid computation are unchanged, because they never read the background.
+
+---
+
+## 47. Editing preferences (SPEC R17, P3.2-6)
+
+### 47.1 Default connector layout for new components (item 8) (P3.2-T8)
+
+- `model/ops.ts`: `addObject(doc, object, at, layout?: Layout)`. For a component it passes `connectors: canonicalConnectors(layout ?? DEFAULT_LAYOUT)` to `makeComponent`. Junctions ignore `layout`. The R-VALID gate stays as it is (a layout whose spots would leave ±1,000,000 is refused like any placement).
+- `store.ts`: `addObject: (object, at, layout?) => string` passes `layout` through. Nothing else in the store changes.
+- `canvas/place/placeTool.ts`: `s.addObject(s.tool.object, p.grid, usePrefs.getState().defaultLayout)`.
+- `canvas/place/GhostLayer.tsx`: `<ConnectorMarkers layout={defaultLayout}/>` (subscribed) and the `.node-label` wrapper of 46.2.
+- Paste (`pasteComponents`), copy, cut and every existing component keep their own `connectors` (R17). Changing the preference never touches the drawing.
+- With the default layout, a placed component has **no `connectors` key**, so the file is byte-identical to Phase 3.
+
+### 47.2 Shift+arrow nudge step (item 9) (P3.2-T6)
+
+`keyboard.ts`, arrow branch:
+
+```ts
+const step = ev.shiftKey ? usePrefs.getState().nudgeStep : 1
+s.moveSelection({ x: dir.x * step, y: dir.y * step })
+```
+
+- Plain arrows still move 1 step.
+- Shift+arrow is **one** `moveSelection` call, so it is one history entry and one undo step. It is the same operation as dragging the selection by `step` cells, so it follows the R4 move rules and the 25.4 combined R10 rule, including segments.
+- With segments selected, it is not necessarily equal to `step` single presses, because a jog made by the first press would be moved by the next ones (Q-P3.2-9).
+- If any point would leave ±1,000,000, the whole move is refused with the existing `NOTICE_MOVE_REFUSED` and nothing moves. It is not clamped to a shorter step.
+- Ctrl/Cmd/Alt+arrow behave as today (the earlier branches return first).
+
+### 47.3 Confirm large deletes (item 10) (P3.2-T6)
+
+`ui/src/canvas/deleteGuard.ts` (new):
+
+```ts
+/** Objects a Delete of the current selection would remove: components + junctions + pipes, including pipes removed because they were attached. */
+export function deleteCount(doc: SystemDescription, ids: readonly string[]): number   // = size(doc) − size(deleteObjects(doc, ids))
+export function deleteConfirmText(n: number): string   // `Delete ${n} objects? You can undo this with Ctrl+Z.`
+/** The Delete command: asks first when confirmDeletes && count > confirmDeleteOver; cancelling changes nothing. */
+export function deleteSelectionGuarded(): void
+```
+
+- `deleteSelectionGuarded` reads `useFluidStore.getState()` and computes `deleteCount(s.doc, selectedObjectIds(s))`. If confirmation is on and the count is greater than N, it asks `window.confirm(deleteConfirmText(count))`. On cancel it returns with no state change: `doc`, `selection`, `segments`, history and notice are all unchanged. Otherwise it calls `s.deleteSelection()` (one undo step, as today).
+- Call sites: `keyboard.ts` (Delete/Backspace), `Inspector.tsx` (`Details` and `MultiView` Delete buttons) and `SameTypeView.tsx` (Delete button).
+- "More than N" counts every object that disappears. With N = 5, deleting 5 objects never asks, and deleting 6 asks.
+- Cut (Ctrl/Cmd+X) is not guarded (Q-P3.2-4). The pipe tool, layout cuts and undo are not deletes.
+
+---
+
+## 48. Units (SPEC R18, P3.2-7)
+
+### 48.1 Conversion module `ui/src/units/units.ts` (P3.2-T2, new)
+
+```ts
+export type UnitSystem = 'ip' | 'si'
+export type Decimals = 'standard' | 0 | 1 | 2 | 3
+export type Quantity = 'temp' | 'deltaT' | 'load' | 'massFlow' | 'volFlow'
+
+export const KW_PER_BTU_HR   = 1055.05585262 / 3_600_000    // International Table BTU (exact J); = 2.930710701722222e-4
+export const KG_S_PER_LB_HR  = 0.45359237 / 3600            // avoirdupois pound (exact)
+export const L_S_PER_GPM     = 3.785411784 / 60             // US gallon = 231 in³ (exact)
+
+export const UNIT_LABEL: Record<UnitSystem, Record<Quantity, string>>
+//   ip: temp 'F',  deltaT 'F', load 'BTU/hr', massFlow 'lb/hr', volFlow 'GPM'      (today's labels)
+//   si: temp '°C', deltaT 'K', load 'kW',     massFlow 'kg/s',  volFlow 'L/s'
+export const STANDARD_DECIMALS: Record<UnitSystem, Record<Quantity, number>>
+//   ip: temp 1, deltaT 1, load 0, massFlow 0, volFlow 2                               (today's formatting)
+//   si: temp 1, deltaT 1, load 2, massFlow 3, volFlow 3
+
+export function fromIP(q: Quantity, ip: number, system: UnitSystem): number
+export function toIP(q: Quantity, shown: number, system: UnitSystem): number
+export function formatNumber(v: number, decimals: number): string                       // en-US grouping, '–' if not finite, never '-0'
+export function formatQuantity(q: Quantity, ip: number, system: UnitSystem, decimals: Decimals): string   // number only
+export function formatQuantityUnit(q: Quantity, ip: number, system: UnitSystem, decimals: Decimals): string // `${n} ${label}`
+export function inputText(q: Quantity, ip: number, system: UnitSystem): string          // 48.3
+export function parseInput(q: Quantity, text: string, system: UnitSystem): number | null // 48.3: IP value or null
+```
+
+**Exact conversions.** In IP, `fromIP` and `toIP` return their argument unchanged.
+
+| Quantity | IP → SI | SI → IP |
+|---|---|---|
+| temperature | °C = (F − 32) × 5 / 9 | F = °C × 9 / 5 + 32 |
+| temperature difference (dT) | K = ΔF × 5 / 9 | ΔF = K × 9 / 5 |
+| load | kW = BTU/hr × `KW_PER_BTU_HR` | BTU/hr = kW / `KW_PER_BTU_HR` |
+| mass flow | kg/s = lb/hr × `KG_S_PER_LB_HR` | lb/hr = kg/s / `KG_S_PER_LB_HR` |
+| volumetric flow | L/s = GPM × `L_S_PER_GPM` | GPM = L/s / `L_S_PER_GPM` |
+
+The engine's own constants agree: `KJ_PER_KG_PER_BTU_LB = 2.326` = 1055.05585262 J / 0.45359237 kg, and `GAL_PER_FT3 = 7.4805…` = 1728 / 231. Reference values for the tests: 32 F → 0 °C; 212 F → 100 °C; 180 F → 82.2222… °C; −40 F → −40 °C; ΔT 18 F → 10 K; 10,000 BTU/hr → 2.930710701722… kW; 3,600 lb/hr → 0.45359237 kg/s; 60 GPM → 3.785411784 L/s.
+
+### 48.2 Display
+
+`formatQuantity` = `formatNumber(fromIP(q, ip, system), decimals === 'standard' ? STANDARD_DECIMALS[system][q] : decimals)`. In IP with `'standard'` the output equals today's `format.ts` output for every value (a test checks this against `formatMassFlow`/`formatGpm`/`formatTemp`/`formatLoad`). P3.2-T7 makes `format.ts` use `formatNumber` and removes its private `fixed`.
+
+Where SI shows (P3.2-7, "everywhere values appear"):
+
+| Place | Task |
+|---|---|
+| result cards, pipe labels (`resultLines`, `pipeLabel`) | P3.2-T7 |
+| Inspector Results rows (`ObjectResults` through `resultRows`) | P3.2-T7 |
+| Inspector input fields and their labels: "Supply temperature (°C)", "Load (kW)", "Design dT (K)" (IP labels unchanged) | P3.2-T4 |
+| Inspector field validation messages | P3.2-T4 |
+| issue messages (Issues panel, Inspector Issues, node and pipe tooltips) | P3.2-T4 |
+
+### 48.3 Input (P3.2-T4)
+
+- `inputText(q, ip, 'ip')` = `String(ip)` (today's draft). `inputText(q, ip, 'si')` = `fromIP` rounded to **4 decimals** with trailing zeros and a trailing point removed, with no grouping. For example 180 F gives `82.2222`, 10,000 BTU/hr gives `2.9307` and dT 20 F gives `11.1111`.
+- `parseInput(q, text, system)`: trim; empty or `Number(text)` not finite → null; else `toIP(q, Number(text), system)`. There is no rounding (K12), so typing `80` °C stores `176`, `10` K stores `18` and `3` kW stores `3 / KW_PER_BTU_HR`.
+- `NumberField` (`Inspector.tsx`) and `MultiNumberField` (`SameTypeView.tsx`) start with `inputText(...)` as the draft, commit `parseInput(...)` through `validateField`, and compare `parseInput(draft) === value` in the "follow external changes" effect. They keep the draft text as typed while the object stays selected ("inputs keep the precision the user typed").
+- The Inspector keys `Details` and `SameTypeView` on `units` as well (`${id}:${revision}:${units}`). A unit switch therefore re-syncs every draft to the new units, drops any invalid draft and clears its `invalidFields` entry (the existing unmount cleanup).
+- Viewing a value in SI never commits anything. A commit happens only from an `onChange`, as today.
+
+### 48.4 Validation limits in each unit system (P3.2-T4)
+
+`validation.ts`: `validateField(field, text, system: UnitSystem = 'ip')` parses with `parseInput` for the field's quantity (`supply_temp_f` → temp, `load_btu_hr` → load, `dt_f` → deltaT) and checks the **IP value** against the existing IP rules:
+
+| Field | Rule (IP value) | IP message (unchanged) | SI message |
+|---|---|---|---|
+| any | finite number | `Enter a number.` | `Enter a number.` |
+| `load_btu_hr`, `dt_f` | > 0 | `Must be greater than 0.` | `Must be greater than 0.` |
+| `supply_temp_f` | 32 ≤ v ≤ 250 | `Must be between 32 and 250 F.` | `Must be between 0 and 121.1 °C.` |
+
+- The SI limits are `fromIP` of the IP limits, printed with 1 decimal and a trailing `.0` removed. They are not separate constants.
+- Before the range check, an IP value within 1e-9 of 32 or 250 is snapped to that limit, so the round-off of a converted boundary is never refused.
+- 121.1 °C (249.98 F) is accepted, 121.12 °C (250.016 F) is refused and 0 °C (32 F exactly) is accepted. The committed value is the snapped IP value.
+
+### 48.5 Issue messages (`units/messages.ts`, P3.2-T2; wired in P3.2-T4)
+
+```ts
+/** IP: returns `message` unchanged (same string). SI: every quantity token rewritten by the rules below. */
+export function messageInUnits(message: string, system: UnitSystem): string
+```
+
+Engine messages are free text (no structured values), so the rewrite is lexical. A token is a number `-?\d+(\.\d+)?`, preceded by the start, a space or `(`, followed by one space and a unit `F`, `BTU/hr`, `lb/hr` or `GPM`, and then a space, `.`, `,`, `)` or the end. The rules are applied in this order:
+1. **Ranges.** `A to B F` and `A..=B F` (both absolute temperatures) become `A′ to B′ °C` and `A′..=B′ °C`.
+2. **Temperature differences.** An `F` token is ΔT (→ K) when the text right before its number ends with `dT of `, `dT is ` or `dT must be a number greater than `, or when the token is followed by ` entered`. Every other `F` token is an absolute temperature (→ °C).
+3. `BTU/hr` → kW, `lb/hr` → kg/s, `GPM` → L/s.
+4. **`(got N)`.** A unit-less `(got N)` right after a converted token is converted as the same quantity and gets its unit: `(got 126.7 °C)`.
+
+Numbers are printed with `STANDARD_DECIMALS.si` (the Decimal places preference applies to result values only, Q-P3.2-6). The tests cover every value-quoting engine template (file:line as of main 8541076):
+
+| Engine source | Template (values) | Kinds |
+|---|---|---|
+| `flow.rs:257` flow_conflict | `needs {x} lb/hr while … sets {y} lb/hr` | mass flow ×2 |
+| `flow.rs:224` internal | `was given a flow of {f} lb/hr` | mass flow |
+| `flow.rs:424`, `orient.rs:1106` zero_flow | `the solved flow is {f} lb/hr` | mass flow |
+| `orient.rs:1125` reverse_flow | `needs {f} lb/hr to run backwards` | mass flow |
+| `orient.rs:247`, `validate.rs:212` invalid_parameter | `from 32 to 250 F (got {t})` | range °C, got °C |
+| `orient.rs:260`, `validate.rs:225` invalid_parameter | `greater than 0 BTU/hr (got {l})` | kW, got kW |
+| `orient.rs:272`, `validate.rs:237` invalid_parameter | `design dT must be a number greater than 0 F (got {d})` | K, got K |
+| `solve.rs:111` temperature_out_of_range | `inlet of {a} F and a dT of {d} F the outlet would be {b} F, outside the supported 32 to 250 F range` | °C, K, °C, range °C |
+| `solve.rs:130` invalid_parameter | `load {l} BTU/hr with a dT of {d} F` | kW, K |
+| `solve.rs:354` source_load_reversed | `{did} {q} BTU/hr of heat … return water is {a} F against a supply of {b} F` | kW, °C, °C |
+| `solve.rs:421` series_dt_adjusted | `actual dT is {a} F instead of the {d} F entered` | K, K |
+| `thermal.rs:134` temperature_out_of_range | `outside the supported 32 to 250 F range … within 32 to 250 F` | range °C ×2 |
+| `water.rs:24` (inside an internal error) | `(32..=250 F)` | range °C |
+
+Wiring (K13): `results/issues.ts` adds `useShownResult(): CalculationResult | null`, which is the store's `result` with `message` rewritten on every error and warning, memoized on `[result, units]`. Its `results` map and every other field keep their references, so result numbers and card identity do not change. In IP it returns the store's `result` reference itself. `useObjectResult` uses it (this covers node tooltips and the Inspector's Issues list). `IssuesPanel` and `PipeView` read `useShownResult()` instead of `s.result`. `issueTooltip`, `OPEN_END_MESSAGE` and the drawing group (no values) are unchanged.
+
+### 48.6 What never changes
+
+The `doc`, the autosave `fluid.drawing.v2`, a saved file, the clipboard, the history and the `POST /api/v1/calculate` body are identical in IP and SI. Switching units changes only text. Switching back to IP shows the stored values exactly as before (P3.2-7).
+
+---
+
+## 49. Files, waves, CI gate and tests (Phase 3.2)
+
+### 49.1 File ownership
+
+```
+P3.2-T1  ui/src/prefs/prefs.ts (NEW)
+P3.2-T2  ui/src/units/units.ts (NEW)  ui/src/units/messages.ts (NEW)
+P3.2-T3  ui/src/prefs/PreferencesDialog.tsx, PrefsButton.tsx, ResultsToggle.tsx, LayoutPicker.tsx, prefs.css (NEW)
+         ui/src/App.tsx (mount + bindPrefsCss)  ui/src/App.css (toolbar spacing only)
+         ui/src/canvas/gestures.ts (isEditableTarget selector only)  ui/src/model/layout.ts (export nextLayout only)
+P3.2-T4  ui/src/inspector/validation.ts, Inspector.tsx (NumberField, keys), SameTypeView.tsx (MultiNumberField)
+         ui/src/results/issues.ts (useShownResult)  results/IssuesPanel.tsx (1 line)  canvas/PipeLayer.tsx (1 line: calc source)
+P3.2-T5  ui/src/canvas/canvas.css (.node-result, .pipe-label font-size; .node-label; .node-name max-width)
+         canvas/nodes/ComponentNode.tsx, canvas/nodes/JunctionNode.tsx, canvas/PipeLayer.tsx (render condition)
+         canvas/resultText.test.tsx (the two forced assertions of 46.1)
+P3.2-T6  ui/src/canvas/keyboard.ts  canvas/Canvas.tsx (Background condition)  canvas/deleteGuard.ts (NEW)
+         inspector/Inspector.tsx, inspector/SameTypeView.tsx (Delete buttons only)
+P3.2-T7  ui/src/results/format.ts  results/ObjectResults.tsx  canvas/nodes/ComponentNode.tsx, JunctionNode.tsx,
+         canvas/PipeLayer.tsx (result text call sites only)
+P3.2-T8  ui/src/model/ops.ts (addObject)  ui/src/store.ts (addObject signature)  canvas/place/placeTool.ts
+         canvas/place/GhostLayer.tsx
+P3.2-T9  docs/OWNER_GUIDE.md
+```
+
+### 49.2 Waves (at most two cards at once; the two cards of a wave share no file)
+
+| Wave | Cards | Why this order |
+|---|---|---|
+| 1 | P3.2-T1 ‖ P3.2-T2 | pure modules, no dependency between them |
+| 2 | P3.2-T3 ‖ P3.2-T4 | T3 needs T1; T4 needs T1 and T2. Files are disjoint. |
+| 3 | P3.2-T5 ‖ P3.2-T6 | T5 needs T3 (`bindPrefsCss` in App) and T4 (PipeLayer, file order). T6 needs T3 and T4 (Inspector files, file order). Files are disjoint. |
+| 4 | P3.2-T7 ‖ P3.2-T8 | T7 needs T5 (node files, PipeLayer) and T2. T8 needs T5 (`.node-label`) and T3. Files are disjoint. |
+| 5 | P3.2-T9 | the guide describes the finished behaviour |
+
+Hotspots, sequenced by the waves: `PipeLayer.tsx` (T4 → T5 → T7, one small region each), `ComponentNode.tsx`/`JunctionNode.tsx` (T5 → T7) and `Inspector.tsx`/`SameTypeView.tsx` (T4 → T6). A card that finds it needs a file outside its list flags it on its card and does not edit it.
+
+### 49.3 CI gate (owner, unchanged)
+
+Each code task is mergeable only with green **`ci`** and **`portability (windows)`** on the PR's **exact head**. `portability (macos)` is ignored. Workflows are unchanged. P3.2-T9 is docs only, so CI skips it (`paths-ignore`), and it is checked by review and the tester's walkthrough.
+
+### 49.4 Tests
+
+- New behaviour gets new test files beside its module. Existing tests must pass **unedited**, except for the two assertions named in 46.1 (P3.2-T5). In particular: `theme/theme.test.ts`, `results/format.test.ts` (the default output is today's), `results/results.test.tsx`, `canvas/canvas.test.tsx` (the background is present by default), `canvas/keyboard.test.tsx`, `canvas/place/place.test.tsx`, `canvas/nodes/markers.test.tsx`, `canvas/pipeRendering.test.tsx`, `inspector/*.test.tsx` (IP labels and messages are unchanged) and every `*.tester.test.ts(x)`.
+- Every UI test that changes a preference resets it in `afterEach` (`resetPreferences()` and `localStorage.clear()`), so test order does not matter.
+- Tester `*.tester.test.ts(x)` files beside a module on the task's Files list are allowed under the PR #42 ruling (section 39.3). Real-browser scripts, screenshots and reports go under `docs/tasks/<card>/`.
+- **Interim gaps (not defects):** after P3.2-T3 some dialog controls store values that only later cards apply. Show results and the text sizes take effect with T5, units input and messages with T4, grid, nudge and delete with T6, card values, decimals and SI result values with T7, and the default layout with T8. Assessors check only each card's own criteria.
+- **Dependencies:** none new (K17).
+
+---
+
+## 50. Risks and open questions (Phase 3.2)
+
+### 50.1 Open questions
+
+Each has a default that this plan implements unless the owner says otherwise:
+
+| # | Question | Default |
+|---|---|---|
+| Q-P3.2-1 | SPEC R16.5 sets the label range to 8–16 pt with a default of "the size labels have at zoom 1 today". Today that is 10 px = **7.5 pt**, which is below the range. | Default **8 pt** (10.67 px), the in-range value nearest today's size. The other option is to widen the range to 7.5–16 in 0.5 steps. |
+| Q-P3.2-2 | R16.3 lists "load" as an example card value, but cards do not show load today. Adding it with "default all on" would change every default card. | Three checkboxes: Mass flow, Flow, Temperature. Load stays in the Inspector Results. |
+| Q-P3.2-3 | R16.7 says "grid dots", but the canvas grid is drawn as lines. | Keep lines. The control is "Show grid" and hides or shows that grid. |
+| Q-P3.2-4 | Does "deleting more than N objects" include Cut (Ctrl/Cmd+X)? | No. Only Delete/Backspace and the Inspector Delete buttons. Cut keeps the objects on the clipboard. |
+| Q-P3.2-5 | Two open tabs. | Preferences are read at load. There is no live sync, and the last write wins. |
+| Q-P3.2-6 | Does Decimal places apply to numbers inside issue messages? | No. It applies to result values (canvas and Inspector Results), as R16.4 says. IP messages are shown verbatim, and SI messages use the standard SI decimals. |
+| Q-P3.2-7 | Cmd+, on macOS may be taken by the browser before the page sees it (Firefox opens its own settings). | Accepted. The gear always works, and Ctrl+, works on Windows and Linux. The tester checks Chromium on Linux. macOS is not gated (owner). |
+| Q-P3.2-8 | SI input fields show a stored IP value converted to SI, for example 180 F as 82.2222 °C. | 4 decimals, trailing zeros removed. The text the user types is kept while the object stays selected. |
+| Q-P3.2-9 | Shift+arrow by N moves as one move by N (like a drag), not N single presses. With selected segments the two can differ (a jog made by the first press moves again). | As designed (K14). It is one undo step and follows R10 as a drag does. |
+| Q-P3.2-10 | Constant-size component labels are taller than the 40 px box when zoomed out (at zoom 0.5) and overlap the top and bottom markers. | Accepted, like Q-P3.1-1. Names are cut at the box width, and the text does not catch clicks. |
+
+### 50.2 Risks
+
+- **Engine message wording.** `messages.ts` depends on the engine's phrasing. If an engine message changes, the SI view shows its IP number unchanged (wrong unit, but nothing breaks). Mitigation: the 48.5 table is a test fixture with file:line references, and the owner guide states the limitation.
+- **User names inside messages.** A component name containing for example `20 F` is rewritten too. This is cosmetic and accepted.
+- **Text sharpness** under the nested scale for labels at large sizes. The 36.2 fallback is pre-approved for `.node-label` as well (font-size and padding scaled by `var(--result-scale)` instead of `scale()`), with the same measured size.
+- **Toolbar width.** The toolbar gains two buttons (Show results, gear) in a 48 px `overflow: hidden` bar. The tester checks every control is visible and clickable at a 1280 px wide window.
+- **Focus trap edge cases.** Disabled controls (the N select while confirmation is off) are skipped by the focusable query (`:not([disabled])`). The tester checks Tab and Shift+Tab wrap in a real browser.
+
+---
+
+## 51. Phase 3.2 task list
+
+Legend:
+- No task needs **owner approval before merge**. All are UI-only and reversible. There is no contract, data or schema change, no credentials and no network access. The new browser key `fluid.preferences.v1` holds only view and editing preferences.
+- "Files" lists the only files a task may create or edit, plus new test files beside them. Tester evidence goes under `docs/tasks/<card>/`. Tester test files follow 39.3.
+- Every code task must be green on `ci` and `portability (windows)` on its exact head, and must pass `npm run lint && npm run typecheck && npm test && npm run build` (section 49.3).
+- Precondition for all: PR #53 (P3.1-T1) is merged.
+
+| Wave | Task | Depends on |
+|---|---|---|
+| 1 | P3.2-T1 Preferences store | – |
+| 1 | P3.2-T2 Units conversion module | – |
+| 2 | P3.2-T3 Preferences dialog, gear, Ctrl/Cmd+, and toolbar Show results | T1 |
+| 2 | P3.2-T4 Units: Inspector input and issue messages | T1, T2 |
+| 3 | P3.2-T5 Canvas text: result text size, component label size, Show results | T3, T4 |
+| 3 | P3.2-T6 Editing: Shift+arrow step, confirm large deletes, grid | T3, T4 |
+| 4 | P3.2-T7 Result values: card values, decimal places, SI results | T2, T5 |
+| 4 | P3.2-T8 Default connector layout for new components | T3, T5 |
+| 5 | P3.2-T9 Owner guide and traceability (docs only) | T1–T8 |
+
+---
+
+### P3.2-T1: Preferences store
+
+- **Depends on:** none
+- **Build:** section 44.1–44.2: `prefs/prefs.ts` with the exact names of 44.1, `readPreferences`, `isValidPref`, `usePrefs` (`setPref`), `resetPreferences` (including `useTheme.getState().setPreference('system')`) and `bindPrefsCss`. No UI.
+- **Files:** `ui/src/prefs/prefs.ts` (new), new test `ui/src/prefs/prefs.test.ts`.
+- **Acceptance criteria:**
+  1. **Defaults:** `readPreferences(null)` deep-equals `DEFAULT_PREFERENCES`, which is exactly the 44.1 defaults (resultTextPt 10, labelTextPt 8, nudgeStep 5, confirmDeleteOver 5, decimals `'standard'`, units `'ip'`, all booleans as listed, `defaultLayout` equal to `DEFAULT_LAYOUT`).
+  2. **Validation (44.2), one test row per case:** for every field, a wrong type, an out-of-range or non-integer number (7, 17, 9.5, `"10"`) and an unknown enum value each give that field's default while the other fields keep their valid stored values. A `cardValues` with one bad sub-field keeps the other two. Unparsable JSON, `null`, an array, a number and a string each give all defaults. Unknown keys are ignored.
+  3. **Persistence:** `setPref` writes the complete object under `fluid.preferences.v1`, and a fresh module load (`vi.resetModules()` + re-import) reads it back. `setPref` with an invalid value changes neither the state nor the storage. When `getItem` throws the module loads defaults, and when `setItem` throws the state still updates.
+  4. **Reset:** `resetPreferences()` restores every default in state and storage and sets the theme preference to `'system'`.
+  5. **CSS binding:** `bindPrefsCss(el)` sets `--result-font: 10pt` and `--label-font: 8pt` at bind, updates them on `setPref('resultTextPt', 14)` and `setPref('labelTextPt', 12)`, and writes nothing after unsubscribe.
+  6. **Isolation:** a `setPref` sequence leaves `useFluidStore`'s `doc`, `revision` and history references unchanged, and `fluid.drawing.v2` is not written.
+  7. Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
+- **Tests required:** `prefs.test.ts` (criteria 1–6).
+
+### P3.2-T2: Units conversion module
+
+- **Depends on:** none
+- **Build:** section 48.1, 48.2 (module part), 48.3 (`inputText`, `parseInput`) and 48.5 (`messageInUnits`). Pure: no React, no stores.
+- **Files:** `ui/src/units/units.ts` (new), `ui/src/units/messages.ts` (new), new tests `ui/src/units/units.test.ts`, `ui/src/units/messages.test.ts`.
+- **Acceptance criteria:**
+  1. **Factors:** the 48.1 reference values hold (within 1e-12 relative, or exactly where 48.1 says exact). The three constants equal their defining expressions. In IP, `fromIP` and `toIP` return the argument unchanged (`Object.is`).
+  2. **Round trip:** for 1,000 seeded random values per quantity in a physical range, `toIP(q, fromIP(q, v, 'si'), 'si')` equals `v` within 1e-12 relative.
+  3. **Formatting:** `formatQuantity` with `'standard'` in IP equals `format.ts`'s `formatMassFlow`/`formatGpm`/`formatTemp`/`formatLoad` for a table of values (including 0, negatives, −0.04 → `0.0`, and 1,234,567.891). The SI standard decimals follow 48.1. Decimals 0–3 override in both systems. `formatQuantityUnit` appends `UNIT_LABEL`.
+  4. **Input:** the `inputText` examples of 48.3 hold, and IP gives `String(v)`. `parseInput` returns null for `''`, `'  '`, `'abc'` and `'1e999'`, and returns the 48.3 IP values for `80` °C, `10` K and `3` kW.
+  5. **Messages:** for every row of the 48.5 table, one rendered sample message (real engine wording, sample numbers) converts to its expected SI string. Every message is returned unchanged (`toBe`) in IP. A message without quantities is unchanged in SI. Ids such as `B1`, `CH2` or `P10` and percentages are never converted.
+  6. Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
+- **Tests required:** `units.test.ts` (criteria 1–4), `messages.test.ts` (criterion 5).
+
+### P3.2-T3: Preferences dialog, gear, Ctrl/Cmd+, and toolbar Show results
+
+- **Depends on:** P3.2-T1
+- **Build:** section 45 and 44.3.
+  - `prefs/PrefsButton.tsx`, `prefs/PreferencesDialog.tsx`, `prefs/ResultsToggle.tsx`, `prefs/LayoutPicker.tsx` and `prefs/prefs.css` as in 45.1–45.4;
+  - `App.tsx`: mount `<ResultsToggle/>` right after `<CalculateButton/>` and `<PrefsButton/>` after `<ThemeSwitch/>`, and call `bindPrefsCss(document.documentElement)` in a `useEffect`. No other change;
+  - `App.css`: toolbar spacing for the two new buttons only;
+  - `canvas/gestures.ts`: add `[aria-modal="true"]` to the `isEditableTarget` selector and update its doc comment. Nothing else;
+  - `model/layout.ts`: `export` on `nextLayout`. Nothing else.
+- **Files:** the four new `ui/src/prefs/*.tsx` files and `ui/src/prefs/prefs.css` (new), `ui/src/App.tsx`, `ui/src/App.css`, `ui/src/canvas/gestures.ts`, `ui/src/model/layout.ts`, new tests `ui/src/prefs/dialog.test.tsx`, `ui/src/prefs/resultsToggle.test.tsx`.
+- **Acceptance criteria (jsdom, with `App` mounted unless stated):**
+  1. **Open and close (P3.2-1):**
+     - the gear (accessible name "Preferences") opens a `role="dialog"` named "Preferences" with `aria-modal="true"`, and focus is on its first control;
+     - Ctrl+, and Meta+, open it, including while the Inspector name field has focus, and both call `preventDefault`;
+     - Esc, the Close button and a pointer-down on `prefs-backdrop` each close it, and focus is then on the gear. A pointer-down inside the dialog does not close it;
+     - Tab from the last control goes to the first, and Shift+Tab from the first goes to the last.
+  2. **Shortcuts blocked while open:** with a component selected, a pending placement and one history entry, pressing Delete, ArrowRight, Ctrl+Z, Ctrl+X, Ctrl+V and Esc with focus inside the dialog leaves `doc`, `selection`, `tool` and the history unchanged, and Esc closes only the dialog. `isEditableTarget` is true for a button inside `[aria-modal="true"]` and false for a button outside.
+  3. **Controls:** every control of the 45.4 table exists with its accessible name and writes its preference (one assertion per control, read back from `usePrefs`). The N select is disabled while "Confirm large deletes" is off. The layout picker produces each of the 12 layouts through its controls, following `nextLayout`.
+  4. **Agreement (P3.2-4):** the toolbar "Show results" button (`aria-pressed`) and the dialog checkbox always show the same value after a change on either side. The dialog's theme group and the toolbar's theme group show the same pressed option after a change on either side.
+  5. **Reset:** after changing every preference and the theme, "Reset to defaults" restores `DEFAULT_PREFERENCES` and the theme `'system'`. Every control shows its default, and the dialog stays open.
+  6. **No drawing effect:** across 1–5, `doc`, `revision` and the history references are unchanged, and `fluid.drawing.v2` is not written.
+  7. **No regressions:** every existing test passes unedited. Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
+  8. **Tester, real browser (Chromium):** P3.2-1 in the light and dark themes (gear, Ctrl+,, Esc, Close, outside click, Tab wrap, focus return, with screenshots); at 1280 px width every toolbar control is visible and clickable; the dialog fits and scrolls at a 1280 × 720 window.
+- **Tests required:** `dialog.test.tsx` (criteria 1–3, 5, 6), `resultsToggle.test.tsx` (criterion 4).
+
+### P3.2-T4: Units: Inspector input and issue messages
+
+- **Depends on:** P3.2-T1, P3.2-T2
+- **Build:** section 48.3, 48.4 and the 48.5 wiring.
+  - `validation.ts`: `validateField(field, text, system = 'ip')` as in 48.4, with the 1e-9 snap;
+  - `Inspector.tsx`: `NumberField` uses `inputText`/`parseInput`/`validateField(…, units)` and the unit labels of 48.2. `Details` and `SameTypeView` are keyed on `units` as well;
+  - `SameTypeView.tsx`: the same changes in `MultiNumberField` (the mixed placeholder is unchanged);
+  - `issues.ts`: `useShownResult()`, used by `useObjectResult`;
+  - `IssuesPanel.tsx` and `PipeLayer.tsx` (`PipeView`'s `calc`): read `useShownResult()`. No other change in either file.
+- **Files:** `ui/src/inspector/validation.ts`, `ui/src/inspector/Inspector.tsx`, `ui/src/inspector/SameTypeView.tsx`, `ui/src/results/issues.ts`, `ui/src/results/IssuesPanel.tsx`, `ui/src/canvas/PipeLayer.tsx`, new tests `ui/src/inspector/units.test.tsx`, `ui/src/results/messagesInUnits.test.tsx`.
+- **Acceptance criteria:**
+  1. **Input (P3.2-7):** in SI, a selected boiler at 180 F shows `82.2222` under "Supply temperature (°C)". Typing `80` makes `doc` hold `supply_temp_f: 176`. On a coil, `3` under "Load (kW)" stores `3 / KW_PER_BTU_HR` and `10` under "Design dT (K)" stores `18`. Each edit session is one undo step (coalesced as today). The same holds in the multi-edit view for two coils.
+  2. **Limits (48.4):** in SI, `0` and `121.1` are accepted, while `-0.01`, `121.12` and `130` show `Must be between 0 and 121.1 °C.`, are not committed and disable Calculate. `0` kW and `0` K show `Must be greater than 0.` In IP every message and label is exactly as today.
+  3. **Switching:** with an invalid SI draft, switching to IP re-syncs the field to the stored IP value, clears `invalidFields` and re-enables Calculate. Switching IP → SI → IP never changes `doc` (same reference) or the history.
+  4. **Round trip and request:** after an SI edit, `drawingFileText` contains the expected IP number. With `fetch` mocked, Calculate on the same document sends a byte-identical request body in IP and in SI.
+  5. **Messages:** with a result containing one sample of each 48.5 row, in SI the Issues panel, the Inspector Issues list, the node `title` and the pipe `<title>` show the converted text, and in IP they show the engine text verbatim. `useShownResult()` returns the store's `result` reference in IP.
+  6. **No regressions:** every existing test passes unedited. Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
+  7. **Tester, real browser:** P3.2-7 input part: switch to SI, edit the AC5 inputs in SI, Save to file and check the IP numbers in the file; switch back to IP and see the original values; capture the Calculate request bodies in IP and SI (DevTools/HAR) and show they are identical. Also produce an engine error that quotes values (for example a coil dT that drives the outlet out of range) and capture its SI text in the Issues panel and the tooltip.
+- **Tests required:** `units.test.tsx` (criteria 1–4), `messagesInUnits.test.tsx` (criterion 5).
+
+### P3.2-T5: Canvas text: result text size, component label size, Show results
+
+- **Depends on:** P3.2-T3, P3.2-T4
+- **Build:** section 46.1, 46.2 (canvas part) and 46.3.
+  - `canvas.css`: the two `font-size` declarations of 46.1, the `.node-label` rule and the `.node-name` `max-width` of 46.2. No other rule changes;
+  - `ComponentNode.tsx`: the `.node-label` wrapper, and the card rendered only when `result && showResults`;
+  - `JunctionNode.tsx`: the card rendered only when `result && showResults`;
+  - `PipeLayer.tsx`: the label `<text>` rendered only when `showResults`;
+  - `canvas/resultText.test.tsx`: only the two assertions named in 46.1.
+- **Files:** `ui/src/canvas/canvas.css`, `ui/src/canvas/nodes/ComponentNode.tsx`, `ui/src/canvas/nodes/JunctionNode.tsx`, `ui/src/canvas/PipeLayer.tsx`, `ui/src/canvas/resultText.test.tsx` (two assertions), new test `ui/src/canvas/prefsText.test.tsx`.
+- **Acceptance criteria:**
+  1. **CSS rule (unit, read as text):** `.node-result` has `font-size: var(--result-font, 10pt);`, `.pipe-label` has `font-size: calc(var(--result-font, 10pt) * var(--result-scale, 1));`, `.node-label` has exactly the 46.2 declarations, and `.component-node .node-name` has `max-width: calc(72px / var(--result-scale, 1));`. The other P3.1-T1 assertions in `resultText.test.tsx` pass unedited.
+  2. **Label markup:** every component node has one `.node-label` containing `.node-type` and `.node-name` with today's text.
+  3. **Show results (P3.2-2, P3.2-4)**, with `Canvas` on AC5 plus `AC5_RESULT`:
+     - with `showResults` false there is no `.node-result` and no `text.pipe-label`, and the `pipe-arrow-*` count and the issue classes are unchanged;
+     - back to true, the same cards and labels return (count and text);
+     - `result`, `doc` and the history keep their references, and `fluid.drawing.v2` is not written;
+     - after a doc edit, toggling and then Ctrl+Z undoes the edit, not the toggle.
+  4. **No regressions:** every other existing test passes unedited (default on, default sizes). Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
+  5. **Tester, real browser (P3.2-3):**
+     - with AC5 calculated, and result text set to 8, 10 and 16 pt in turn, every `.node-result` and `text.pipe-label` measures the chosen size (pt × 4/3 px ± 0.5) at zoom 0.5, 1 and 2 by the 36.4 formulas;
+     - with component labels at 8, 12 and 16 pt, every `.node-label` measures the chosen size at the same zooms (HTML formula);
+     - one theme for the full table and a zoom-1 re-check in the other theme, with a table in `TEST_REPORT.md` and screenshots;
+     - Show results from the toolbar and from the dialog hides and shows all result text, and the setting survives a reload;
+     - names are cut with an ellipsis inside the box at every zoom.
+- **Tests required:** `prefsText.test.tsx` (criteria 1–3).
+
+### P3.2-T6: Editing: Shift+arrow step, confirm large deletes, grid
+
+- **Depends on:** P3.2-T3, P3.2-T4
+- **Build:** section 47.2, 47.3 and 46.5.
+  - `keyboard.ts`: the Shift step, and Delete/Backspace call `deleteSelectionGuarded()`;
+  - `canvas/deleteGuard.ts` (47.3);
+  - `Inspector.tsx` (`Details`, `MultiView`) and `SameTypeView.tsx`: the Delete buttons call `deleteSelectionGuarded`. No other change in these files;
+  - `Canvas.tsx`: `<Background>` only when `showGrid`. No other change.
+- **Files:** `ui/src/canvas/keyboard.ts`, `ui/src/canvas/deleteGuard.ts` (new), `ui/src/canvas/Canvas.tsx`, `ui/src/inspector/Inspector.tsx`, `ui/src/inspector/SameTypeView.tsx`, new tests `ui/src/canvas/nudgeStep.test.tsx`, `ui/src/canvas/deleteGuard.test.tsx`.
+- **Acceptance criteria:**
+  1. **Shift+arrow (P3.2-6):**
+     - with `nudgeStep` 5, Shift+ArrowRight on a selected component moves it +5 x, adds exactly one history entry, and one Ctrl+Z restores the previous `doc`;
+     - with steps 2 and 10 and all four directions, the move is step × direction;
+     - plain arrows still move 1;
+     - with a mixed selection (component + segments), the result equals `moveSelected(doc, sel, segs, {x: 5, y: 0})`;
+     - a Shift move that would cross ±1,000,000 is refused as a whole with `NOTICE_MOVE_REFUSED` and `doc` unchanged;
+     - Shift+arrow with nothing selected does nothing.
+  2. **Delete guard (P3.2-6):**
+     - `deleteCount` counts removed attached pipes (a component with 2 attached pipes gives 3, and a selected segment counts its pipe once);
+     - with confirmation off, `window.confirm` is never called;
+     - with N = 5, deleting 5 objects does not ask, and deleting 6 asks with `deleteConfirmText(6)`;
+     - cancel leaves `doc`, `selection`, `segments` and the history unchanged (same references), and accept deletes as one undo step;
+     - the same holds from Delete, Backspace and each of the three Inspector Delete buttons.
+  3. **Grid:** `.react-flow__background` is present by default and absent with `showGrid` false. Placement at a grid point gives the same `doc` either way.
+  4. **No regressions:** every existing test passes unedited. Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
+  5. **Tester, real browser:**
+     - Shift+arrow with steps 2, 5 and 10 on a component, a junction and a segment selection, with one Ctrl+Z after each;
+     - delete confirmation on, with N = 2, from the keyboard and the Inspector, in cancel and accept cases;
+     - grid on and off, both persisting across a reload.
+- **Tests required:** `nudgeStep.test.tsx` (criterion 1), `deleteGuard.test.tsx` (criteria 2–3).
+
+### P3.2-T7: Result values: card values, decimal places, SI results
+
+- **Depends on:** P3.2-T2, P3.2-T5
+- **Build:** section 46.4 and 48.2.
+  - `format.ts`: the 46.4 API on `units.ts` (`formatNumber` replaces the private `fixed`). Today's exports keep their signatures and output;
+  - `ObjectResults.tsx`: rows from `resultRows(r, useDisplayOptions())`. The Issues list is untouched;
+  - `ComponentNode.tsx`, `JunctionNode.tsx`: lines from `resultLines(result, opts, cardValues)`, and no card when there are no lines;
+  - `PipeLayer.tsx`: `pipeLabel(result, opts, cardValues)`, and no `<text>` when it is `''`. Nothing else in these three files.
+- **Files:** `ui/src/results/format.ts`, `ui/src/results/ObjectResults.tsx`, `ui/src/canvas/nodes/ComponentNode.tsx`, `ui/src/canvas/nodes/JunctionNode.tsx`, `ui/src/canvas/PipeLayer.tsx`, new tests `ui/src/results/displayOptions.test.ts`, `ui/src/results/cardValues.test.tsx`.
+- **Acceptance criteria:**
+  1. **Formatting (unit):**
+     - `resultLines` and `pipeLabel` with defaults equal today's output (`format.test.ts` passes unedited);
+     - for each of the 8 checkbox combinations, a component, a junction and a pipe give the 46.4 lines in order, and all-off gives `[]` / `''`;
+     - decimals 0–3 and `'standard'` in IP and SI give the expected strings for one component, junction and pipe result (a table);
+     - `resultRows` always has every row of today's Inspector.
+  2. **Canvas (P3.2-5):**
+     - on AC5 + `AC5_RESULT`, unticking Flow removes the GPM line from every card and the GPM part from every label;
+     - unticking all three removes every `.node-result` and `text.pipe-label`;
+     - decimals 3 shows 3 decimals on every value, and SI shows `kg/s`, `L/s` and `°C`;
+     - the Inspector Results section of a selected coil shows all five rows in every case, with decimals and units applied.
+  3. **No drawing effect:** across 2, `doc`, history and `result` keep their references.
+  4. **No regressions:** every existing test passes unedited. Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
+  5. **Tester, real browser:**
+     - P3.2-5 on AC5: each checkbox, decimals 0 and 3, and the Inspector Results unchanged in content;
+     - P3.2-7 display part: SI on cards, labels and Inspector Results, with screenshots of the same drawing in IP and SI;
+     - Calculate results in SI equal the IP results converted by the 48.1 factors (spot-check three values by hand in `TEST_REPORT.md`).
+- **Tests required:** `displayOptions.test.ts` (criterion 1), `cardValues.test.tsx` (criteria 2–3).
+
+### P3.2-T8: Default connector layout for new components
+
+- **Depends on:** P3.2-T3, P3.2-T5
+- **Build:** section 47.1, and the ghost part of 46.2.
+- **Files:** `ui/src/model/ops.ts` (`addObject` only), `ui/src/store.ts` (`addObject` signature and pass-through only), `ui/src/canvas/place/placeTool.ts`, `ui/src/canvas/place/GhostLayer.tsx`, new test `ui/src/canvas/place/defaultLayout.test.tsx`.
+- **Acceptance criteria:**
+  1. **Model:**
+     - `addObject(doc, 'coil', at, L)` stores `canonicalConnectors(L)` for each of the 12 layouts;
+     - with `DEFAULT_LAYOUT` or no layout, the component has no `connectors` key and `JSON.stringify` of the doc equals today's;
+     - a junction ignores the layout;
+     - a placement whose layout would put a port spot past ±1,000,000 is refused (returns null) while the default layout at the same point is accepted, where such a point exists. Otherwise there is a control and a refusal at the edge.
+  2. **Tool (P3.2-6):**
+     - with `defaultLayout` `{sides: 'top', switched: true}`, placing a boiler, a chiller and a coil gives that layout, one undo step each;
+     - the ghost's markers equal `markerPoints` for that layout, and the ghost has a `.node-label`;
+     - pasting a copied default-layout component keeps no `connectors`, and pasting a copied `right` component keeps `right` whatever the preference;
+     - changing the preference does not change `doc`.
+  3. **No regressions:** every existing test passes unedited (`place.test.tsx`, `place.tester.test.tsx`, `ops` tests, layout tests). Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
+  4. **Tester, real browser:**
+     - set three different defaults in the dialog and place each component type;
+     - the ghost matches the placed component, and pipes attach to the new spots;
+     - Save to file shows the `connectors` field only for non-default layouts.
+- **Tests required:** `defaultLayout.test.tsx` (criteria 1–2).
+
+### P3.2-T9: Owner guide and traceability (docs only)
+
+- **Depends on:** P3.2-T1…T8
+- **Build:** `docs/OWNER_GUIDE.md`:
+  - a new section 17, "Phase 3.1 and 3.2: result text and preferences":
+    - result text constant on screen (P3.1) and its size preference;
+    - the toolbar Show results button and the gear / Ctrl+, (Cmd+, on macOS, which some browsers keep for themselves);
+    - every preference with its range and default (the 45.4 table in owner words);
+    - that preferences are stored in this browser only, not in files, not undone, and reset with Reset to defaults;
+    - units: SI shows and accepts °C, K, kW, kg/s and L/s, the file stays IP, with the exact factors and the limits in both systems;
+    - the 50.1 defaults the owner should know (8 pt labels, three card values, "Show grid", Cut not confirmed, Shift step = one move);
+  - a new section 18, "Phase 3.1 and 3.2 traceability: P3.1-1…P3.1-3 and P3.2-1…P3.2-8": criterion → test files and tester folders, as in section 16;
+  - section 5 ("Read the results"): the label sits beside the arrow, the text keeps its size when zooming, and card values and decimals can be chosen;
+  - section 7.2 and 7.3: Shift+arrow step and the delete confirmation;
+  - section 8: the theme is also in Preferences;
+  - section 9.1: the `fluid.preferences.v1` key, and how to clear it;
+  - section 12 (Limitations):
+    - zoomed out, text covers more of the drawing;
+    - SI issue messages depend on the engine's wording;
+    - preferences do not sync between tabs.
+- **Files:** `docs/OWNER_GUIDE.md` only.
+- **Acceptance criteria:**
+  1. Every SPEC item R15–R18 (1–11) and every P3.1 and P3.2 criterion is described or traced in sections 17–18, with the real test file names from the merged tasks and their `docs/tasks/<card>/` folders.
+  2. Every instruction can be followed literally on a fresh clone (the P2-T17 and P3-T10 lessons). The tester follows sections 17 and 18 in a real browser and records each step in `TEST_REPORT.md`.
+  3. The diff touches only `docs/OWNER_GUIDE.md` (plus tester evidence under `docs/tasks/<card>/`). The `check_docs_vs_workflow.sh` helper passes as in P3-T10.
+- **Tests required:** none (docs only). The tester's walkthrough is the check.
+
+---
+
+## 52. Traceability: Phase 3.2 criteria → tasks
+
+| SPEC | Automated (tasks) | Real-browser tester check |
+|---|---|---|
+| R15 dialog: gear, Ctrl/Cmd+,, Esc/Close/outside, focus, immediate, Reset, groups | P3.2-T3 (`dialog.test.tsx`) | P3.2-T3 |
+| R15 browser storage, not in files, not undo, invalid → defaults | P3.2-T1 (`prefs.test.ts`); P3.2-T3 (no drawing effect) | P3.2-T4 (saved file), P3.2-T5 (reload) |
+| R16.1 result text size 8–16 pt, constant on screen | P3.2-T1 (CSS var); P3.2-T5 (`prefsText.test.tsx`) | P3.2-T5 (measurement table) |
+| R16.2 Show results = toolbar button | P3.2-T3 (`resultsToggle.test.tsx`); P3.2-T5 (render) | P3.2-T5 |
+| R16.3 values on cards; Inspector keeps all | P3.2-T7 (`displayOptions.test.ts`, `cardValues.test.tsx`) | P3.2-T7 |
+| R16.4 decimal places 0–3, default today's | P3.2-T2 (`units.test.ts`); P3.2-T7 | P3.2-T7 |
+| R16.5 component label size, constant on screen | P3.2-T5 | P3.2-T5 |
+| R16.6 theme = toolbar switch | P3.2-T3 (agreement test) | P3.2-T3 |
+| R16.7 grid show/hide | P3.2-T6 (`deleteGuard.test.tsx` grid part) | P3.2-T6 |
+| R17.8 default connector layout, ghost, paste keeps own | P3.2-T8 (`defaultLayout.test.tsx`) | P3.2-T8 |
+| R17.9 Shift+arrow step, R4/R10, one undo step | P3.2-T6 (`nudgeStep.test.tsx`) | P3.2-T6 |
+| R17.10 confirm large deletes, cancel changes nothing | P3.2-T6 (`deleteGuard.test.tsx`) | P3.2-T6 |
+| R18.11 units: display, input, messages, limits; IP stored | P3.2-T2 (`units.test.ts`, `messages.test.ts`); P3.2-T4 (`units.test.tsx`, `messagesInUnits.test.tsx`); P3.2-T7 | P3.2-T4, P3.2-T7 |
+| P3.2-1 dialog behaviour, both themes | P3.2-T3 | P3.2-T3 |
+| P3.2-2 each item immediate, persists, no JSON/undo change, Reset, corrupt → defaults | P3.2-T1, P3.2-T3, P3.2-T5…T8 (each "no drawing effect" criterion) | P3.2-T3…T8 |
+| P3.2-3 text and labels at chosen pt, zoom 0.5/1/2, ±0.5 px | P3.2-T5 (rule parts) | P3.2-T5 (36.4 formulas) |
+| P3.2-4 toolbar and dialog agree | P3.2-T3 | P3.2-T3 |
+| P3.2-5 card values and decimals; Inspector keeps all | P3.2-T7 | P3.2-T7 |
+| P3.2-6 default layout, Shift step one undo, delete confirmation | P3.2-T6, P3.2-T8 | P3.2-T6, P3.2-T8 |
+| P3.2-7 SI everywhere, round trip to IP, same request, back to IP | P3.2-T2, P3.2-T4, P3.2-T7 | P3.2-T4 (file, request), P3.2-T7 (display) |
+| P3.2-8 unit tests, browser checks, CI, owner guide | all; section 49 gate | P3.2-T9 (guide walkthrough) |
+| P3.1-1…P3.1-3 (Phase 3.1, with P3.1-T2 superseded) | P3.1-T1; P3.2-T3, P3.2-T5 (toggle) | P3.1-T1; P3.2-T5; P3.2-T9 (guide) |

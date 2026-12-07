@@ -305,3 +305,55 @@ P3.1-3. Unit tests cover the size rule and the toggle; the tester checks P3.1-1 
 ## Out of scope
 - Changing what the result cards contain, or moving cards so pipes do not cross them (owner: fine as is).
 - Per-item hide/show.
+
+# Phase 3.2: user preferences
+
+Owner request (2026-12-07): add a Preferences dialog so the user controls the result text size and other display and editing settings. The owner asked for all eleven suggested items. UI only: the engine, the API and the drawing file format do not change.
+
+Phase 3.1 R14 still applies. Its fixed 10 pt becomes the **default** of the result text size preference. The "Show results" toggle (P3.1-T2 in PLAN Part 4) is delivered by this phase instead, on the preferences store.
+
+## Requirements
+
+### R15. Preferences dialog
+- Opened from a **gear button** in the toolbar and with **Ctrl/Cmd+,**. Closed with Esc, a Close button or a click outside. Keyboard accessible: focus moves into the dialog and returns to the gear button when it closes.
+- Changes apply **immediately** (no Save button). A **Reset to defaults** button restores every preference.
+- Preferences are stored in the **browser** (localStorage) and survive reloads. They are **not** saved in drawing files, are not copied with drawings, and changing them is **not an undo step**. Invalid or missing stored values fall back to the defaults.
+- Grouped into Display, Editing and Units.
+
+### R16. Display preferences
+1. **Result text size**: 8–16 pt, step 1, default **10 pt**. Applies to result cards and pipe labels, constant on screen at every zoom (R14).
+2. **Show results**: on/off, default on. The same setting as the toolbar "Show results" button (R14); both always agree.
+3. **Values on result cards**: one checkbox per value the cards can show (for example mass flow, flow, temperatures, load), default all on. Unticked values are left off the canvas cards and pipe labels only. The Inspector's Results section always shows everything.
+4. **Decimal places**: 0–3, default = today's formatting. Applies to result values on the canvas and in the Inspector Results section. Inputs keep the precision the user typed.
+5. **Component label size**: 8–16 pt, constant on screen like result text. Default: the size labels have at zoom 1 today.
+6. **Theme**: Light, Dark or System, the same setting as the toolbar theme switch (which stays). Both always agree.
+7. **Grid dots**: show or hide, default show. Snapping and placement do not change.
+
+### R17. Editing preferences
+8. **Default connector layout for new components**: the R12 controls (Switch in/out, arrangement, sides), default = Phase 2 layout. New boilers, chillers and coils, including the placement preview, use it. Existing components and pasted components keep their own layout.
+9. **Shift+arrow nudge step**: 2–10 grid steps, default 5. Plain arrows still move 1 step. Shift+arrow follows all R4/R10 move rules and is one undo step.
+10. **Confirm large deletes**: off by default. When on, deleting more than N objects (N = 2–50, default 5) asks for confirmation first; cancelling changes nothing.
+
+### R18. Units (display and input)
+11. **Unit system**: **IP** (default, today's units) or **SI**.
+- SI shows and accepts temperature in °C, temperature difference in K, load in kW, volumetric flow in L/s and mass flow in kg/s, everywhere values appear (Inspector fields, result cards, pipe labels, Inspector Results, issue messages that quote values).
+- The drawing file, the engine request and every stored value stay in the existing IP fields (`supply_temp_f`, `load_btu_hr`, `dt_f`, …). Conversion happens only in the UI. A value typed in SI is converted to IP when committed. Switching units never changes the drawing.
+- Validation limits are the same physical limits, shown in the active units.
+
+## Acceptance criteria
+P3.2-1. The dialog opens with the gear and Ctrl/Cmd+,, closes with Esc, Close and an outside click, traps and returns focus, and works in both themes.
+P3.2-2. Each of items 1–11 takes effect immediately, persists across a reload, never changes the drawing JSON or the undo history, and Reset to defaults restores all of them. Corrupt stored preferences load as defaults.
+P3.2-3. Result text and component labels render at the chosen pt size on screen at zoom 0.5, 1 and 2 (within 0.5 px).
+P3.2-4. The toolbar Show results and theme controls and the dialog always agree.
+P3.2-5. Card value checkboxes and decimal places change the canvas output as specified; the Inspector Results section keeps all values.
+P3.2-6. New components use the default connector layout; Shift+arrow moves by the chosen step as one undo step; large-delete confirmation works and cancelling changes nothing.
+P3.2-7. With SI selected, every displayed and entered value uses SI units; a value typed in SI round-trips to the expected IP value in the saved file; Calculate results are identical to IP (same request body). Switching back to IP shows the original values.
+P3.2-8. Unit tests cover the preference store (defaults, persistence, invalid values), conversions and each preference's effect. Real-browser checks by the tester cover P3.2-1 to P3.2-7. CI (`ci` and `portability (windows)`) is green. The owner guide is updated.
+
+## Out of scope
+- Preferences synced across browsers or stored in drawing files.
+- Storing drawings in SI, or engine-side unit changes.
+- Other languages, keyboard shortcut remapping.
+
+## Open questions
+None. Decided by Maxwell where the owner said "attempt all of these": both gear button and Ctrl/Cmd+,; the toolbar theme switch and Show results button stay; unit conversion is display/input only.
