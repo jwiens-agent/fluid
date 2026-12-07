@@ -6,7 +6,7 @@
  */
 import type { NodeProps } from '@xyflow/react'
 import { usePrefs } from '../../prefs/prefs'
-import { resultLines } from '../../results/format'
+import { resultLines, useDisplayOptions } from '../../results/format'
 import { issueClass, issueTooltip, useObjectResult } from '../../results/issues'
 import type { FlowNode } from '../nodes'
 import '../canvas.css'
@@ -14,6 +14,9 @@ import '../canvas.css'
 export function JunctionNode({ id, data }: NodeProps<FlowNode>) {
   const { result, issues } = useObjectResult(id)
   const showResults = usePrefs((s) => s.showResults)
+  const cardValues = usePrefs((s) => s.cardValues)
+  const opts = useDisplayOptions()
+  const lines = result && showResults ? resultLines(result, opts, cardValues) : []
   const outline = issueClass(issues)
   return (
     <>
@@ -25,9 +28,9 @@ export function JunctionNode({ id, data }: NodeProps<FlowNode>) {
       >
         <span className="junction-dot" />
       </div>
-      {result && showResults && (
+      {lines.length > 0 && (
         <div className="node-result junction-result" data-testid={`result-${id}`}>
-          {resultLines(result).map((l) => (
+          {lines.map((l) => (
             <span key={l}>{l}</span>
           ))}
         </div>

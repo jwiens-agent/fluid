@@ -11,7 +11,7 @@
  */
 import type { NodeProps } from '@xyflow/react'
 import { usePrefs } from '../../prefs/prefs'
-import { resultLines } from '../../results/format'
+import { resultLines, useDisplayOptions } from '../../results/format'
 import { issueClass, issueTooltip, useObjectResult } from '../../results/issues'
 import type { FlowNode } from '../nodes'
 import { layoutOf } from '../../model/connectors'
@@ -21,8 +21,11 @@ import '../canvas.css'
 export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
   const { result, issues } = useObjectResult(id)
   const showResults = usePrefs((s) => s.showResults)
+  const cardValues = usePrefs((s) => s.cardValues)
+  const opts = useDisplayOptions()
   if (data.kind !== 'component') return null
   const c = data.component
+  const lines = result && showResults ? resultLines(result, opts, cardValues) : []
   const outline = issueClass(issues)
   const style = c.color ? ({ '--component-color': c.color } as React.CSSProperties) : undefined
   return (
@@ -40,9 +43,9 @@ export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
           <span className="node-name">{c.name || id}</span>
         </span>
       </div>
-      {result && showResults && (
+      {lines.length > 0 && (
         <div className="node-result" data-testid={`result-${id}`}>
-          {resultLines(result).map((l) => (
+          {lines.map((l) => (
             <span key={l}>{l}</span>
           ))}
         </div>
