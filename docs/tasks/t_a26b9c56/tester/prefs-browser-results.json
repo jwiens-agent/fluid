@@ -110,6 +110,76 @@
   "d": "5->4->5"
  },
  {
+  "n": "[Light] click heading: active element inside dialog",
+  "ok": true,
+  "d": "DIV.prefs-dialog"
+ },
+ {
+  "n": "[Light] click heading: Ctrl+Z/Meta+Z leave component count unchanged, dialog open",
+  "ok": true,
+  "d": "count=4 expect 4"
+ },
+ {
+  "n": "[Light] click heading: Tab and Shift+Tab stay inside",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click heading: Shift+Tab goes to Close",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click heading: Tab goes to first control",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click heading: Esc closes and focus returns to gear",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click heading: history unchanged (JSON identical after Esc)",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click Display legend: active element inside dialog",
+  "ok": true,
+  "d": "DIV.prefs-dialog"
+ },
+ {
+  "n": "[Light] click Display legend: Ctrl+Z/Meta+Z leave component count unchanged, dialog open",
+  "ok": true,
+  "d": "count=4 expect 4"
+ },
+ {
+  "n": "[Light] click Display legend: Tab and Shift+Tab stay inside",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click Display legend: Shift+Tab goes to Close",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click Display legend: Tab goes to first control",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click Display legend: Esc closes and focus returns to gear",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click Display legend: history unchanged (JSON identical after Esc)",
+  "ok": true,
+  "d": ""
+ },
+ {
   "n": "[Dark] Ctrl+Z after pref changes undoes the drawing delete (history unchanged)",
   "ok": true,
   "d": "nodes=6 expect 6"
@@ -218,5 +288,75 @@
   "n": "[Dark] Delete + Ctrl+Z work after clicking toolbar button",
   "ok": true,
   "d": "5->4->5"
+ },
+ {
+  "n": "[Dark] click heading: active element inside dialog",
+  "ok": true,
+  "d": "DIV.prefs-dialog"
+ },
+ {
+  "n": "[Dark] click heading: Ctrl+Z/Meta+Z leave component count unchanged, dialog open",
+  "ok": true,
+  "d": "count=4 expect 4"
+ },
+ {
+  "n": "[Dark] click heading: Tab and Shift+Tab stay inside",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click heading: Shift+Tab goes to Close",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click heading: Tab goes to first control",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click heading: Esc closes and focus returns to gear",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click heading: history unchanged (JSON identical after Esc)",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click Display legend: active element inside dialog",
+  "ok": true,
+  "d": "DIV.prefs-dialog"
+ },
+ {
+  "n": "[Dark] click Display legend: Ctrl+Z/Meta+Z leave component count unchanged, dialog open",
+  "ok": true,
+  "d": "count=4 expect 4"
+ },
+ {
+  "n": "[Dark] click Display legend: Tab and Shift+Tab stay inside",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click Display legend: Shift+Tab goes to Close",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click Display legend: Tab goes to first control",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click Display legend: Esc closes and focus returns to gear",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click Display legend: history unchanged (JSON identical after Esc)",
+  "ok": true,
+  "d": ""
  }
 ]

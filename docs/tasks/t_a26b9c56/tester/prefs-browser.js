@@ -1,7 +1,8 @@
 // Real-Chromium checks for P3.2-T3. Run: cd /tmp/pw && node <this file>
 const { chromium } = require('playwright');
-const OUT = '/Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_a26b9c56/docs/tasks/t_a26b9c56/tester';
-const FILE = '/Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_a26b9c56/schema/examples/v2/connectors/valid/ac5-layouts.json';
+const path = require('path');
+const OUT = __dirname;
+const FILE = path.resolve(__dirname, '../../../../schema/examples/v2/connectors/valid/ac5-layouts.json');
 const URL = 'http://127.0.0.1:5240/';
 const res = [];
 const rec = (n, ok, d = '') => { res.push({ n, ok, d }); console.log(ok ? 'PASS' : 'FAIL', n, d); };
@@ -155,6 +156,39 @@ const rec = (n, ok, d = '') => { res.push({ n, ok, d }); console.log(ok ? 'PASS'
     await p.waitForTimeout(150);
     const n3 = await p.locator('[data-id]').count();
     rec(T + 'Delete + Ctrl+Z work after clicking toolbar button', n2 < n1 && n3 === n1, `${n1}->${n2}->${n3}`);
+    // round-3 regression: real-mouse click on non-control dialog content keeps the dialog modal
+    for (const [label, loc] of [['heading', () => p.locator('.prefs-dialog').getByRole('heading', { name: 'Preferences' })], ['Display legend', () => p.locator('.prefs-dialog legend', { hasText: 'Display' })]]) {
+      const R = `${T}click ${label}: `;
+      await p.locator('[data-id]').first().click();
+      await p.keyboard.press('Delete'); // history now nonempty
+      await p.waitForTimeout(200);
+      const cnt = await p.locator('[data-id]').count();
+      const jb = await json();
+      await p.getByRole('button', { name: 'Preferences' }).click();
+      await loc().click(); // real mouse
+      const inside = () => p.evaluate(() => !!document.activeElement?.closest('.prefs-dialog'));
+      rec(R + 'active element inside dialog', await inside(), await p.evaluate(() => document.activeElement?.tagName + '.' + document.activeElement?.className));
+      await p.keyboard.press('Control+z');
+      await p.keyboard.press('Meta+z');
+      await p.waitForTimeout(200);
+      rec(R + 'Ctrl+Z/Meta+Z leave component count unchanged, dialog open', (await p.locator('[data-id]').count()) === cnt && (await open()), `count=${await p.locator('[data-id]').count()} expect ${cnt}`);
+      let esc = false;
+      for (let i = 0; i < 12; i++) { await p.keyboard.press('Tab'); if (!(await inside())) esc = true; }
+      for (let i = 0; i < 12; i++) { await p.keyboard.press('Shift+Tab'); if (!(await inside())) esc = true; }
+      rec(R + 'Tab and Shift+Tab stay inside', !esc);
+      await loc().click();
+      await p.keyboard.press('Shift+Tab');
+      rec(R + 'Shift+Tab goes to Close', await p.evaluate(() => document.activeElement?.textContent?.trim() === 'Close'));
+      await loc().click();
+      await p.keyboard.press('Tab');
+      rec(R + 'Tab goes to first control', await p.evaluate(() => document.activeElement === document.querySelector('.prefs-dialog select, .prefs-dialog input, .prefs-dialog button')));
+      await loc().click();
+      await p.keyboard.press('Escape');
+      rec(R + 'Esc closes and focus returns to gear', !(await open()) && (await gearFocused()));
+      rec(R + 'history unchanged (JSON identical after Esc)', (await json()) === jb);
+      await p.keyboard.press('Control+z'); // restore for next round
+      await p.waitForTimeout(150);
+    }
     await p.screenshot({ path: `${OUT}/app-${theme.toLowerCase()}.png` });
     await ctx.close();
   }
