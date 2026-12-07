@@ -67,3 +67,12 @@ Expected: `Test Files 90 passed (90)`, `Tests 1812 passed (1812)`, matching sect
 
 ## Round 2 addition
 Check the note at the start of 17.6: click the upper or lower part of a component box (not the middle, where a pipe passes through); the Inspector header must read Boiler/Coil. Steps 5, 11, 12 of 17.6 and 2, 3 of 17.7 then match.
+
+## Round 3 (fix round 1 after architect assessment, AC2 re-test)
+Changes are in `docs/OWNER_GUIDE.md` only: 17.1 (Close before New drawing), 17.6 steps 5, 12, 14 (Close/reopen the dialog as stated; step 14 now makes a real C1 edit and checks undo), 17.7 step 5 (Close after IP), and live numbers (`2,996 lb/hr`, `6.17 GPM`, `6.165 GPM`).
+
+Setup: `cargo run -p fluid-api` (from this clone), `cd ui && npm ci && npm run dev`, open http://localhost:5173.
+
+Test: walk 17.1, 17.6 steps 1-14 and 17.7 steps 1-5 literally in ONE fresh browser context. Add no closes or reopens that the guide does not state. Count result cards with `.node-result`. Expected: every step gives its stated result (no click is swallowed by the Preferences backdrop). Record each step in `docs/tasks/t_6fd64cec/TEST_REPORT.md`.
+
+Also: `git fetch origin && git branch -f main origin/main` (or confirm local main equals origin/main), then `bash tests/portability/check_docs_vs_workflow.sh` must exit 0. Confirm PR headRefOid equals your final local HEAD and the diff touches only `docs/OWNER_GUIDE.md` and `docs/tasks/t_6fd64cec/`. No CI runs, by design.

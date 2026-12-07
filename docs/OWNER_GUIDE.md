@@ -1049,8 +1049,9 @@ address Vite prints if it is not 5173). If the page shows the banner
 `Engine not reachable`, the engine in terminal 1 is not running: start it, then
 press **Calculate** again. To stop, press Ctrl-C in each terminal.
 
-For a clean start, open Preferences (section 17.3) and press **Reset to
-defaults**, then press **New drawing** in the toolbar and confirm.
+For a clean start, open Preferences (section 17.3), press **Reset to
+defaults**, then click **Close**. Press **New drawing** in the toolbar and
+confirm.
 
 ### 17.2 Result text (Phase 3.1)
 
@@ -1138,7 +1139,7 @@ before you press any key. The same applies to 17.7.
 1. Click **Open file…**, choose `schema/examples/v2/valid/ac5-parallel-coils.json`
    from your clone, and click OK. Click **Calculate**. Expected: status
    `Calculated`; a card under each component and junction, a label on each
-   pipe (for example `2,995 lb/hr`, `6.16 GPM`, `180.0 → 160.0 F` near C1).
+   pipe (for example `2,996 lb/hr`, `6.17 GPM`, `180.0 → 160.0 F` near C1).
 2. Click the gear. Expected: the dialog `Preferences` opens with groups
    Display, Editing and Units. Press **Esc**: it closes and the gear has
    focus. Press Ctrl+, (Cmd+, on a Mac): it opens again. Click the dark area
@@ -1151,10 +1152,11 @@ before you press any key. The same applies to 17.7.
    disappear; arrows stay. Open the dialog: **Show results** is unticked. Tick
    it there: the toolbar button is pressed again and the text returns.
 5. Untick **Flow** under **Values on result cards**. Expected: every GPM line
-   disappears from cards and labels. Select a coil: the Inspector's Results
-   still lists all its rows. Tick **Flow** again.
+   disappears from cards and labels. Click **Close**, then select coil C1
+   (upper or lower part of its box): the Inspector's Results still lists all
+   its rows, including GPM. Open Preferences again and tick **Flow** again.
 6. Set **Decimal places** to 3. Expected: every number on the canvas and in the
-   Inspector's Results has three decimals (for example `6.163 GPM`; the last
+   Inspector's Results has three decimals (for example `6.165 GPM`; the last
    digits can differ slightly). Set it back to **Standard**.
 7. Set **Component label size** to 16 pt. Expected: the type and name inside
    every box grow, still centred. Set it back to 8 pt.
@@ -1170,18 +1172,24 @@ before you press any key. The same applies to 17.7.
     focus), then press **Shift+Right**. Expected:
     C1 moves 5 squares right in one go (the default step). Press Ctrl/Cmd+Z:
     it returns in one step.
-12. Tick **Confirm large deletes** and set **Ask when deleting more than** to
-    2. Select the boiler B1 and press **Delete**. Expected: the browser asks
+12. Open Preferences, tick **Confirm large deletes**, set **Ask when deleting
+    more than** to 2, and click **Close**. Select the boiler B1 (upper or
+    lower part of its box) and press **Delete**. Expected: the browser asks
     `Delete 3 objects? You can undo this with Ctrl+Z.` (the boiler and its two
     pipes; the count in your drawing may differ if you changed it). Click
     Cancel: nothing changes. Press Delete again and accept: the objects
-    disappear, and one Ctrl/Cmd+Z brings them all back. Untick the box again.
+    disappear, and one Ctrl/Cmd+Z brings them all back. Open Preferences, untick **Confirm large
+    deletes** and click **Close**.
 13. Reload the page. Open Preferences: every choice you left changed is still
     set. Press **Reset to defaults**: all values return to section 17.4's
     defaults and the dialog stays open.
-14. Open the **JSON** tab before and after changing any preference: the JSON
-    does not change, and Ctrl/Cmd+Z still undoes your last drawing edit, not a
-    preference.
+14. Click **Close**. Make one drawing edit: click C1 (upper or lower part of
+    its box) and press **Right** once; C1 moves one square. Open the **JSON**
+    tab and look at C1's position. Open Preferences, set **Decimal places** to
+    2 and click **Close**. Expected: the JSON text is exactly the same. Click
+    C1 again and press Ctrl/Cmd+Z: C1 moves back one square, and Decimal
+    places stays at 2 (the preference is not undone). Set Decimal places back
+    to **Standard**.
 
 ### 17.7 Units: IP and SI
 
@@ -1228,8 +1236,8 @@ and calculated as in step 1 of 17.6):
    shows `11.1111`. Type `10` in Design dT: the JSON shows `18` for `dt_f`.
 4. Select B1 and type `130` as the supply temperature. Expected: the message
    `Must be between 0 and 121.1 °C.` and **Calculate** is greyed out.
-5. Open Preferences, choose **IP**. Expected: the invalid `130` is dropped,
-   B1 shows `176` and C1's dT shows `18` (the values you committed, in IP),
+5. Open Preferences, choose **IP** and click **Close**. Expected: the invalid
+   `130` is dropped, B1 shows `176` and C1's dT shows `18` (the values you committed, in IP),
    and Calculate is enabled. Nothing was changed by the switch itself.
 
 
