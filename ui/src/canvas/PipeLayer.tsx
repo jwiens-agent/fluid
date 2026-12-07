@@ -19,7 +19,7 @@ import { crossings, segments, type Segment } from '../model/geometry'
 import type { SegmentRef } from '../model/routing'
 import type { GridPoint, Pipe, SystemDescription } from '../model/schema'
 import { usePrefs } from '../prefs/prefs'
-import { pipeLabel } from '../results/format'
+import { pipeLabel, useDisplayOptions } from '../results/format'
 import { OPEN_END_MESSAGE, issueClass, issuesFor, openEnds, useShownResult } from '../results/issues'
 import { selectedObjectIds, selectShownDoc, selectShownSegments, useFluidStore } from '../store'
 import { labelPlacement } from './resultText'
@@ -170,6 +170,8 @@ const BUTT = { strokeLinecap: 'butt' } as const
 const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }: PipeViewProps) {
   const calc = useShownResult()
   const showResults = usePrefs((s) => s.showResults)
+  const cardValues = usePrefs((s) => s.cardValues)
+  const opts = useDisplayOptions()
   const issues = useMemo(() => issuesFor(calc, pipe.id), [calc, pipe.id])
   const outline = issueClass(issues)
   const result = calc?.results[pipe.id]
@@ -183,6 +185,7 @@ const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }:
     const all = [...(ends.length > 0 ? [OPEN_END_MESSAGE] : []), ...engine]
     return all.length ? all.join('\n') : undefined
   }, [issues, ends])
+  const label = result && showResults && result.kind === 'pipe' ? pipeLabel(result, opts, cardValues) : ''
   const gapped = strokePath(pipe.route, gaps)
   const stroke = pipe.color ?? 'var(--pipe-default)'
   const spot = useMemo(() => (result ? arrowSpot(pipe.route, marks) : null), [result, pipe.route, marks])
@@ -255,12 +258,12 @@ const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }:
           style={{ fill: stroke, stroke: 'var(--label-halo)', strokeWidth: 1, pointerEvents: 'none' }}
         />
       )}
-      {result && at && showResults && (
+      {label !== '' && at && (
         <text
           className="pipe-label"
           {...labelPlacement(at, flow ? flow.horizontal : null)}
         >
-          {result.kind === 'pipe' ? pipeLabel(result) : ''}
+          {label}
         </text>
       )}
     </g>

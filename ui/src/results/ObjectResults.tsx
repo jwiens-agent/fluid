@@ -1,51 +1,22 @@
 /**
  * Results and issues of one object, as shown in the Inspector (section 6 of
  * `docs/PLAN.md`). Display only: every number is formatted from the engine's
- * raw value.
+ * raw value, in the chosen units and decimals (always every row, R16.3).
  */
-import type { ObjectResult } from '../model/schema'
-import {
-  formatGpmUnit,
-  formatLoadUnit,
-  formatMassFlowUnit,
-  formatTempUnit,
-} from './format'
+import { resultRows, useDisplayOptions } from './format'
 import { useObjectResult } from './issues'
 import './results.css'
 
-function rows(r: ObjectResult): [string, string][] {
-  switch (r.kind) {
-    case 'junction':
-      return [
-        ['Mass flow', formatMassFlowUnit(r.mass_flow_lb_hr)],
-        ['Temperature', formatTempUnit(r.temp_f)],
-      ]
-    case 'pipe':
-      return [
-        ['Mass flow', formatMassFlowUnit(r.mass_flow_lb_hr)],
-        ['Flow', formatGpmUnit(r.gpm)],
-        ['Temperature', formatTempUnit(r.temp_f)],
-      ]
-    default:
-      return [
-        ['Mass flow', formatMassFlowUnit(r.mass_flow_lb_hr)],
-        ['Flow', formatGpmUnit(r.gpm)],
-        ['Inlet temperature', formatTempUnit(r.inlet_temp_f)],
-        ['Outlet temperature', formatTempUnit(r.outlet_temp_f)],
-        ['Load', formatLoadUnit(r.load_btu_hr)],
-      ]
-  }
-}
-
 export function ObjectResults({ id }: { id: string }) {
   const { result, issues } = useObjectResult(id)
+  const opts = useDisplayOptions()
   return (
     <>
       {result && (
         <section className="object-results" aria-label="Results">
           <h3>Results</h3>
           <dl>
-            {rows(result).map(([k, v]) => (
+            {resultRows(result, opts).map(([k, v]) => (
               <div key={k} className="object-results-row">
                 <dt>{k}</dt>
                 <dd>{v}</dd>
