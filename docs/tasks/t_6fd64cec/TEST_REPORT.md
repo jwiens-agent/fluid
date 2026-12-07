@@ -1,0 +1,55 @@
+# Test report: P3.2-T9 Owner guide and traceability (docs only)
+
+Card t_6fd64cec, PR #65, developer head 3965454dbfdc8478a9ee0a7c971d0bfcb1494c97.
+Verdict: **changes requested** (one literal-following defect in sections 17.6 and 17.7, details under "Findings"). Everything else passed.
+
+Environment: fresh clone `git clone https://github.com/jwiens-agent/fluid.git`, `git checkout wt/t_6fd64cec`. Browser: Playwright Chromium (headless, 1400x850) driving http://localhost:5173. Scripts and screenshots are in `docs/tasks/t_6fd64cec/tester/` (`run1.js` .. `run5.js` are copies of the scripts; logs `run*-log.txt`).
+Note on the engine: port 8080 was already held by an engine API (`cargo run -p fluid-api`) from an earlier card's worktree, so my own `cargo run -p fluid-api` exited with "Address already in use". The engine code is unchanged by this docs-only PR, so I used the running one. The 17.1 start command itself was typed as written and the UI start (`cd ui; npm ci; npm run dev`) printed `Local: http://localhost:5173/`.
+
+## Cases
+
+| # | Case | Result |
+|---|---|---|
+| T1 | Diff scope: `git diff --name-only main...HEAD` = `docs/OWNER_GUIDE.md`, `docs/tasks/t_6fd64cec/OWNER_GUIDE.md`, `docs/tasks/t_6fd64cec/TEST_HANDOFF.md`. `gh pr view 65` headRefOid = 3965454... = HEAD at start; PR is draft, `statusCheckRollup` empty (no CI, docs-only by design). Local `main` = origin/main = eba6d50. | PASS |
+| T2 | `tests/portability/check_docs_vs_workflow.sh`: all PASS, 0 FAIL, exit 0 | PASS |
+| T3 | 17.1 start API + UI | PASS (see engine note) |
+| T3 17.6.1 | Open `ac5-parallel-coils.json` (a confirm "Replace the current drawing..." appears, accepted), Calculate: status `Calculated`, cards `2,996 lb/hr 6.17 GPM 180.0 → 160.0 F`, 8 cards/labels. (Guide example says `6.16 GPM`; real is 6.17, the guide says "for example") | PASS |
+| 17.6.2 | Gear opens `Preferences` (Display/Editing/Units); Esc closes and gear has focus; Ctrl+, opens; click on dark area outside closes and gear has focus | PASS |
+| 17.6.3 | Result text 16 pt: `--result-font` 10pt→16pt; zoom out: component box 80→46 px, card box 353x25 unchanged | PASS |
+| 17.6.4 | Show results toolbar: 0 cards, 8 arrows stay; dialog checkbox unticked; ticking it restores 8 cards, button aria-pressed true | PASS |
+| 17.6.5 | Untick Flow: 0 GPM left on cards/labels; a selected pipe's Inspector Results still lists Mass flow, Flow, Temperature; Inspector lists all five rows for a coil (checked in the default state) | PASS (but see finding: "select a coil") |
+| 17.6.6 | Decimals 3: `8,153.836 lb/hr · 16.779 GPM · 180.000 F`; Inspector Results `2,662.446 lb/hr`, `5.450 GPM`, `165.000 F` | PASS |
+| 17.6.7 | Label size 16 pt: `.node-label` 21.33 px (=16 pt) | PASS |
+| 17.6.8 | Dark theme: `data-theme=dark`, toolbar Dark active | PASS |
+| 17.6.9 | Show grid off: grid elements 1→0; on again: 1 | PASS |
+| 17.6.10 | Default connector layout "Same side": ghost ports equal placed boiler ports, differ from existing B1; B1 unchanged; Ctrl+Z removes the new boiler (5→4) | PASS |
+| 17.6.11 | Click C1, Shift+Right: C1 moves 100 px (5 squares of 20 px), Ctrl+Z returns it | PASS only if C1 is clicked near the top or bottom edge; **FAIL if clicked in the middle** (see finding) |
+| 17.6.12 | Confirm large deletes, N=2, B1 selected, Delete: `Delete 3 objects? You can undo this with Ctrl+Z.`; cancel: counts unchanged (4 comps, 9 pipes); accept: 3 comps, 7 pipes; one Ctrl+Z restores 4/9 | PASS only with B1 selected by its top edge; **FAIL if the box middle is clicked** |
+| 17.6.13 | Size 12 survives reload; Reset to defaults: 10, dialog stays open, stored JSON equals defaults | PASS |
+| 17.6.14 | JSON tab text identical before and after preference changes | PASS |
+| 17.5 | `localStorage.removeItem('fluid.preferences.v1')` + reload: default 10 pt | PASS |
+| 17.7.1 | SI: cards `0.377 kg/s 0.389 L/s 82.2 → 71.1 °C` (C1), no IP units anywhere on cards/labels | PASS |
+| 17.7.2 | B1 `Supply temperature (°C)` = `82.2222`; typing 80 → JSON `supply_temp_f: 176` | PASS (B1 selected by top edge) |
+| 17.7.3 | C1 `Load (kW)` 17.5843, `Design dT (K)` 11.1111; typing 10 → JSON `dt_f: 18` | PASS |
+| 17.7.4 | 130 → `Must be between 0 and 121.1 °C.`, Calculate disabled | PASS |
+| 17.7.5 | Switch to IP: invalid 130 dropped, JSON `supply_temp_f 176`, C1 `dt_f 18`, Calculate enabled | PASS |
+| T4 | Section 18 and 18.1: 32 backticked `ui/src/`, `docs/tasks/`, `.github/` paths all exist (only `docs/tasks/t_6fd64cec/` is new in this PR); every `tester/...` file cited exists on origin/main (my script's first 4 "missing" hits were a regex artifact crossing a `;` between two cards, re-read by hand: right folders); every quoted test title found in its cited file; every R15..R18 and P3.1-1..3, P3.2-1..8 item has a row | PASS |
+| T5 | `cd ui; npm ci; npm test`: `Tests 1812 passed (1812)`, 90 files (matches section 10). `cargo test --workspace`: 306 passed total | PASS |
+
+## Findings
+
+1. **Sections 17.6 steps 5, 11, 12 and 17.7 steps 2, 3 cannot be followed literally with a click in the middle of a component.** In `ac5-parallel-coils.json` a pipe runs through the middle of every component box. Clicking the centre of C1 selects pipe P5, of B1 pipe P8, of C2 P6, of C3 P7 (screenshots `tester/center-click-*.png`). Then Shift+Right does not move C1 (x stayed 512), and Delete on "B1" deletes a pipe, not the "3 objects" the guide expects. Clicking the upper or lower part of the box selects the component and every step then gives the documented result. Fix: add one sentence in 17.6 (before step 5) such as "Click the upper part of a component box, not the middle: pipes are drawn through the middle, and a click there selects the pipe. The Inspector header says Boiler/Coil when you got the component."
+2. Process note (not a defect in the guide): the developer commit message contains `[skip ci]`, against the card. It is already pushed and cannot be removed without a force push; the PR only touches docs, which both workflows ignore, so no CI would run either way. My commit does not use it.
+3. Minor, no change required: step 1 example `6.16 GPM` is `6.17 GPM` in the real result (guide says "for example"). The card names branch `docs/p3-2-t9-owner-guide`; the developer used `wt/t_6fd64cec` (already noted by the developer).
+
+## Uncovered criteria
+
+None. Criterion 1 (T3, T4), 2 (T3: fails only for finding 1), 3 (T1, T2).
+
+## CI
+
+No checks exist on PR #65 (Markdown-only, `paths-ignore`). My push adds only docs and `tester/` files, so it also runs no CI.
+
+## Commands run
+
+`git diff --name-only main...HEAD`; `gh pr view 65 --json headRefOid,isDraft,statusCheckRollup`; `tests/portability/check_docs_vs_workflow.sh`; `cargo run -p fluid-api` (port already in use, see note); `cd ui && npm ci && npm run dev`; `node run1.js .. run5.js` (Playwright); `cd ui && npm test`; `cargo test --workspace`.

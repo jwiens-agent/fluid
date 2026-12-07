@@ -1,0 +1,19 @@
+base cards 8 ["8,154 lb/hr · 16.78 GPM · 180.0 F","2,996 lb/hr · 6.17 GPM · 180.0 F","2,662 lb/hr · 5.48 GPM · 180.0 F"]
+json length 4326
+3 --result-font before 10pt
+3 --result-font after 16: 16pt
+3 card box before/after zoom-out: 353,25 353,25 component width 80 46
+4 cards after Show results off: 0 arrows present: 8
+4 dialog Show results checked: false
+4 cards back: 8 pressed true
+5 GPM in cards: 0
+5 inspector results: Inspector | JSON | Issues | Pipe | ID | P6 | Name | Ends | C2 out ↔ J2 | Flow direction: C2 out → J2 | Colour | Default | Results | Mass flow | 2,662 lb/hr | Flow | 5.45 GPM | Temperature | 165.0 F | Delete
+6 decimals 3 cards: ["8,153.836 lb/hr · 16.779 GPM · 180.000 F","2,996.004 lb/hr · 6.165 GPM · 180.000 F","2,662.446 lb/hr · 5.479 GPM · 180.000 F","2,495.386 lb/hr · 5.135 GPM · 180.000 F","2,996.004 lb/hr · 6.123 GPM · 160.000 F"]
+6 inspector: Inspector | JSON | Issues | Pipe | ID | P6 | Name | Ends | C2 out ↔ J2 | Flow direction: C2 out → J2 | Colour | Default | Results | Mass flow | 2,662.446 lb/hr | Flow | 5.450 GPM | Temperature | 165.000 F | Delete
+7 node label font: 21.3333px node-label centered text-align: start
+8 data-theme: dark toolbar Dark active: Dark
+9 grid elements before: 1
+9 grid elements off: 0
+9 grid back: 1
+14 JSON unchanged after prefs: true
+errors [] dialogs ["confirm: Replace the current drawing with ac5-parallel-coils.json?"]
