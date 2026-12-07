@@ -2,7 +2,7 @@
 const { chromium } = require('playwright');
 const OUT = '/Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_a26b9c56/docs/tasks/t_a26b9c56/tester';
 const FILE = '/Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_a26b9c56/schema/examples/v2/connectors/valid/ac5-layouts.json';
-const URL = 'http://127.0.0.1:5231/';
+const URL = 'http://127.0.0.1:5240/';
 const res = [];
 const rec = (n, ok, d = '') => { res.push({ n, ok, d }); console.log(ok ? 'PASS' : 'FAIL', n, d); };
 
