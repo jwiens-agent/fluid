@@ -13,6 +13,7 @@
  */
 import { create } from 'zustand'
 import { copyComponents, cutComponents, pasteComponents } from './model/clipboard'
+import type { Layout } from './model/connectors'
 import {
   commit,
   emptyHistory,
@@ -111,7 +112,7 @@ export interface EditorStore {
   invalidFields: Record<string, string>
 
   // Document actions: one undo step each.
-  addObject: (object: ComponentType | 'junction', at: GridPoint) => string
+  addObject: (object: ComponentType | 'junction', at: GridPoint, layout?: Layout) => string
   /** Deletes `selectedObjectIds`: the whole pipe of a selected segment goes too. */
   deleteSelection: () => void
   setConnectorLayout: (ids: string[], change: LayoutChange) => void
@@ -224,8 +225,8 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
   calc: { state: 'idle' },
   invalidFields: {},
 
-  addObject: (object, at) => {
-    const added = addObjectOp(get().doc, object, at)
+  addObject: (object, at, layout) => {
+    const added = addObjectOp(get().doc, object, at, layout)
     if (added === null) {
       set({ notice: NOTICE_NO_ROOM })
       return ''
