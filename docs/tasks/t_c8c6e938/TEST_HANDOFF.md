@@ -25,7 +25,7 @@ Use the AC5 example (`schema/examples/v2/valid/ac5-parallel-coils.json`, Drawing
 | 1 | Select B1 | Label `Supply temperature (°C)`, value `82.2222` | 1 |
 | 2 | Replace the value with `80` | Drawing menu → Save to file: file has `"supply_temp_f": 176` for B1 | 1,4 |
 | 3 | Select C1 | Labels `Load (kW)`, `Design dT (K)`; values `17.5843` and `11.1111` | 1 |
-| 4 | Type `3` in Load, `10` in Design dT | Saved file: `load_btu_hr` ≈ 10236.2 (3 / 0.000293071…, see below), `dt_f` exactly `18` | 1,4 |
+| 4 | Type `3` in Load, `10` in Design dT | Saved file: `load_btu_hr` ≈ 10236.4 (3 / 0.000293071…, see below), `dt_f` exactly `18` | 1,4 |
 | 5 | Ctrl+Z after typing in one field | The whole typing session is undone in one step | 1 |
 | 6 | Select C1 + C2 (Shift/marquee): the multi-edit view | Same SI labels; Load shows `mixed`; type `3` kW and `10` K → both coils store the same IP values as case 4 | 1 |
 | 7 | B1 Supply: `0` and `121.1` | Accepted, no message. File: `32`, and `249.98` | 2 |
