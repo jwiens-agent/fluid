@@ -10,7 +10,9 @@
  * Flow's own keyboard moving is off, so there is no snapping chain that could
  * move a junction two steps or not at all (PLAN 16.16, SPEC R4).
  */
+import { usePrefs } from '../prefs/prefs'
 import { useFluidStore } from '../store'
+import { deleteSelectionGuarded } from './deleteGuard'
 import type { KeyHandler } from './gestureTypes'
 import { viewportCentreGrid } from './viewport'
 
@@ -82,13 +84,14 @@ export const handleKeyDown: KeyHandler = (ev) => {
   if (!inCanvas(ev)) return false
 
   if (ev.key === 'Delete' || ev.key === 'Backspace') {
-    s.deleteSelection()
+    deleteSelectionGuarded()
     return consume(ev)
   }
 
   const dir = ARROWS[ev.key]
   if (dir && (s.selection.length > 0 || s.segments.length > 0)) {
-    s.moveSelection(dir)
+    const step = ev.shiftKey ? usePrefs.getState().nudgeStep : 1
+    s.moveSelection({ x: dir.x * step, y: dir.y * step })
     return consume(ev)
   }
   return false

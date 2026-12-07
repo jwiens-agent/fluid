@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react'
 import { selectedObjectIds, useFluidStore } from '../store'
 import type { CoilMode } from '../model/schema'
+import { deleteSelectionGuarded } from '../canvas/deleteGuard'
 import { ColorRow } from './ColorRow'
 import { SameTypeView, sameComponentType } from './SameTypeView'
 import type { PipeEnd } from '../model/schema'
@@ -98,7 +99,6 @@ function Details({ id }: { id: string }) {
   const doc = useFluidStore((s) => s.doc)
   const rename = useFluidStore((s) => s.rename)
   const updateParameters = useFluidStore((s) => s.updateParameters)
-  const deleteSelection = useFluidStore((s) => s.deleteSelection)
   const endCoalesce = useFluidStore((s) => s.endCoalesce)
   const result = useFluidStore((s) => s.result)
   const units = usePrefs((s) => s.units)
@@ -187,7 +187,7 @@ function Details({ id }: { id: string }) {
       )}
       {comp && <ConnectorsGroup ids={[id]} />}
       <ObjectResults id={id} />
-      <button type="button" className="inspector-delete" onClick={deleteSelection}>
+      <button type="button" className="inspector-delete" onClick={deleteSelectionGuarded}>
         Delete
       </button>
     </div>
@@ -196,7 +196,6 @@ function Details({ id }: { id: string }) {
 
 function MultiView({ ids }: { ids: string[] }) {
   const doc = useFluidStore((s) => s.doc)
-  const removeSelection = useFluidStore((s) => s.deleteSelection)
   const find = (i: string) => doc.components.find((c) => c.id === i) ?? doc.pipes.find((p) => p.id === i)
   const colourable = ids.filter((i) => find(i) !== undefined)
   const colours = new Set(colourable.map((i) => find(i)?.color))
@@ -207,7 +206,7 @@ function MultiView({ ids }: { ids: string[] }) {
         {ids.length} objects selected
       </h2>
       {colourable.length > 0 && <ColorRow ids={colourable} current={current} />}
-      <button type="button" className="inspector-delete" onClick={removeSelection}>
+      <button type="button" className="inspector-delete" onClick={deleteSelectionGuarded}>
         Delete
       </button>
     </div>
