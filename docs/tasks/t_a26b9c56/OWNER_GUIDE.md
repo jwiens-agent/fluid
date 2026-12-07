@@ -12,11 +12,11 @@ Some settings (result text size, grid, units, nudge step...) save but don't visi
 cd ui && npm ci && npm run dev
 ```
 Open the printed URL, then:
-1. Click the gear: dialog opens. Expected: focus in the first control. Esc closes it and focus returns to the gear.
+1. Click the gear: dialog opens. Expected: focus in the first control. Esc closes it and focus returns to the gear. Reopen it, click the 'Preferences' heading, then press Esc: it still closes and focus returns to the gear.
 2. Press Cmd+, : opens. Click the dark area outside: closes.
 3. Click toolbar "Show results", then open the dialog: the checkbox is unchecked. Tick it: the toolbar button turns back to pressed.
 4. Change Theme in the dialog: the toolbar switch and the whole page change.
-5. Change a few options, reload the page, reopen: values are kept. "Reset to defaults" puts everything back and sets theme to System.
+5. Change a few options, reload the page, reopen: values are kept. "Reset to defaults" puts everything back and sets theme to System. Click **Close**.
 6. Draw a component, change settings: the JSON tab does not change and Undo still undoes your drawing edit.
 
 ## Files to read, in order
@@ -32,5 +32,5 @@ Open the printed URL, then:
 
 ## Known limits
 - Real-browser checks (both themes, 1280 px toolbar, screenshots) are left to the tester; jsdom tests only here.
-- Settings other than Show results and theme have no visible effect until T4-T8.
+- Settings other than theme have no visible effect until T4–T8. The toolbar Show results button and the dialog checkbox already agree and are saved, but result text on the canvas is hidden only from T5.
 - Preferences are not synced between open tabs.

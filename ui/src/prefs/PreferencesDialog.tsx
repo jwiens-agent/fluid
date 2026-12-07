@@ -88,12 +88,11 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
     if (items.length === 0) return
     const first = items[0]
     const last = items[items.length - 1]
-    const active = document.activeElement
-    const inside = dialogRef.current?.contains(active) ?? false
-    if (ev.shiftKey && (active === first || !inside)) {
+    const i = items.indexOf(document.activeElement as HTMLElement)
+    if (ev.shiftKey && i <= 0) {
       ev.preventDefault()
       last.focus()
-    } else if (!ev.shiftKey && (active === last || !inside)) {
+    } else if (!ev.shiftKey && (i === -1 || i === items.length - 1)) {
       ev.preventDefault()
       first.focus()
     }
@@ -113,6 +112,7 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="prefs-title"
+        tabIndex={-1}
         onKeyDown={onKeyDown}
       >
         <h2 id="prefs-title">Preferences</h2>

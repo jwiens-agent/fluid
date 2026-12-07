@@ -23,6 +23,7 @@ Full suite: `npm test` expects **77 files, 1641 tests passed** (includes the new
 | 7 | Show results toolbar button vs. dialog checkbox, and both theme groups, agree after changes on either side | AC4 |
 | 8 | Reset to defaults restores all prefs and theme `system`; dialog stays open with focus on Reset | AC5 |
 | 9 | doc, revision, history unchanged; `fluid.drawing.v2` never written | AC6 |
+| 10 | (round 1 fix) after `user.click` on the Preferences heading / Display legend: active element is the dialog; Ctrl+Z and Meta+Z leave components (1) and history unchanged; Shift+Tab -> Close, Tab -> first control; Esc closes and focuses the gear | AC1, AC2 |
 
 ## Manual cases in Chromium (AC8, P3.2-1 and P3.2-4) - both light and dark themes
 1. Click the gear (last toolbar item, tooltip "Preferences (Ctrl+,)"): dialog opens, focus on "Result text size". Close with Esc: focus returns to the gear.
@@ -35,6 +36,7 @@ Full suite: `npm test` expects **77 files, 1641 tests passed** (includes the new
 8. With a component drawn: open the JSON tab before and after changing settings: identical. Undo history unchanged (Undo still undoes the last drawing edit, not a preference).
 9. After clicking toolbar "Show results", press Ctrl+Z / Delete on the canvas: shortcuts still work.
 10. At 1280 px width every toolbar control is visible and clickable; at 1280 x 720 the dialog fits or scrolls.
+11. (round 1 fix) Real mouse: click the dialog heading and the "Display" legend. Focus stays inside the dialog; Esc closes and focus returns to the gear; Tab and Shift+Tab stay inside; with a drawn component, Ctrl+Z and Meta+Z change nothing (component count and history unchanged).
 Interim note: Show results, text sizes, units, grid etc. store values that later cards (T4-T8) apply; they have no visible canvas effect yet. Not a defect.
 
 Screenshots go under `docs/tasks/t_a26b9c56/tester/`.

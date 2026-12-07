@@ -76,7 +76,7 @@ describe('open and close (P3.2-1)', () => {
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
   })
 
-  it('Esc, Close and a pointer-down on the backdrop each close it and focus the gear', async () => {
+  it('Esc, Close and a click on the backdrop each close it and focus the gear', async () => {
     const user = userEvent.setup()
     render(<App />)
     await user.click(gear())
@@ -110,6 +110,45 @@ describe('open and close (P3.2-1)', () => {
     await user.tab({ shift: true })
     expect(last).toHaveFocus()
   })
+})
+
+describe('a mouse press on non-control content keeps the dialog modal', () => {
+  for (const [name, find] of [
+    ['the Preferences heading', () => inDialog().getByRole('heading', { name: 'Preferences' })],
+    ['the Display legend', () => inDialog().getByText('Display', { selector: 'legend' })],
+  ] as const) {
+    it(`after a click on ${name}`, async () => {
+      const user = userEvent.setup()
+      render(<App />)
+      act(() => {
+        st().addObject('coil', { x: 0, y: 0 })
+      })
+      expect(st().history.past).toHaveLength(1)
+      await user.click(gear())
+      await user.click(find())
+      expect(document.activeElement).toBe(dialog())
+
+      const before = { doc: st().doc, history: st().history }
+      await user.keyboard('{Control>}z{/Control}')
+      await user.keyboard('{Meta>}z{/Meta}')
+      expect(st().doc.components).toHaveLength(1)
+      expect(st().doc).toBe(before.doc)
+      expect(st().history).toBe(before.history)
+      expect(dialog()).toBeInTheDocument()
+
+      await user.tab({ shift: true })
+      expect(inDialog().getByRole('button', { name: 'Close' })).toHaveFocus()
+      await user.click(find())
+      expect(document.activeElement).toBe(dialog())
+      await user.tab()
+      expect(inDialog().getByLabelText('Result text size')).toHaveFocus()
+
+      await user.click(find())
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(gear()).toHaveFocus()
+    })
+  }
 })
 
 describe('shortcuts are blocked while open', () => {
