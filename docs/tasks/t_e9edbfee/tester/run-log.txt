@@ -1,0 +1,38 @@
+canvas {"x":112,"y":48,"width":876,"height":752}
+DEFAULT boiler placed; ghost: in:4,20 -4,25 -4,15 ; out:84,20 76,25 76,15
+ node: in:4,20 -4,25 -4,15 ; out:84,20 76,25 76,15 ghost==node true
+prefs before: 
+LAYOUT1 (Same side) prefs: {"resultTextPt":10,"showResults":true,"cardValues":{"massFlow":true,"flow":true,"temperature":true},"decimals":"standard","labelTextPt":8,"showGrid":true,"defaultLayout":{"sides":"left","switched":false},"nudgeStep":5,"confirmDeletes":false,"confirmDeleteOver":5,"units":"ip"}
+existing boiler unchanged after pref change: true
+L1 boiler ghost: in:4,0 -4,5 -4,-5 ; out:-4,40 4,35 4,45 label count 1
+ placed: in:4,0 -4,5 -4,-5 ; out:-4,40 4,35 4,45  match true differs from default true
+undo after L1 boiler: count 2 -> 1
+redo count 2
+LAYOUT2 prefs: {"resultTextPt":10,"showResults":true,"cardValues":{"massFlow":true,"flow":true,"temperature":true},"decimals":"standard","labelTextPt":8,"showGrid":true,"defaultLayout":{"sides":"top-bottom","switched":true},"nudgeStep":5,"confirmDeletes":false,"confirmDeleteOver":5,"units":"ip"}
+L2 chiller ghost: in:40,36 45,44 35,44 ; out:40,-4 45,4 35,4
+ placed: in:40,36 45,44 35,44 ; out:40,-4 45,4 35,4  match true
+undo after chiller: count 3 -> 2
+L2 coil ghost: in:40,36 45,44 35,44 ; out:40,-4 45,4 35,4
+ placed: in:40,36 45,44 35,44 ; out:40,-4 45,4 35,4  match true
+undo after coil: count 4 -> 3
+LAYOUT3 prefs: {"resultTextPt":10,"showResults":true,"cardValues":{"massFlow":true,"flow":true,"temperature":true},"decimals":"standard","labelTextPt":8,"showGrid":true,"defaultLayout":{"sides":"top","switched":true},"nudgeStep":5,"confirmDeletes":false,"confirmDeleteOver":5,"units":"ip"}
+L3 coil ghost: in:60,4 55,-4 65,-4 ; out:20,-4 25,4 15,4
+ placed: in:60,4 55,-4 65,-4 ; out:20,-4 25,4 15,4  match true
+ALL nodes now:
+  in:4,20 -4,25 -4,15 ; out:84,20 76,25 76,15
+  in:4,0 -4,5 -4,-5 ; out:-4,40 4,35 4,45
+  in:40,36 45,44 35,44 ; out:40,-4 45,4 35,4
+  in:40,36 45,44 35,44 ; out:40,-4 45,4 35,4
+  in:60,4 55,-4 65,-4 ; out:20,-4 25,4 15,4
+first boiler still default: true
+PASTE of node 0 (in:4,20 -4,25 -4,15 ; out:84,20 76,25 76,15...): count 6; pasted==original true pasted==pref L3 false
+PASTE of node 1 (in:4,0 -4,5 -4,-5 ; out:-4,40 4,35 4,45...): count 7; pasted==original true pasted==pref L3 false
+after reset prefs: {"resultTextPt":10,"showResults":true,"cardValues":{"massFlow":true,"flow":true,"temperature":true},"decimals":"standard","labelTextPt":8,"showGrid":true,"defaultLayout":{"sides":"left-right","switched":false},"nudgeStep":5,"confirmDeletes":false,"confirmDeleteOver":5,"units":"ip"}
+RESET boiler ghost: in:4,20 -4,25 -4,15 ; out:84,20 76,25 76,15
+ placed: in:4,20 -4,25 -4,15 ; out:84,20 76,25 76,15  == default true ghost==placed true
+set before reload: {"resultTextPt":10,"showResults":true,"cardValues":{"massFlow":true,"flow":true,"temperature":true},"decimals":"standard","labelTextPt":8,"showGrid":true,"defaultLayout":{"sides":"top-bottom","switched":false},"nudgeStep":5,"confirmDeletes":false,"confirmDeleteOver":5,"units":"ip"}
+after reload prefs: {"resultTextPt":10,"showResults":true,"cardValues":{"massFlow":true,"flow":true,"temperature":true},"decimals":"standard","labelTextPt":8,"showGrid":true,"defaultLayout":{"sides":"top-bottom","switched":false},"nudgeStep":5,"confirmDeletes":false,"confirmDeleteOver":5,"units":"ip"}
+after reload ghost: in:40,4 35,-4 45,-4 ; out:40,44 35,36 45,36
+after reload placed: in:40,4 35,-4 45,-4 ; out:40,44 35,36 45,36 count 9
+Esc: ghost count 0
+page errors: []
