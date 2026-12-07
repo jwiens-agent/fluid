@@ -4,7 +4,8 @@
  * `pointer-events: none`. One stroke `<path>` per pipe follows its route; the
  * stroke is the pipe's colour or the theme's `--pipe-default`. Selection and
  * issues are halos drawn under the stroke. After Calculate each pipe carries
- * the v1 result label at the midpoint of its longest segment.
+ * the v1 result label at the midpoint of its longest segment, placed by its
+ * near edge (`labelPlacement`, PLAN 36.3) and sized at 10 pt on screen.
  *
  * Each straight segment has a transparent hit path (P2-T13, the only part
  * that takes pointer events) and every selected segment (`segments`, PLAN
@@ -20,6 +21,7 @@ import type { GridPoint, Pipe, SystemDescription } from '../model/schema'
 import { pipeLabel } from '../results/format'
 import { OPEN_END_MESSAGE, issueClass, issuesFor, openEnds } from '../results/issues'
 import { selectedObjectIds, selectShownDoc, selectShownSegments, useFluidStore } from '../store'
+import { labelPlacement } from './resultText'
 
 const px = (p: GridPoint): string => `${p.x * GRID} ${p.y * GRID}`
 
@@ -254,10 +256,7 @@ const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }:
       {result && at && (
         <text
           className="pipe-label"
-          x={flow && !flow.horizontal ? at.x + 12 : at.x}
-          y={flow && flow.horizontal ? at.y - 12 : at.y}
-          textAnchor={flow && !flow.horizontal ? 'start' : 'middle'}
-          dominantBaseline="central"
+          {...labelPlacement(at, flow ? flow.horizontal : null)}
         >
           {result.kind === 'pipe' ? pipeLabel(result) : ''}
         </text>
