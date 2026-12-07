@@ -1,0 +1,222 @@
+[
+ {
+  "n": "[Light] Ctrl+Z after pref changes undoes the drawing delete (history unchanged)",
+  "ok": true,
+  "d": "nodes=6 expect 6"
+ },
+ {
+  "n": "[Light] setup: delete changed doc (undo stack non-empty)",
+  "ok": true,
+  "d": "nodes before=6 after=5"
+ },
+ {
+  "n": "[Light] gear opens dialog",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] focus initially on first control",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] Esc closes + focus on gear",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] Ctrl+, opens",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] Close button closes + focus on gear",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click inside does not close",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click outside closes",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] click outside: focus returns to gear",
+  "ok": false,
+  "d": "activeElement=BODY"
+ },
+ {
+  "n": "[Light] Ctrl+Shift+, does not open",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] focus trap (40 Tab + 40 Shift+Tab never leave dialog)",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] dialog theme change -> toolbar follows",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] toolbar theme change -> dialog follows",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] dialog checkbox -> toolbar button follows",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] toolbar button -> dialog checkbox follows",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] prefs stored",
+  "ok": true,
+  "d": "{\"resultTextPt\":14,\"showResults\":false,\"cardValues\":{\"massFlow\":true,\"flow\":true,\"temperature\":true},\"decimals\":\"standard\",\"labelTextPt\":8,\"showGrid\":true,\"defaultLayout\":{\"sides\":\"left-right\",\"switched\":false},\"nudgeStep\":5,\"confirmDeletes\":false,\"confirmDeleteOver\":5,\"units\":\"ip\"}"
+ },
+ {
+  "n": "[Light] persist after reload",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] reset restores defaults, theme System, dialog stays open",
+  "ok": true,
+  "d": "{\"resultTextPt\":10,\"showResults\":true,\"cardValues\":{\"massFlow\":true,\"flow\":true,\"temperature\":true},\"decimals\":\"standard\",\"labelTextPt\":8,\"showGrid\":true,\"defaultLayout\":{\"sides\":\"left-right\",\"switched\":false},\"nudgeStep\":5,\"confirmDeletes\":false,\"confirmDeleteOver\":5,\"units\":\"ip\"}"
+ },
+ {
+  "n": "[Light] drawing JSON unchanged through all pref changes",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] Ctrl+, opens from Inspector input",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Light] Delete + Ctrl+Z work after clicking toolbar button",
+  "ok": true,
+  "d": "5->4->5"
+ },
+ {
+  "n": "[Dark] Ctrl+Z after pref changes undoes the drawing delete (history unchanged)",
+  "ok": true,
+  "d": "nodes=6 expect 6"
+ },
+ {
+  "n": "[Dark] setup: delete changed doc (undo stack non-empty)",
+  "ok": true,
+  "d": "nodes before=6 after=5"
+ },
+ {
+  "n": "[Dark] gear opens dialog",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] focus initially on first control",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] Esc closes + focus on gear",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] Ctrl+, opens",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] Close button closes + focus on gear",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click inside does not close",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click outside closes",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] click outside: focus returns to gear",
+  "ok": false,
+  "d": "activeElement=BODY"
+ },
+ {
+  "n": "[Dark] Ctrl+Shift+, does not open",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] focus trap (40 Tab + 40 Shift+Tab never leave dialog)",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] dialog theme change -> toolbar follows",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] toolbar theme change -> dialog follows",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] dialog checkbox -> toolbar button follows",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] toolbar button -> dialog checkbox follows",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] prefs stored",
+  "ok": true,
+  "d": "{\"resultTextPt\":14,\"showResults\":false,\"cardValues\":{\"massFlow\":true,\"flow\":true,\"temperature\":true},\"decimals\":\"standard\",\"labelTextPt\":8,\"showGrid\":true,\"defaultLayout\":{\"sides\":\"left-right\",\"switched\":false},\"nudgeStep\":5,\"confirmDeletes\":false,\"confirmDeleteOver\":5,\"units\":\"ip\"}"
+ },
+ {
+  "n": "[Dark] persist after reload",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] reset restores defaults, theme System, dialog stays open",
+  "ok": true,
+  "d": "{\"resultTextPt\":10,\"showResults\":true,\"cardValues\":{\"massFlow\":true,\"flow\":true,\"temperature\":true},\"decimals\":\"standard\",\"labelTextPt\":8,\"showGrid\":true,\"defaultLayout\":{\"sides\":\"left-right\",\"switched\":false},\"nudgeStep\":5,\"confirmDeletes\":false,\"confirmDeleteOver\":5,\"units\":\"ip\"}"
+ },
+ {
+  "n": "[Dark] drawing JSON unchanged through all pref changes",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] Ctrl+, opens from Inspector input",
+  "ok": true,
+  "d": ""
+ },
+ {
+  "n": "[Dark] Delete + Ctrl+Z work after clicking toolbar button",
+  "ok": true,
+  "d": "5->4->5"
+ }
+]
