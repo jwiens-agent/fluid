@@ -357,3 +357,184 @@ P3.2-8. Unit tests cover the preference store (defaults, persistence, invalid va
 
 ## Open questions
 None. Decided by Maxwell where the owner said "attempt all of these": both gear button and Ctrl/Cmd+,; the toolbar theme switch and Show results button stay; unit conversion is display/input only.
+
+---
+
+# v2 Phase 1: air side (sensible only)
+
+v1 (the original MVP plus Phases 2, 3, 3.1 and 3.2) built the drawing and UI foundation. v2 makes the simulation more realistic. Phase 1 adds an air side: rooms create the load, air carries it to the coils, and the coils become physical heat exchangers instead of typed-in loads. Everything above still applies unless this section changes it.
+
+## Problem
+In v1 the coil load is typed in directly and the water dT is a fixed input. A real coil's load comes from the air passing through it, and its water flow depends on the coil itself, the air flow and the water temperature that reaches it. Designers need to start from the rooms and see what the coils and the water side must do.
+
+## Goals
+1. Model air the same way as water. Use the same network, flow and mixing logic, with air properties instead of water properties.
+2. Add a **room** component. It is the source of the load and sets the air flow.
+3. Turn the coil into a rated heat exchanger based on the LBNL Modelica Buildings library dry coil. The engine finds the water flow that delivers the coil's supply air temperature.
+4. Phase 1 is sensible heat only and steady state.
+
+## Decisions (owner, 2026-12-07)
+- **D1. Modelica:** port the steady-state equations of the Buildings library models into the Rust engine, with attribution. Modelica is not run by the app.
+- **D2. Coil:** rating model. The user enters nominal coil data. The engine solves the water flow, and the water dT becomes a result.
+- **D3. Supply air temperature:** set on the coil, as its leaving-air setpoint.
+- **D4. Drawing:** a separate **Airside view**. Coils appear in both the water view and the Airside view.
+- **D5. Existing coils:** today's direct-load coils stay valid, and old drawings calculate unchanged.
+- **D6. Assumptions approved by the owner:**
+  - The room uses the MixingVolume model in steady state. In code these objects are called `room`.
+  - Phase 1 is 100% return air.
+  - Air properties follow `Buildings.Media.Air`, as dry air at sea-level pressure.
+  - Air flow is shown in CFM (IP) or L/s (SI), using the existing units preference.
+
+## Requirements
+
+### R19. One network engine, two media
+1. The engine keeps one implementation of the graph, stream, mass-balance, mixing and energy-balance logic (v1 calculation rules 1–7, Phase 2 R6). Each network has a **medium**, either water or air, and the medium supplies only its property functions (cp, density, valid range). No second copy of the flow or heat-transfer logic is allowed.
+2. **Air properties** follow `Buildings.Media.Air` used as dry air: constant cp, ideal-gas density at 101,325 Pa, sensible only (humidity ignored). The architect documents the exact constants, the valid temperature range and the source.
+3. In the air network, the v1 roles map directly:
+   - a coil's air outlet fixes the leaving temperature, as a source does on the water side;
+   - a room fixes its own mass flow from its load, as a v1 coil does;
+   - duct junctions mix and split exactly as pipe junctions do.
+
+### R20. Airside view
+1. The app has two views of the same drawing: **Water** (today's canvas) and **Airside**, with a clear switch between them. Each view has its own pan and zoom. Undo and redo cover both views in one history.
+2. The Airside view contains rooms, ducts, duct junctions and every coil from the drawing. Boilers and chillers appear only in the Water view, and rooms appear only in the Airside view.
+3. A coil is one object with one id and one set of parameters. It has a position in each view. Coils are placed in the Water view and appear in the Airside view automatically, with a default position the user can move. Deleting a coil in either view deletes it everywhere, together with its pipes and ducts. The Inspector shows the same coil fields in both views.
+4. In the Airside view a coil shows two air ports (air in, air out). Its water ports are not shown there.
+5. Ducts are drawn, edited and selected exactly like pipes (direction-free, segments, junctions, the multi-select and move rules of Phases 2 and 3). Ducts have a distinct style so they are never confused with pipes. Pipes connect only water ports, and ducts connect only air ports.
+6. Preferences (Phase 3.2) apply to both views.
+
+### R21. Room
+1. A new component, `room` in code and "Room" in the UI. It has a supply-air inlet port and a return-air outlet port, and it appears in the Airside palette.
+2. **Inputs:**
+   - name;
+   - mode, heating or cooling;
+   - sensible load (BTU/hr in IP, kW in SI, > 0);
+   - room temperature setpoint (F in IP, °C in SI).
+3. **Calculation** (steady-state MixingVolume, well mixed):
+   - air mass flow m = Q / (cp · |T_room − T_supply|), where T_supply is the temperature of the air arriving at the room after any duct mixing;
+   - return air leaves at the room setpoint.
+4. **Errors (per object):**
+   - cooling mode with supply air not below the setpoint, or heating mode with supply air not above it;
+   - |T_room − T_supply| too small to give a finite flow;
+   - a room with no path to a coil.
+5. **Results:**
+   - mass flow (lb/hr, kg/s);
+   - volumetric flow (CFM, L/s), at the supply temperature;
+   - supply and return temperatures;
+   - load.
+
+### R22. Coil: rated dry coil (Modelica port)
+1. A coil has a **type**, either **Direct load** or **Air side**.
+   - **Direct load** is today's coil (load, dT, mode), and its behaviour is unchanged.
+   - **Air side** is the new rated coil. New coils default to Direct load until the owner decides otherwise in the plan review, so that every existing drawing and test stays valid (D5).
+2. An Air side coil is a steady-state port of `Buildings.Fluid.HeatExchangers.DryCoilEffectivenessNTU`. Inputs:
+   - **mode**: heating or cooling;
+   - **leaving-air setpoint** (supply air temperature, D3);
+   - **nominal condition**, with which the Modelica model derives UA:
+     - nominal capacity (BTU/hr);
+     - nominal water flow;
+     - nominal air flow;
+     - nominal entering water temperature;
+     - nominal entering air temperature;
+   - **heat exchanger configuration**, as in `Buildings.Fluid.Types.HeatExchangerConfiguration`. Default is counter flow;
+   - **advanced inputs**, with the Modelica defaults:
+     - r_nominal = 2/3 (air-to-water convective coefficient ratio);
+     - n_w = 0.85;
+     - n_a = 0.8.
+
+     These are the exponents of convective coefficient against mass flow. UA changes with the actual flows exactly as in the Modelica `HADryCoil` model, with no temperature dependence, matching the dry-coil model's settings.
+3. **Calculation:**
+   - The coil's air flow and entering air temperature come from the air network.
+   - Its load is Q = m_air · cp_air · (T_air,in − T_air,out,setpoint).
+   - The engine finds the **water flow** at which the effectiveness-NTU model delivers that load, given the entering water temperature from the water network.
+   - Water leaving temperature, water dT, effectiveness and the actual UA are results.
+4. **Errors (per object):**
+   - The setpoint is on the wrong side of the entering air temperature for the mode.
+   - The coil cannot reach the setpoint even at the maximum allowed water flow. The architect proposes the limit and documents it.
+   - The coil has no air flow.
+   - The entering water temperature cannot deliver the load: for example, chilled water warmer than the setpoint.
+5. **Results:**
+   - air side:
+     - air flow (mass and CFM/L/s);
+     - entering and leaving air temperature;
+     - load;
+   - water side:
+     - water flow (lb/hr, GPM);
+     - entering and leaving water temperature;
+     - water dT;
+   - effectiveness and UA.
+6. **Attribution:** the ported equations name their Modelica source in code comments. The repo carries the Modelica Buildings Library BSD-style licence notice in a third-party notices file.
+
+### R23. Calculation order and coupling
+1. **Steady state only.**
+2. **Air side first:**
+   - room air flows;
+   - duct flows and mixing, using the shared network solver;
+   - each coil's air flow and entering (mixed return) air temperature.
+   
+   Because coils fix their leaving air temperature, the air side does not depend on the water side.
+3. **Water side:**
+   - Air side coil water flows depend on their entering water temperature, which depends on the water network (mixing, other coils). The engine therefore solves the water side iteratively.
+   - The architect chooses and documents the method and its convergence tolerance.
+   - If it does not converge, the engine reports a clear error and returns no numbers.
+   - Direct load coils still fix their flow as in v1.
+4. **Series coils:** two or more Air side coils in series on the water side are reported as unsupported in Phase 1, with a clear per-object error. A Direct load coil in series keeps the v1 rule.
+
+### R24. Schema and compatibility
+1. A new system-description schema version holds rooms, ducts, duct junctions, the coil type, the Air side coil inputs and each coil's Airside position. A matching result schema version holds the new results. The schemas stay documented, with JSON Schema and examples.
+2. Drawings saved before v2 (schema v2) open and calculate with identical results. Their coils become Direct load coils, and their Airside view is empty apart from the coils.
+3. Units: the existing IP fields stay. New fields follow the same rule: stored in IP, with SI conversion in the UI only. Air volumetric flow is CFM (IP) or L/s (SI).
+
+## Acceptance criteria (v2 Phase 1)
+- **V2.1-1.** In the Airside view the user can:
+  - place rooms;
+  - see every coil;
+  - connect coil air ports and rooms with ducts and duct junctions;
+  - edit ducts like pipes.
+
+  Switching views keeps both views' state. Deleting a coil in either view removes it from both. One undo history covers both views.
+- **V2.1-2.** A drawing saved before v2 loads unchanged and gives results identical to main before v2, as an engine contract test on the existing examples.
+- **V2.1-3.** Room: for a room with a given load and setpoint fed by one coil, the air flow matches a hand calculation, using the documented air properties, within 0.5%.
+- **V2.1-4.** Air network: two rooms on one coil, with mixed return air in a duct junction, match a hand-computed mass and energy balance. The air side uses the same solver code as the water side, which the reviewer checks.
+- **V2.1-5.** Coil:
+  - The effectiveness-NTU results match hand calculations from the Modelica equations within 0.5%, for counter flow and for one cross-flow configuration, at nominal and at part flow.
+  - At the nominal condition, the coil reproduces its nominal capacity.
+- **V2.1-6.** Coupled system: one boiler or chiller and two Air side coils in parallel, each serving rooms, converge to a solution that satisfies, within tolerance:
+  - every room's setpoint;
+  - every coil's leaving-air setpoint;
+  - the water-side mass and energy balance.
+
+  The results match an independent spreadsheet calculation within 0.5%.
+- **V2.1-7.** Each new error case gives a readable, per-object message:
+  - setpoint on the wrong side;
+  - coil cannot reach its setpoint;
+  - no air flow;
+  - room with no coil;
+  - Air side coils in series;
+  - non-convergence.
+- **V2.1-8.** The Inspector, result cards, Show results, decimal places and SI units work for rooms, ducts and Air side coils as they do for today's objects.
+- **V2.1-9.** Engine unit tests cover air properties, rooms, the coil port and the coupled solve. UI tests cover the Airside view, schema migration and serialization. The tester does real-browser checks. CI (`ci` and `portability (windows)`) is green. The owner guide and the Modelica attribution are updated.
+
+## Constraints
+- The engine stays independent of the UI, and the UI has no calculation logic beyond display formatting and unit conversion.
+- Steady state only. Do not install Modelica tools on the host. Rust stays in the sandbox or CI, never on the host.
+- The 16 GB local machine, local run only.
+
+## Out of scope for v2 Phase 1
+- Latent heat, humidity, condensation and wet coils (v2 Phase 2).
+- Outside air, relief air and economizers (v2 Phase 2).
+- Fans, duct pressure drop, duct sizing, dampers and controls beyond the fixed setpoints.
+- Modelica-based water-side source equipment (boilers, chillers).
+- Transient or dynamic simulation.
+- Detailed rooms or zones (envelope, internal gains, multiple setpoints).
+- Running Modelica or OpenModelica from the app.
+
+## Planned next: v2 Phase 2 (not part of this spec)
+- A latent load input on the room.
+- Outside air into the system, with relief of the excess.
+
+## Open questions (v2 Phase 1)
+1. **Default coil type for new coils:** Direct load (the spec default) or Air side. The owner confirms this at plan review.
+2. **Maximum water flow:** the limit used to decide that a coil "cannot reach its setpoint" (R22.4). The architect proposes a multiple of nominal, or another basis.
+3. **Reference data:** the effectiveness-NTU check uses hand calculations from the Modelica equations. A reference value generated by the Modelica Buildings library itself would be stronger, but it needs a Modelica tool. If the owner can generate one outside the app, it can be added to the tests later.
+4. **Duct junctions:** a separate object type, or the existing junction restricted to one medium per network. The architect decides; this is not visible to the user beyond style.
