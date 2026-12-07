@@ -1,0 +1,551 @@
+{
+ "rows": [
+  {
+   "theme": "Light",
+   "zoom": 1,
+   "resultPt": 8,
+   "labelPt": 8,
+   "expResult": 10.666666666666666,
+   "expLabel": 10.666666666666666,
+   "cardN": 6,
+   "cardMin": 10.511937611607143,
+   "cardMax": 10.7708669921875,
+   "pipeN": 8,
+   "pipeMin": 10.6667,
+   "pipeMax": 10.6667,
+   "labelN": 4,
+   "labelMin": 10.500032812499999,
+   "labelMax": 10.500032812499999,
+   "resultPass": true,
+   "labelPass": true,
+   "namePass": true,
+   "names": [
+    {
+     "text": "Extremely long component name that cannot fit",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 1",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 2",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 3",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    }
+   ]
+  },
+  {
+   "theme": "Light",
+   "zoom": 1,
+   "resultPt": 10,
+   "labelPt": 12,
+   "expResult": 13.333333333333334,
+   "expLabel": 16,
+   "cardN": 6,
+   "cardMin": 13.320800031249998,
+   "cardMax": 13.32104512867647,
+   "pipeN": 8,
+   "pipeMin": 13.3333,
+   "pipeMax": 13.3333,
+   "labelN": 4,
+   "labelMin": 16.157894736842106,
+   "labelMax": 16.157894736842106,
+   "resultPass": true,
+   "labelPass": true,
+   "namePass": true,
+   "names": [
+    {
+     "text": "Extremely long component name that cannot fit",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 1",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 2",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 3",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    }
+   ]
+  },
+  {
+   "theme": "Light",
+   "zoom": 1,
+   "resultPt": 16,
+   "labelPt": 16,
+   "expResult": 21.333333333333332,
+   "expLabel": 21.333333333333332,
+   "cardN": 6,
+   "cardMin": 21.274228362341773,
+   "cardMax": 21.40877158018868,
+   "pipeN": 8,
+   "pipeMin": 21.333299999999998,
+   "pipeMax": 21.333299999999998,
+   "labelN": 4,
+   "labelMin": 21.411731250000003,
+   "labelMax": 21.411731250000003,
+   "resultPass": true,
+   "labelPass": true,
+   "namePass": true,
+   "names": [
+    {
+     "text": "Extremely long component name that cannot fit",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 1",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 2",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 3",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    }
+   ]
+  },
+  {
+   "theme": "Light",
+   "zoom": 0.5,
+   "resultPt": 8,
+   "labelPt": 8,
+   "expResult": 10.666666666666666,
+   "expLabel": 10.666666666666666,
+   "cardN": 6,
+   "cardMin": 10.511937611607143,
+   "cardMax": 10.7708669921875,
+   "pipeN": 8,
+   "pipeMin": 10.666649999999999,
+   "pipeMax": 10.666649999999999,
+   "labelN": 4,
+   "labelMin": 10.500032812499999,
+   "labelMax": 10.500032812499999,
+   "resultPass": true,
+   "labelPass": true,
+   "namePass": true,
+   "names": [
+    {
+     "text": "Extremely long component name that cannot fit",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 1",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 2",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 3",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    }
+   ]
+  },
+  {
+   "theme": "Light",
+   "zoom": 0.5,
+   "resultPt": 10,
+   "labelPt": 12,
+   "expResult": 13.333333333333334,
+   "expLabel": 16,
+   "cardN": 6,
+   "cardMin": 13.320800031249998,
+   "cardMax": 13.32104512867647,
+   "pipeN": 8,
+   "pipeMin": 13.33335,
+   "pipeMax": 13.33335,
+   "labelN": 4,
+   "labelMin": 16.157894736842106,
+   "labelMax": 16.157894736842106,
+   "resultPass": true,
+   "labelPass": true,
+   "namePass": true,
+   "names": [
+    {
+     "text": "Extremely long component name that cannot fit",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 1",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 2",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 3",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    }
+   ]
+  },
+  {
+   "theme": "Light",
+   "zoom": 0.5,
+   "resultPt": 16,
+   "labelPt": 16,
+   "expResult": 21.333333333333332,
+   "expLabel": 21.333333333333332,
+   "cardN": 6,
+   "cardMin": 21.274228362341773,
+   "cardMax": 21.40877158018868,
+   "pipeN": 8,
+   "pipeMin": 21.33335,
+   "pipeMax": 21.33335,
+   "labelN": 4,
+   "labelMin": 21.411731250000003,
+   "labelMax": 21.411731250000003,
+   "resultPass": true,
+   "labelPass": true,
+   "namePass": true,
+   "names": [
+    {
+     "text": "Extremely long component name that cannot fit",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 1",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 2",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    },
+    {
+     "text": "Coil 3",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": false
+    }
+   ]
+  },
+  {
+   "theme": "Light",
+   "zoom": 2,
+   "resultPt": 8,
+   "labelPt": 8,
+   "expResult": 10.666666666666666,
+   "expLabel": 10.666666666666666,
+   "cardN": 6,
+   "cardMin": 10.511937611607143,
+   "cardMax": 10.7708669921875,
+   "pipeN": 8,
+   "pipeMin": 10.66666,
+   "pipeMax": 10.66666,
+   "labelN": 4,
+   "labelMin": 10.500032812499999,
+   "labelMax": 10.500032812499999,
+   "resultPass": true,
+   "labelPass": true,
+   "namePass": true,
+   "names": [
+    {
+     "text": "Extremely long component name that cannot fit",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 1",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 2",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 3",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    }
+   ]
+  },
+  {
+   "theme": "Light",
+   "zoom": 2,
+   "resultPt": 10,
+   "labelPt": 12,
+   "expResult": 13.333333333333334,
+   "expLabel": 16,
+   "cardN": 6,
+   "cardMin": 13.320800031249998,
+   "cardMax": 13.32104512867647,
+   "pipeN": 8,
+   "pipeMin": 13.33334,
+   "pipeMax": 13.33334,
+   "labelN": 4,
+   "labelMin": 16.157894736842106,
+   "labelMax": 16.157894736842106,
+   "resultPass": true,
+   "labelPass": true,
+   "namePass": true,
+   "names": [
+    {
+     "text": "Extremely long component name that cannot fit",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 1",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 2",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 3",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    }
+   ]
+  },
+  {
+   "theme": "Light",
+   "zoom": 2,
+   "resultPt": 16,
+   "labelPt": 16,
+   "expResult": 21.333333333333332,
+   "expLabel": 21.333333333333332,
+   "cardN": 6,
+   "cardMin": 21.274228362341773,
+   "cardMax": 21.40877158018868,
+   "pipeN": 8,
+   "pipeMin": 21.3334,
+   "pipeMax": 21.3334,
+   "labelN": 4,
+   "labelMin": 21.411731250000003,
+   "labelMax": 21.411731250000003,
+   "resultPass": true,
+   "labelPass": true,
+   "namePass": true,
+   "names": [
+    {
+     "text": "Extremely long component name that cannot fit",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 1",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 2",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 3",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    }
+   ]
+  },
+  {
+   "theme": "Dark",
+   "zoom": 1,
+   "resultPt": 10,
+   "labelPt": 12,
+   "expResult": 13.333333333333334,
+   "expLabel": 16,
+   "cardN": 6,
+   "cardMin": 13.320800031249998,
+   "cardMax": 13.32104512867647,
+   "pipeN": 8,
+   "pipeMin": 13.3333,
+   "pipeMax": 13.3333,
+   "labelN": 4,
+   "labelMin": 16.157894736842106,
+   "labelMax": 16.157894736842106,
+   "resultPass": true,
+   "labelPass": true,
+   "namePass": true,
+   "names": [
+    {
+     "text": "Extremely long component name that cannot fit",
+     "cut": true,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 1",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 2",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    },
+    {
+     "text": "Coil 3",
+     "cut": false,
+     "ellipsis": true,
+     "inside": true,
+     "vertInside": true
+    }
+   ]
+  }
+ ],
+ "checks": [
+  {
+   "n": "results visible initially",
+   "ok": true,
+   "d": "{\"c\":6,\"l\":8,\"a\":8}"
+  },
+  {
+   "n": "toolbar hides all result text, arrows kept",
+   "ok": true,
+   "d": "{\"c\":0,\"l\":0,\"a\":8}"
+  },
+  {
+   "n": "hidden state persists after reload (checked in dialog)",
+   "ok": true,
+   "d": ""
+  },
+  {
+   "n": "dialog turns results back on",
+   "ok": true,
+   "d": ""
+  },
+  {
+   "n": "dialog hides all result text",
+   "ok": true,
+   "d": "{\"c\":0,\"l\":0,\"a\":8}"
+  },
+  {
+   "n": "hidden after reload + recalculate (persisted)",
+   "ok": true,
+   "d": "{\"c\":0,\"l\":0,\"a\":8}"
+  },
+  {
+   "n": "toolbar shows results again",
+   "ok": true,
+   "d": ""
+  },
+  {
+   "n": "shown state persists after reload",
+   "ok": true,
+   "d": ""
+  },
+  {
+   "n": "sizes persist after reload",
+   "ok": true,
+   "d": "result=16 label=16"
+  }
+ ]
+}
