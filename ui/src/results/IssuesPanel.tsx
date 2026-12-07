@@ -5,7 +5,7 @@
  */
 import { useMemo } from 'react'
 import type { Issue } from '../model/schema'
-import { OPEN_END_MESSAGE, openEnds } from './issues'
+import { OPEN_END_MESSAGE, openEnds, useShownResult } from './issues'
 import { useFluidStore } from '../store'
 import './results.css'
 
@@ -25,7 +25,7 @@ export function orderIssues(errors: Issue[], warnings: Issue[]): Row[] {
 }
 
 export function IssuesPanel() {
-  const result = useFluidStore((s) => s.result)
+  const result = useShownResult()
   const select = useFluidStore((s) => s.select)
   const doc = useFluidStore((s) => s.doc)
   const exists = (id: string) =>
