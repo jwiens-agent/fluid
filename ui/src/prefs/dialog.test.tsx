@@ -90,10 +90,10 @@ describe('open and close (P3.2-1)', () => {
     expect(gear()).toHaveFocus()
 
     await user.click(gear())
-    fireEvent.pointerDown(dialog())
-    fireEvent.pointerDown(inDialog().getByRole('heading', { name: 'Preferences' }))
+    fireEvent.click(dialog())
+    fireEvent.click(inDialog().getByRole('heading', { name: 'Preferences' }))
     expect(dialog()).toBeInTheDocument()
-    fireEvent.pointerDown(screen.getByTestId('prefs-backdrop'))
+    fireEvent.click(screen.getByTestId('prefs-backdrop'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(gear()).toHaveFocus()
   })

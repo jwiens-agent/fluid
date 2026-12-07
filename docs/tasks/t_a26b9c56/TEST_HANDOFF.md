@@ -16,7 +16,7 @@ Full suite: `npm test` expects **77 files, 1641 tests passed** (includes the new
 |---|---|---|
 | 1 | gear opens modal dialog "Preferences", `aria-modal=true`, focus on "Result text size" | AC1 |
 | 2 | Ctrl+, and Meta+, open it, even with Inspector Name field focused; `preventDefault` called | AC1 |
-| 3 | Esc, Close, backdrop pointer-down close and focus the gear; pointer-down inside does not close | AC1 |
+| 3 | Esc, Close, backdrop click close and focus the gear; click inside does not close | AC1 |
 | 4 | Tab wraps last->first, Shift+Tab first->last | AC1 |
 | 5 | Delete, ArrowRight, Ctrl+Z/X/V with focus in the dialog leave doc/selection/tool/history unchanged; Esc closes only the dialog; `isEditableTarget` true inside `[aria-modal]` | AC2 |
 | 6 | every 45.4 control writes its preference; N select disabled while Confirm large deletes is off; layout picker reaches all 12 layouts | AC3 |

@@ -103,7 +103,7 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
     <div
       className="prefs-backdrop"
       data-testid="prefs-backdrop"
-      onPointerDown={(e) => {
+      onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
