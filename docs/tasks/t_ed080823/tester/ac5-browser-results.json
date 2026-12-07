@@ -1,0 +1,407 @@
+[
+  {
+    "n": "step 2 component C2: Shift+Right moves by 2",
+    "ok": true,
+    "d": "{\"a\":{\"x\":22,\"y\":15},\"m\":{\"x\":24,\"y\":15}}"
+  },
+  {
+    "n": "step 2 component C2: Shift+Down moves y by 2",
+    "ok": true,
+    "d": "{\"m\":{\"x\":24,\"y\":15},\"m2\":{\"x\":24,\"y\":17}}"
+  },
+  {
+    "n": "step 2 component C2: plain Right moves 1",
+    "ok": true,
+    "d": "{\"m2\":{\"x\":24,\"y\":17},\"m3\":{\"x\":25,\"y\":17}}"
+  },
+  {
+    "n": "step 2 component C2: one Ctrl+Z undoes plain arrow",
+    "ok": true,
+    "d": "{\"x\":24,\"y\":17}"
+  },
+  {
+    "n": "step 2 component C2: one Ctrl+Z undoes the whole Shift+Down step",
+    "ok": true,
+    "d": "{\"x\":24,\"y\":15}"
+  },
+  {
+    "n": "step 2 component C2: one Ctrl+Z undoes the whole Shift+Right step (doc == original)",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "step 2 junction J2: Shift+Right moves by 2",
+    "ok": true,
+    "d": "{\"a\":{\"x\":13,\"y\":20},\"m\":{\"x\":15,\"y\":20}}"
+  },
+  {
+    "n": "step 2 junction J2: Shift+Down moves y by 2",
+    "ok": true,
+    "d": "{\"m\":{\"x\":15,\"y\":20},\"m2\":{\"x\":15,\"y\":22}}"
+  },
+  {
+    "n": "step 2 junction J2: plain Right moves 1",
+    "ok": true,
+    "d": "{\"m2\":{\"x\":15,\"y\":22},\"m3\":{\"x\":16,\"y\":22}}"
+  },
+  {
+    "n": "step 2 junction J2: one Ctrl+Z undoes plain arrow",
+    "ok": true,
+    "d": "{\"x\":15,\"y\":22}"
+  },
+  {
+    "n": "step 2 junction J2: one Ctrl+Z undoes the whole Shift+Down step",
+    "ok": true,
+    "d": "{\"x\":15,\"y\":20}"
+  },
+  {
+    "n": "step 2 junction J2: one Ctrl+Z undoes the whole Shift+Right step (doc == original)",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "step 2 segment P2[1] (vertical): Shift+Right moves by 2",
+    "ok": true,
+    "d": "{\"a\":{\"x\":16,\"y\":10},\"m\":{\"x\":18,\"y\":10}}"
+  },
+  {
+    "n": "step 2 segment P2[1] (vertical): one Ctrl+Z restores document",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "step 2 segment P2[2] (horizontal): Shift+Down moves by 2",
+    "ok": true,
+    "d": "{\"a\":{\"x\":16,\"y\":7},\"m\":{\"x\":16,\"y\":9}}"
+  },
+  {
+    "n": "step 2 segment P2[2] (horizontal): one Ctrl+Z restores document",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "step 5 component C2: Shift+Right moves by 5",
+    "ok": true,
+    "d": "{\"a\":{\"x\":22,\"y\":15},\"m\":{\"x\":27,\"y\":15}}"
+  },
+  {
+    "n": "step 5 component C2: Shift+Down moves y by 5",
+    "ok": true,
+    "d": "{\"m\":{\"x\":27,\"y\":15},\"m2\":{\"x\":27,\"y\":20}}"
+  },
+  {
+    "n": "step 5 component C2: plain Right moves 1",
+    "ok": true,
+    "d": "{\"m2\":{\"x\":27,\"y\":20},\"m3\":{\"x\":28,\"y\":20}}"
+  },
+  {
+    "n": "step 5 component C2: one Ctrl+Z undoes plain arrow",
+    "ok": true,
+    "d": "{\"x\":27,\"y\":20}"
+  },
+  {
+    "n": "step 5 component C2: one Ctrl+Z undoes the whole Shift+Down step",
+    "ok": true,
+    "d": "{\"x\":27,\"y\":15}"
+  },
+  {
+    "n": "step 5 component C2: one Ctrl+Z undoes the whole Shift+Right step (doc == original)",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "step 5 junction J2: Shift+Right moves by 5",
+    "ok": true,
+    "d": "{\"a\":{\"x\":13,\"y\":20},\"m\":{\"x\":18,\"y\":20}}"
+  },
+  {
+    "n": "step 5 junction J2: Shift+Down moves y by 5",
+    "ok": true,
+    "d": "{\"m\":{\"x\":18,\"y\":20},\"m2\":{\"x\":18,\"y\":25}}"
+  },
+  {
+    "n": "step 5 junction J2: plain Right moves 1",
+    "ok": true,
+    "d": "{\"m2\":{\"x\":18,\"y\":25},\"m3\":{\"x\":19,\"y\":25}}"
+  },
+  {
+    "n": "step 5 junction J2: one Ctrl+Z undoes plain arrow",
+    "ok": true,
+    "d": "{\"x\":18,\"y\":25}"
+  },
+  {
+    "n": "step 5 junction J2: one Ctrl+Z undoes the whole Shift+Down step",
+    "ok": true,
+    "d": "{\"x\":18,\"y\":20}"
+  },
+  {
+    "n": "step 5 junction J2: one Ctrl+Z undoes the whole Shift+Right step (doc == original)",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "step 5 segment P2[1] (vertical): Shift+Right moves by 5",
+    "ok": true,
+    "d": "{\"a\":{\"x\":16,\"y\":10},\"m\":{\"x\":21,\"y\":10}}"
+  },
+  {
+    "n": "step 5 segment P2[1] (vertical): one Ctrl+Z restores document",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "step 5 segment P2[2] (horizontal): Shift+Down moves by 5",
+    "ok": true,
+    "d": "{\"a\":{\"x\":16,\"y\":7},\"m\":{\"x\":16,\"y\":12}}"
+  },
+  {
+    "n": "step 5 segment P2[2] (horizontal): one Ctrl+Z restores document",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "step 10 component C2: Shift+Right moves by 10",
+    "ok": true,
+    "d": "{\"a\":{\"x\":22,\"y\":15},\"m\":{\"x\":32,\"y\":15}}"
+  },
+  {
+    "n": "step 10 component C2: Shift+Down moves y by 10",
+    "ok": true,
+    "d": "{\"m\":{\"x\":32,\"y\":15},\"m2\":{\"x\":32,\"y\":25}}"
+  },
+  {
+    "n": "step 10 component C2: plain Right moves 1",
+    "ok": true,
+    "d": "{\"m2\":{\"x\":32,\"y\":25},\"m3\":{\"x\":33,\"y\":25}}"
+  },
+  {
+    "n": "step 10 component C2: one Ctrl+Z undoes plain arrow",
+    "ok": true,
+    "d": "{\"x\":32,\"y\":25}"
+  },
+  {
+    "n": "step 10 component C2: one Ctrl+Z undoes the whole Shift+Down step",
+    "ok": true,
+    "d": "{\"x\":32,\"y\":15}"
+  },
+  {
+    "n": "step 10 component C2: one Ctrl+Z undoes the whole Shift+Right step (doc == original)",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "step 10 junction J2: Shift+Right moves by 10",
+    "ok": true,
+    "d": "{\"a\":{\"x\":13,\"y\":20},\"m\":{\"x\":23,\"y\":20}}"
+  },
+  {
+    "n": "step 10 junction J2: Shift+Down moves y by 10",
+    "ok": true,
+    "d": "{\"m\":{\"x\":23,\"y\":20},\"m2\":{\"x\":23,\"y\":30}}"
+  },
+  {
+    "n": "step 10 junction J2: plain Right moves 1",
+    "ok": true,
+    "d": "{\"m2\":{\"x\":23,\"y\":30},\"m3\":{\"x\":24,\"y\":30}}"
+  },
+  {
+    "n": "step 10 junction J2: one Ctrl+Z undoes plain arrow",
+    "ok": true,
+    "d": "{\"x\":23,\"y\":30}"
+  },
+  {
+    "n": "step 10 junction J2: one Ctrl+Z undoes the whole Shift+Down step",
+    "ok": true,
+    "d": "{\"x\":23,\"y\":20}"
+  },
+  {
+    "n": "step 10 junction J2: one Ctrl+Z undoes the whole Shift+Right step (doc == original)",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "step 10 segment P2[1] (vertical): Shift+Right moves by 10",
+    "ok": true,
+    "d": "{\"a\":{\"x\":16,\"y\":10},\"m\":{\"x\":26,\"y\":10}}"
+  },
+  {
+    "n": "step 10 segment P2[1] (vertical): one Ctrl+Z restores document",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "step 10 segment P2[2] (horizontal): Shift+Down moves by 10",
+    "ok": true,
+    "d": "{\"a\":{\"x\":16,\"y\":7},\"m\":{\"x\":16,\"y\":17}}"
+  },
+  {
+    "n": "step 10 segment P2[2] (horizontal): one Ctrl+Z restores document",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "keyboard Delete cancel: dialog text",
+    "ok": true,
+    "d": "[{\"type\":\"confirm\",\"msg\":\"Delete 3 objects? You can undo this with Ctrl+Z.\"}]"
+  },
+  {
+    "n": "keyboard Delete cancel: nothing changed, selection intact",
+    "ok": true,
+    "d": "n=14 inspector=[\"boiler\"] (B1 still selected)"
+  },
+  {
+    "n": "keyboard Delete accept: dialog text",
+    "ok": true,
+    "d": "[{\"type\":\"confirm\",\"msg\":\"Delete 3 objects? You can undo this with Ctrl+Z.\"}]"
+  },
+  {
+    "n": "keyboard Delete accept: deleted 3 objects",
+    "ok": true,
+    "d": "n=11 base=14"
+  },
+  {
+    "n": "keyboard Delete accept: one Ctrl+Z restores",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "keyboard Backspace cancel: dialog text",
+    "ok": true,
+    "d": "[{\"type\":\"confirm\",\"msg\":\"Delete 3 objects? You can undo this with Ctrl+Z.\"}]"
+  },
+  {
+    "n": "keyboard Backspace cancel: nothing changed, selection intact",
+    "ok": true,
+    "d": "n=14 inspector=[\"boiler\"] (B1 still selected)"
+  },
+  {
+    "n": "keyboard Backspace accept: dialog text",
+    "ok": true,
+    "d": "[{\"type\":\"confirm\",\"msg\":\"Delete 3 objects? You can undo this with Ctrl+Z.\"}]"
+  },
+  {
+    "n": "keyboard Backspace accept: deleted 3 objects",
+    "ok": true,
+    "d": "n=11 base=14"
+  },
+  {
+    "n": "keyboard Backspace accept: one Ctrl+Z restores",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "Inspector Details (B1) cancel: confirm shown",
+    "ok": true,
+    "d": "buttons=1 msg=Delete 3 objects? You can undo this with Ctrl+Z."
+  },
+  {
+    "n": "Inspector Details (B1) cancel: nothing changed",
+    "ok": true,
+    "d": "n=14"
+  },
+  {
+    "n": "Inspector Details (B1) accept: confirm shown",
+    "ok": true,
+    "d": "buttons=1 msg=Delete 3 objects? You can undo this with Ctrl+Z."
+  },
+  {
+    "n": "Inspector Details (B1) accept: deleted exactly the number in the prompt",
+    "ok": true,
+    "d": "removed=3 prompt=\"Delete 3 objects? You can undo this with Ctrl+Z.\""
+  },
+  {
+    "n": "Inspector Details (B1) accept: one Ctrl+Z restores",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "Inspector MultiView (B1 + J1) cancel: confirm shown",
+    "ok": true,
+    "d": "buttons=1 msg=Delete 3 objects? You can undo this with Ctrl+Z."
+  },
+  {
+    "n": "Inspector MultiView (B1 + J1) cancel: nothing changed",
+    "ok": true,
+    "d": "n=14"
+  },
+  {
+    "n": "Inspector MultiView (B1 + J1) accept: confirm shown",
+    "ok": true,
+    "d": "buttons=1 msg=Delete 3 objects? You can undo this with Ctrl+Z."
+  },
+  {
+    "n": "Inspector MultiView (B1 + J1) accept: deleted exactly the number in the prompt",
+    "ok": true,
+    "d": "removed=3 prompt=\"Delete 3 objects? You can undo this with Ctrl+Z.\""
+  },
+  {
+    "n": "Inspector MultiView (B1 + J1) accept: one Ctrl+Z restores",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "Inspector SameTypeView (C1 + C2) cancel: confirm shown",
+    "ok": true,
+    "d": "buttons=1 msg=Delete 3 objects? You can undo this with Ctrl+Z."
+  },
+  {
+    "n": "Inspector SameTypeView (C1 + C2) cancel: nothing changed",
+    "ok": true,
+    "d": "n=14"
+  },
+  {
+    "n": "Inspector SameTypeView (C1 + C2) accept: confirm shown",
+    "ok": true,
+    "d": "buttons=1 msg=Delete 3 objects? You can undo this with Ctrl+Z."
+  },
+  {
+    "n": "Inspector SameTypeView (C1 + C2) accept: deleted exactly the number in the prompt",
+    "ok": true,
+    "d": "removed=3 prompt=\"Delete 3 objects? You can undo this with Ctrl+Z.\""
+  },
+  {
+    "n": "Inspector SameTypeView (C1 + C2) accept: one Ctrl+Z restores",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "single pipe (1 object, <= N): deleted with no dialog",
+    "ok": true,
+    "d": "dialogs=0"
+  },
+  {
+    "n": "grid default: background present",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "grid off: background removed",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "grid off persists across reload (no background)",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "grid off persists: checkbox unchecked after reload",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "grid on: background back",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "grid on persists across reload",
+    "ok": true,
+    "d": ""
+  },
+  {
+    "n": "stored prefs include nudgeStep 10, confirmDeletes true, N 2, showGrid true",
+    "ok": true,
+    "d": "{\"resultTextPt\":10,\"showResults\":true,\"cardValues\":{\"massFlow\":true,\"flow\":true,\"temperature\":true},\"decimals\":\"standard\",\"labelTextPt\":8,\"showGrid\":true,\"defaultLayout\":{\"sides\":\"left-right\",\"switched\":false},\"nudgeStep\":10,\"confirmDeletes\":true,\"confirmDeleteOver\":2,\"units\":\"ip\"}"
+  }
+]
