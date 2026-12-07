@@ -1,4 +1,4 @@
-# fluid (Phase 3): owner guide
+# fluid (Phase 3.2): owner guide
 
 fluid lets you draw a boiler or chiller system on a grid and see the water
 flow and temperatures worked out for you. You draw in the browser. A separate
@@ -16,7 +16,9 @@ drawing (selection, shortcuts, undo, copy and paste, segment dragging),
 11 Troubleshooting, 12 Limitations, 13 SPEC traceability (v1 criteria AC1 to
 AC9), 14 Phase 2 traceability (P2-1 to P2-12), 15 Phase 3 (segments in the
 selection, connector layouts, multi-edit, limitations), 16 Phase 3
-traceability (P3-1 to P3-8).
+traceability (P3-1 to P3-8), 17 Phase 3.1 and 3.2: result text and
+preferences, 18 Phase 3.1 and 3.2 traceability (P3.1-1 to P3.1-3 and P3.2-1 to
+P3.2-8).
 
 ---
 
@@ -282,9 +284,19 @@ there they slide along the pipe to the nearest clear spot, so the crossing
 stays visibly broken. Before Calculate, and after any edit, there are no
 arrows.
 
-Display rounding: lb/hr and BTU/hr whole numbers with commas, GPM two
-decimals, temperatures one decimal. The engine itself returns full-precision
-numbers. The UI does no calculation, only rounding.
+**Where the text sits and how big it is.** A pipe's label sits beside its
+arrow, a small distance off the pipe so it does not touch it. Result text
+(cards and pipe labels) keeps the same size on screen when you zoom: zooming
+changes the drawing, not the text. The default is 10 pt. In the Preferences
+dialog (section 17) you can choose the text size, which values the cards show
+(mass flow, flow, temperature) and how many decimals to show, and you can hide
+all result text with **Show results**. The Inspector's Results section always
+lists every value.
+
+Display rounding (the default, "Standard" decimals): lb/hr and BTU/hr whole
+numbers with commas, GPM two decimals, temperatures one decimal. The engine
+itself returns full-precision numbers. The UI does no calculation, only
+rounding and, if you choose SI, unit conversion for display.
 
 What you should see for the AC5 example (independent reference values
 computed with IAPWS-95 water properties, from `docs/PLAN.md` section 5). The
@@ -392,6 +404,11 @@ colour row (section 8) and **Delete**.
   direction, including junctions (the v1 bug where a junction moved two
   squares right/down and not at all left/up is fixed). The canvas must have
   focus (click it first). The page never scrolls.
+- **Shift + arrow key** moves the selection by the **Shift+arrow step** from
+  Preferences (default 5 squares; range 2 to 10) in one go. It is **one undo
+  step**, however far it moves, and it follows the same rules as dragging the
+  selection that distance. If the move would take anything outside the
+  drawing area, the whole move is refused with a notice and nothing moves.
 
 ### 7.3 Keyboard shortcuts
 
@@ -403,9 +420,11 @@ text box.
 | Ctrl/Cmd+Z | undo |
 | Ctrl/Cmd+Y, or Ctrl/Cmd+Shift+Z | redo |
 | Ctrl/Cmd+C, X, V | copy, cut, paste |
-| Delete or Backspace (canvas focused) | delete the selection (deleting a component or junction also removes its pipes) |
+| Delete or Backspace (canvas focused) | delete the selection (deleting a component or junction also removes its pipes). If **Confirm large deletes** is on in Preferences and more than N objects would go (the pipes that go with them count), the browser asks `Delete N objects? You can undo this with Ctrl+Z.` Cancel changes nothing. The Delete buttons in the Inspector ask the same way. |
 | Arrow keys (canvas focused, something selected) | move the selection one square |
-| Esc | in order: cancel a drag, else finish the pipe in progress or turn the Pipe tool off, else cancel a pending placement, else clear the selection |
+| Shift + arrow keys | move the selection by the Shift+arrow step (default 5 squares), one undo step |
+| Ctrl/Cmd+, | open Preferences (section 17) |
+| Esc | with Preferences open: close it, and nothing else. Otherwise, in order: cancel a drag, else finish the pipe in progress or turn the Pipe tool off, else cancel a pending placement, else clear the selection |
 
 ### 7.4 Undo and redo
 
@@ -443,7 +462,9 @@ release cancels it. A click without moving only selects.
 **System** (the default) follows your operating system's appearance, live.
 Light and Dark override it, and the choice is remembered in the browser
 (`localStorage` key `fluid.theme`). In dark mode uncoloured pipes and junction
-dots are white; in light mode they are near-black.
+dots are white; in light mode they are near-black. The same theme choice is also in the
+Preferences dialog (section 17); the toolbar switch and the dialog always show
+the same option.
 
 **Colours.** Select a component or a pipe and use the **Colour** row in the
 Inspector: 8 swatches (red, orange, green, teal, blue, indigo, purple, pink)
@@ -473,6 +494,14 @@ your browser and in files you choose to save:
   **Dismiss** button. The stored value is left untouched until you make your
   first edit.
 - Your theme choice is stored separately (`fluid.theme`).
+- **Preferences** (section 17) are stored in `localStorage` under the key
+  `fluid.preferences.v1`, as one small JSON object. They are not part of the
+  drawing: they are not in the autosave, not in a saved file and not copied
+  with a drawing. To clear them, open Preferences and press **Reset to
+  defaults**. Or open the browser's developer console on the app page, type
+  `localStorage.removeItem('fluid.preferences.v1')` and press Enter, then
+  reload the page. Stored preferences that are missing or damaged are replaced
+  by the defaults, field by field.
 
 ### 9.2 Save to file and Open file
 
@@ -543,10 +572,11 @@ npm run build
 cd ..
 ```
 
-Expected: no lint or type errors, **1501 passed (72 test files)**, and a
+Expected: no lint or type errors, **1812 passed (90 test files)**, and a
 finished build. (On Windows PowerShell type `npm.cmd` instead of `npm`.)
 
-(Test counts are for Phase 3 on main; they grow if tests are added.)
+(Test counts are for Phase 3.2 on main; they grow if tests are added. The
+engine count of 306 has not changed since Phase 3.)
 
 The `portability` workflow (`.github/workflows/portability.yml`) repeats the
 build and tests on real macOS and Windows runners for every code pull request.
@@ -625,7 +655,9 @@ Pull requests that change only Markdown skip CI by design.
 - Water only, at a fixed 50 psia reference pressure. Valid from 32 to 250 F;
   temperatures outside that are errors, not extrapolations. Property error is
   below 0.1% (docs/PLAN.md section 3).
-- US customary units only (BTU/hr, F, GPM, lb/hr).
+- The engine and the drawing file work in US customary units only (BTU/hr, F,
+  GPM, lb/hr). The SI choice in Preferences (section 17) only changes what is
+  shown and typed; the file stays in IP.
 - A component dot takes exactly one pipe. Branch with junctions or by landing
   a pipe on a pipe.
 - Coil mode (heating/cooling) is set by you and only checked, with a
@@ -642,9 +674,28 @@ Pull requests that change only Markdown skip CI by design.
 - When validation fails the engine reports validation errors first; for
   example an unconnected port hides flow errors until you fix it.
 
+### Phase 3.1 and 3.2 limits
+
+- **Zoomed out, result text covers more of the drawing.** Result text and
+  component labels keep their size on screen, so at low zoom they cover more of
+  the drawing than the boxes and pipes they belong to. Component names that
+  are two lines tall can overlap the connector triangles above and below the
+  box. Zoom in, or choose a smaller text size.
+- **SI issue messages depend on the engine's wording.** The engine writes its
+  messages as plain text. fluid rewrites the numbers and units it recognises
+  into SI. If the engine ever words a message differently, that message shows
+  its original IP number and unit unchanged (wrong unit, but nothing breaks).
+  A component name that contains something like `20 F` is rewritten too.
+- **Preferences do not sync between tabs.** They are read when the page loads.
+  With two tabs open, the last change written wins.
+- **Cmd+, on a Mac** is taken by some browsers for their own settings. The gear
+  button always works.
+- Preferences are per browser and per address (5173 and 4173 are different
+  places), like drawings.
+
 ### Out of scope (SPEC)
 
-Pipe sizing, pressure drop, pumps, valves, controls, glycol, SI units, other
+Pipe sizing, pressure drop, pumps, valves, controls, glycol, other
 component types, editing the JSON to change the canvas, user accounts, cloud
 storage, hosting, export to PDF or CAD.
 
@@ -961,4 +1012,270 @@ requests needed `ci` and `portability (windows)` green on their exact head.
 The pull request that added sections 15 and 16 changes only files under
 `docs/`, which both workflows ignore (`paths-ignore`), so it runs no CI by
 design. Its checks are the tester's walk-through of section 15 and
+`tests/portability/check_docs_vs_workflow.sh`.
+
+## 17. Phase 3.1 and 3.2: result text and preferences
+
+Phase 3.1 made result text a constant size on screen. Phase 3.2 added a
+**Preferences** dialog (a gear button in the toolbar) with eleven settings in
+three groups: Display, Editing and Units. Nothing in this section changes the
+engine, the calculation, the drawing file or the request sent to the engine.
+
+### 17.1 Start the engine and the UI first
+
+Every step below that says **Calculate** needs the engine API running, and the
+whole guide needs the UI running. Start both before you begin (section 3 has
+more detail). You need two terminals, both opened in the `fluid/` folder.
+
+**Terminal 1: the engine API** (http://127.0.0.1:8080):
+
+```
+cargo run -p fluid-api
+```
+
+Wait for the line `fluid-api listening on 127.0.0.1:8080`. Leave it running.
+
+**Terminal 2: the UI** (http://localhost:5173):
+
+```
+cd ui
+npm ci
+npm run dev
+```
+
+(`npm ci` is only needed the first time.) Wait for `Local: http://localhost:5173/`
+and leave it running. Open **http://localhost:5173** in your browser (use the
+address Vite prints if it is not 5173). If the page shows the banner
+`Engine not reachable`, the engine in terminal 1 is not running: start it, then
+press **Calculate** again. To stop, press Ctrl-C in each terminal.
+
+For a clean start, open Preferences (section 17.3) and press **Reset to
+defaults**, then press **New drawing** in the toolbar and confirm.
+
+### 17.2 Result text (Phase 3.1)
+
+After Calculate, the result cards under components and junctions and the
+labels on pipes are drawn at one fixed size on screen: **10 pt** by default.
+Zooming the drawing in or out does not make the text bigger or smaller, and
+the text still follows its component or pipe. A pipe label sits beside the
+arrow, a little off the pipe. You can change the size in Preferences (8 to 16
+pt), and **Show results** hides or shows all result text at once. Arrows, red
+and amber outlines, the Issues tab and the Inspector are not affected by
+hiding the text.
+
+### 17.3 Open Preferences, and the Show results button
+
+- Click the **gear** (⚙) at the right end of the toolbar, or press **Ctrl+,**
+  (**Cmd+,** on a Mac). Some browsers keep Cmd+, for their own settings; the
+  gear always works. The dialog opens and focus is on its first control.
+- Close it with **Esc**, the **Close** button, or by **clicking the dark area
+  outside the dialog**. Focus returns to the gear every time. While the dialog
+  is open, **Tab** stays inside it, and keys such as Delete and Ctrl+Z do
+  nothing to the drawing.
+- There is no Save button: every change takes effect at once.
+  **Reset to defaults** puts every preference back (the theme goes back to
+  System) and leaves the dialog open.
+- The toolbar has a **Show results** button next to **Calculate**. It is the
+  same setting as the **Show results** checkbox in the dialog; the two always
+  agree. The **System / Light / Dark** switch in the toolbar and the **Theme**
+  choice in the dialog are the same setting too.
+
+### 17.4 Every preference, its range and its default
+
+| Group | Preference | Choices | Default | What it does |
+|---|---|---|---|---|
+| Display | Result text size | 8 to 16 pt, whole points | 10 pt | Size of result cards and pipe labels, constant on screen at every zoom |
+| Display | Show results | on / off | on | Shows or hides all result cards and pipe labels |
+| Display | Values on result cards | Mass flow, Flow, Temperature (three checkboxes) | all on | Leaves an unticked value off the cards and pipe labels. If none is left for an object, it shows no card. Junctions have no Flow line. The Inspector's Results section still lists everything. |
+| Display | Decimal places | Standard, 0, 1, 2, 3 | Standard | Standard is the usual look (section 5 for IP; section 17.7 for SI). 0 to 3 gives every result value that many decimals, with thousands commas. Applies to cards, pipe labels and the Inspector's Results, not to input fields. |
+| Display | Component label size | 8 to 16 pt, whole points | 8 pt | Size of the type and name text inside component boxes, constant on screen. Long names are cut with `…` at the box width. |
+| Display | Theme | System, Light, Dark | System | Same as the toolbar switch |
+| Display | Show grid | on / off | on | Hides or shows the grid lines. Snapping and placement do not change. |
+| Editing | Default connector layout | the controls of section 15.2 (Switch in/out, Arrangement, Sides) | in on the left, out on the right | New boilers, chillers and coils, and the ghost that follows the pointer, use it |
+| Editing | Shift+arrow step | 2 to 10 squares | 5 | Distance of one Shift+arrow move (section 7.2) |
+| Editing | Confirm large deletes | on / off | off | When on, deleting more than N objects asks first |
+| Editing | Ask when deleting more than | 2 to 50 objects | 5 | N for the line above. The box is greyed out while Confirm large deletes is off. |
+| Units | Unit system | IP, SI | IP | Section 17.7 |
+
+Some defaults to know:
+
+- **Component labels are 8 pt**, not 10 px (7.5 pt) as before: SPEC asks for a
+  range of 8 to 16 pt, and 8 pt is the nearest value inside it.
+- **Cards show three values** (mass flow, flow, temperature). Load is not a
+  card value and stays in the Inspector's Results.
+- The grid setting is called **Show grid** and hides the grid **lines** (the
+  canvas has always drawn lines, not dots).
+- **Cut (Ctrl/Cmd+X) is never asked about.** Only Delete, Backspace and the
+  Inspector's Delete buttons ask. Cut keeps the objects on the clipboard.
+- **Shift+arrow is one move, not N key presses.** It is one undo step. With
+  pipe segments selected, one Shift+arrow can differ from pressing the arrow N
+  times, because a bend made by the first press would be moved again by the
+  next one.
+- Decimal places do not change numbers inside issue messages; in SI those use
+  the standard SI decimals.
+
+### 17.5 Where preferences are kept
+
+Preferences are stored **in this browser only**, under `localStorage` key
+`fluid.preferences.v1` (section 9.1). They are **not** in the drawing, not in a
+saved file (**Save to file**), not copied with Copy and Paste, and changing
+one is **not an undo step**: Ctrl/Cmd+Z undoes your last drawing edit, never a
+preference. They survive a reload. A different browser, profile or address
+starts with the defaults. A missing or damaged stored value falls back to its
+default, field by field. **Reset to defaults** clears them all.
+
+### 17.6 Walk-through
+
+Do 17.1 first (engine API and UI running). Then, in the browser:
+
+1. Click **Open file…**, choose `schema/examples/v2/valid/ac5-parallel-coils.json`
+   from your clone, and click OK. Click **Calculate**. Expected: status
+   `Calculated`; a card under each component and junction, a label on each
+   pipe (for example `2,995 lb/hr`, `6.16 GPM`, `180.0 → 160.0 F` near C1).
+2. Click the gear. Expected: the dialog `Preferences` opens with groups
+   Display, Editing and Units. Press **Esc**: it closes and the gear has
+   focus. Press Ctrl+, (Cmd+, on a Mac): it opens again. Click the dark area
+   outside the dialog: it closes.
+3. Open it again. Set **Result text size** to 16 pt. Expected: every card and
+   pipe label grows at once. Close the dialog, roll the mouse wheel over the
+   canvas to zoom out and in: the drawing changes size, the text keeps the same
+   size.
+4. Click **Show results** in the toolbar. Expected: all cards and labels
+   disappear; arrows stay. Open the dialog: **Show results** is unticked. Tick
+   it there: the toolbar button is pressed again and the text returns.
+5. Untick **Flow** under **Values on result cards**. Expected: every GPM line
+   disappears from cards and labels. Select a coil: the Inspector's Results
+   still lists all its rows. Tick **Flow** again.
+6. Set **Decimal places** to 3. Expected: every number on the canvas and in the
+   Inspector's Results has three decimals (for example `6.163 GPM`; the last
+   digits can differ slightly). Set it back to **Standard**.
+7. Set **Component label size** to 16 pt. Expected: the type and name inside
+   every box grow, still centred. Set it back to 8 pt.
+8. Pick **Dark** under **Theme**. Expected: the page and the toolbar switch go
+   dark. Pick **System** again.
+9. Untick **Show grid**. Expected: the grid lines disappear. Tick it again.
+10. Under **Default connector layout** choose a side other than the default,
+    close the dialog, click **Boiler** in the palette and move over the canvas.
+    Expected: the ghost's in/out triangles are in the chosen place. Click to
+    place: the boiler has the same triangles. Press Ctrl/Cmd+Z: it is gone.
+    Existing components did not change.
+11. Click the component C1 on the canvas (that selects it and gives the canvas
+    focus), then press **Shift+Right**. Expected:
+    C1 moves 5 squares right in one go (the default step). Press Ctrl/Cmd+Z:
+    it returns in one step.
+12. Tick **Confirm large deletes** and set **Ask when deleting more than** to
+    2. Select the boiler B1 and press **Delete**. Expected: the browser asks
+    `Delete 3 objects? You can undo this with Ctrl+Z.` (the boiler and its two
+    pipes; the count in your drawing may differ if you changed it). Click
+    Cancel: nothing changes. Press Delete again and accept: the objects
+    disappear, and one Ctrl/Cmd+Z brings them all back. Untick the box again.
+13. Reload the page. Open Preferences: every choice you left changed is still
+    set. Press **Reset to defaults**: all values return to section 17.4's
+    defaults and the dialog stays open.
+14. Open the **JSON** tab before and after changing any preference: the JSON
+    does not change, and Ctrl/Cmd+Z still undoes your last drawing edit, not a
+    preference.
+
+### 17.7 Units: IP and SI
+
+**Unit system** chooses what you see and type. **The drawing and the file
+always stay in IP** (`supply_temp_f`, `load_btu_hr`, `dt_f`, and so on), and
+the request sent to the engine is the same in both systems. Switching to SI
+only shows the stored values converted, and never changes the drawing:
+switching back to IP shows exactly the values you had. Typing in SI converts
+the number to IP when the field is committed. SI shows and accepts:
+
+| Quantity | IP (stored) | SI (shown and typed) | Exact conversion |
+|---|---|---|---|
+| Temperature | F | °C | °C = (F − 32) × 5 / 9 and F = °C × 9 / 5 + 32 |
+| Temperature difference (design dT) | F | K | K = ΔF × 5 / 9 |
+| Load | BTU/hr | kW | kW = BTU/hr × 0.000293071070172 (1 BTU = 1055.05585262 J) |
+| Mass flow | lb/hr | kg/s | kg/s = lb/hr × 0.45359237 / 3600 |
+| Volumetric flow | GPM | L/s | L/s = GPM × 3.785411784 / 60 |
+
+Where SI appears: the Inspector input fields and their labels (`Supply
+temperature (°C)`, `Load (kW)`, `Design dT (K)`), the Inspector's field
+messages, result cards, pipe labels, the Inspector's Results, and the issue
+messages in the Issues tab, the Inspector and the hover tooltips. Standard
+decimals in SI are 1 for temperatures and dT, 2 for kW and 3 for kg/s and
+L/s. An SI input field shows the stored value to 4 decimals with trailing
+zeros removed, for example 180 F as `82.2222`, and keeps what you type while
+the object stays selected.
+
+**Limits are the same physical limits in both systems.** Supply temperature
+must be from 32 to 250 F, which is `Must be between 0 and 121.1 °C.` in SI
+(121.1 °C is accepted, 121.12 °C is not). Load and design dT must be greater
+than 0 in both systems. A message about a wrong value stops Calculate until
+you fix it, as before.
+
+Try it (engine API and UI running as in 17.1, `ac5-parallel-coils.json` open
+and calculated as in step 1 of 17.6):
+
+1. Open Preferences, choose **SI** under **Unit system**, close the dialog.
+   Expected: the cards and labels show `kg/s`, `L/s` and `°C` (for coil C1
+   about `0.377 kg/s`, `0.389 L/s` and `82.2 → 71.1 °C`), with no IP units.
+2. Select the boiler B1. Expected: the field reads `Supply temperature (°C)`
+   with `82.2222`. Type `80` in it. Expected: the **JSON** tab shows `176` for
+   B1's `supply_temp_f`.
+3. Select coil C1. Expected: `Load (kW)` shows `17.5843` and `Design dT (K)`
+   shows `11.1111`. Type `10` in Design dT: the JSON shows `18` for `dt_f`.
+4. Select B1 and type `130` as the supply temperature. Expected: the message
+   `Must be between 0 and 121.1 °C.` and **Calculate** is greyed out.
+5. Open Preferences, choose **IP**. Expected: the invalid `130` is dropped,
+   B1 shows `176` and C1's dT shows `18` (the values you committed, in IP),
+   and Calculate is enabled. Nothing was changed by the switch itself.
+
+
+## 18. Phase 3.1 and 3.2 traceability: P3.1-1 to P3.1-3 and P3.2-1 to P3.2-8
+
+Each criterion (SPEC.md, "Phase 3.1" and "Phase 3.2"; plan in `docs/PLAN.md`
+Parts 4 and 5) maps to automated tests and to the tester's real-browser
+steps, as in section 16. Test paths are under the repo root; the first words
+of test titles are in quotes. Each per-task folder under `docs/tasks/` has
+`TEST_HANDOFF.md` (the tester cases), `TEST_REPORT.md` (the results) and
+`OWNER_GUIDE.md` (the manual steps); folders with a `tester/` directory also
+hold the tester's scripts, measurements and screenshots. Task cards: P3.1-T1
+`t_2f777a3a`, P3.2-T1 `t_e28bcdea`, T2 `t_e1f4c8cd`, T3 `t_a26b9c56` (its fix
+rounds, card `t_2c16fe58`, are recorded in the `t_a26b9c56` folder, which has
+no folder of its own), T4 `t_c8c6e938`, T5 `t_cf76f1a0`, T6 `t_ed080823`, T7
+`t_1f51835f`, T8 `t_e9edbfee`, and this guide (T9) `t_6fd64cec`.
+
+| SPEC | Criterion | Automated tests | Tester steps (folders) | Manual step here |
+|---|---|---|---|---|
+| P3.1-1 | Result text is 10 pt on screen at zoom 0.5, 1 and 2, both themes | `ui/src/canvas/resultText.test.tsx` ("times the zoom is 1 for the whole range", "10 pt is 40/3 px", "horizontal: bottom edge 9 flow px above the axis, centred", "AC5: one card per node, one label per pipe, each label placed by its arrow spot") | P3.1-T1 `docs/tasks/t_2f777a3a/` (`tester/measure-font-size.js`, `tester/font-size-results.json`, screenshots at zoom 0.5, 1 and 2 in both themes) | 17.2; 17.6 step 3 |
+| P3.1-2 | The Show results toggle hides and shows all result text; arrows and issue markers stay; the drawing, results and undo history are unchanged; it survives a reload (delivered by Phase 3.2 on the preferences store) | `ui/src/prefs/resultsToggle.test.tsx` ("is an aria-pressed button, enabled with no result, and flips showResults", "agrees with the dialog checkbox after a change on either side"); `ui/src/canvas/prefsText.test.tsx` ("hides and restores all result text, leaving arrows and outlines alone", "keeps result, doc and history references and writes no drawing", "Ctrl+Z after a toggle undoes the edit, not the toggle"); `ui/src/prefs/prefs.test.ts` | P3.2-T5 `docs/tasks/t_cf76f1a0/` (`tester/light-results-hidden-toolbar.png`, reload check); P3.2-T3 `docs/tasks/t_a26b9c56/` | 17.6 steps 4 and 13 |
+| P3.1-3 | Unit tests, real-browser checks, CI, this guide | `ui/src/canvas/resultText.test.tsx`; the whole suite of section 10 | P3.1-T1 `docs/tasks/t_2f777a3a/` `TEST_REPORT.md`; the walk-through of sections 17 and 18: `docs/tasks/t_6fd64cec/` | sections 17.1 to 17.6 |
+| P3.2-1 | Dialog: gear, Ctrl/Cmd+, Esc, Close, outside click, focus trapped and returned, both themes | `ui/src/prefs/dialog.test.tsx` ("the gear opens a modal dialog named Preferences with focus on the first control", "Ctrl+, and Meta+, open it", "Esc, Close and a click on the backdrop each close it and focus the gear", "Tab wraps from the last control to the first and Shift+Tab back", "isEditableTarget is true inside [aria-modal] and false outside"); `ui/src/prefs/resultsToggle.test.tsx` ("theme groups in the toolbar and the dialog show the same pressed option") | P3.2-T3 `docs/tasks/t_a26b9c56/` (`tester/prefs-browser.js`, `tester/prefs-browser-results.json`, light and dark screenshots; the fix round for the backdrop click and focus return is `t_2c16fe58`, recorded in the same folder's `TEST_REPORT.md`) | 17.3; 17.6 step 2 |
+| P3.2-2 | Each of items 1 to 11 takes effect at once, persists across a reload, never changes the drawing JSON or the undo history; Reset to defaults restores all; corrupt stored preferences load as defaults | `ui/src/prefs/prefs.test.ts` ("readPreferences(null) equals DEFAULT_PREFERENCES with the 44.1 values", "unparsable JSON, null, array, number, string give all defaults", "setPref writes the complete object in interface order and a fresh module reads it back", "restores every default in state and storage and sets the theme to system"); `ui/src/prefs/prefs.tester.test.ts`; `ui/src/prefs/dialog.test.tsx` ("every select and checkbox writes its preference", "restores every preference and the theme, and the dialog stays open", "preference changes leave doc, revision and history alone and never write the drawing"); plus the "no drawing effect" tests of T4 to T8 below | P3.2-T1 `docs/tasks/t_e28bcdea/`; P3.2-T3 `docs/tasks/t_a26b9c56/`; and T5 to T8 below | 17.5; 17.6 steps 13 and 14 |
+| P3.2-3 | Result text and component labels render at the chosen pt size at zoom 0.5, 1 and 2 (within 0.5 px) | `ui/src/canvas/prefsText.test.tsx` ("result text sizes follow --result-font", ".node-label has the 46.2 declarations", ".node-name max-width shrinks with the scale", "every component has one .node-label with .node-type and .node-name"); `ui/src/canvas/resultText.test.tsx` | P3.2-T5 `docs/tasks/t_cf76f1a0/` (`tester/ac5-measure.js`, `tester/ac5-results.json`, screenshots at zoom 0.5 and 1 and in dark for several result and label sizes) | 17.6 steps 3 and 7 |
+| P3.2-4 | The toolbar Show results and theme controls and the dialog always agree | `ui/src/prefs/resultsToggle.test.tsx` ("agrees with the dialog checkbox after a change on either side", "theme groups in the toolbar and the dialog show the same pressed option", "keyboard shortcuts keep working after clicking the toolbar button"); `ui/src/prefs/dialog.test.tsx` ("the theme group changes the theme") | P3.2-T3 `docs/tasks/t_a26b9c56/` | 17.3; 17.6 steps 4 and 8 |
+| P3.2-5 | Card value checkboxes and Decimal places change the canvas output as specified; the Inspector Results keep all values | `ui/src/results/cardValues.test.tsx` ("unticking Flow removes every GPM line and label part", "unticking all three removes every card and label", "decimals 3 shows 3 decimals on every value", "shows all five rows of a coil whatever the card values are"); `ui/src/results/displayOptions.test.ts` ("covers 8 combinations", "all off gives [] and the empty label", "IP standard equals the old per-value formatters"); `ui/src/units/units.test.ts` ("decimals 0-3 override in both systems") | P3.2-T7 `docs/tasks/t_1f51835f/` (`tester/t7-browser.js`, `tester/t7-results.json`, screenshots for each value combination and each decimals setting); P3.2-T2 `docs/tasks/t_e1f4c8cd/` | 17.6 steps 5 and 6 |
+| P3.2-6 | New components use the default connector layout; Shift+arrow moves by the chosen step as one undo step; large-delete confirmation works and cancelling changes nothing | `ui/src/canvas/place/defaultLayout.test.tsx` ("boiler, chiller and coil are placed with the preferred layout, one undo step each", "with the default preference a placed component has no connectors key", "the ghost markers equal markerPoints for the layout and the ghost has a .node-label", "changing the preference does not change the document"); `ui/src/canvas/nudgeStep.test.tsx` ("step 5: one move, one history entry, one Ctrl+Z restores doc", "plain arrows still move 1", "a Shift move across ±1,000,000 is refused whole with the notice"); `ui/src/canvas/deleteGuard.test.tsx` ("N = 5: five objects do not ask, six ask with the text", "cancel changes nothing (same references); accept is one undo step", "is present by default and absent with showGrid false, reacting live") | P3.2-T8 `docs/tasks/t_e9edbfee/` (`tester/browser-run.js`, ghost and placed-component screenshots, reload and paste checks); P3.2-T6 `docs/tasks/t_ed080823/` (`tester/ac5-browser.js`, `tester/ac5-browser-results.json`, screenshots) | 17.6 steps 9 to 12 |
+| P3.2-7 | With SI everything shown and typed uses SI; a value typed in SI round-trips to the expected IP value in the saved file; Calculate gives the same request body and results as IP; switching back to IP shows the original values | `ui/src/units/units.test.ts` ("reference values hold", "SI -> IP -> SI for 1,000 seeded values per quantity", "inputText", "parseInput values"); `ui/src/units/units.tester.test.ts`; `ui/src/units/messages.test.ts` ("${name}: SI conversion", "${name}: unchanged (same string) in IP"); `ui/src/units/messages.tester.test.ts`; `ui/src/inspector/units.test.tsx` ("shows 180 F as 82.2222 under the °C label and stores 176 for 80", "validateField accepts 0 and 121.1 and refuses outside values in SI", "IP → SI → IP changes neither doc (same reference) nor history", "Calculate sends the same body in IP and SI"); `ui/src/inspector/units.tester.test.tsx`; `ui/src/results/messagesInUnits.test.tsx` ("returns the store result reference in IP", "Issues panel: SI text in SI, engine text verbatim in IP"); `ui/src/results/cardValues.test.tsx` ("SI shows kg/s, L/s and °C everywhere and no IP units") | P3.2-T4 `docs/tasks/t_c8c6e938/` (saved file, request body, issue messages); P3.2-T7 `docs/tasks/t_1f51835f/` (display, `tester/07-si-standard.png`, `tester/12-back-to-ip.png`); P3.2-T2 `docs/tasks/t_e1f4c8cd/` (conversion module) | 17.7 steps 1 to 5 |
+| P3.2-8 | Unit tests, real-browser checks, CI, this guide | the whole suite of section 10 (1812 UI tests in 90 files and 306 engine tests at the time of writing); `.github/workflows/ci.yml`, `.github/workflows/portability.yml` | every task's `TEST_REPORT.md` above; the walk-through of sections 17 and 18: `docs/tasks/t_6fd64cec/` | sections 17.1 to 17.7 followed on a fresh clone |
+
+### 18.1 SPEC requirements R15 to R18 and where they are described
+
+| SPEC item | In this guide | Main automated tests |
+|---|---|---|
+| R15 Preferences dialog (gear, Ctrl/Cmd+, Esc / Close / outside click, immediate, Reset, browser storage, not in files, not undo, invalid to defaults, three groups) | 17.3, 17.5 | `prefs/dialog.test.tsx`, `prefs/prefs.test.ts`, `prefs/prefs.tester.test.ts` |
+| R16.1 Result text size | 17.2, 17.4 | `canvas/prefsText.test.tsx`, `canvas/resultText.test.tsx` |
+| R16.2 Show results | 17.3, 17.4 | `prefs/resultsToggle.test.tsx`, `canvas/prefsText.test.tsx` |
+| R16.3 Values on result cards | 17.4 | `results/cardValues.test.tsx`, `results/displayOptions.test.ts` |
+| R16.4 Decimal places | 17.4 | `results/displayOptions.test.ts`, `units/units.test.ts` |
+| R16.5 Component label size | 17.4 | `canvas/prefsText.test.tsx` |
+| R16.6 Theme | 8, 17.3 | `prefs/resultsToggle.test.tsx`, `prefs/dialog.test.tsx` |
+| R16.7 Grid | 17.4 | `canvas/deleteGuard.test.tsx` (grid tests) |
+| R17.8 Default connector layout | 17.4 | `canvas/place/defaultLayout.test.tsx` |
+| R17.9 Shift+arrow step | 7.2, 7.3, 17.4 | `canvas/nudgeStep.test.tsx` |
+| R17.10 Confirm large deletes | 7.3, 17.4 | `canvas/deleteGuard.test.tsx` |
+| R18.11 Units | 17.7 | `units/units.test.ts`, `units/messages.test.ts`, `inspector/units.test.tsx`, `results/messagesInUnits.test.tsx`, `results/cardValues.test.tsx` |
+
+(All paths in this table are under `ui/src/`.)
+
+Notes: the criterion wording is shortened from SPEC.md. Phase 3.1 and 3.2 code
+pull requests needed `ci` and `portability (windows)` green on their exact
+head. The pull request that added sections 17 and 18 changes only files under
+`docs/`, which both workflows ignore (`paths-ignore`), so it runs no CI by
+design. Its checks are the tester's walk-through of sections 17 and 18 and
 `tests/portability/check_docs_vs_workflow.sh`.

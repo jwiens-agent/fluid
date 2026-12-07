@@ -1,0 +1,66 @@
+# Test handoff: P3.2-T9 Owner guide and traceability (docs only)
+
+Kanban card: t_6fd64cec. Branch: `wt/t_6fd64cec`. The only file changed outside this folder is `docs/OWNER_GUIDE.md`. No code changed, so there are no new unit tests.
+
+## Setup (exactly as typed, from a fresh clone)
+
+```
+git clone https://github.com/jwiens-agent/fluid.git fluid-t9
+cd fluid-t9
+git fetch origin wt/t_6fd64cec
+git checkout wt/t_6fd64cec
+git fetch origin main
+git branch -f main origin/main
+```
+
+## T1. Diff scope (criterion 3)
+
+```
+git diff --name-only main...HEAD
+```
+
+Expected: only `docs/OWNER_GUIDE.md` and files under `docs/tasks/t_6fd64cec/`. Confirm with `gh pr view <PR> --json headRefOid` that `headRefOid` equals `git rev-parse HEAD`. The PR is Markdown-only, so CI is skipped by design and it has no checks.
+
+## T2. Docs helper (criterion 3)
+
+```
+tests/portability/check_docs_vs_workflow.sh
+```
+
+Expected: every line `PASS`, exit code 0.
+
+## T3. Follow sections 17 and 18 literally in a real browser (criteria 1 and 2)
+
+Open `docs/OWNER_GUIDE.md`. Do exactly section 17.1 (start the engine API in terminal 1 and the UI in terminal 2, as written), then every numbered step of 17.6 and 17.7 in Chromium. Record each step and its observed result in `docs/tasks/t_6fd64cec/TEST_REPORT.md`. Every step must give the "Expected" result as written; report any step that cannot be followed literally. Points to check on purpose:
+
+- Section 17.1 starts both the API (`cargo run -p fluid-api`) and the UI before the first step that needs Calculate (17.6 step 1).
+- 17.3 and 17.6 step 2: a click on the dark area outside the dialog closes it, and focus is on the gear afterwards.
+- 17.7: switching units shows the stored values converted and never changes the drawing (step 5; the JSON tab is unchanged by the switch itself).
+- 17.5 and 9.1: `localStorage.removeItem('fluid.preferences.v1')` then reload gives the defaults.
+- Sections 5, 7.2, 7.3, 8, 9.1, 12: read the new text and check it matches the app (Shift+arrow, delete confirmation, theme in Preferences, the three Phase 3.1/3.2 limits).
+
+## T4. Every file and folder section 18 cites exists on main (criterion 1)
+
+For each backticked path starting `ui/src/`, `docs/tasks/` or `.github/` in sections 18 and 18.1, and each `tester/...` file named after a task folder, check it exists in the clone (`ls <path>`). Expected: none missing. Spot-check that two or three quoted test titles occur in the cited file (`grep -n "<title start>" <file>`). Also check that every SPEC item R15 to R18 (1 to 11) and P3.1-1 to P3.1-3 and P3.2-1 to P3.2-8 has a row in section 18 or 18.1.
+
+## T5. Test count in section 10 (nit fix)
+
+```
+cd ui
+npm ci
+npm test
+```
+
+Expected: `Test Files 90 passed (90)`, `Tests 1812 passed (1812)`, matching section 10. (The engine count of 306 is unchanged; `cargo test --workspace` if you want to confirm.)
+
+## Edge cases and failure paths
+
+- The Preferences backdrop closes on click (not only pointer-down): confirm by clicking outside.
+- If port 5173 is taken, the guide says to use the address Vite prints.
+- Without the engine running, Calculate shows the `Engine not reachable` banner (17.1 says so).
+
+## Acceptance criteria covered
+
+1. Sections 17 and 18 describe or trace every R15 to R18 item and P3.1 / P3.2 criterion with real test files and `docs/tasks/<card>/` folders: T3, T4.
+2. Instructions can be followed literally on a fresh clone: T3.
+3. Diff touches only `docs/OWNER_GUIDE.md` (plus `docs/tasks/t_6fd64cec/`); the helper passes: T1, T2.
