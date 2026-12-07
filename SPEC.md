@@ -283,3 +283,25 @@ None. Decided with the owner (2026-12-03):
 - Mixed-type selections edit colour and Delete only.
 - Moving a connector deletes only the attached end section, leaving an open end, rather than refusing the change or re-routing the pipe.
 
+
+# Phase 3.1: result text size and visibility
+
+Owner request (2026-12-07): after Calculate the result text is usually too large. UI only; no engine change.
+
+## Requirements
+### R14. Result text
+- "Result text" means everything Calculate adds as text on the canvas: the result card under each component and junction, and the flow label on each pipe.
+- **Constant on-screen size.** Result text always appears as **10 pt (about 13.3 CSS px)** on screen at every zoom level. It does not grow when zooming in or shrink when zooming out. Its position still follows the drawing (it stays beside its component, junction or pipe).
+- **Show/hide.** A single **"Show results"** toggle in the toolbar hides or shows all result text at once. It is on by default.
+  - Hiding text does not clear results and does not change the drawing. Showing it again shows the current results.
+  - Flow-direction arrows, issue markers and the Issues panel are not affected.
+  - The toggle is a view preference: it is remembered in the browser across reloads, is not saved in the drawing file and is not an undo step.
+
+## Acceptance criteria
+P3.1-1. After Calculate, the rendered font size of every result card and pipe label equals 10 pt on screen at zoom 0.5, 1 and 2 (within 0.5 px), in both themes.
+P3.1-2. The toggle hides and shows all result text; arrows and issue markers stay; results are unchanged; the drawing JSON and undo history are unchanged; the setting survives a reload.
+P3.1-3. Unit tests cover the size rule and the toggle; the tester checks P3.1-1 and P3.1-2 in a real browser; `ci` and `portability (windows)` are green; the owner guide is updated.
+
+## Out of scope
+- Changing what the result cards contain, or moving cards so pipes do not cross them (owner: fine as is).
+- Per-item hide/show.
