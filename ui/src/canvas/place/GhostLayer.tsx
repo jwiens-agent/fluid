@@ -5,6 +5,7 @@
  */
 import { useEffect } from 'react'
 import { GRID } from '../../model/defaults'
+import { usePrefs } from '../../prefs/prefs'
 import { useFluidStore } from '../../store'
 import { isEditableTarget } from '../gestures'
 import { COMPONENT_PX, JUNCTION_PX } from '../nodes'
@@ -15,6 +16,7 @@ import '../canvas.css'
 export function GhostLayer() {
   const tool = useFluidStore((s) => s.tool)
   const pointer = useFluidStore((s) => s.pointer)
+  const defaultLayout = usePrefs((s) => s.defaultLayout)
   const placing = tool.kind === 'place'
 
   useEffect(() => {
@@ -45,8 +47,10 @@ export function GhostLayer() {
         <span className="junction-dot" />
       ) : (
         <>
-          <ConnectorMarkers />
-          <span className="node-type">{tool.object}</span>
+          <ConnectorMarkers layout={defaultLayout} />
+          <span className="node-label">
+            <span className="node-type">{tool.object}</span>
+          </span>
         </>
       )}
     </div>

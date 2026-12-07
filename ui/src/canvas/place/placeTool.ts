@@ -4,6 +4,7 @@
  * palette's tool-switching rules. Owned by P2-T11.
  */
 import type { ComponentType } from '../../model/schema'
+import { usePrefs } from '../../prefs/prefs'
 import { useFluidStore, type Tool } from '../../store'
 import type { PointerHandlers } from '../gestureTypes'
 
@@ -52,7 +53,7 @@ export const placeTool: PointerHandlers = {
   pointerDown: (_hit, p) => {
     const s = useFluidStore.getState()
     if (s.tool.kind !== 'place' || p.button !== 0) return false
-    const id = s.addObject(s.tool.object, p.grid)
+    const id = s.addObject(s.tool.object, p.grid, usePrefs.getState().defaultLayout)
     if (id !== '') useFluidStore.getState().setTool({ kind: 'select' })
     return true
   },

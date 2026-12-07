@@ -1,0 +1,33 @@
+Copy
+{
+  "version": 2,
+  "components": [
+    {
+      "id": "B1",
+      "type": "boiler",
+      "position": {
+        "x": 8,
+        "y": 8
+      },
+      "parameters": {
+        "supply_temp_f": 180
+      }
+    },
+    {
+      "id": "CH1",
+      "type": "chiller",
+      "connectors": {
+        "sides": "left"
+      },
+      "position": {
+        "x": 18,
+        "y": 8
+      },
+      "parameters": {
+        "supply_temp_f": 44
+      }
+    }
+  ],
+  "nodes": [],
+  "pipes": []
+}

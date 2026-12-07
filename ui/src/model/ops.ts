@@ -12,6 +12,7 @@
  * Optional keys are omitted, never set to undefined or null.
  */
 import { parseDrawing } from './checkDrawing'
+import { canonicalConnectors, DEFAULT_LAYOUT, type Layout } from './connectors'
 import { defaultParameters } from './defaults'
 import { nextId } from './ids'
 import type {
@@ -129,12 +130,14 @@ function withDoc(
  * Add a component (default parameters, no name) or a junction centred on the
  * grid point `at`. The id is the next free one for its prefix. Returns null
  * (nothing added) when the result would not pass `parseDrawing`, for example
- * a position outside ±1,000,000.
+ * a position outside ±1,000,000. A component gets `layout` (default
+ * `DEFAULT_LAYOUT`, stored as no `connectors` key); a junction ignores it.
  */
 export function addObject(
   doc: SystemDescription,
   object: ComponentType | 'junction',
   at: GridPoint,
+  layout: Layout = DEFAULT_LAYOUT,
 ): { doc: SystemDescription; id: string } | null {
   let id: string
   let next: SystemDescription
@@ -143,7 +146,14 @@ export function addObject(
     next = withDoc(doc, { nodes: [...doc.nodes, makeJunction({ id, position: at })] })
   } else {
     id = nextId(object, usedIds(doc))
-    const comp = makeComponent({ id, type: object, position: at, parameters: defaultParameters(object) })
+    const connectors = canonicalConnectors(layout)
+    const comp = makeComponent({
+      id,
+      type: object,
+      ...(connectors ? { connectors } : {}),
+      position: at,
+      parameters: defaultParameters(object),
+    })
     next = withDoc(doc, { components: [...doc.components, comp] })
   }
   return reopens(next) ? { doc: next, id } : null
