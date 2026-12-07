@@ -70,8 +70,23 @@
   color: var(--component-color);
 }
 
+.node-label {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(var(--result-scale, 1));
+  transform-origin: 50% 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: var(--label-font, 8pt);
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .component-node .node-name {
-  max-width: 72px;
+  max-width: calc(72px / var(--result-scale, 1));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -138,7 +153,7 @@
   flex-direction: column;
   align-items: center;
   white-space: nowrap;
-  font-size: 10pt;
+  font-size: var(--result-font, 10pt);
   line-height: 1.2;
   background: var(--overlay-bg);
   color: var(--node-text);
@@ -190,7 +205,7 @@
 }
 
 .pipe-label {
-  font-size: calc(10pt * var(--result-scale, 1));
+  font-size: calc(var(--result-font, 10pt) * var(--result-scale, 1));
   fill: var(--node-text);
   stroke: var(--label-halo);
   stroke-width: calc(3px * var(--result-scale, 1));

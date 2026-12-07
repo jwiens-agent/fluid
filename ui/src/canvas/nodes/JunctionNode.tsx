@@ -5,6 +5,7 @@
  * calculation the mixed flow and temperature show below the dot.
  */
 import type { NodeProps } from '@xyflow/react'
+import { usePrefs } from '../../prefs/prefs'
 import { resultLines } from '../../results/format'
 import { issueClass, issueTooltip, useObjectResult } from '../../results/issues'
 import type { FlowNode } from '../nodes'
@@ -12,6 +13,7 @@ import '../canvas.css'
 
 export function JunctionNode({ id, data }: NodeProps<FlowNode>) {
   const { result, issues } = useObjectResult(id)
+  const showResults = usePrefs((s) => s.showResults)
   const outline = issueClass(issues)
   return (
     <>
@@ -23,7 +25,7 @@ export function JunctionNode({ id, data }: NodeProps<FlowNode>) {
       >
         <span className="junction-dot" />
       </div>
-      {result && (
+      {result && showResults && (
         <div className="node-result junction-result" data-testid={`result-${id}`}>
           {resultLines(result).map((l) => (
             <span key={l}>{l}</span>
