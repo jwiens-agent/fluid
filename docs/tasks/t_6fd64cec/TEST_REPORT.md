@@ -53,3 +53,11 @@ No checks exist on PR #65 (Markdown-only, `paths-ignore`). My push adds only doc
 ## Commands run
 
 `git diff --name-only main...HEAD`; `gh pr view 65 --json headRefOid,isDraft,statusCheckRollup`; `tests/portability/check_docs_vs_workflow.sh`; `cargo run -p fluid-api` (port already in use, see note); `cd ui && npm ci && npm run dev`; `node run1.js .. run5.js` (Playwright); `cd ui && npm test`; `cargo test --workspace`.
+
+## Re-test after developer round 2 (head 8b9ec07)
+
+- Fix requested: note on clicking the upper/lower part of a component box. Present at the start of 17.6 (applies to 17.7), and it says to check the Inspector header reads Boiler/Coil. PASS. It matches the click behaviour I verified in round 1, where an edge click selects the component and steps 11, 12 and 17.7 steps 2 and 3 then match the guide.
+- Diff 1398ad2..8b9ec07 is OWNER_GUIDE.md (+7 lines) and TEST_HANDOFF.md (+3 lines) only. No other section changed.
+- `bash tests/portability/check_docs_vs_workflow.sh`: exit 0, no FAIL. Local main equals origin/main (eba6d50).
+- Diff against origin/main touches only docs/OWNER_GUIDE.md and docs/tasks/t_6fd64cec/.
+- CI: none on this docs-only PR by design (no checks reported).
