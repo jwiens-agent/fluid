@@ -20,12 +20,16 @@ import type { PipeEnd } from '../model/schema'
 import { ConnectorsGroup } from './ConnectorsGroup'
 import { ObjectResults } from '../results/ObjectResults'
 import './inspector.css'
+import { usePrefs } from '../prefs/prefs'
+import { UNIT_LABEL, inputText, parseInput, type Quantity } from '../units/units'
 import { NAME_MAX_LENGTH, clampName, fieldKey, validateField, type NumericField } from './validation'
 
 function endText(e: PipeEnd | undefined): string {
   if (!e) return 'open'
   return e.port ? `${e.id} ${e.port}` : e.id
 }
+
+const QUANTITY: Record<NumericField, Quantity> = { supply_temp_f: 'temp', load_btu_hr: 'load', dt_f: 'deltaT' }
 
 interface NumberFieldProps {
   objectId: string
@@ -38,7 +42,9 @@ interface NumberFieldProps {
 function NumberField({ objectId, field, label, value, onCommit }: NumberFieldProps) {
   const setFieldValidity = useFluidStore((s) => s.setFieldValidity)
   const endCoalesce = useFluidStore((s) => s.endCoalesce)
-  const [draft, setDraft] = useState(String(value))
+  const units = usePrefs((s) => s.units)
+  const q = QUANTITY[field]
+  const [draft, setDraft] = useState(inputText(q, value, units))
   const [error, setError] = useState<string | null>(null)
   const key = fieldKey(objectId, field)
   const inputId = `inspector-${key}`
@@ -48,12 +54,14 @@ function NumberField({ objectId, field, label, value, onCommit }: NumberFieldPro
 
   // Follow external changes to the stored value (e.g. undo) while valid.
   useEffect(() => {
-    if (error === null) setDraft((d) => (validateField(field, d).ok && Number(d) === value ? d : String(value)))
-  }, [value, error, field])
+    if (error === null) setDraft((d) =>
+        validateField(field, d, units).ok && parseInput(q, d, units) === value ? d : inputText(q, value, units),
+      )
+  }, [value, error, field, units, q])
 
   const onChange = (text: string) => {
     setDraft(text)
-    const r = validateField(field, text)
+    const r = validateField(field, text, units)
     if ('value' in r) {
       setError(null)
       setFieldValidity(key, null)
@@ -93,6 +101,7 @@ function Details({ id }: { id: string }) {
   const deleteSelection = useFluidStore((s) => s.deleteSelection)
   const endCoalesce = useFluidStore((s) => s.endCoalesce)
   const result = useFluidStore((s) => s.result)
+  const units = usePrefs((s) => s.units)
   const comp = doc.components.find((c) => c.id === id)
   const obj = comp ?? doc.nodes.find((n) => n.id === id) ?? doc.pipes.find((p) => p.id === id)
   if (!obj) return null
@@ -142,7 +151,7 @@ function Details({ id }: { id: string }) {
         <NumberField
           objectId={id}
           field="supply_temp_f"
-          label="Supply temperature (F)"
+          label={`Supply temperature (${UNIT_LABEL[units].temp})`}
           value={comp.parameters.supply_temp_f}
           onCommit={(v, k) => updateParameters(id, { supply_temp_f: v }, k)}
         />
@@ -152,14 +161,14 @@ function Details({ id }: { id: string }) {
           <NumberField
             objectId={id}
             field="load_btu_hr"
-            label="Load (BTU/hr)"
+            label={`Load (${UNIT_LABEL[units].load})`}
             value={comp.parameters.load_btu_hr}
             onCommit={(v, k) => updateParameters(id, { load_btu_hr: v }, k)}
           />
           <NumberField
             objectId={id}
             field="dt_f"
-            label="Design dT (F)"
+            label={`Design dT (${UNIT_LABEL[units].deltaT})`}
             value={comp.parameters.dt_f}
             onCommit={(v, k) => updateParameters(id, { dt_f: v }, k)}
           />
@@ -209,6 +218,7 @@ export function Inspector() {
   const selection = useFluidStore(selectedObjectIds)
   const revision = useFluidStore((s) => s.revision)
   const doc = useFluidStore((s) => s.doc)
+  const units = usePrefs((s) => s.units)
   if (selection.length === 0) {
     return (
       <div className="inspector inspector-empty">
@@ -219,10 +229,10 @@ export function Inspector() {
   if (selection.length > 1) {
     // One component type (R13): multi-edit; every other multi-selection keeps the count view.
     if (sameComponentType(doc, selection) !== null) {
-      return <SameTypeView key={`${selection.join(',')}:${revision}`} ids={selection} />
+      return <SameTypeView key={`${selection.join(',')}:${revision}:${units}`} ids={selection} />
     }
     return <MultiView ids={selection} />
   }
   // key: fresh drafts for each selected object, and after undo/redo/load.
-  return <Details key={`${selection[0]}:${revision}`} id={selection[0]} />
+  return <Details key={`${selection[0]}:${revision}:${units}`} id={selection[0]} />
 }

@@ -11,6 +11,8 @@ import { useFluidStore } from '../store'
 import type { Component, CoilMode, SystemDescription } from '../model/schema'
 import { ColorRow } from './ColorRow'
 import { ConnectorsGroup } from './ConnectorsGroup'
+import { usePrefs } from '../prefs/prefs'
+import { UNIT_LABEL, inputText, type Quantity } from '../units/units'
 import { fieldKey, validateField, type NumericField } from './validation'
 import './inspector.css'
 
@@ -28,6 +30,8 @@ export function sameComponentType(doc: SystemDescription, ids: readonly string[]
   return type
 }
 
+const QUANTITY: Record<NumericField, Quantity> = { supply_temp_f: 'temp', load_btu_hr: 'load', dt_f: 'deltaT' }
+
 interface MultiNumberFieldProps {
   ids: string[]
   field: NumericField
@@ -39,8 +43,9 @@ function MultiNumberField({ ids, field, label, values }: MultiNumberFieldProps) 
   const setFieldValidity = useFluidStore((s) => s.setFieldValidity)
   const updateMany = useFluidStore((s) => s.updateParametersMany)
   const endCoalesce = useFluidStore((s) => s.endCoalesce)
+  const units = usePrefs((s) => s.units)
   const mixed = values.some((v) => v !== values[0])
-  const [draft, setDraft] = useState(mixed ? '' : String(values[0]))
+  const [draft, setDraft] = useState(mixed ? '' : inputText(QUANTITY[field], values[0], units))
   const [error, setError] = useState<string | null>(null)
   const key = fieldKey(`multi:${ids.join(',')}`, field)
   const inputId = `inspector-${key}`
@@ -56,7 +61,7 @@ function MultiNumberField({ ids, field, label, values }: MultiNumberFieldProps) 
       setFieldValidity(key, null)
       return
     }
-    const r = validateField(field, text)
+    const r = validateField(field, text, units)
     if ('value' in r) {
       setError(null)
       setFieldValidity(key, null)
@@ -94,6 +99,7 @@ const PLURAL: Record<CompType, string> = { boiler: 'boilers', coil: 'coils', chi
 
 export function SameTypeView({ ids }: { ids: string[] }) {
   const doc = useFluidStore((s) => s.doc)
+  const units = usePrefs((s) => s.units)
   const updateMany = useFluidStore((s) => s.updateParametersMany)
   const deleteSelection = useFluidStore((s) => s.deleteSelection)
   const want = new Set(ids)
@@ -116,12 +122,12 @@ export function SameTypeView({ ids }: { ids: string[] }) {
       </h2>
       <ColorRow ids={ids} current={colour} />
       {(type === 'boiler' || type === 'chiller') && (
-        <MultiNumberField ids={ids} field="supply_temp_f" label="Supply temperature (F)" values={supply} />
+        <MultiNumberField ids={ids} field="supply_temp_f" label={`Supply temperature (${UNIT_LABEL[units].temp})`} values={supply} />
       )}
       {type === 'coil' && (
         <>
-          <MultiNumberField ids={ids} field="load_btu_hr" label="Load (BTU/hr)" values={coils.map((p) => p.load_btu_hr)} />
-          <MultiNumberField ids={ids} field="dt_f" label="Design dT (F)" values={coils.map((p) => p.dt_f)} />
+          <MultiNumberField ids={ids} field="load_btu_hr" label={`Load (${UNIT_LABEL[units].load})`} values={coils.map((p) => p.load_btu_hr)} />
+          <MultiNumberField ids={ids} field="dt_f" label={`Design dT (${UNIT_LABEL[units].deltaT})`} values={coils.map((p) => p.dt_f)} />
           <div className="inspector-field">
             <label htmlFor="inspector-multi-mode">Mode</label>
             <select

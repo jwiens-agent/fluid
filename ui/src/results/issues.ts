@@ -7,11 +7,14 @@ import type {
   CalculationResult,
   ErrorCode,
   GridPoint,
+  IssueCode,
   Issue,
   ObjectResult,
   SystemDescription,
   WarningCode,
 } from '../model/schema'
+import { messageInUnits } from '../units/messages'
+import { usePrefs } from '../prefs/prefs'
 import { useFluidStore } from '../store'
 
 export interface ObjectIssues {
@@ -39,9 +42,23 @@ export function issueTooltip(i: ObjectIssues): string | undefined {
   return all.length ? all.join('\n') : undefined
 }
 
+/**
+ * The store's `result` with every issue message shown in the chosen units.
+ * In IP it is the store's own reference; in SI only the messages change.
+ */
+export function useShownResult(): CalculationResult | null {
+  const result = useFluidStore((s) => s.result)
+  const units = usePrefs((s) => s.units)
+  return useMemo(() => {
+    if (!result || units === 'ip') return result
+    const conv = <C extends IssueCode>(i: Issue<C>): Issue<C> => ({ ...i, message: messageInUnits(i.message, units) })
+    return { ...result, errors: result.errors.map(conv), warnings: result.warnings.map(conv) }
+  }, [result, units])
+}
+
 /** Result entry and issues of one object, from the store. */
 export function useObjectResult(id: string): { result: ObjectResult | undefined; issues: ObjectIssues } {
-  const calc = useFluidStore((s) => s.result)
+  const calc = useShownResult()
   return useMemo(
     () => ({ result: calc?.results[id], issues: issuesFor(calc, id) }),
     [calc, id],
