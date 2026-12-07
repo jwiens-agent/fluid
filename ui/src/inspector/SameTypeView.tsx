@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react'
 import { useFluidStore } from '../store'
 import type { Component, CoilMode, SystemDescription } from '../model/schema'
+import { deleteSelectionGuarded } from '../canvas/deleteGuard'
 import { ColorRow } from './ColorRow'
 import { ConnectorsGroup } from './ConnectorsGroup'
 import { usePrefs } from '../prefs/prefs'
@@ -101,7 +102,6 @@ export function SameTypeView({ ids }: { ids: string[] }) {
   const doc = useFluidStore((s) => s.doc)
   const units = usePrefs((s) => s.units)
   const updateMany = useFluidStore((s) => s.updateParametersMany)
-  const deleteSelection = useFluidStore((s) => s.deleteSelection)
   const want = new Set(ids)
   const comps = doc.components.filter((c) => want.has(c.id))
   const type = sameComponentType(doc, ids)
@@ -147,7 +147,7 @@ export function SameTypeView({ ids }: { ids: string[] }) {
         </>
       )}
       <ConnectorsGroup ids={ids} />
-      <button type="button" className="inspector-delete" onClick={deleteSelection}>
+      <button type="button" className="inspector-delete" onClick={deleteSelectionGuarded}>
         Delete
       </button>
     </div>

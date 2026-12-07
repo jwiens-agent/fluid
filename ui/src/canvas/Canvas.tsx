@@ -20,6 +20,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import { GRID } from '../model/defaults'
 import { selectShownDoc, useFluidStore } from '../store'
+import { usePrefs } from '../prefs/prefs'
 import { useTheme } from '../theme/theme'
 import { createDispatcher, installKeyboard, type PointerEventLike } from './gestures'
 import { Notice } from './Notice'
@@ -48,6 +49,7 @@ function CanvasInner() {
   const doc = useFluidStore(selectShownDoc)
   const selection = useFluidStore((s) => s.selection)
   const colorMode = useTheme((s) => s.resolved)
+  const showGrid = usePrefs((s) => s.showGrid)
   const container = useRef<HTMLDivElement>(null)
   const rf = useRef<ReactFlowInstance<FlowNode> | null>(null)
   const rfStore = useStoreApi()
@@ -127,7 +129,7 @@ function CanvasInner() {
         fitView={false}
         proOptions={{ hideAttribution: false }}
       >
-        <Background variant={BackgroundVariant.Lines} gap={GRID} />
+        {showGrid && <Background variant={BackgroundVariant.Lines} gap={GRID} />}
         <ViewportPortal>
           <PipeLayer />
           <DraftLayer />
