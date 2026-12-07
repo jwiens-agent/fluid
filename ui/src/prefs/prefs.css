@@ -1,0 +1,117 @@
+/* Preferences dialog, gear and Show results toggle (PLAN 45.1). Theme custom properties only. */
+.results-toggle,
+.prefs-button {
+  cursor: pointer;
+  padding: 0.2rem 0.6rem;
+  border-radius: 4px;
+}
+
+.results-toggle.active {
+  background: var(--control-active-bg);
+  border-color: var(--accent);
+  color: var(--text-h);
+  font-weight: bold;
+}
+
+.prefs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.prefs-dialog {
+  box-sizing: border-box;
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 1rem 1.25rem;
+  background: var(--panel-bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+
+.prefs-dialog:focus {
+  outline: none;
+}
+
+.prefs-dialog h2 {
+  margin: 0 0 0.75rem;
+  color: var(--text-h);
+  font-size: 1.2rem;
+}
+
+.prefs-group {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.prefs-group legend {
+  padding: 0 0.3rem;
+  color: var(--text-h);
+  font-weight: bold;
+}
+
+.prefs-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.3rem 0;
+}
+
+.prefs-row > span:first-child:not(:only-child) {
+  flex: 1;
+}
+
+.prefs-subgroup {
+  margin: 0.3rem 0;
+}
+
+.prefs-sublabel {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.prefs-dialog .connectors-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.3rem 0;
+}
+
+.prefs-dialog .connector-choice {
+  padding: 2px;
+  border: 2px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  line-height: 0;
+}
+
+.prefs-dialog .connector-choice[aria-checked='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.prefs-dialog .connector-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.prefs-theme .theme-switch {
+  margin-left: 0;
+}
+
+.prefs-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}

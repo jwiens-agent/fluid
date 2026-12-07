@@ -17,6 +17,9 @@ import { CalculateButton } from './results/CalculateButton';
 import { IssuesPanel } from './results/IssuesPanel';
 import { ThemeSwitch } from './theme/ThemeSwitch';
 import { initTheme } from './theme/theme';
+import { bindPrefsCss } from './prefs/prefs';
+import { ResultsToggle } from './prefs/ResultsToggle';
+import { PrefsButton } from './prefs/PrefsButton';
 
 type SideTab = 'inspector' | 'json' | 'issues';
 
@@ -29,6 +32,7 @@ const SIDE_TABS: { id: SideTab; label: string }[] = [
 function App() {
   usePersistence();
   useEffect(() => initTheme(), []);
+  useEffect(() => bindPrefsCss(document.documentElement), []);
   const [tab, setTab] = useState<SideTab>('inspector');
 
   return (
@@ -36,8 +40,10 @@ function App() {
       <header className="toolbar">
         <h1>fluid</h1>
         <CalculateButton />
+        <ResultsToggle />
         <DrawingMenu />
         <ThemeSwitch />
+        <PrefsButton />
       </header>
       <main className="workspace">
         <Palette />
