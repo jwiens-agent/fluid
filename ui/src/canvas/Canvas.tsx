@@ -12,6 +12,7 @@ import {
   BackgroundVariant,
   ReactFlow,
   ReactFlowProvider,
+  useStoreApi,
   ViewportPortal,
   type NodeTypes,
   type ReactFlowInstance,
@@ -28,6 +29,7 @@ import { JunctionNode } from './nodes/JunctionNode'
 import { DraftLayer } from './pipe/DraftLayer'
 import { GhostLayer } from './place/GhostLayer'
 import { PipeLayer } from './PipeLayer'
+import { bindResultScale } from './resultText'
 import { BoxOverlay } from './select/BoxOverlay'
 import { registerViewportCentre } from './viewport'
 import './canvas.css'
@@ -48,6 +50,9 @@ function CanvasInner() {
   const colorMode = useTheme((s) => s.resolved)
   const container = useRef<HTMLDivElement>(null)
   const rf = useRef<ReactFlowInstance<FlowNode> | null>(null)
+  const rfStore = useStoreApi()
+  // --result-scale = 1 / zoom on .canvas (PLAN 36.1): result text keeps 10 pt on screen.
+  useEffect(() => bindResultScale(container.current!, rfStore), [rfStore])
 
   const nodes = useMemo(() => toFlowNodes(doc, selection), [doc, selection])
 
