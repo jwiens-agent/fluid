@@ -34,7 +34,7 @@ export function layoutNotice(removed: number): string | null {
     : `Connector layout changed: ${removed} pipe sections removed.`
 }
 
-function nextLayout(old: Layout, change: LayoutChange): Layout {
+export function nextLayout(old: Layout, change: LayoutChange): Layout {
   if ('switched' in change) return { sides: old.sides, switched: change.switched }
   if ('sides' in change) return { sides: change.sides, switched: old.switched }
   if (arrangementOf(old.sides) === change.arrangement) return old

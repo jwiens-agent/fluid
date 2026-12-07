@@ -43,10 +43,10 @@ export function hitFromTarget(target: EventTarget | null): Hit {
   return { kind: 'pane' }
 }
 
-/** True for `input`, `textarea`, `select` and `[contenteditable]` (and anything inside one). */
+/** True for `input`, `textarea`, `select` and `[contenteditable]` (and anything inside one), and for anything inside a modal dialog (`[aria-modal="true"]`, the Preferences dialog), so canvas shortcuts never act while a modal is open. */
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
-  return target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
+  return target.closest('input, textarea, select, [aria-modal="true"], [contenteditable]:not([contenteditable="false"])') !== null
 }
 
 /** The handlers of the active tool for a hit. */

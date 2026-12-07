@@ -118,3 +118,9 @@
   color: var(--text-h);
   font-weight: bold;
 }
+
+.toolbar .results-toggle,
+.toolbar .prefs-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
