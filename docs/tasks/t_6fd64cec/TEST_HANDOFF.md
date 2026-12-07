@@ -64,3 +64,6 @@ Expected: `Test Files 90 passed (90)`, `Tests 1812 passed (1812)`, matching sect
 1. Sections 17 and 18 describe or trace every R15 to R18 item and P3.1 / P3.2 criterion with real test files and `docs/tasks/<card>/` folders: T3, T4.
 2. Instructions can be followed literally on a fresh clone: T3.
 3. Diff touches only `docs/OWNER_GUIDE.md` (plus `docs/tasks/t_6fd64cec/`); the helper passes: T1, T2.
+
+## Round 2 addition
+Check the note at the start of 17.6: click the upper or lower part of a component box (not the middle, where a pipe passes through); the Inspector header must read Boiler/Coil. Steps 5, 11, 12 of 17.6 and 2, 3 of 17.7 then match.

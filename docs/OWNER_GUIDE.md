@@ -1128,6 +1128,13 @@ default, field by field. **Reset to defaults** clears them all.
 
 Do 17.1 first (engine API and UI running). Then, in the browser:
 
+**Clicking a component in this example:** a pipe passes through the middle of
+every component box, so a click in the middle selects the pipe (P5, P6, P7 or
+P8), not the component. Wherever a step says to click or select a component
+(C1, C2, C3, B1), click the **upper or lower part of its box**, away from the
+pipe, and check the Inspector header reads `Boiler` or `Coil` (not `Pipe`)
+before you press any key. The same applies to 17.7.
+
 1. Click **Open file…**, choose `schema/examples/v2/valid/ac5-parallel-coils.json`
    from your clone, and click OK. Click **Calculate**. Expected: status
    `Calculated`; a card under each component and junction, a label on each
