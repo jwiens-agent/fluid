@@ -2492,6 +2492,7 @@ export function labelPlacement(spot: { x: number; y: number }, horizontal: boole
 - `arrowSpot`, `CROSSING_GAP` (12), `ARROW_HALF` (7), the 13 px clearance and the fallback order are unchanged, because the arrow and the gap are flow px.
 - The label is off the pipe axis by at least 6 flow px (halo edge), so it never paints over its own pipe's gap on the arrow's segment: the gap is on the axis. This keeps the P2-T14 round 1 rule (a pipe's own arrow and label keep its own gaps visible).
 - A label is one line of text. At zoom 0.5 it is twice as long relative to the drawing as at zoom 1, so it covers more neighbouring strokes, other pipes' gaps and nodes. This is the §16.8 known limitation (owner decision, 2026-12-03), and SPEC Phase 3.1 keeps card and label placement out of scope. The Show results toggle (section 37) is the owner's remedy on dense drawings.
+- The fixed side (above a horizontal arrow segment, right of a vertical one) keeps the label clear of its own arrow and of the segment that carries the arrow. It does not look at the pipe's other segments, so a label in a tight U or next to a return leg may paint over its own pipe there, more so at zoom 0.5 (P7 and P8 of `ac5-layouts.json`, PR #53). This is accepted (Q-P3.1-5).
 
 ### 36.4 How "10 pt on screen" is measured (P3.1-1)
 
@@ -2578,11 +2579,12 @@ Each has a default that this plan implements unless the owner says otherwise:
 | Q-P3.1-2 | Does "result text" include the Inspector's Results section? | No. R14 defines it as the canvas cards and pipe labels, and the side panel is not scaled by zoom. The toggle leaves the Inspector and the Issues panel as they are. |
 | Q-P3.1-3 | The toggle is a pressed/unpressed button, not a checkbox (H9). | As designed. It looks and behaves like the theme switch buttons, and keyboard shortcuts keep working after a click. |
 | Q-P3.1-4 | With results hidden, Calculate gives no visible numbers on the canvas (the status, arrows and Issues panel still update). | As designed. The button's pressed state shows that results are hidden. No extra cue. |
+| Q-P3.1-5 | With a constant on-screen size, a label on its fixed side (36.3) can paint over another segment of its own pipe, for example inside a tight U (P7 and P8 of `ac5-layouts.json` at zoom 1 and 0.5, PR #53). Should the side be chosen away from the neighbouring segments? | **Owner decision (2026-12-07): no.** The fixed-side placement stays. A label must clear its own arrow and the segment that carries the arrow; it may touch its pipe's other segments. Show results is the remedy. AC5 of P3.1-T1 is narrowed to match. |
 
 ### 39.2 Risks
 
 - **Text sharpness under nested scale** (card `scale(1/zoom)` inside the viewport `scale(zoom)`). Mitigation: the tester takes screenshots at 0.5, 1 and 2, and 36.2 pre-approves a font-size fallback with the same measured size.
-- **`dominant-baseline: text-after-edge`** places the bottom of the label's text box. Chromium, Firefox and WebKit support it. Mitigation: the tester checks at zoom 0.5 that no label touches its arrow or its pipe. The unit tests pin the attribute.
+- **`dominant-baseline: text-after-edge`** places the bottom of the label's text box. Chromium, Firefox and WebKit support it. Mitigation: the tester checks at zoom 0.5 that no label touches its arrow or the segment that carries it. The unit tests pin the attribute.
 - **The toolbar gets one more button** in a 48 px `overflow: hidden` bar. Mitigation: the tester checks visibility and clicking at 1280 px width (37.2).
 - **Hotspot:** `PipeLayer.tsx` is edited by both tasks, one after the other (section 38). Each task edits only the label `<text>` element and its condition.
 
@@ -2632,7 +2634,7 @@ Legend:
   5. **Tester, real browser (P3.1-1):**
      - with AC5 opened (Open file…) and calculated, at zoom 0.5, 1 and 2, in the light and dark themes, every `.node-result` and `text.pipe-label` measures 13.33 ± 0.5 px by the 36.4 formulas. Record a table of zoom, theme, element id and measured px in `TEST_REPORT.md`;
      - cards and labels stay beside their component, junction and pipe after wheel zoom and middle-button pan;
-     - at each zoom, no card covers a bottom connector marker (use `schema/examples/v2/connectors/valid/ac5-layouts.json`, whose boiler B1 is `top-bottom` and so has a marker on its bottom edge), and no label touches its own arrow or pipe stroke;
+     - at each zoom, no card covers a bottom connector marker (use `schema/examples/v2/connectors/valid/ac5-layouts.json`, whose boiler B1 is `top-bottom` and so has a marker on its bottom edge), and no label touches its own arrow or the segment of its own pipe that carries the arrow. A label may touch its pipe's other segments (Q-P3.1-5, owner decision 2026-12-07);
      - text is sharp. Screenshots at the three zooms in both themes go under `docs/tasks/<card>/`.
 - **Tests required:** `resultText.test.tsx` (criteria 1 and 2).
 
