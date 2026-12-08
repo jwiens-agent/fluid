@@ -169,3 +169,40 @@ Suggested wording for 17.7.5 (no other change): "...B1 shows `176` and, after yo
 - Helper `tests/portability/check_docs_vs_workflow.sh` with local main = origin/main (eba6d50): all PASS, 0 FAIL, exit 0.
 - Diff against origin/main touches only `docs/OWNER_GUIDE.md` and `docs/tasks/t_6fd64cec/` (see final check in the card summary). No CI exists on this PR (Markdown only, by design).
 - Unclear/wrong in the handoff: none. The earlier note 2 (the Same side state after reload) is now closed: `aria-checked=true` after reload.
+
+# Round 5 (fix round 2, card t_26cf9342): literal key-by-key re-walk after the 17.7 step 5 fix
+
+Reviewed head before my commit: `6cd4022` (docs: owner guide 17.7 step 5 states selecting C1 before reading its dT). Script: `docs/tasks/t_6fd64cec/tester/r5-walk.js` (r4-walk.js with the extra C1 click removed from its "not in the guide" slot: C1 is now selected as step 5 says); stdout `r5-walk-stdout.txt`, log `r5-walk-log.txt`, screenshots `r5-s1.png`, `r5-si.png`, `r5-s5.png`.
+
+## Setup and rules followed
+- API: `cargo run -p fluid-api` from this clone; UI: `npm ci` + `npm run dev` from this clone's `ui/`, http://localhost:5173. ONE fresh Chromium context (Playwright, 1400x850), one run from 17.1 to 17.7 step 5.
+- Every typed value (17.7.2 `80`, 17.7.3 `10`, 17.7.4 `-5`) is typed with focus, Ctrl+A, `keyboard.type(text,{delay:60})`. `fill()` never used. No Tab/Enter.
+- Result cards counted with `.node-result`.
+- Commands: `node docs/tasks/t_6fd64cec/tester/r5-walk.js` (no page errors); `bash tests/portability/check_docs_vs_workflow.sh` with local main = origin/main = eba6d50: all PASS, 0 FAIL, exit 0.
+
+## Case results
+| Step | Observed | Result |
+|---|---|---|
+| 17.1 | Reset, Close, New drawing: confirm accepted, 0 components, dialog closed | PASS |
+| 17.6.1 | Open file confirm accepted; Calculate: `Calculated`, `.node-result` = 6 | PASS |
+| 17.6.2 to 17.6.13 | identical to Round 4 (Esc/Ctrl+,/outside click; 16 pt 13.33 to 21.33 px; Show results 0 then 6 cards; Flow off/on with Inspector GPM kept; `6.165 GPM`; label 21.33 px; dark/light; grid 1/0/1; ghost ports == placed, Ctrl+Z 5 to 4; Shift+Right 512 to 612, undo 512; confirm `Delete 3 objects?`, Cancel 4/9, accept 3/7, Ctrl+Z 4/9; reload keeps Same side, Reset to defaults stores defaults) | PASS |
+| 17.6.14 | Close; C1 `Coil`; Right 512 to 532; JSON same after Decimal places 2; Ctrl+Z 512; Standard; Close. Dialog open: false | PASS |
+| 17.7 lead-in | Calculate: `Calculated`, 6 cards; JSON tab was showing, so the stated Inspector click was used | PASS |
+| 17.7.1 | SI: `0.377 kg/s`, `0.389 L/s`, `82.2 → 71.1 °C`, no IP units | PASS |
+| 17.7.2 | B1 `82.2222`; typed `80`; JSON `supply_temp_f: 176`; Inspector tab | PASS |
+| 17.7.3 | C1 `17.5843` kW, `11.1111` K; typed `10`; JSON C1 `dt_f: 18`; Inspector tab | PASS |
+| 17.7.4 | B1, typed `-5`: `Must be between 0 and 121.1 °C.`, Calculate disabled | PASS |
+| 17.7.5 | Preferences, IP, Close: B1 (still selected) inputs `Boiler,1,176,on`, Calculate enabled. After selecting C1 (upper part of its box, as the step now says): inputs `Coil,1,60000,18,on`, Calculate enabled. No extra action | **PASS** |
+
+## Every script action next to the guide sentence that requires it
+Same table as Round 4 for 17.1 to 17.7 step 4 (the script's action list in `r5-walk-stdout.txt` is identical for those steps), and for step 5:
+
+| Guide step | Script action(s) | Guide sentence |
+|---|---|---|
+| 17.7.5 | click gear; choose IP; click Close | "Open Preferences, choose **IP** and click **Close**." |
+| 17.7.5 | click upper part of C1 | "after you select coil C1 (upper or lower part of its box), its dT shows `18`" |
+
+The full action list is at the end of `tester/r5-walk-stdout.txt`. Every action maps to a guide sentence; there is no extra action. The 17.7 lead-in Inspector click is only needed because the JSON tab was showing, and the guide says "if it is not already showing".
+
+## Verdict
+PASS. Changes 1 to 6 and the 17.7 step 5 fix hold. Recorded IP values: B1 supply `176`, C1 dT `18`. Helper passes. Diff against origin/main touches only `docs/OWNER_GUIDE.md` and `docs/tasks/t_6fd64cec/`. No CI exists on this PR (Markdown only, by design).
