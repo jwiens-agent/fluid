@@ -79,7 +79,7 @@ object). An unknown field is a structural error.
 
 | Field | Rule |
 |---|---|
-| `id` | String matching `^[A-Za-z][A-Za-z0-9_-]{0,63}$`. Unique across components, nodes and pipes together (the schema cannot express cross-array uniqueness; the engine reports `duplicate_id`). The UI generates `B<n>` boiler, `CH<n>` chiller, `C<n>` coil, `J<n>` junction, `P<n>` pipe, with `n` = 1 + the highest number in use for that prefix. |
+| `id` | String matching `^[A-Za-z][A-Za-z0-9_-]{0,63}$`. Unique across components, nodes and pipes together (the schema cannot express cross-array uniqueness; the engine reports `duplicate_id`). The UI generates `B<n>` boiler, `CH<n>` chiller, `C<n>` coil, `J<n>` junction, `P<n>` pipe, with `n` = 1 + the highest number in use for that prefix. The engine checks the pattern when it parses the document (V2.1-T14), for object ids and for the ids in pipe ends. An id that does not match is one `schema_violation` (HTTP 422), see 1.8. |
 | `name` | Optional display label, at most 64 characters. Allowed on components, junctions and pipes. The engine ignores it. |
 | `color` | Optional, `^#[0-9a-f]{6}$` (lowercase `#rrggbb`). Allowed on components and pipes, **not** on junctions. Absent means the theme default. The engine ignores it (it checks only that it is a string; the schema checks the pattern). |
 
@@ -206,7 +206,7 @@ calculate them.
 
 | Kind | Examples | What the engine does |
 |---|---|---|
-| **Structural** | Not JSON; trailing text or a second JSON value after the document; a JSON array where an object is required; an explicit `null` for `name`, `port`, `a` or `b`; a missing or mistyped field; an unknown field (including a v1 `from`/`to` in a v2 document); an unknown `type`; a port name other than `in`/`out`; a non-integral or out-of-range `version` or coordinate | `parse_system` rejects the whole document with **one** system-level `schema_violation` issue. The message includes the JSON path. HTTP 422. |
+| **Structural** | Not JSON; trailing text or a second JSON value after the document; a JSON array where an object is required; an explicit `null` for `name`, `port`, `a` or `b`; a missing or mistyped field; an unknown field (including a v1 `from`/`to` in a v2 document); an unknown `type`; a port name other than `in`/`out`; an object id or end id that does not match the id pattern (1.2); a non-integral or out-of-range `version` or coordinate | `parse_system` rejects the whole document with **one** system-level `schema_violation` issue. The message includes the JSON path. HTTP 422. |
 | **Value** | A number out of range (`dt_f` 0, negative load, supply 300 F); bad references; bad ports; open ends; bad topology; `version` 3 or -1 | The document parses. Validation returns per-object issues. HTTP 200 with `status: "invalid"`. |
 
 The JSON Schema also encodes the value constraints (`exclusiveMinimum`,
@@ -214,7 +214,21 @@ The JSON Schema also encodes the value constraints (`exclusiveMinimum`,
 documentation and for the UI's tests. The schema is therefore *stricter* than
 the parser: for example `dt_f: 0` fails the schema but parses, and the engine
 reports it as `invalid_parameter` on that coil. The schema's coordinate range
-and colour pattern are likewise UI-only checks.
+and colour pattern are likewise UI-only checks. The id pattern is not UI-only:
+results are keyed by id, so the engine enforces it (1.2).
+
+**The id rule and its message (V2.1-T14).** An id is 1 to 64 ASCII characters:
+a letter, then letters, digits, `_` or `-`. A trailing newline, a non-ASCII
+letter and a 65th character are all refused. Only the first bad id, in document
+order, is reported. The bad id appears only in the message (quoted with Rust
+escapes, cut to its first 64 characters with `... (N characters)` when longer);
+it is never an `object_id`, a `related_ids` entry or a result key. For a
+component the path stops at `components[N]`, as for every component field. Example,
+`ac5-parallel-coils.json` with coil `C1` renamed `1C1`:
+
+```
+The system description is not valid at `components[1]`: invalid id "1C1": an id must start with a letter (A-Z or a-z) followed by at most 63 letters, digits, underscores or hyphens at line 30 column 4. Fix that field and try again.
+```
 
 Parser rules that match the schema:
 
@@ -268,6 +282,9 @@ The body of every API response has this shape, including 422 and 413 (a single
 | `results` | object keyed by object id | On success: one entry for every component, junction and pipe. With `"invalid"` it is `{}`: no partial numbers are ever returned next to errors. |
 | `errors` | array of issue | Empty when `status` is `"ok"`, non-empty when `"invalid"`. Only error codes (section 3). |
 | `warnings` | array of issue | Never block results. Only warning codes (section 3). |
+
+Every key of `results` matches the id pattern, because the engine refuses any
+other id (1.2).
 
 The result schema enforces: `ok` implies `errors` is empty; `invalid` implies
 `results` is `{}` and `errors` is non-empty.
@@ -497,6 +514,8 @@ routes or colours. The v1 files are `schema/system-description.v1.schema.json`,
 `schema/calculation-result.v1.schema.json` and the fixtures in
 `schema/examples/valid`, `invalid` and `results`. They stay valid for v1
 documents, and the v1 TS request types are in `ui/src/model/schemaV1.ts`.
+The ids of v1 components, nodes and pipes and the ids in `from`/`to` follow the
+same rule (1.2), and give the same `schema_violation`.
 
 How v1 maps to v2:
 
@@ -557,7 +576,9 @@ Files: `schema/system-description.v3.schema.json` (request),
   as in v2.
 - **Ids** are unique across all six arrays (`duplicate_id`). The prefixes `R`
   (rooms), `DJ` (duct junctions) and `D` (ducts) are a UI convention, not a
-  schema rule.
+  schema rule. Every id, and every id in a pipe or duct end, must match the
+  pattern of 1.2. The engine refuses one that does not with one
+  `schema_violation` (HTTP 422, `version: 3` envelope).
 - **Coil.** The v2 coil plus:
   - `airside: { position: GridPoint, connectors?: Connectors }`, **required**
     on every coil: its Airside placement and air-port layout;
@@ -599,7 +620,7 @@ Files: `schema/system-description.v3.schema.json` (request),
 - **Duct** (`ducts[]`): the v2 pipe shape (`id`, optional `name` and `color`,
   optional `a`/`b` ends, `route`), with the same route invariants G1 to G3.
 - **Ends.** A pipe end may name only a boiler, chiller, coil or water junction.
-  A duct end may name only a room, a coil or a duct junction. A wrong-network
+  A duct end may name only a room, an Air side coil or a duct junction. A wrong-network
   end is `invalid_port` (the id exists but has no port on that network). Port
   names stay `in` and `out` on both networks; the array the pipe or duct is in
   says which network is meant.
@@ -618,8 +639,9 @@ those of section 2. `results[id]` adds:
 
 `air_side` holds `air_mass_flow_lb_hr`, `air_cfm`, `entering_air_temp_f`,
 `leaving_air_temp_f`, `water_dt_f`, `effectiveness` and `ua_btu_hr_f`. Every
-number is a raw `f64` in IP units. No engine path produces the new kinds yet
-(see 8.5).
+number is a raw `f64` in IP units. The air solve (V2.1-T6) computes the `room`,
+`duct_junction` and `duct` values; they reach a response when the water stage
+(V2.1-T7) lets a drawing with Air side coils succeed (see 8.5).
 
 ### 8.3 Issue codes: six new errors (32 codes in all: 29 errors, 3 warnings)
 
@@ -663,25 +685,43 @@ This holds for any well-formed body that the version 2 or the version 3 types
 can read: a v2-shaped document gets it in a `version: 2` envelope (with any
 other validation issues, as before), and a v3-shaped one in a `version: 3`
 envelope, with no other issue. A body that neither can read stays one
-`schema_violation` (HTTP 422), for example a v1-shaped document (with
+`schema_violation` (HTTP 422); so does a body with an id that does not match
+the pattern, whatever its version (a version 4 body then gets the `version: 2`
+envelope). The first kind is, for example, a v1-shaped document (with
 `from`/`to`) labelled 4.
 
 ### 8.5 Interim calculation (until V2.1-T7)
 
-The Airside calculation is not built yet.
+The coupled water calculation is not built yet; the air calculation is
+(V2.1-T6).
 
 - A v3 document with **no Airside object** (no room, no duct, no duct junction,
   and every coil `direct_load`) calculates through today's water path. The
   result is the v2 result with `version: 3`: same status, issues and numbers,
   bit for bit.
-- A v3 document with **any room, duct, duct junction or Air side coil** is
-  `invalid`, with no results. Each such object gets one `invalid_parameter`
-  whose message ends "the Airside calculation is not available in this build
-  yet. Remove the Airside objects to calculate the water side." (an Air side
-  coil: "Coil C1: it is an Air side coil, but …", field
-  `parameters.coil_type`). The interim also reports `duplicate_id` across the
-  six arrays, `invalid_port` for a wrong-network end, and the `invalid_parameter`
-  field rules of 8.1 for Air side coils and rooms.
+- A v3 document with **any room, duct, duct junction or Air side coil** goes
+  through the structure checks of both networks and the air solve
+  (`docs/PLAN.md` 58.1 and 58.2). Every error of those stages is returned as
+  an ordinary issue, `invalid`, with no results:
+  - across the drawings: `duplicate_id` across the six arrays, and
+    `invalid_port` for a wrong-network end, for example "Duct D3 ends at coil
+    C2, which is a Direct load coil and has no air ports." (field `a` or `b`);
+  - the `invalid_parameter` field rules of 8.1 for Air side coils and rooms;
+  - the structure of the water network and of the air network (`port_unconnected`,
+    `port_multiple_pipes`, `no_source`, `direction_conflict`, …, worded for
+    rooms and ducts on the air network);
+  - the air solve: `setpoint_wrong_side` and `room_dt_too_small` on a room,
+    `coil_no_air_flow`, `flow_conflict`, `temperature_out_of_range` (air range
+    -99.67 to 302 F), and `setpoint_wrong_side` on an Air side coil (field
+    `parameters.leaving_air_temp_f`).
+- When all of that passes, the document is still `invalid`, with no results:
+  each **Air side coil** (and only the coil) gets one `invalid_parameter`,
+  field `parameters.coil_type`, whose message ends "the Airside calculation is
+  not available in this build yet. Remove the Airside objects to calculate the
+  water side." ("Coil C1: it is an Air side coil, but …"). Rooms, ducts and
+  duct junctions get no interim error any more: they are calculated (the room,
+  duct junction and duct results of 8.2 exist in the engine and are tested),
+  and V2.1-T7 puts them in the response.
 
 ### 8.6 Migration v2 → v3 (`Drawing::from_v2`; the UI uses the same rule)
 
@@ -701,10 +741,14 @@ envelope, and the same text as the golden files with `version` changed.
 
 | Directory | Meaning |
 |---|---|
-| `valid/` | pass the schema. `water-only.json` and `ac5-parallel-coils.json` (migrated v2) calculate to `ok`; `rc-s.json` (two Air side coils, three rooms) and `rc-s-max-water.json` (the same with `max_water_gpm: 20` on C1) return the interim error |
+| `valid/` | pass the schema. `water-only.json` and `ac5-parallel-coils.json` (migrated v2) calculate to `ok`; `rc-s.json` (two Air side coils, three rooms) and `rc-s-max-water.json` (the same with `max_water_gpm: 20` on C1) return the interim error on their two coils; `rc-r1.json` (one cooling room), `rc-r2.json` (one heating room) and `rc-n.json` (two cooling rooms on one coil, with duct junctions) are the air-network reference cases RC-R1, RC-R2 and RC-N and return the interim error on their one coil |
 | `engine-invalid/` | pass the schema; the engine reports an error: `max_water_gpm` below nominal, water on the wrong side of the air, a duplicate id across networks, a duct end on a chiller, a pipe end on a room, no source |
 | `invalid/` | fail the schema: missing `rooms`/`duct_nodes`/`ducts`, a coil without `airside`, an unknown or missing `coil_type`, `max_water_gpm` 0, −1 and `null`, a room with a `type`, a duct with a bad port, and so on. `max-water-gpm-null.json` and similar are structural (`schema_violation`); `max-water-gpm-zero.json` and similar parse and are reported per object |
-| `results/` | pass the result schema: `water-only.result.json` (the real engine result), `interim-airside-not-available.result.json` (the real interim result for `rc-s.json`), `air-kinds-shape.result.json` (shape example for the new kinds; the numbers are illustrative, not engine output) |
+| `results/` | pass the result schema: `water-only.result.json` (the real engine result), `interim-airside-not-available.result.json` (the real interim result for `rc-s.json`: the two Air side coils only), `air-kinds-shape.result.json` (shape example for the new kinds; the numbers are illustrative, not engine output) |
 
-Engine-invalid fixtures for the six new codes arrive with V2.1-T6 and T7,
-because the codes cannot be raised until the air calculation exists.
+Engine-invalid fixtures for the six new codes arrive with V2.1-T7. The air
+errors of V2.1-T6 (`setpoint_wrong_side`, `room_dt_too_small`,
+`coil_no_air_flow`) are tested by changing the valid fixtures in memory
+(`engine/tests/airside_network.rs`), so no fixture is added to `engine-invalid/`
+for them; `coil_capacity_exceeded`, `coil_water_temp_unusable` and
+`airside_coils_in_series` need the water stage.

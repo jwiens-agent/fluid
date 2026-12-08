@@ -101,6 +101,7 @@ pub enum ConnectorSides {
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct SourceComponent {
     /// Unique object id.
+    #[serde(deserialize_with = "de_id")]
     pub id: String,
     /// Optional display label. Ignored by the engine.
     #[serde(
@@ -142,6 +143,7 @@ pub struct SourceParameters {
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct CoilComponent {
     /// Unique object id.
+    #[serde(deserialize_with = "de_id")]
     pub id: String,
     /// Optional display label. Ignored by the engine.
     #[serde(
@@ -197,6 +199,7 @@ pub enum CoilMode {
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct Junction {
     /// Unique object id.
+    #[serde(deserialize_with = "de_id")]
     pub id: String,
     /// Optional display label. Ignored by the engine.
     #[serde(
@@ -215,6 +218,7 @@ pub struct Junction {
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct Pipe {
     /// Unique object id.
+    #[serde(deserialize_with = "de_id")]
     pub id: String,
     /// Optional display label. Ignored by the engine.
     #[serde(
@@ -253,6 +257,7 @@ pub struct Pipe {
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct PipeEnd {
     /// Id of the component or junction.
+    #[serde(deserialize_with = "de_id")]
     pub id: String,
     /// Port on a component; absent on a junction.
     #[serde(
@@ -382,6 +387,41 @@ where
             };
             de::Error::custom(format!("{prefix}: {}", e.inner()))
         })
+}
+
+/// The `$defs/id` pattern of every request and result schema (v1, v2, v3).
+pub const ID_PATTERN: &str = "^[A-Za-z][A-Za-z0-9_-]{0,63}$";
+
+/// True when `s` matches [`ID_PATTERN`] with ECMA-262 semantics (what Ajv and the schema use):
+/// 1 to 64 characters, all ASCII; the first is A-Z or a-z, the rest A-Z, a-z, 0-9, `_` or `-`.
+/// `$` is the end of input, so a trailing newline is refused. No regex crate (L27).
+pub fn is_valid_id(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.is_empty() || b.len() > 64 || !b[0].is_ascii_alphabetic() {
+        return false;
+    }
+    b[1..]
+        .iter()
+        .all(|c| c.is_ascii_alphanumeric() || *c == b'_' || *c == b'-')
+}
+
+/// `deserialize_with` helper for every id field: a string that matches [`ID_PATTERN`].
+/// A non-string keeps serde's "invalid type" message.
+pub(crate) fn de_id<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    let s = String::deserialize(d)?;
+    if is_valid_id(&s) {
+        return Ok(s);
+    }
+    let n = s.chars().count();
+    let shown = if n <= 64 {
+        format!("{s:?}")
+    } else {
+        let first: String = s.chars().take(64).collect();
+        format!("{first:?}... ({n} characters)")
+    };
+    Err(de::Error::custom(format!(
+        "invalid id {shown}: an id must start with a letter (A-Z or a-z) followed by at most 63 letters, digits, underscores or hyphens"
+    )))
 }
 
 /// `version` and grid coordinates: any JSON number with an integral value that fits in `i64`
@@ -537,6 +577,7 @@ pub mod v1 {
     #[serde(deny_unknown_fields, remote = "Self")]
     pub struct SourceComponent {
         /// Unique object id.
+        #[serde(deserialize_with = "de_id")]
         pub id: String,
         /// Optional display label. Ignored by the engine.
         #[serde(
@@ -556,6 +597,7 @@ pub mod v1 {
     #[serde(deny_unknown_fields, remote = "Self")]
     pub struct CoilComponent {
         /// Unique object id.
+        #[serde(deserialize_with = "de_id")]
         pub id: String,
         /// Optional display label. Ignored by the engine.
         #[serde(
@@ -575,6 +617,7 @@ pub mod v1 {
     #[serde(deny_unknown_fields, remote = "Self")]
     pub struct Junction {
         /// Unique object id.
+        #[serde(deserialize_with = "de_id")]
         pub id: String,
         /// Optional display label. Ignored by the engine.
         #[serde(
@@ -592,6 +635,7 @@ pub mod v1 {
     #[serde(deny_unknown_fields, remote = "Self")]
     pub struct Pipe {
         /// Unique object id.
+        #[serde(deserialize_with = "de_id")]
         pub id: String,
         /// Optional display label. Ignored by the engine.
         #[serde(

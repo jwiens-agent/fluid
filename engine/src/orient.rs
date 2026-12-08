@@ -23,9 +23,27 @@ use std::collections::{BTreeSet, HashMap};
 use crate::flow::ZERO_FLOW_FACTOR;
 use crate::graph::{ComponentData, ComponentIdx, JunctionIdx, ObjectRef, PipeIdx, Vertex};
 use crate::linalg;
+use crate::medium::Medium;
 use crate::model::{Port, SystemDescription};
-use crate::net::{NetEnd, NetLink, Network, port_name};
+use crate::net::{
+    NetEnd, NetLink, Network, fluid_word, junction_word, link_word, load_word, port_name,
+    source_word,
+};
 use crate::result::{Issue, IssueCode};
+
+/// Room proxy flow for the first orientation, like a coil's `Q / dT`: the
+/// room's load over this temperature difference (F). Only the sign and rough
+/// size matter; the iteration re-orients with the real flows if a duct has to
+/// run the other way.
+const ROOM_PROXY_DT_F: f64 = 20.0;
+
+/// `Water`/`Air` with a capital, for the start of a sentence.
+fn fluid_cap(medium: Medium) -> &'static str {
+    match medium {
+        Medium::Water => "Water",
+        Medium::Air => "Air",
+    }
+}
 
 /// Index of the `a` end of a pipe.
 const A: usize = 0;
@@ -128,7 +146,15 @@ pub(crate) fn analyze_network(
     if net.components.is_empty() {
         issues.push(Issue::system(
             IssueCode::EmptySystem,
-            "The system has no components. Add at least one boiler or chiller and one coil.",
+            match net.medium {
+                Medium::Water => {
+                    "The system has no components. Add at least one boiler or chiller and one coil."
+                }
+                Medium::Air => {
+                    "The Airside drawing has no Air side coil or room. Add at least one Air \
+                     side coil and one room."
+                }
+            },
         ));
     }
     let index = net.check_ids(&mut issues);
@@ -185,20 +211,22 @@ fn check_pipes(
         open_touched: Vec::new(),
     };
     for (i, pipe) in net.links.iter().enumerate() {
-        let a = resolve_end(index, pipe, A, issues);
-        let b = resolve_end(index, pipe, B, issues);
+        let a = resolve_end(net.medium, index, pipe, A, issues);
+        let b = resolve_end(net.medium, index, pipe, B, issues);
         let has_open = [&a, &b].iter().any(|r| matches!(r, Resolved::Open));
         if let (Resolved::Ok(va, _), Resolved::Ok(vb, _)) = (&a, &b)
             && va == vb
         {
             let id = pipe.a.as_ref().map_or("", |e| e.id.as_str());
+            let word = link_word(net.medium);
             issues.push(
                 Issue::on_object(
                     IssueCode::InvalidPipe,
                     format!(
-                        "Pipe {}: both of its ends are on `{id}`. Connect the pipe to two \
+                        "{word} {}: both of its ends are on `{id}`. Connect the {} to two \
                          different objects.",
-                        pipe.id
+                        pipe.id,
+                        word.to_lowercase()
                     ),
                     &pipe.id,
                     None,
@@ -233,21 +261,24 @@ fn check_pipes(
 /// Resolves one pipe end. Returns the vertex only if the end exists, the id
 /// exists and the port rules hold; otherwise reports one issue.
 fn resolve_end(
+    medium: Medium,
     index: &HashMap<&str, ObjectRef>,
     pipe: &NetLink,
     end: usize,
     issues: &mut Vec<Issue>,
 ) -> Resolved {
     let field = field_name(end);
-    let label = format!("Pipe {}", pipe.id);
+    let (word, junction) = (link_word(medium), junction_word(medium).to_lowercase());
+    let word_lc = word.to_lowercase();
+    let label = format!("{word} {}", pipe.id);
     let ep: &NetEnd = match if end == A { &pipe.a } else { &pipe.b } {
         Some(ep) => ep,
         None => {
             issues.push(Issue::on_object(
                 IssueCode::PipeOpenEnd,
                 format!(
-                    "Pipe {} has an open end; connect it to a connector, a junction or \
-                     another pipe, or delete it.",
+                    "{word} {} has an open end; connect it to a connector, a {junction} or \
+                     another {word_lc}, or delete it.",
                     pipe.id
                 ),
                 &pipe.id,
@@ -265,15 +296,15 @@ fn resolve_end(
             IssueCode::UnknownReference,
             format!(
                 "{label}: its `{field}` end refers to `{}`, which does not exist. \
-                 Point it at an existing component or junction, or delete the pipe.",
+                 Point it at an existing component or {junction}, or delete the {word_lc}.",
                 ep.id
             ),
         ),
         Some(ObjectRef::Pipe(_)) => report(
             IssueCode::UnknownReference,
             format!(
-                "{label}: its `{field}` end refers to `{}`, which is a pipe. Pipes connect \
-                 to components and junctions, not to other pipes.",
+                "{label}: its `{field}` end refers to `{}`, which is a {word_lc}. {word}s \
+                 connect to components and {junction}s, not to other {word_lc}s.",
                 ep.id
             ),
         ),
@@ -296,7 +327,7 @@ fn resolve_end(
                 report(
                     IssueCode::InvalidPort,
                     format!(
-                        "{label}: its `{field}` end is on junction `{}`, which has no ports, \
+                        "{label}: its `{field}` end is on {junction} `{}`, which has no ports, \
                          but names the `{}` port. Remove `port` from that end.",
                         ep.id,
                         port_name(p)
@@ -347,16 +378,28 @@ fn check_ports(net: &Network, conn: &Connections, issues: &mut Vec<Issue>) {
     };
     let pipe_ids =
         |ps: &[PipeIdx]| -> Vec<String> { ps.iter().map(|&p| net.links[p].id.clone()).collect() };
+    let medium = net.medium;
+    let (word_lc, junction) = (
+        link_word(medium).to_lowercase(),
+        junction_word(medium).to_lowercase(),
+    );
     for (c, comp) in net.components.iter().enumerate() {
         let label = net.component_label(c);
         let id = comp.id.as_str();
         let is_source = comp.data.is_source();
+        let is_room = matches!(comp.data, ComponentData::Room { .. });
+        let delete = match medium {
+            Medium::Water => "component".to_owned(),
+            Medium::Air => comp.data.kind().name().to_lowercase(),
+        };
         for (port, pipes) in [(Port::In, &conn.comp_in[c]), (Port::Out, &conn.comp_out[c])] {
             let name = port_name(port);
             let field = format!("ports.{name}");
-            let role = match (is_source, port) {
-                (true, Port::Out) => " (supply)",
-                (true, Port::In) => " (return)",
+            let role = match (is_source, is_room, port) {
+                (true, _, Port::Out) => " (supply)",
+                (true, _, Port::In) => " (return)",
+                (_, true, Port::In) => " (supply air)",
+                (_, true, Port::Out) => " (return air)",
                 _ => "",
             };
             match pipes.len() {
@@ -365,8 +408,8 @@ fn check_ports(net: &Network, conn: &Connections, issues: &mut Vec<Issue>) {
                 0 => issues.push(Issue::on_object(
                     IssueCode::PortUnconnected,
                     format!(
-                        "{label}: the `{name}` port{role} has no pipe. Connect a pipe to it, \
-                         or delete the component."
+                        "{label}: the `{name}` port{role} has no {word_lc}. Connect a \
+                         {word_lc} to it, or delete the {delete}."
                     ),
                     id,
                     Some(&field),
@@ -375,8 +418,8 @@ fn check_ports(net: &Network, conn: &Connections, issues: &mut Vec<Issue>) {
                     Issue::on_object(
                         IssueCode::PortMultiplePipes,
                         format!(
-                            "{label}: the `{name}` port{role} has {n} pipes. A component port \
-                             takes exactly one pipe; use a junction to branch."
+                            "{label}: the `{name}` port{role} has {n} {word_lc}s. A component \
+                             port takes exactly one {word_lc}; use a {junction} to branch."
                         ),
                         id,
                         Some(&field),
@@ -389,12 +432,13 @@ fn check_ports(net: &Network, conn: &Connections, issues: &mut Vec<Issue>) {
     for (j, node) in net.junctions.iter().enumerate() {
         if conn.node_pipes[j].len() < 2 && !near_open_end(Vertex::Junction(j)) {
             let pipes: Vec<PipeIdx> = conn.node_pipes[j].iter().map(|&(p, _)| p).collect();
+            let jword = junction_word(medium);
             issues.push(
                 Issue::on_object(
                     IssueCode::JunctionDeadEnd,
                     format!(
-                        "Junction {} has {} pipe(s); a junction joins at least two. Connect \
-                         another pipe to it, or delete it.",
+                        "{jword} {} has {} {word_lc}(s); a {junction} joins at least two. \
+                         Connect another {word_lc} to it, or delete it.",
                         node.id,
                         pipes.len()
                     ),
@@ -455,15 +499,31 @@ impl Topology {
             let r = find(&mut parent, vidx(v));
             !has_source[r]
         };
+        let medium = self.net.medium;
+        let air = medium == Medium::Air;
+        let (src, jword, lword) = (
+            source_word(medium),
+            junction_word(medium),
+            link_word(medium),
+        );
         for (c, comp) in self.net.components.iter().enumerate() {
             if sourceless(Vertex::Component(c)) {
+                let message = if air {
+                    format!(
+                        "{} is not connected to any Air side coil. Connect it with ducts to a \
+                         coil's air ports.",
+                        self.net.component_label(c)
+                    )
+                } else {
+                    format!(
+                        "{}: no {src} is connected to it. Connect its pipes, \
+                         through pipes and junctions, to a {src}.",
+                        self.net.component_label(c)
+                    )
+                };
                 issues.push(Issue::on_object(
                     IssueCode::NoSource,
-                    format!(
-                        "{}: no boiler or chiller is connected to it. Connect its pipes, \
-                         through pipes and junctions, to a boiler or chiller.",
-                        self.net.component_label(c)
-                    ),
+                    message,
                     &comp.id,
                     None,
                 ));
@@ -471,13 +531,22 @@ impl Topology {
         }
         for (j, node) in self.net.junctions.iter().enumerate() {
             if sourceless(Vertex::Junction(j)) {
+                let message = if air {
+                    format!(
+                        "{jword} {} is in a part of the Airside drawing with no Air side coil. \
+                         Connect it, through ducts, to a coil's air ports.",
+                        node.id
+                    )
+                } else {
+                    format!(
+                        "Junction {}: no {src} is connected to this junction. \
+                         Connect it, through pipes, to a {src}.",
+                        node.id
+                    )
+                };
                 issues.push(Issue::on_object(
                     IssueCode::NoSource,
-                    format!(
-                        "Junction {}: no boiler or chiller is connected to this junction. \
-                         Connect it, through pipes, to a boiler or chiller.",
-                        node.id
-                    ),
+                    message,
                     &node.id,
                     None,
                 ));
@@ -485,13 +554,22 @@ impl Topology {
         }
         for (p, pipe) in self.net.links.iter().enumerate() {
             if sourceless(self.ends[p][A]) {
+                let message = if air {
+                    format!(
+                        "{lword} {} is in a part of the Airside drawing with no Air side coil. \
+                         Connect it, through ducts and duct junctions, to a coil's air ports.",
+                        pipe.id
+                    )
+                } else {
+                    format!(
+                        "Pipe {}: it is not connected to any {src}. Connect it, \
+                         through pipes and junctions, to a {src}.",
+                        pipe.id
+                    )
+                };
                 issues.push(Issue::on_object(
                     IssueCode::NoSource,
-                    format!(
-                        "Pipe {}: it is not connected to any boiler or chiller. Connect it, \
-                         through pipes and junctions, to a boiler or chiller.",
-                        pipe.id
-                    ),
+                    message,
                     &pipe.id,
                     None,
                 ));
@@ -693,12 +771,19 @@ impl Topology {
                     if x <= y { (x, y) } else { (y, x) }
                 };
                 let (la, lb) = (self.net.component_label(ci), self.net.component_label(cj));
+                let medium = self.net.medium;
+                let (word, fluid, fluid_up) =
+                    (link_word(medium), fluid_word(medium), fluid_cap(medium));
                 let help = if port == "out" {
-                    "Water leaves a component through its `out` port, so connect an `out` \
-                     port to an `in` port."
+                    format!(
+                        "{fluid_up} leaves a component through its `out` port, so connect an \
+                         `out` port to an `in` port."
+                    )
                 } else {
-                    "Water enters a component through its `in` port, so connect an `in` port \
-                     to an `out` port."
+                    format!(
+                        "{fluid_up} enters a component through its `in` port, so connect an \
+                         `in` port to an `out` port."
+                    )
                 };
                 for k in steps {
                     let pid = &self.net.links[stream.walk[k].0].id;
@@ -706,8 +791,8 @@ impl Topology {
                         Issue::on_object(
                             IssueCode::DirectionConflict,
                             format!(
-                                "Pipe {pid}: it joins the `{port}` port of {la} to the `{port}` \
-                                 port of {lb}, so no water can flow through it. {help}"
+                                "{word} {pid}: it joins the `{port}` port of {la} to the `{port}` \
+                                 port of {lb}, so no {fluid} can flow through it. {help}"
                             ),
                             pid,
                             None,
@@ -723,6 +808,24 @@ impl Topology {
         conflicts.sort_by(|x, y| x.object_id.cmp(&y.object_id));
         issues.extend(conflicts);
         self.streams = streams;
+    }
+
+    /// The network this topology was built from (document order).
+    pub(crate) fn network(&self) -> &Network {
+        &self.net
+    }
+
+    /// The stream of the link with this id: the ids of all its links (id
+    /// order) and the indices of the components met along it.
+    pub(crate) fn stream_of_link(&self, id: &str) -> Option<(Vec<String>, Vec<ComponentIdx>)> {
+        let p = self.net.links.iter().position(|p| p.id == id)?;
+        let stream = &self.streams[self.stream_of[p]];
+        let links = self
+            .pipes_by_id(stream)
+            .into_iter()
+            .map(|q| self.net.links[q].id.clone())
+            .collect();
+        Some((links, stream.comps.iter().map(|&(_, c, _)| c).collect()))
     }
 
     /// Whether the pipe with this id is in a stream with no component (a free
@@ -784,10 +887,12 @@ impl Topology {
                 .map(|&(p, e)| up[p].map(|u| u != e))
                 .collect();
             let Some(into) = into else { continue };
+            let medium = self.net.medium;
+            let fluid = fluid_word(medium);
             let (code, what) = if into.iter().all(|&i| i) {
-                (IssueCode::NodeNoOutlet, "only receives water")
+                (IssueCode::NodeNoOutlet, format!("only receives {fluid}"))
             } else if into.iter().all(|&i| !i) {
-                (IssueCode::NodeNoInlet, "only sends water out")
+                (IssueCode::NodeNoInlet, format!("only sends {fluid} out"))
             } else {
                 continue;
             };
@@ -795,12 +900,13 @@ impl Topology {
                 .iter()
                 .map(|&(p, _)| self.net.links[p].id.clone())
                 .collect();
+            let (jword, lword) = (junction_word(medium), link_word(medium).to_lowercase());
             issues.push(
                 Issue::on_object(
                     code,
                     format!(
-                        "Junction {}: every pipe on it {what} (judging by the ports at the \
-                         far ends), so it cannot balance. Reconnect one of its pipes to the \
+                        "{jword} {}: every {lword} on it {what} (judging by the ports at the \
+                         far ends), so it cannot balance. Reconnect one of its {lword}s to the \
                          other kind of port.",
                         node.id
                     ),
@@ -826,6 +932,7 @@ impl Topology {
                 ComponentData::Coil {
                     load_btu_hr, dt_f, ..
                 } => load_btu_hr / dt_f,
+                ComponentData::Room { load_btu_hr, .. } => load_btu_hr / ROOM_PROXY_DT_F,
                 _ => 0.0,
             })
             .collect()
@@ -929,14 +1036,21 @@ impl Topology {
             .map(|&r| (net.junctions[rows[r]].id.as_str(), r))
             .collect();
         conflicts.sort();
+        let medium = net.medium;
+        let (jword, lword, load) = (junction_word(medium), link_word(medium), load_word(medium));
         for (id, r) in conflicts {
+            let (what, check) = match medium {
+                Medium::Water => ("coil flows", "loads and dTs of the coils"),
+                Medium::Air => ("room flows", "loads and setpoints of the rooms"),
+            };
             issues.push(
                 Issue::on_object(
                     IssueCode::FlowConflict,
                     format!(
-                        "Junction {id}: the coil flows around it cannot balance (what flows in \
-                         must equal what flows out). Check the loads and dTs of the coils \
-                         connected to it, or the pipe layout."
+                        "{jword} {id}: the {what} around it cannot balance (what flows in \
+                         must equal what flows out). Check the {check} \
+                         connected to it, or the {} layout.",
+                        lword.to_lowercase()
                     ),
                     id,
                     None,
@@ -957,19 +1071,23 @@ impl Topology {
             adjacent.sort_unstable();
             adjacent.dedup();
             for p in self.pipes_by_id(stream) {
+                let message = match medium {
+                    Medium::Water => format!(
+                        "Pipe {}: the flow here is not set by any coil, so the flow split \
+                         cannot be determined (parallel sources, a bypass, or a decoupler). \
+                         Put a coil in this branch or remove the extra path.",
+                        net.links[p].id
+                    ),
+                    Medium::Air => format!(
+                        "Duct {}: the flow here is not set by any room, so the air split \
+                         cannot be determined (parallel coils, a bypass, or a loop with no \
+                         room). Put a room in this branch or remove the extra path.",
+                        net.links[p].id
+                    ),
+                };
                 issues.push(
-                    Issue::on_object(
-                        IssueCode::FlowUndetermined,
-                        format!(
-                            "Pipe {}: the flow here is not set by any coil, so the flow split \
-                             cannot be determined (parallel sources, a bypass, or a decoupler). \
-                             Put a coil in this branch or remove the extra path.",
-                            net.links[p].id
-                        ),
-                        &net.links[p].id,
-                        None,
-                    )
-                    .with_related(adjacent.iter().copied()),
+                    Issue::on_object(IssueCode::FlowUndetermined, message, &net.links[p].id, None)
+                        .with_related(adjacent.iter().copied()),
                 );
             }
         }
@@ -990,8 +1108,8 @@ impl Topology {
                     issues.push(Issue::on_object(
                         IssueCode::ZeroFlow,
                         format!(
-                            "Pipe {}: the solved flow is {:.3} lb/hr, so it carries no flow. \
-                             Remove the dead branch or give it a coil.",
+                            "{lword} {}: the solved flow is {:.3} lb/hr, so it carries no flow. \
+                             Remove the dead branch or give it a {load}.",
                             net.links[p].id, f
                         ),
                         &net.links[p].id,
@@ -1005,19 +1123,23 @@ impl Topology {
                     .map(|&(_, c, _)| net.components[c].id.clone())
                     .collect();
                 for p in self.pipes_by_id(stream) {
+                    let message = match medium {
+                        Medium::Water => format!(
+                            "Pipe {}: the flow balance needs {:.3} lb/hr to run backwards \
+                             through a boiler or chiller. Reconnect the source so the \
+                             coils are fed from its `out` port.",
+                            net.links[p].id, -f
+                        ),
+                        Medium::Air => format!(
+                            "Duct {}: the flow balance needs {:.3} lb/hr to run backwards \
+                             through an Air side coil. Reconnect the coil so the \
+                             rooms are fed from its `out` port.",
+                            net.links[p].id, -f
+                        ),
+                    };
                     issues.push(
-                        Issue::on_object(
-                            IssueCode::ReverseFlow,
-                            format!(
-                                "Pipe {}: the flow balance needs {:.3} lb/hr to run backwards \
-                                 through a boiler or chiller. Reconnect the source so the \
-                                 coils are fed from its `out` port.",
-                                net.links[p].id, -f
-                            ),
-                            &net.links[p].id,
-                            None,
-                        )
-                        .with_related(sources.clone()),
+                        Issue::on_object(IssueCode::ReverseFlow, message, &net.links[p].id, None)
+                            .with_related(sources.clone()),
                     );
                 }
             }

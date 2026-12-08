@@ -96,7 +96,9 @@ export function SameTypeView({ ids }: { ids: string[] }) {
   const colour = colours.size === 1 ? [...colours][0] : null
 
   const supply = comps.flatMap((c) => (c.type === 'coil' ? [] : [c.parameters.supply_temp_f]))
-  const coils = comps.flatMap((c) => (c.type === 'coil' ? [c.parameters] : []))
+  const coils = comps.flatMap((c) =>
+    c.type === 'coil' && c.parameters.coil_type === 'direct_load' ? [c.parameters] : [],
+  )
   const modes = new Set(coils.map((p) => p.mode))
   const sharedMode = modes.size === 1 ? [...modes][0] : 'mixed'
 
@@ -109,7 +111,7 @@ export function SameTypeView({ ids }: { ids: string[] }) {
       {(type === 'boiler' || type === 'chiller') && (
         <MultiNumberField ids={ids} field="supply_temp_f" label={`Supply temperature (${UNIT_LABEL[units].temp})`} values={supply} />
       )}
-      {type === 'coil' && (
+      {type === 'coil' && coils.length === comps.length && (
         <>
           <MultiNumberField ids={ids} field="load_btu_hr" label={`Load (${UNIT_LABEL[units].load})`} values={coils.map((p) => p.load_btu_hr)} />
           <MultiNumberField ids={ids} field="dt_f" label={`Design dT (${UNIT_LABEL[units].deltaT})`} values={coils.map((p) => p.dt_f)} />

@@ -25,6 +25,7 @@
 use crate::flow::FlowSolution;
 use crate::graph::{Graph, Vertex};
 use crate::linalg;
+use crate::medium::Medium;
 use crate::model::CoilMode;
 use crate::net::{fluid_word, junction_word, link_word};
 use crate::result::{Issue, IssueCode};
@@ -128,11 +129,17 @@ pub fn solve_thermal(graph: &Graph, flow: &FlowSolution) -> Result<ThermalSoluti
                     Vertex::Component(c) => graph.components[c].data.kind().name(),
                     Vertex::Junction(_) => junction_word(medium),
                 };
+                let advice = match medium {
+                    Medium::Water => "Change the supply temperature, load or dT",
+                    Medium::Air => {
+                        "Change a leaving air temperature, a room load or a room setpoint"
+                    }
+                };
                 issues.push(Issue::on_object(
                     IssueCode::TemperatureOutOfRange,
                     format!(
                         "{what} {producer}: the {fluid} leaving it would be outside the supported \
-                         {range} range ({} {}). Change the supply temperature, load or dT \
+                         {range} range ({} {}). {advice} \
                          so every temperature stays within {range}.",
                         link_word(medium).to_lowercase(),
                         graph.pipes[p].id,

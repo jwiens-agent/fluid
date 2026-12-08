@@ -8,7 +8,7 @@ import { usePrefs } from '../../prefs/prefs'
 import { useFluidStore, type Tool } from '../../store'
 import type { PointerHandlers } from '../gestureTypes'
 
-export type PlaceObject = ComponentType | 'junction'
+export type PlaceObject = ComponentType | 'junction' | 'room'
 /** A palette button: a component, the junction, or the Pipe tool. */
 export type PaletteItem = PlaceObject | 'pipe'
 

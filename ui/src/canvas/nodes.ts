@@ -7,17 +7,18 @@
 import type { Node } from '@xyflow/react'
 import { COMPONENT_H, COMPONENT_W } from '../model/geometry'
 import { GRID } from '../model/defaults'
-import type { Component, Junction, SystemDescription } from '../model/schema'
+import type { Junction } from '../model/schema'
+import type { ViewComponent, ViewDoc } from '../model/views'
 
 export const COMPONENT_PX = { w: COMPONENT_W * GRID, h: COMPONENT_H * GRID }
 export const JUNCTION_PX = 20
 
-export type ComponentNodeData = { kind: 'component'; component: Component; selected: boolean }
+export type ComponentNodeData = { kind: 'component'; component: ViewComponent; selected: boolean }
 export type JunctionNodeData = { kind: 'junction'; junction: Junction; selected: boolean }
 export type FlowNodeData = ComponentNodeData | JunctionNodeData
 export type FlowNode = Node<FlowNodeData>
 
-export function componentNode(c: Component, selected: boolean): FlowNode {
+export function componentNode(c: ViewComponent, selected: boolean): FlowNode {
   return {
     id: c.id,
     type: c.type,
@@ -48,7 +49,7 @@ export function junctionNode(j: Junction, selected: boolean): FlowNode {
 }
 
 /** One React Flow node per component and junction, in document order. */
-export function toFlowNodes(doc: SystemDescription, selection: readonly string[]): FlowNode[] {
+export function toFlowNodes(doc: Pick<ViewDoc, 'components' | 'nodes'>, selection: readonly string[]): FlowNode[] {
   const sel = new Set(selection)
   return [
     ...doc.components.map((c) => componentNode(c, sel.has(c.id))),

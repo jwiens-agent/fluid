@@ -272,3 +272,50 @@
 .placement-ghost.boiler { background: var(--fill-boiler); }
 .placement-ghost.chiller { background: var(--fill-chiller); }
 .placement-ghost.coil { background: var(--fill-coil); }
+
+/* Airside view (PLAN 60.2, V2.1-T10). Duct colours for both themes; pipes keep --pipe-default. */
+:root {
+  --duct-edge: color-mix(in srgb, var(--accent) 70%, var(--node-text));
+  --duct-fill: color-mix(in srgb, var(--accent) 22%, var(--canvas-bg));
+  --fill-room: color-mix(in srgb, var(--warning) 14%, var(--node-fill));
+}
+:root[data-theme='dark'] {
+  --duct-edge: color-mix(in srgb, var(--accent) 80%, var(--node-text));
+  --duct-fill: color-mix(in srgb, var(--accent) 30%, var(--canvas-bg));
+  --fill-room: color-mix(in srgb, var(--warning) 22%, var(--node-fill));
+}
+
+.component-node.room { background: var(--fill-room); }
+.placement-ghost.room { background: var(--fill-room); }
+
+/* A Direct load coil has no air ports in the Airside view: dimmed, with a note and no markers. */
+.component-node.coil-direct-airside { opacity: 0.5; }
+.component-node .node-note {
+  font-size: 0.85em;
+  font-style: italic;
+}
+
+/* A duct: a wide casing under a narrower core. A pipe stays a single 2 px line. */
+.duct {
+  fill: none;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+.duct-casing { stroke: var(--duct-edge); stroke-width: 8; }
+.duct-core { stroke: var(--duct-fill); stroke-width: 4; }
+
+/* Duct selection: the pipe halo scheme scaled to the 8 px casing (2 px or more beyond it each side). */
+.pipe-halo-outer.duct-halo-outer { stroke-width: 14; stroke-linecap: butt; }
+.pipe-halo.duct-halo { stroke-width: 12; stroke-linecap: butt; }
+.pipe-halo-active.duct-halo-active { fill: none; stroke: var(--accent); stroke-width: 16; stroke-linecap: butt; }
+
+/* A duct junction: a square in the duct colours. */
+.junction-node.duct-junction { border-radius: 0; }
+.junction-node.duct-junction .junction-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 0;
+  background: var(--duct-fill);
+  border: 2px solid var(--duct-edge);
+  box-sizing: border-box;
+}

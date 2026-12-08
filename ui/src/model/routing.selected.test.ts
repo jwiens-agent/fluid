@@ -17,7 +17,7 @@ function junctions(
   components: SystemDescription['components'] = [],
 ): SystemDescription {
   return {
-    version: 2,
+    version: 3,
     components,
     nodes: Object.entries(nodes).map(([id, position]) => ({ id, position })),
     pipes: pipes.map(([id, a, b, r]) => ({
@@ -26,7 +26,10 @@ function junctions(
       ...(b ? { b: { id: b } } : {}),
       route: r,
     })),
-  } as SystemDescription
+    rooms: [],
+    duct_nodes: [],
+    ducts: [],
+  } as unknown as SystemDescription
 }
 /** J1 (0,0) and J2 (10,10), route (0,0),(5,0),(5,10),(10,10), both ends fixed unless moved. */
 const zig = (): SystemDescription =>
@@ -296,7 +299,7 @@ function generated(rand: () => number): SystemDescription {
     }
     pipes.push(pipe)
   }
-  return { version: 2, components: [], nodes, pipes } as SystemDescription
+  return { version: 3, components: [], nodes, pipes, rooms: [], duct_nodes: [], ducts: [] } as unknown as SystemDescription
 }
 
 function randomCase(rand: () => number, doc: SystemDescription) {

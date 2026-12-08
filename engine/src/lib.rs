@@ -18,6 +18,7 @@ pub mod net;
 pub mod orient;
 pub mod result;
 pub mod solve;
+pub mod system;
 pub mod thermal;
 pub mod units;
 pub mod validate;

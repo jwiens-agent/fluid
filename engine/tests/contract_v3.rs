@@ -746,9 +746,15 @@ fn a_v3_document_that_is_a_valid_v2_document_in_disguise_is_not_one() {
 }
 
 // -------------------------------------------------------- AC4: the interim
+//
+// V2.1-T6 shrinks the interim of V2.1-T4 to the Air side coils (PLAN 58.2 and
+// 59.4): rooms, ducts and duct junctions now get the real air network. The
+// three tests below were the T4 scaffolding of the old interim; their
+// expectations moved to the T6 outcomes with the owner's approval (card
+// t_d0553729). Their names say what they check now.
 
 #[test]
-fn a_v3_drawing_with_a_room_is_invalid_with_the_interim_message_and_no_numbers() {
+fn a_v3_drawing_with_an_unconnected_room_gets_the_air_port_errors_and_no_numbers() {
     let (_, mut v) = fixture("v3/valid/water-only.json");
     v["rooms"] = json!([{"id": "R1", "position": {"x": 1, "y": 1},
         "parameters": {"mode": "cooling", "load_btu_hr": 24000, "setpoint_f": 75}}]);
@@ -756,38 +762,45 @@ fn a_v3_drawing_with_a_room_is_invalid_with_the_interim_message_and_no_numbers()
     assert_eq!(r.version, 3);
     assert_eq!(r.status, Status::Invalid);
     assert!(r.results.is_empty());
-    assert_eq!(r.errors.len(), 1);
-    let e = &r.errors[0];
-    assert_eq!(e.code, IssueCode::InvalidParameter);
-    assert_eq!(e.object_id.as_deref(), Some("R1"));
-    assert_eq!(
-        e.message,
-        "Room R1: the Airside calculation is not available in this build yet. \
-         Remove the Airside objects to calculate the water side."
-    );
+    // The room has no ducts: its two ports are unconnected (T6 air network).
+    assert_eq!(r.errors.len(), 2);
+    for (e, port, what) in [
+        (&r.errors[0], "in", "supply air"),
+        (&r.errors[1], "out", "return air"),
+    ] {
+        assert_eq!(e.code, IssueCode::PortUnconnected);
+        assert_eq!(e.object_id.as_deref(), Some("R1"));
+        assert_eq!(e.field.as_deref(), Some(format!("ports.{port}").as_str()));
+        assert_eq!(
+            e.message,
+            format!(
+                "Room R1: the `{port}` port ({what}) has no duct. Connect a duct to it, \
+                 or delete the room."
+            )
+        );
+    }
     assert!(r.warnings.is_empty());
 }
 
 #[test]
-fn every_airside_object_of_rc_s_gets_one_interim_error() {
+fn rc_s_ends_in_the_interim_error_on_its_two_air_side_coils_only() {
     let (text, _) = fixture("v3/valid/rc-s.json");
     let r = calculate_json(&text);
     assert_eq!((r.status, r.version), (Status::Invalid, 3));
     assert!(r.results.is_empty());
+    // The rooms, duct junctions and ducts solve (airside_network.rs checks
+    // their numbers); only the two coils wait for the water stage (V2.1-T7).
     let ids: BTreeSet<&str> = r
         .errors
         .iter()
         .filter_map(|e| e.object_id.as_deref())
         .collect();
-    let want: BTreeSet<&str> = [
-        "C1", "C2", "R1", "R2", "R3", "DJ1", "DJ2", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8",
-    ]
-    .into_iter()
-    .collect();
+    let want: BTreeSet<&str> = ["C1", "C2"].into_iter().collect();
     assert_eq!(ids, want);
-    assert_eq!(r.errors.len(), want.len(), "one error per object");
+    assert_eq!(r.errors.len(), want.len(), "one error per coil");
     for e in &r.errors {
         assert_eq!(e.code, IssueCode::InvalidParameter);
+        assert_eq!(e.field.as_deref(), Some("parameters.coil_type"));
         assert!(
             e.message
                 .contains("the Airside calculation is not available in this build yet")
@@ -796,18 +809,19 @@ fn every_airside_object_of_rc_s_gets_one_interim_error() {
     // The result matches its fixture and the schema.
     let (_, expected) = fixture("v3/results/interim-airside-not-available.result.json");
     assert!(json_eq(&serde_json::to_value(&r).unwrap(), &expected));
+    assert!(result_schema().is_valid(&expected));
 }
 
 #[test]
-fn an_air_side_coil_alone_is_interim_too() {
+fn an_air_side_coil_with_no_air_objects_has_no_air_flow() {
     let (_, mut v) = fixture("v3/valid/rc-s.json");
     v["rooms"] = json!([]);
     v["duct_nodes"] = json!([]);
     v["ducts"] = json!([]);
     let r = calculate_json(&v.to_string());
     assert_eq!(r.status, Status::Invalid);
-    assert_eq!(error_on(&r, IssueCode::InvalidParameter, "C1").len(), 1);
-    assert_eq!(error_on(&r, IssueCode::InvalidParameter, "C2").len(), 1);
+    assert_eq!(error_on(&r, IssueCode::CoilNoAirFlow, "C1").len(), 1);
+    assert_eq!(error_on(&r, IssueCode::CoilNoAirFlow, "C2").len(), 1);
     assert_eq!(r.errors.len(), 2);
 }
 

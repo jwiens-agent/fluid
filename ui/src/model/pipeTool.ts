@@ -7,11 +7,12 @@
  * its connected ends (G3), and the whole document change is one commit: the
  * drawn pipe, any new junctions and any split pipes come back together.
  */
-import { parseDrawing } from './checkDrawing'
+import { idKind, reopens, takenIds } from './lens'
 import { componentBox, locateOnRoute, normalize, pointInRect, portAnchor } from './geometry'
 import type { RouteLocation } from './geometry'
 import { nextId } from './ids'
 import type { GridPoint, Pipe, PipeEnd, PortName, SystemDescription } from './schema'
+import type { View, ViewDoc } from './views'
 
 /** What a grid point is, for the purposes of the pipe tool (PLAN 16.6). */
 export type Target =
@@ -44,17 +45,13 @@ export const NOTICE_BODY = 'Click a connector, a junction, a pipe or empty grid'
 export const NOTICE_SELF = 'A pipe cannot connect an object to itself'
 export const NOTICE_LAST_POINT = 'The pipe already ends here. Click somewhere else'
 export const NOTICE_DOUBLE_BACK = 'A pipe cannot double back along itself'
+export const NOTICE_DIRECT_LOAD = 'A Direct load coil has no air connectors'
 export const NOTICE_OUT_OF_RANGE = 'This pipe would go outside the drawing area'
 
 /** Schema limit for a grid coordinate (SCHEMA 1.7). */
 const LIMIT = 1_000_000
 const inRange = (g: GridPoint): boolean =>
   Number.isInteger(g.x) && Number.isInteger(g.y) && Math.abs(g.x) <= LIMIT && Math.abs(g.y) <= LIMIT
-
-/** R-VALID: true when the candidate document survives a JSON round trip through the loader. */
-function reopens(doc: SystemDescription): boolean {
-  return parseDrawing(JSON.parse(JSON.stringify(doc))).ok
-}
 
 const same = (p: GridPoint, q: GridPoint): boolean => p.x === q.x && p.y === q.y
 const pt = (p: GridPoint): GridPoint => ({ x: p.x + 0, y: p.y + 0 })
@@ -63,19 +60,28 @@ function endMatchesPort(end: PipeEnd | undefined, id: string, port: PortName): b
   return end !== undefined && end.id === id && end.port === port
 }
 
+/** The view the lens is showing (the Airside lens uses duct ids), for callers that are not given one. */
+const lensView = (): View => (idKind('pipe') === 'duct' ? 'airside' : 'water')
+
+/** A Direct load coil has no air ports, so in the Airside view nothing connects to it (PLAN 60.2, R20.5). */
+const isDirectLoadCoil = (c: ViewDoc['components'][number]): boolean =>
+  c.type === 'coil' && (c.parameters as { coil_type?: string }).coil_type !== 'air_side'
+
 /**
  * Classify grid point `g`, first match wins: a free component port, a
  * junction, a point on an existing pipe (interior, bend or open end), empty
  * grid. An occupied port and a component body are refused.
  */
 export function classify(
-  doc: Pick<SystemDescription, 'components' | 'nodes' | 'pipes'>,
+  doc: Pick<ViewDoc, 'components' | 'nodes' | 'pipes'>,
   g: GridPoint,
+  view: View = lensView(),
 ): Target | Refused {
   const point = pt(g)
   for (const c of doc.components) {
     for (const port of ['in', 'out'] as const) {
       if (!same(portAnchor(c, port), point)) continue
+      if (view === 'airside' && isDirectLoadCoil(c)) return { kind: 'refused', notice: NOTICE_DIRECT_LOAD }
       const taken = doc.pipes.some((p) => endMatchesPort(p.a, c.id, port) || endMatchesPort(p.b, c.id, port))
       if (taken) return { kind: 'refused', notice: `Connector ${c.id} ${port} already has a pipe` }
       return { kind: 'port', point, id: c.id, port }
@@ -145,7 +151,7 @@ function makePipe(
 }
 
 function usedIds(doc: SystemDescription): string[] {
-  return [...doc.components.map((c) => c.id), ...doc.nodes.map((n) => n.id), ...doc.pipes.map((p) => p.id)]
+  return takenIds(doc)
 }
 
 /**
@@ -169,19 +175,19 @@ function attach(doc: SystemDescription, t: Target): PipeEnd | undefined | null {
     const openA = loc.index === 0 && pipe.a === undefined
     const openB = loc.index !== 0 && pipe.b === undefined
     if (!openA && !openB) return null
-    const j: PipeEnd = { id: nextId('junction', usedIds(doc)) }
+    const j: PipeEnd = { id: nextId(idKind('junction'), usedIds(doc)) }
     doc.nodes.push({ id: j.id, position: pt(t.point) })
     doc.pipes[at] = makePipe(pipe.id, openA ? j : pipe.a, openB ? j : pipe.b, pipe.route, pipe)
     return j
   }
 
-  const j: PipeEnd = { id: nextId('junction', usedIds(doc)) }
+  const j: PipeEnd = { id: nextId(idKind('junction'), usedIds(doc)) }
   doc.nodes.push({ id: j.id, position: pt(t.point) })
   const k = loc.index
   const bend = loc.kind === 'bend'
   const route1 = bend ? pipe.route.slice(0, k + 1) : [...pipe.route.slice(0, k + 1), t.point]
   const route2 = bend ? pipe.route.slice(k) : [t.point, ...pipe.route.slice(k + 1)]
-  const pid = nextId('pipe', usedIds(doc))
+  const pid = nextId(idKind('pipe'), usedIds(doc))
   doc.pipes[at] = makePipe(pipe.id, pipe.a, j, route1, pipe)
   doc.pipes.splice(at + 1, 0, makePipe(pid, j, pipe.b, route2, { color: pipe.color }))
   return j
@@ -195,7 +201,7 @@ function finish(doc: SystemDescription, draft: PipeDraft, added: GridPoint[], en
   const b = end ? attach(next, end) : undefined
   if (b === null) return null
   const route = normalize([...draft.points, ...added])
-  next.pipes.push(makePipe(nextId('pipe', usedIds(next)), a, b, route))
+  next.pipes.push(makePipe(nextId(idKind('pipe'), usedIds(next)), a, b, route))
   return next
 }
 

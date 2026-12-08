@@ -10,6 +10,7 @@ const root = `${process.cwd()}/..`
 const load = (p: string) => JSON.parse(readFileSync(`${root}/${p}`, 'utf8'))
 const reqSchema = load('schema/system-description.v2.schema.json')
 const resSchema = load('schema/calculation-result.v2.schema.json')
+const resSchemaV3 = load('schema/calculation-result.v3.schema.json')
 const v1Schema = load('schema/system-description.v1.schema.json')
 const ajv = () => new Ajv2020({ strict: true, allErrors: true })
 const vReq = ajv().compile(reqSchema)
@@ -112,9 +113,10 @@ describe('tester: AC2 G1-G3 on every valid and engine-invalid fixture', () => {
 
 describe('tester: AC3 code lists', () => {
   it('ERROR_CODES / WARNING_CODES equal the schema enums, order independent', () => {
-    expect(ERROR_CODES).toHaveLength(23)
+    expect(ERROR_CODES).toHaveLength(29)
     expect(WARNING_CODES).toHaveLength(3)
     // every TS code appears as a schema enum member and the counts match
+    // (the TS lists follow the v3 result schema)
     const enums: string[][] = []
     const collect = (o: any) => {
       if (o && typeof o === 'object') {
@@ -122,14 +124,14 @@ describe('tester: AC3 code lists', () => {
         Object.values(o).forEach(collect)
       }
     }
-    collect(resSchema)
+    collect(resSchemaV3)
     const errEnum = enums.find((e) => e.includes('pipe_open_end') && e.includes('no_source'))!
     const warnEnum = enums.find((e) => e.includes('mode_conflict'))!
     expect([...ERROR_CODES].sort()).toEqual([...errEnum].sort())
     expect([...WARNING_CODES].sort()).toEqual([...warnEnum].sort())
-    expect(new Set([...ERROR_CODES, ...WARNING_CODES]).size).toBe(26)
+    expect(new Set([...ERROR_CODES, ...WARNING_CODES]).size).toBe(32)
   })
-  it('SCHEMA_VERSION is 2', () => expect(SCHEMA_VERSION).toBe(2))
+  it('SCHEMA_VERSION is 3', () => expect(SCHEMA_VERSION).toBe(3))
 })
 
 describe('tester: AC4 v2 result', () => {

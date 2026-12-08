@@ -49,7 +49,7 @@ export function GhostLayer() {
         <>
           <ConnectorMarkers layout={defaultLayout} />
           <span className="node-label">
-            <span className="node-type">{tool.object}</span>
+            <span className="node-type">{tool.object === 'room' ? 'Room' : tool.object}</span>
           </span>
         </>
       )}

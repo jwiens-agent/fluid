@@ -5,11 +5,13 @@ import { parseDrawing } from './checkDrawing'
 import { CONNECTOR_SIDES, canonicalConnectors, layoutOf, portSpot } from './connectors'
 import { crossings } from './geometry'
 import { copyComponents, pasteComponents } from './clipboard'
+import { migrateV2 } from './migrate'
 import { makeComponent, rename, setColor, updateParameters } from './ops'
 import { classify, click } from './pipeTool'
 import type { PipeDraft } from './pipeTool'
 import { moveObjects } from './routing'
 import type { Component, GridPoint, SystemDescription } from './schema'
+import type { SystemDescription as SystemDescriptionV2 } from './schemaV2'
 
 // Vitest runs with cwd = ui/, the shared contract lives one level up.
 const schemaDir = `${process.cwd()}/../schema`
@@ -75,9 +77,10 @@ describe('parseDrawing and the connectors fixtures', () => {
       const raw = readJson(`${cDir}/valid/${f}`)
       const r = parseDrawing(structuredClone(raw))
       if ('message' in r) throw new Error(r.message)
-      expect(r.doc).toEqual(raw)
-      expect(JSON.stringify(r.doc)).toBe(JSON.stringify(raw))
-      expect(r.migrated).toBe(false)
+      const expected = migrateV2(raw as SystemDescriptionV2)
+      expect(r.doc).toEqual(expected)
+      expect(JSON.stringify(r.doc)).toBe(JSON.stringify(expected))
+      expect(r.migrated).toBe(true)
     })
   }
 
@@ -135,12 +138,15 @@ const coil = (id: string, x: number, y: number, connectors?: Component['connecto
     type: 'coil',
     position: P(x, y),
     ...(connectors ? { connectors } : {}),
-    parameters: { load_btu_hr: 1000, dt_f: 20, mode: 'heating' },
+    parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' },
   })
 
 describe('existing users follow the layout', () => {
   const doc = (): SystemDescription => ({
-    version: 2,
+    version: 3,
+    rooms: [],
+    duct_nodes: [],
+    ducts: [],
     components: [
       makeComponent({ id: 'B1', type: 'boiler', position: P(7, 11), parameters: { supply_temp_f: 180 } }),
       coil('C1', 22, 11, { sides: 'top' }),
@@ -234,12 +240,12 @@ describe('makeComponent keeps connectors', () => {
       color: '#ff0000',
       connectors: layout,
       position: P(10, 10),
-      parameters: { load_btu_hr: 1000, dt_f: 20, mode: 'heating' },
+      parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' },
     })
 
-  it('copies connectors deep, in the key order id, type, name, color, connectors, position, parameters', () => {
+  it('copies connectors deep, in the key order id, type, name, color, connectors, position, airside, parameters', () => {
     const c = make()
-    expect(Object.keys(c)).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'parameters'])
+    expect(Object.keys(c)).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'airside', 'parameters'])
     expect(c.connectors).toEqual(layout)
     expect(c.connectors).not.toBe(layout)
     expect(Object.keys(c.connectors as object)).toEqual(['sides', 'switched'])
@@ -259,7 +265,10 @@ describe('makeComponent keeps connectors', () => {
   })
 
   const docWith = (): SystemDescription => ({
-    version: 2,
+    version: 3,
+    rooms: [],
+    duct_nodes: [],
+    ducts: [],
     components: [make(), coil('C2', 30, 10)],
     nodes: [],
     pipes: [],
@@ -275,7 +284,7 @@ describe('makeComponent keeps connectors', () => {
       expect(next).not.toBe(d)
       const c = next.components[0]
       expect(c.connectors).toEqual(layout)
-      expect(Object.keys(c)).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'parameters'])
+      expect(Object.keys(c)).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'airside', 'parameters'])
     }
     expect('connectors' in rename(d, 'C2', 'x').components[1]).toBe(false)
   })
@@ -290,7 +299,7 @@ describe('makeComponent keeps connectors', () => {
     const added = pasted!.doc.components.find((c) => c.id === pasted!.ids[0]) as Component
     expect(added.connectors).toEqual(layout)
     expect(added.connectors).not.toBe(layout)
-    expect(Object.keys(added)).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'parameters'])
+    expect(Object.keys(added)).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'airside', 'parameters'])
   })
 
   it('canonicalConnectors output is accepted as is', () => {

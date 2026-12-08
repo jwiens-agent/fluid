@@ -9,7 +9,7 @@
  * then ignores the rest of the pointer stream.
  */
 import { boxSelect } from '../../model/selection'
-import { useFluidStore } from '../../store'
+import { selectViewDoc, useFluidStore } from '../../store'
 import { CLICK_SLOP_PX } from '../gestures'
 import type { CanvasPointer, PointerHandlers } from '../gestureTypes'
 
@@ -101,7 +101,7 @@ export const selectGestures: PointerHandlers = {
       s.moveSelection(g.delta)
     } else if (g?.kind === 'box') {
       s.setGesture(null)
-      const ids = boxSelect(useFluidStore.getState().doc, s.selection, g.from, p.exact, g.additive)
+      const ids = boxSelect(selectViewDoc(useFluidStore.getState()), s.selection, g.from, p.exact, g.additive)
       // Additive box selection keeps `segments`; a plain one replaces everything (25.2).
       s.setSelection(ids, g.additive ? s.segments : [])
     } else if (cur.kind === 'pane') {

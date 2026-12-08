@@ -97,10 +97,14 @@ $env:FLUID_API_URL="http://127.0.0.1:9000"; npm.cmd run dev
 In Windows `cmd`, put `set FLUID_ADDR=127.0.0.1:9000` on its own line first.
 
 Your drawing is saved automatically in the browser (`localStorage`, key
-`fluid.drawing.v2`). **New drawing** in the toolbar clears it. **Save to file**
-downloads `fluid-drawing.json` and **Open file…** loads one back. A drawing
-saved by the v1 release (`fluid.drawing.v1`) is converted when the app starts and no v2 drawing is saved yet;
-the old entry is never changed, so `release/v1` still opens it.
+`fluid.drawing.v3`). **New drawing** in the toolbar clears it. **Save to file**
+downloads `fluid-drawing.json` (always file version 3) and **Open file…** loads
+one back. A drawing from an earlier release is converted when the app starts:
+`fluid.drawing.v3` is read first, then `fluid.drawing.v2`, then `fluid.drawing.v1`,
+and only `fluid.drawing.v3` is ever written (on your first edit). The older
+entries are never changed, so an older build still opens its own drawing. Files
+of version 1, 2 and 3 can be opened; files are always saved as version 3, and an
+older build cannot open a version 3 file.
 
 ## Editing values in the Inspector
 
@@ -153,11 +157,20 @@ owner guide; the P2-1 to P2-12 traceability table is section 14.
 
 Third-party licence notices (the Modelica Buildings Library and Modelica Standard Library equations ported into the engine): [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Engine layout (V2.1-T5)
+## Engine layout (V2.1-T5, V2.1-T6)
 
 The engine solves one medium-neutral network, `engine/src/net.rs`, with the
-working fluid (`Medium::Water` today, `Medium::Air` from V2.1-T6) carried on
+working fluid (`Medium::Water` or `Medium::Air`) carried on
 the validated `Graph`. `validate`, `orient`, `flow`, `thermal` and `solve` work
 on that network; water property formulas live only in `medium.rs`, `water.rs`
 and `air.rs`. Behaviour for version 1 and 2 documents is unchanged and guarded
 by the golden files in `engine/tests/golden/`.
+
+Since V2.1-T6 a version 3 drawing with rooms, ducts, duct junctions or Air side
+coils goes through `engine/src/system.rs`: the structure checks of the water
+and the air network, then the air solve (each room is a load that fixes its
+air flow from its setpoint; each Air side coil is a source at its leaving-air
+setpoint). The coupled water solve is V2.1-T7, so a drawing with an Air side
+coil still ends in the interim error on that coil. The air reference cases are
+`schema/examples/v3/valid/rc-r1.json`, `rc-r2.json` and `rc-n.json`, tested in
+`engine/tests/airside_network.rs`.

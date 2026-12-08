@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY_DOC, useFluidStore } from '../store'
+import { migrateV2 } from '../model/migrate'
 import { STORAGE_KEY, V1_STORAGE_KEY, usePersistence } from './persistence'
 
 function Harness() {
@@ -21,14 +22,14 @@ beforeEach(() => {
 describe('v1 key fallback (P2-10)', () => {
   it('the v1 key name is fluid.drawing.v1', () => expect(V1_STORAGE_KEY).toBe('fluid.drawing.v1'))
 
-  it('loads the AC5 v1 drawing converted to the v2 fixture, without prompt or write', () => {
+  it('loads the AC5 v1 drawing converted to the migrated v2 fixture, without prompt or write', () => {
     const v1 = read('valid/ac5-parallel-coils.json')
     window.localStorage.setItem(V1_STORAGE_KEY, v1)
     const confirm = vi.spyOn(window, 'confirm')
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
     const removeItem = vi.spyOn(Storage.prototype, 'removeItem')
     render(<Harness />)
-    expect(st().doc).toEqual(JSON.parse(read('v2/valid/ac5-parallel-coils.json')))
+    expect(st().doc).toEqual(migrateV2(JSON.parse(read('v2/valid/ac5-parallel-coils.json'))))
     expect(st().history).toEqual({ past: [], future: [], coalesceKey: null })
     expect(screen.queryByRole('alert')).toBeNull()
     expect(confirm).not.toHaveBeenCalled()
@@ -39,7 +40,7 @@ describe('v1 key fallback (P2-10)', () => {
     vi.restoreAllMocks()
   })
 
-  it('every valid v1 example converts to its v2 fixture', () => {
+  it('every valid v1 example converts to its migrated v2 fixture', () => {
     for (const f of [
       'ac5-parallel-coils',
       'boiler-chiller-series',
@@ -51,12 +52,12 @@ describe('v1 key fallback (P2-10)', () => {
       window.localStorage.clear()
       window.localStorage.setItem(V1_STORAGE_KEY, read(`valid/${f}.json`))
       const { unmount } = render(<Harness />)
-      expect(st().doc, f).toEqual(JSON.parse(read(`v2/valid/${f}.json`)))
+      expect(st().doc, f).toEqual(migrateV2(JSON.parse(read(`v2/valid/${f}.json`))))
       unmount()
     }
   })
 
-  it('after an edit, autosave writes v2 and still leaves the v1 key byte-identical', () => {
+  it('after an edit, autosave writes v3 and still leaves the v1 key byte-identical', () => {
     vi.useFakeTimers()
     const v1 = read('valid/ac5-parallel-coils.json')
     window.localStorage.setItem(V1_STORAGE_KEY, v1)
@@ -71,15 +72,15 @@ describe('v1 key fallback (P2-10)', () => {
     expect(get(V1_STORAGE_KEY)).toBe(v1)
   })
 
-  it('v2 takes precedence over v1', () => {
-    const v2 = JSON.stringify(JSON.parse(read('v2/valid/single-loop.json')))
+  it('v3 takes precedence over v1', () => {
+    const v2 = JSON.stringify(migrateV2(JSON.parse(read('v2/valid/single-loop.json'))))
     window.localStorage.setItem(STORAGE_KEY, v2)
     window.localStorage.setItem(V1_STORAGE_KEY, read('valid/ac5-parallel-coils.json'))
     render(<Harness />)
     expect(JSON.stringify(st().doc)).toBe(v2)
   })
 
-  it('a corrupted v2 key does not fall back to v1: empty drawing, notice, both keys kept', () => {
+  it('a corrupted v3 key does not fall back to v1: empty drawing, notice, both keys kept', () => {
     const v1 = read('valid/ac5-parallel-coils.json')
     window.localStorage.setItem(STORAGE_KEY, '{broken')
     window.localStorage.setItem(V1_STORAGE_KEY, v1)

@@ -17,13 +17,13 @@ const coil = (id: string, x: number, load: number, mode: 'heating' | 'cooling' =
     color: '#112233',
     connectors: { sides: 'top', switched: true },
     position: { x, y: 0 },
-    parameters: { load_btu_hr: load, dt_f: 20, mode },
+    parameters: { coil_type: 'direct_load', load_btu_hr: load, dt_f: 20, mode },
   })
 const boiler = (id: string, x: number, t: number): Component =>
   makeComponent({ id, type: 'boiler', position: { x, y: 10 }, parameters: { supply_temp_f: t } })
 
 const doc: SystemDescription = {
-  version: 2,
+  version: 3, rooms: [], duct_nodes: [], ducts: [],
   components: [coil('C1', 0, 1000), coil('C2', 10, 2000), coil('C3', 20, 3000, 'cooling'), boiler('B1', 30, 180)],
   nodes: [{ id: 'J1', position: { x: 50, y: 0 } }],
   pipes: [{ id: 'P1', route: [{ x: 60, y: 0 }, { x: 61, y: 0 }] }],
@@ -57,9 +57,9 @@ describe('updateParametersMany', () => {
     const r = updateParametersMany(doc, ['C1', 'C2'], { load_btu_hr: 2000 })
     expect(r.components[0]).not.toBe(doc.components[0])
     expect(r.components[1]).toBe(doc.components[1]) // already 2000
-    expect(Object.keys(r.components[0])).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'parameters'])
+    expect(Object.keys(r.components[0])).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'airside', 'parameters'])
     expect(r.components[0].connectors).toEqual({ sides: 'top', switched: true })
-    expect(Object.keys(r.components[0].parameters)).toEqual(['load_btu_hr', 'dt_f', 'mode'])
+    expect(Object.keys(r.components[0].parameters)).toEqual(['coil_type', 'load_btu_hr', 'dt_f', 'mode'])
   })
 
   it('applies a mode patch to coils', () => {

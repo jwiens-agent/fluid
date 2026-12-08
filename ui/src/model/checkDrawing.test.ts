@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
+import { migrateV2 } from './migrate'
+import type { SystemDescription as SystemDescriptionV2 } from './schemaV2'
 import type { SystemDescription } from './schema'
 
 const examples = `${process.cwd()}/../schema/examples`
@@ -18,10 +20,13 @@ function bad(json: unknown): string {
 /** A small valid v2 drawing: B1 (10,5) → J1 (14,5) → C1 (20,5). */
 function small(): SystemDescription {
   return {
-    version: 2,
+    version: 3,
+    rooms: [],
+    duct_nodes: [],
+    ducts: [],
     components: [
       { id: 'B1', type: 'boiler', position: { x: 10, y: 5 }, parameters: { supply_temp_f: 180 } },
-      { id: 'C1', type: 'coil', position: { x: 20, y: 5 }, parameters: { load_btu_hr: 1000, dt_f: 20, mode: 'heating' } },
+      { id: 'C1', type: 'coil', position: { x: 20, y: 5 }, airside: { position: { x: 20, y: 5 } }, parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' } },
     ],
     nodes: [{ id: 'J1', position: { x: 14, y: 5 } }],
     pipes: [
@@ -39,9 +44,10 @@ describe('parseDrawing: fixtures', () => {
         const r = parseDrawing(json)
         expect(r.ok).toBe(true)
         if (r.ok) {
-          expect(r.migrated).toBe(false)
-          expect(r.doc).toEqual(json)
-          expect(JSON.stringify(r.doc)).toBe(JSON.stringify(json))
+          expect(r.migrated).toBe(true)
+          const expected = migrateV2(json as SystemDescriptionV2)
+          expect(r.doc).toEqual(expected)
+          expect(JSON.stringify(r.doc)).toBe(JSON.stringify(expected))
         }
       })
     }
@@ -59,7 +65,7 @@ describe('parseDrawing: fixtures', () => {
       expect(r.ok).toBe(true)
       if (r.ok) {
         expect(r.migrated).toBe(true)
-        expect(r.doc).toEqual(read(`v2/valid/${name}`))
+        expect(r.doc).toEqual(migrateV2(read(`v2/valid/${name}`) as SystemDescriptionV2))
       }
     })
   }
@@ -87,7 +93,7 @@ describe('parseDrawing: basic input', () => {
     for (const x of [null, 5, 'x', [], undefined]) expect(bad(x)).toMatch(/JSON object/)
   })
   it('refuses unknown versions', () => {
-    expect(bad({ version: 3 })).toMatch(/Unsupported drawing version 3/)
+    expect(bad({ version: 4 })).toMatch(/Unsupported drawing version 4\. Expected 1, 2 or 3\./)
     expect(bad({})).toMatch(/Unsupported drawing version/)
   })
   it('a schema failure names the place', () => {
@@ -226,7 +232,7 @@ describe('parseDrawing: v1 problems', () => {
 
 describe('parseDrawing: never returns a document that fails the v2 schema', () => {
   const open = (route: { x: number; y: number }[]): SystemDescription => ({
-    version: 2, components: [], nodes: [], pipes: [{ id: 'P1', route }],
+    version: 3, components: [], nodes: [], pipes: [{ id: 'P1', route }], rooms: [], duct_nodes: [], ducts: [],
   })
   it('(a) a v1 junction at px (20000020, 0) is refused, naming J1', () => {
     const v1 = clone(read('valid/single-loop.json')) as { nodes: unknown[] }

@@ -5,19 +5,22 @@
  * `next === doc` as "no history entry".
  *
  * Key order is fixed (PLAN 16.15) so save → open gives the same JSON string:
- *   component `id, type, name, color, connectors, position, parameters`
- *             (`connectors` is `sides, switched`; omitted for the default layout)
+ *   component `id, type, name, color, connectors, position, airside, parameters`
+ *             (`connectors` is `sides, switched`; omitted for the default layout;
+ *             `airside` is on coils only: `position, connectors`)
  *   junction  `id, name, position`
  *   pipe      `id, name, color, a, b, route`
  * Optional keys are omitted, never set to undefined or null.
  */
-import { parseDrawing } from './checkDrawing'
 import { canonicalConnectors, DEFAULT_LAYOUT, type Layout } from './connectors'
-import { defaultParameters } from './defaults'
+import { defaultParameters, defaultRoomParameters } from './defaults'
 import { nextId } from './ids'
+import { idKind, reopens, takenIds } from './lens'
 import type {
-  CoilParameters,
+  AirsidePlacement,
+  DirectLoadParameters,
   Color,
+  CoilParameters,
   Component,
   ComponentType,
   Connectors,
@@ -35,7 +38,7 @@ export const MAX_NAME_LENGTH = 64
 const COLOR_RE = /^#[0-9a-f]{6}$/
 
 /** A partial edit of a component's parameters. */
-export type ParameterPatch = Partial<SourceParameters> & Partial<CoilParameters>
+export type ParameterPatch = Partial<SourceParameters> & Partial<DirectLoadParameters>
 
 /** `+ 0` turns -0 into 0. */
 const nz = (v: number): number => v + 0
@@ -56,6 +59,8 @@ export function makeComponent(src: {
   color?: Color
   connectors?: Connectors
   position: GridPoint
+  /** Coils only. Default: the water position, no air connectors (PLAN L21). */
+  airside?: AirsidePlacement
   parameters: SourceParameters | CoilParameters
 }): Component {
   const out: Record<string, unknown> = { id: src.id, type: src.type }
@@ -68,6 +73,17 @@ export function makeComponent(src: {
     out.connectors = k
   }
   out.position = gridPoint(src.position)
+  // A v3 coil (it has `coil_type`, or an `airside` was given) always carries
+  // `airside`. A coil without `coil_type` is a v2-shaped coil and stays v2.
+  if (src.type === 'coil' && (src.airside !== undefined || 'coil_type' in src.parameters)) {
+    const a: Record<string, unknown> = { position: gridPoint(src.airside?.position ?? src.position) }
+    if (src.airside?.connectors !== undefined) {
+      const k: Record<string, unknown> = { sides: src.airside.connectors.sides }
+      if (src.airside.connectors.switched !== undefined) k.switched = src.airside.connectors.switched
+      a.connectors = k
+    }
+    out.airside = a
+  }
   out.parameters = { ...src.parameters }
   return out as unknown as Component
 }
@@ -97,8 +113,9 @@ export function makePipe(src: {
   return out as unknown as Pipe
 }
 
+/** Every id in use, for `nextId`: the whole document's while the store's lens is on (L22). */
 function usedIds(doc: SystemDescription): string[] {
-  return [...doc.components.map((c) => c.id), ...doc.nodes.map((n) => n.id), ...doc.pipes.map((p) => p.id)]
+  return takenIds(doc)
 }
 
 /** Every id in use, for `nextId`. */
@@ -106,19 +123,13 @@ export function allIds(doc: SystemDescription): string[] {
   return usedIds(doc)
 }
 
-/**
- * R-VALID gate: true when the document still passes `parseDrawing` after a
- * JSON round trip (what autosave and reopen do). Private to this module.
- */
-function reopens(next: SystemDescription): boolean {
-  return parseDrawing(JSON.parse(JSON.stringify(next))).ok
-}
-
 function withDoc(
   doc: SystemDescription,
   parts: Partial<Pick<SystemDescription, 'components' | 'nodes' | 'pipes'>>,
 ): SystemDescription {
+  // `...doc` keeps the Airside arrays (rooms, duct_nodes, ducts) untouched.
   return {
+    ...doc,
     version: doc.version,
     components: parts.components ?? doc.components,
     nodes: parts.nodes ?? doc.nodes,
@@ -135,24 +146,26 @@ function withDoc(
  */
 export function addObject(
   doc: SystemDescription,
-  object: ComponentType | 'junction',
+  object: ComponentType | 'junction' | 'room',
   at: GridPoint,
   layout: Layout = DEFAULT_LAYOUT,
 ): { doc: SystemDescription; id: string } | null {
   let id: string
   let next: SystemDescription
   if (object === 'junction') {
-    id = nextId('junction', usedIds(doc))
+    id = nextId(idKind('junction'), usedIds(doc))
     next = withDoc(doc, { nodes: [...doc.nodes, makeJunction({ id, position: at })] })
   } else {
     id = nextId(object, usedIds(doc))
     const connectors = canonicalConnectors(layout)
+    // A room is a view component of the Airside view (`type: 'room'`, PLAN 60.1).
     const comp = makeComponent({
       id,
-      type: object,
+      type: object as ComponentType,
       ...(connectors ? { connectors } : {}),
       position: at,
-      parameters: defaultParameters(object),
+      parameters:
+        object === 'room' ? (defaultRoomParameters() as unknown as SourceParameters) : defaultParameters(object),
     })
     next = withDoc(doc, { components: [...doc.components, comp] })
   }

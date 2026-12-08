@@ -2,8 +2,8 @@
  * Internal clipboard (SPEC R2, PLAN E14, 16.10). Holds deep copies of the
  * selected components only. Pure.
  */
-import { parseDrawing } from './checkDrawing'
-import { allIds, deleteObjects, makeComponent } from './ops'
+import { reopens, takenIds } from './lens'
+import { deleteObjects, makeComponent } from './ops'
 import { nextId } from './ids'
 import type { Component, GridPoint, SystemDescription } from './schema'
 
@@ -55,20 +55,21 @@ export function pasteComponents(
   const cy = Math.round((Math.min(...ys) + Math.max(...ys)) / 2)
   const dx = at.x - cx
   const dy = at.y - cy
-  const used = allIds(doc)
+  const used = takenIds(doc)
   const added: Component[] = []
   for (const c of clipboard) {
     const id = nextId(c.type, used)
     used.push(id)
-    added.push(makeComponent({ ...c, id, position: { x: c.position.x + dx, y: c.position.y + dy } }))
+    added.push(makeComponent({ ...c, airside: undefined, id, position: { x: c.position.x + dx, y: c.position.y + dy } }))
   }
   const next: SystemDescription = {
+    ...doc,
     version: doc.version,
     components: [...doc.components, ...added],
     nodes: doc.nodes,
     pipes: doc.pipes,
   }
   // R-VALID gate: refuse the whole paste if the result would not reopen.
-  if (!parseDrawing(JSON.parse(JSON.stringify(next))).ok) return null
+  if (!reopens(next)) return null
   return { doc: next, ids: added.map((c) => c.id) }
 }

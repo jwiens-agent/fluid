@@ -13,6 +13,7 @@ import { DrawingMenu } from './storage/DrawingMenu';
 import { usePersistence } from './storage/persistence';
 import { Inspector } from './inspector/Inspector';
 import { JsonView } from './json/JsonView';
+import { ViewSwitch } from './canvas/ViewSwitch';
 import { CalculateButton } from './results/CalculateButton';
 import { IssuesPanel } from './results/IssuesPanel';
 import { ThemeSwitch } from './theme/ThemeSwitch';
@@ -39,6 +40,7 @@ function App() {
     <div className="app">
       <header className="toolbar">
         <h1>fluid</h1>
+        <ViewSwitch />
         <CalculateButton />
         <ResultsToggle />
         <DrawingMenu />
