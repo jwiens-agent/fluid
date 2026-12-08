@@ -1,0 +1,55 @@
+== properties
+air: cp_btu_lb_f=0.240278972, R=287.0525369, rho55=0.0770686979, rho60=0.07632718215, rho75=0.07418584688, rho_68=0.07516998645, h55=5.526416356, h75=10.3319958
+water 44: h=12.19479921, cp=1.00323307, rho=62.43027589
+water 55.0: h=23.21672873, cp=1.00094222, rho=62.39806835
+water 140: h=108.0942193, cp=0.998906383, rho=61.38645631
+water 170: h=138.0939879, cp=1.001308405, rho=60.80241422
+water 180: h=148.1124785, cp=1.00241519, rho=60.58720984
+== eps/NTU function vectors
+reg0 NTU=0.5 Z=0.25: eps=0.3717908572, ntu_back=0.5
+reg0 NTU=1.5 Z=0.6: eps=0.5683012792, ntu_back=1.5
+reg0 NTU=3.0 Z=0.95: eps=0.5113436415, ntu_back=3
+reg0 NTU=2.0 Z=1.0: eps=0.4908421806, ntu_back=2
+reg1 NTU=0.5 Z=0.25: eps=0.3775889264, ntu_back=0.5
+reg1 NTU=1.5 Z=0.6: eps=0.6726995773, ntu_back=1.5
+reg1 NTU=3.0 Z=0.95: eps=0.7639663949, ntu_back=3
+reg1 NTU=2.0 Z=1.0: eps=0.6711109131, ntu_back=2
+reg2 NTU=0.5 Z=0.25: eps=0.3720570881, ntu_back=0.5
+reg2 NTU=1.5 Z=0.6: eps=0.6401932091, ntu_back=1.5
+reg2 NTU=3.0 Z=0.95: eps=0.6980381315, ntu_back=3
+reg2 NTU=2.0 Z=1.0: eps=0.6154071254, ntu_back=2
+reg3 NTU=0.5 Z=0.25: eps=0.3750054752, ntu_back=0.5
+reg3 NTU=1.5 Z=0.6: eps=0.6280703543, ntu_back=1.5
+reg3 NTU=3.0 Z=0.95: eps=0.6290703363, ntu_back=3
+reg3 NTU=2.0 Z=1.0: eps=0.5788072522, ntu_back=2
+reg4 NTU=0.5 Z=0.25: eps=0.3747363161, ntu_back=0.5
+reg4 NTU=1.5 Z=0.6: eps=0.6209486781, ntu_back=1.5
+reg4 NTU=3.0 Z=0.95: eps=0.6258184466, ntu_back=3
+reg4 NTU=2.0 Z=1.0: eps=0.5788072522, ntu_back=2
+reg5 NTU=0.5 Z=0.25: eps=0.3934693403, ntu_back=0.5
+== coils
+C nominal: m_w=4859.599123, m_a=9159.261859, C1_WK=2569.765768, C2_WK=1160.971867, Z=0.4517812019, eps=0.3786539689, NTU=0.5257920461, UA_btuhrF=1157.15158, hAw=2892.87895, hAa=1928.585967
+C @nominal: m_w_lb_hr=4859.599123, m_a_lb_hr=9159.261859, Q=100000, eps=0.3786539689, UA_btuhrF=1157.15158, T_air_out=105.4384763, T_w_out=159.4490302
+C @part 50%w 70%a, 170/65: m_w_lb_hr=2429.799561, m_a_lb_hr=6411.483301, Q=56864.82571, eps=0.3515443583, UA_btuhrF=761.720486, T_air_out=101.9121576, T_w_out=146.6025799
+C @low 5%w 70%a, 170/65: m_w_lb_hr=242.9799561, m_a_lb_hr=6411.483301, Q=14431.29941, eps=0.564908133, UA_btuhrF=213.445387, T_air_out=74.3676608, T_w_out=110.5565998
+X nominal: m_w=6008.914055, m_a=11024.77813, C1_WK=3180.118381, C2_WK=1397.43327, Z=0.439428066, eps=0.62916293, NTU=1.279479693, UA_btuhrF=3389.370309
+X @nominal: m_w_lb_hr=6008.914055, m_a_lb_hr=11024.77813, Q=60000, eps=0.62916293, UA_btuhrF=3389.370309, T_air_out=57.35013452, T_w_out=53.96429948
+X @part 60%w 60%a, 44/78: m_w_lb_hr=3605.348433, m_a_lb_hr=6614.866877, Q=35468.18998, eps=0.6563314802, UA_btuhrF=2229.302439, T_air_out=55.68472967, T_w_out=53.81695947
+M nominal: reg=4, Z=0.4517812019, eps=0.3786539689, NTU=0.5366310944, UA_btuhrF=1181.005919
+M @nominal: m_w_lb_hr=4859.599123, m_a_lb_hr=9159.261859, Q=100000, eps=0.3786539689, UA_btuhrF=1181.005919, T_air_out=105.4384763, T_w_out=159.4490302
+M @part 50%w 70%a, 170/65: m_w_lb_hr=2429.799561, m_a_lb_hr=6411.483301, Q=56691.21544, eps=0.3504710812, UA_btuhrF=777.4231296, T_air_out=101.7994635, T_w_out=146.6740791
+P nominal: eps=0.3786539689, NTU=0.5495950037, UA_btuhrF=1209.536606
+U nominal: reg=3, eps=0.3786539689, NTU=0.5357815974, UA_btuhrF=1179.136365
+== inverse (water flow for a setpoint)
+C inverse 1600cfm@65F -> 95F, EWT 170: m_a=7257.580742, Q_req=52315.3212, m_w=1772.927027, gpm_in=3.635386119, ratio=0.3648298927, eps=0.2857142857, UA=694.8674658, T_w_out=140.4924183
+C max-flow capacity 1600cfm@65F EWT 170: Q_at_2x=89210.87403, Tsa_max=116.1575989
+== rooms
+R single 24000@75, supply 55: m=4994.194831, cfm55=1080.03097
+two rooms R1 24000@75 R2 12000@72 supply 55: m1=4994.194831, m2=2937.761665, mtot=7931.956496, Tmix=73.88888889, coil_load=36000, cfm1=1080.03097, cfm2=635.312335, cfm_tot_in=1778.29807
+== coupled V2.1-6: chiller 44 F, two cooling Air side coils in parallel
+C1: room_flows=4994.194831, room_flow2=2937.761665, m_air=7931.956496, cfm_in=1778.29807, T_air_in=73.88888889, Q=36000, m_w=3334.001759, gpm=6.658111723, ratio=0.5548426436, eps=0.6319702602, UA=2450.603788, T_w_out=54.77612021, Q_check=36000
+   room 24000@75: m=4994.194831, cfm_supply=1080.03097
+   room 12000@72: m=2937.761665, cfm_supply=635.312335
+C2: room_flows=4624.254473, room_flow2=4624.254473, m_air=4624.254473, cfm_in=1036.946593, T_air_in=74, Q=20000, m_w=1895.448777, gpm=3.785273864, ratio=0.4731592329, eps=0.6, UA=1420.506927, T_w_out=54.53012201, Q_check=20000
+   room 20000@74: m=4624.254473, cfm_supply=1001.971724
+chiller: m=5229.450536, gpm=10.44338559, T_return=54.6869554, load=56000, sum_coil_loads=56000

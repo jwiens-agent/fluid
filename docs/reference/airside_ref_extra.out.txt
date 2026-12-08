@@ -1,0 +1,16 @@
+== UI defaults for a new Air side coil
+heating default: m_w=1943.839649, m_a=4579.630929, Z=0.5647265024, eps=0.3029231751, NTU=0.3980063117, UA=437.9617721
+cooling default: m_w=2403.565622, m_a=3541.052028, Z=0.3528501041, eps=0.8296296247, NTU=2.199538043, UA=1871.455699
+== eps_max per configuration at coil C nominal Z (nominal-data check)
+eps_max: parallel=0.688809029, counter=1, cross_unmixed=1, cmin_mixed=0.890678352, cmin_unmixed=0.8046075853, eps_nom=0.3786539689
+parallel infeasible nominal: qmax_btuhr=264093.3628, eps_req=0.7573079378, eps_max_parallel=0.688809029, q_limit_parallel=181909.8928
+== capacity-exceeded fixture: coil C, EWT 170, room heating 96000 BTU/hr at 65 F, coil setpoint 120 F
+capacity: m_a=7264.283391, Q_req=96000, Q_at_2x=89268.7724, gpm_max=19.9292119, Tsa_max=116.1435675, found=0
+reachable at 110 F setpoint: m_a=8878.568588, m_w=7218.052805, ratio=1.485318567, gpm=14.80061423, eps=0.4285714286, UA=1284.445959, T_w_out=156.7089011
+== heating room: 30000 BTU/hr at 70 F, supply 95 F
+heating room: m=4994.194831, cfm_supply=1163.970657, cfm_return=1111.508352
+== monotonicity of Q(m_w) on [0, 2 m_nom] (C at 1600 cfm 170/65; X at 60% air 44/78)
+monotone C: min_step=0, q0=0
+monotone X: min_step=0, q0=0
+== SI factors
+SI: L_s_per_cfm=0.4719474432, cfm_per_L_s=2.118880003, W_K_per_btuhrF=0.5275279263, cp_air_btu_lb_f=0.240278972, air_T_min_F=-99.67, air_T_max_F=302
