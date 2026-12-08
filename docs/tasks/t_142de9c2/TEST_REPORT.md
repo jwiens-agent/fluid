@@ -28,4 +28,29 @@ Script: `screenshots/ac6-walk.mjs`. The document is seeded through the store: bo
 - The handoff matched reality; nothing unclear. Uncovered criteria: none. AC4 has no browser check (not required).
 
 ## CI
-See the final section appended after the run on the pushed head.
+See "Round 1 (tester, card t_47bb49e7)" below for the exact-head CI result. (The round-0 run above was on b5810dd; its count 2110/105 files is superseded by 2124/106 files at the round-1 head 24dfb88.)
+
+## Round 1 (tester, card t_47bb49e7): architect's required changes
+Developer head tested: **24dfb88** (PR #81; the card text says 425726f, which is the previous head: the developer pushed one commit on top). Tester adds evidence only (probe script, screenshots, this report). No application or test code changed.
+
+### Commands (in `ui/`) and results
+- `npm ci`, `npm run lint`, `npm run typecheck`, `npm run build`: clean (build prints only the usual chunk-size warning).
+- `npm test`: **2124 passed (2124), 106 files**. This matches the handoff.
+- Developer's tests for this round: `src/canvas/ductRendering.test.tsx` (14 tests), included in the full run above.
+- Probe script: `screenshots/round1-probes.mjs` (Playwright, headless Chromium, Vite dev server on this head at :5191, `airside-demo.json` loaded through `parseDrawing` and `resetDocument`; box-select is a real mouse drag with the Select tool; zoom set through the viewport store with the view re-mounted). Page errors: none.
+
+### Browser probes (both themes, zoom 0.5, 1, 2; 30 crops `screenshots/r1-*.png`)
+| # | Probe | Result |
+|---|-------|--------|
+| a | X1/X2 crossing, no junction, unselected: `r1-a-crossing-{light,dark}-z{0.5,1,2}.png` | pass. A clear gap in X2 either side of X1 at all six combinations (checked by eye at light 0.5, light 2, dark 1; the others captured with the same script). X1 stays unbroken; the two ducts do not look joined. |
+| b | Real mouse box-select of X2 only: `r1-b-boxselect-*.png` | pass. Selection is `["X2"]` in all 6 runs. Computed styles: `duct-halo-outer` 14px, `duct-halo` 12px, both `stroke-linecap: butt`. Visually the halo shows on both sides outside the 8 px casing and keeps the crossing gap (light 2, dark 1, dark 2 checked by eye). Halo is not hidden by the casing. |
+| c | Straight approach to C1 `out`, R1 `in`, R2 `in`: `r1-c-ports-coilout-*`, `r1-c-ports-roomin-R1-*`, `r1-c-ports-roomin-R2-*` | pass. The triangle marker is fully visible and the duct stops a short, visible distance before it (light 2 coil out, dark 2 R1 in checked by eye). At 0.5 the crops are only about 80x60 px; the marker is present but small. |
+| AC6 refresh | `ac6-walk.mjs` re-run on this head: refreshed `airside-*.png`, `zoom-*-duct-*.png`, `direct-load-refused.png`, `air-side-control-draft.png` | pass. Direct-load click: draft stays null, doc unchanged, notice "A Direct load coil has no air connectors". Air side coil port starts a draft. Page errors: none. |
+
+### AC1–AC6 on this head
+All still hold. AC1–AC3, AC5: full suite 2124 pass, the T10 tests unchanged. AC4: preference tests pass (unit only). AC6: refreshed browser evidence above. Round-1 items: (1) crossing gap, (2) selection halos incl. box select, (3) port triangles visible: each covered by a ductRendering test and a browser probe. Uncovered criteria: none.
+
+### Notes
+- The card text names 425726f as the current head; the actual head is 24dfb88. `git diff 425726f..24dfb88 --stat` touches only PipeLayer.tsx, canvas.css, ductRendering.test.tsx and docs/tasks/t_142de9c2/**, as the handoff states.
+- The handoff's TEST_HANDOFF "Full suite" paragraph still says 2110 / 105 files; the round-1 line in Setup (2124 / 106) is the correct one. Cosmetic.
+- The red circles in crops are the open-end markers of X1/X2 (not attached to anything); that is expected.
