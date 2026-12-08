@@ -19,18 +19,18 @@ RC-V2 two Calculated rooms (ring): R1 Calculated 24000 @ 72; R2 Calculated 4000 
   m_s set by R1, lb/hr                           5875.523331
   R2 needs at its 72 F supply, lb/hr             5549.105368
   |V_2 - V_s| CFM                                72.92191742
-  message R2 (flow_conflict, field parameters.airflow_mode, related [R1]):
-    Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 5875.5 lb/hr, which is 1312.6 CFM at this room's 72.0 F supply air, but this room needs 5549.1 lb/hr to hold its 75.0 F setpoint. Flows in series must match: set one of the two rooms to User airflow, for example this room at 1312.6 CFM, or give the difference another path, such as a bypass duct.
   message R1 (flow_conflict, field parameters.airflow_mode, related [R2]):
-    Room R1: it sets the air of its duct stream to 5875.5 lb/hr, but Room R2 in series with it needs a different flow (transfer air). Flows in series must match: set the other rooms to User airflow with the flow this room sets, or give the difference another path, such as a bypass duct.
+    Room R1: it sets the air of its duct stream to 5875.5 lb/hr, but Room R2 in series with it needs a different flow (transfer air). Flows in series must match: set that room to Transfer, or to User airflow with the flow this room sets, or give the difference another path, such as a bypass duct.
+  message R2 (flow_conflict, field parameters.airflow_mode, related [R1]):
+    Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 5875.5 lb/hr, which is 1312.6 CFM at this room's 72.0 F supply air, but this room needs 5549.1 lb/hr to hold its 75.0 F setpoint. Flows in series must match: set this room to Transfer, or to User airflow at 1312.6 CFM, or give the difference another path, such as a bypass duct.
 
 RC-V3 User airflow mismatch (ring): R1 Calculated 24000 @ 72; R2 User 1250 CFM, 4000 @ 75
   m_s set by R1, lb/hr                           5875.523331
   V_s at R2's 72 F supply, CFM                   1312.594514
   R2 airflow 1250 CFM as mass at 72 F, lb/hr     5595.333583
-  message R2 (flow_conflict, field parameters.airflow_cfm, related [R1]):
-    Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 5875.5 lb/hr, which is 1312.6 CFM at this room's 72.0 F supply air, but this room's airflow of 1250.0 CFM is 5595.3 lb/hr. Flows in series must match: set this room's airflow to 1312.6 CFM, or give the difference another path, such as a bypass duct.
   message R1: as RC-V2 (R1 is Calculated).
+  message R2 (flow_conflict, field parameters.airflow_cfm, related [R1]):
+    Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 5875.5 lb/hr, which is 1312.6 CFM at this room's 72.0 F supply air, but this room's airflow of 1250.0 CFM is 5595.3 lb/hr. Flows in series must match: set this room's airflow to 1312.6 CFM, set it to Transfer, or give the difference another path, such as a bypass duct.
   boundary controls on R2's airflow (V_s +/- d):
   airflow 1312.08 CFM                            0.514514 -> flow_conflict
   airflow 1312.10 CFM                            0.494514 -> match
@@ -66,10 +66,15 @@ RC-V6 User governor, Calculated follower (ring): R1 User 1300 CFM, 24000 @ 72;
   R1 return = R2 supply, F                       71.61586107
   R2 needs, lb/hr                                4919.217693
   V_s at R2's supply, CFM                        1341.969844
-  message R2 (flow_conflict, field parameters.airflow_mode, related [R1]):
-    Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 6011.4 lb/hr, which is 1342.0 CFM at this room's 71.6 F supply air, but this room needs 4919.2 lb/hr to hold its 75.0 F setpoint. Flows in series must match: set this room to User airflow at 1342.0 CFM, change the airflow of Room R1, or give the difference another path, such as a bypass duct.
   message R1 (flow_conflict, field parameters.airflow_cfm, related [R2]):
-    Room R1: it sets the air of its duct stream to 6011.4 lb/hr, but Room R2 in series with it needs a different flow (transfer air). Flows in series must match: change this room's airflow or theirs, or give the difference another path, such as a bypass duct.
+    Room R1: it sets the air of its duct stream to 6011.4 lb/hr, but Room R2 in series with it needs a different flow (transfer air). Flows in series must match: change this room's airflow, set that room to Transfer, or give the difference another path, such as a bypass duct.
+  message R2 (flow_conflict, field parameters.airflow_mode, related [R1]):
+    Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 6011.4 lb/hr, which is 1342.0 CFM at this room's 71.6 F supply air, but this room needs 4919.2 lb/hr to hold its 75.0 F setpoint. Flows in series must match: set this room to Transfer, or to User airflow at 1342.0 CFM, change the airflow of Room R1, or give the difference another path, such as a bypass duct.
+
+RC-V7 Calculated follower on the wrong side (ring): R1 Calculated 24000 @ 75;
+      R2 Calculated 12000 @ 72 (T6's series test drawing)
+  R2's supply is R1's return, 75.0 F, warmer than its 72 F setpoint:
+    Room R2: it is set to cooling at 72.0 F, but the supply air reaching it is 75.0 F, which is warmer than the room. Its supply air is the return air of Room R1 (rooms in series), so set this room to Transfer or User airflow, or change the setpoints.
 
 RC-V8 two Calculated rooms that match at their real inlets (ring): R1 Calculated
       17000 @ 72; R2 Calculated 3000 @ 75 (m cp = 1000 BTU/hr F for both)
@@ -80,7 +85,73 @@ RC-V8 two Calculated rooms that match at their real inlets (ring): R1 Calculated
   R2 return, F                                   75
   C1 load, BTU/hr                                20000
 
-RC-V7 Calculated follower on the wrong side (ring): R1 Calculated 24000 @ 75;
-      R2 Calculated 12000 @ 72 (T6's series test drawing)
-  R2's supply is R1's return, 75.0 F, warmer than its 72 F setpoint:
-    Room R2: it is set to cooling at 72.0 F, but the supply air reaching it is 75.0 F, which is warmer than the room. Its supply air is the return air of Room R1 (rooms in series), so set this room to User airflow, or change the setpoints.
+RC-V9 Transfer follower (ring): R1 Calculated cooling 24000 @ 72;
+      R2 Transfer cooling 4000 @ 75 (no airflow input)
+  stream mass flow m (R1 = R2 = C1), lb/hr       5875.523331
+  R1 cfm at 55 F                                 1270.62467
+  R2 result cfm (stream flow at its 72 F supply) 1312.594514
+  R2 return (resulting room) temperature, F      74.83333333
+  R2 miss |T_ret - 75| F (<= 0.5: no warning)    0.1666666667
+  C1 load, BTU/hr                                28000
+  R2 load 6100: return F, miss F, warning        76.32083333  miss 1.320833  WARNING
+  R2 load 4927: return F, miss F, warning        75.48995833  miss 0.489958  none
+  R2 load 4955: return F, miss F, warning        75.50979167  miss 0.509792  WARNING
+  message R2 at 6100 (room_setpoint_missed, warning, field parameters.airflow_mode):
+    Room R2: in Transfer mode it takes 1312.6 CFM from its duct stream and reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream or lower the supply air temperature.
+
+RC-V10 Transfer room before the Calculated governor (lead-in, 67.2.2) (ring):
+      R1 Transfer cooling 24000 @ 72; R2 Calculated cooling 4000 @ 75
+  net heat added by R1 and R2, BTU/hr            28000
+  stream mass flow m = q_net / (cp (75 - 55))    5826.560636
+  R1 result cfm (at 55 F)                        1260.036131
+  R1 return = R2 supply, F                       72.14285714
+  R1 miss |T_ret - 72| F (<= 0.5: no warning)    0.1428571429
+  R2 result cfm (at its supply)                  1302.005975
+  R2 return, F (its setpoint)                    75
+  R2 own rule at its real supply, lb/hr (= m)    5826.560636
+  C1 load, BTU/hr                                28000
+  D3 cfm at 75 F                                 1309.000949
+  plain substitution factor |L_t / Q_g| (> 1)    6
+
+RC-V11 lead-in that cannot reach the setpoint (ring): R1 Transfer heating 10000 @ 70;
+      R2 Calculated cooling 4000 @ 75
+  net heat added by R1 and R2, BTU/hr            -6000
+  q_net / (cp (75 - 55)) (<= 0: no airflow)      -1248.548708
+  message R2 (setpoint_wrong_side, field parameters.setpoint_f, related [R1]):
+    Room R2: it is set to cooling at 75.0 F, but no airflow can bring it there. The air is 55.0 F before Room R1 (Transfer, upstream of it), and together with this room they cool the air by a net 6000 BTU/hr. Set this room to User airflow, or change the loads or setpoints.
+
+RC-V12 every room of the stream in Transfer mode (ring): R1 Transfer cooling 24000 @ 72;
+      R2 Transfer cooling 4000 @ 75
+  message R1 (flow_undetermined, field parameters.airflow_mode, related [D1, D2, D3]):
+    Room R1: it is in Transfer mode, so it takes the air of its duct stream, but no room in Calculated or User airflow mode sets the flow of that stream. Set this room, or another room in series with it, to Calculated or User airflow.
+  message R2 (flow_undetermined, field parameters.airflow_mode, related [D1, D2, D3]):
+    Room R2: it is in Transfer mode, so it takes the air of its duct stream, but no room in Calculated or User airflow mode sets the flow of that stream. Set this room, or another room in series with it, to Calculated or User airflow.
+
+RC-V13 Transfer room on the common return (RC-N layout with D6 DJ2 -> R3.in and
+      D7 R3.out -> C1.in): R1 Calculated 24000 @ 75; R2 Calculated 12000 @ 72;
+      R3 Transfer cooling 6000 @ 77 (its flow is set by the junction balance)
+  R1 mass flow, lb/hr                            4994.194831
+  R2 mass flow, lb/hr                            2937.761665
+  R3 mass flow = R1 + R2, lb/hr                  7931.956496
+  R3 supply (mixed at DJ2), F                    73.88888889
+  R3 result cfm (at its supply)                  1778.29807
+  R3 return = C1 entering air, F                 77.03703704
+  R3 miss |T_ret - 77| F (<= 0.5: no warning)    0.03703703704
+  C1 load, BTU/hr                                42000
+  C1 cfm (at its entering air)                   1788.790531
+
+RC-V14 Transfer room alone in a parallel branch (RC-N with R2 Transfer cooling 12000 @ 72)
+  exactly one issue; the coil stream D1/D6, undetermined with it, is not reported:
+  message R2 (flow_undetermined, field parameters.airflow_mode, related [D3, D5]):
+    Room R2: it is in Transfer mode, so it takes the air of its duct stream, but no room in Calculated or User airflow mode sets the flow of that stream. Set this room, or another room in series with it, to Calculated or User airflow.
+
+RC-V15 Transfer room before a User airflow governor (ring): R1 Transfer cooling
+      24000 @ 72; R2 User airflow cooling 4000 @ 75, airflow_cfm 1300 (at R2's supply)
+  stream mass flow m, lb/hr                      5817.284765
+  R1 return = R2 supply, F                       72.17019205
+  R2 result cfm (= 1300 at its supply)           1300
+  R2 return, F                                   75.03189072
+  R2 miss |T_ret - 75| F                         0.031891  none
+  R1 miss |T_ret - 72| F                         0.170192  none
+  C1 load, BTU/hr                                28000
+  substitution factor (T_in - 55) / T_in absolute 0.03228449505
