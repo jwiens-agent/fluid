@@ -43,6 +43,23 @@ export function hitFromTarget(target: EventTarget | null): Hit {
   return { kind: 'pane' }
 }
 
+/**
+ * Component-box priority: a press that lands on a pipe segment hit path but
+ * inside a component's box (a pipe passing through it) belongs to the
+ * component. Component boxes only (`.component-node`); junctions, open-end
+ * grips and pipes outside boxes are untouched. The topmost box wins.
+ */
+function componentBoxAt(clientX: number, clientY: number): string | null {
+  const boxes = document.querySelectorAll<HTMLElement>('.component-node[data-node-id]')
+  for (let i = boxes.length - 1; i >= 0; i--) {
+    const r = boxes[i].getBoundingClientRect()
+    if (r.width > 0 && r.height > 0 && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+      return boxes[i].dataset.nodeId as string
+    }
+  }
+  return null
+}
+
 /** True for `input`, `textarea`, `select` and `[contenteditable]` (and anything inside one), and for anything inside a modal dialog (`[aria-modal="true"]`, the Preferences dialog), so canvas shortcuts never act while a modal is open. */
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
@@ -125,7 +142,11 @@ export function createDispatcher(toExactGrid: (clientX: number, clientY: number)
       useFluidStore.getState().setPointer(p.grid)
       // Middle button pans (React Flow); other buttons do nothing.
       if (p.button !== 0) return
-      const hit = hitFromTarget(ev.target)
+      let hit = hitFromTarget(ev.target)
+      if (hit.kind === 'segment' && useFluidStore.getState().tool.kind === 'select') {
+        const id = componentBoxAt(ev.clientX, ev.clientY)
+        if (id !== null) hit = { kind: 'node', id }
+      }
       const handlers = handlersFor(hit)
       if (handlers.pointerDown(hit, p)) {
         active = handlers
