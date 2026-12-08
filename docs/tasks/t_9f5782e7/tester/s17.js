@@ -1,0 +1,16 @@
+const h=require('./h');
+const sf=async(p,label,val)=>{const f=p.getByLabel(label);await f.click();await f.press('Control+a');await f.type(String(val));await f.press('Enter');await p.waitForTimeout(300)};
+const issues=async p=>{await p.getByRole('tab',{name:'Issues'}).click();await p.waitForTimeout(300);const t=await h.insp(p);await p.getByRole('tab',{name:'Inspector'}).click();return t.replace('React Flow\nInspector\nJSON\nIssues\n','')};
+const st=async p=>{const t=await h.txt(p);return t.split('\n').find(l=>/Calculated|invalid|Not calc|error/i.test(l)&&l.length<120)};
+const cards=async p=>{const n=await p.locator('.react-flow__node').allInnerTexts();return n.map(x=>x.replace(/\n/g,' | '))};
+(async()=>{const {b,p}=await h.start();
+await h.open(p,'schema/examples/v3/valid/water-only.json');
+console.log('S17 water cards',await cards(p));
+await h.view(p,'Airside');console.log('S17 airside cards',await cards(p));console.log('C1 class',await h.loc(p,'C1').getAttribute('class'));await h.shot(p,'step17');
+await h.view(p,'Water');
+await h.node(p,'C1');await p.getByLabel('Coil type').selectOption({label:'Air side'});await p.waitForTimeout(400);
+console.log('S18 insp',(await h.insp(p)).replace(/\n/g,' | '));
+const vals=await p.locator('input').evaluateAll(e=>e.map(x=>x.id+'='+x.value+(x.type=='radio'?'['+x.checked+']':'')));console.log('S18 inputs',vals.join(' ; '));await h.shot(p,'step18');
+await h.view(p,'Airside');
+console.log('S19 C1 class',await h.loc(p,'C1').getAttribute('class'),'markers',await h.loc(p,'C1').locator('.port-dot').evaluateAll(e=>e.map(x=>x.dataset.port+':'+JSON.stringify(x.getBoundingClientRect().toJSON()))));
+await b.close()})();
