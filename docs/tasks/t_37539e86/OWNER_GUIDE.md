@@ -28,6 +28,7 @@ calculation module that later cards (T6, T7) will call.
    - The second block is the Modelica Standard Library 4.1.0 BSD 3-clause licence. The only MSL item used is one constant
      (the gas constant of air), in `air.rs`.
    - It states that fluid contains a Rust port of the equations and **no Modelica source file**.
+   - The file list includes `Utilities/Psychrometrics/Functions/density_pTX.mo` (added in fix round 1).
    - Confirm that the list of files is acceptable and that you are happy to ship the notice with the app.
 2. **The attribution comments.**
    - `engine/src/drycoil.rs` starts with a module comment naming the library, version, copyright holders, licence and
@@ -35,6 +36,11 @@ calculation module that later cards (T6, T7) will call.
      `grep -n "Port of" engine/src/drycoil.rs` lists them. (`air.rs` already has the same style from T2.)
 3. **The README line.** The last line of `README.md` links `THIRD_PARTY_NOTICES.md`. (The README has no licence section yet,
    so it sits at the end, after Status.)
+
+**One deliberate difference from Modelica (for your information).** For the "CMin unmixed, CMax mixed" cross-flow regime at
+0.01 < Z <= 0.03, the nominal NTU uses the exact inverse instead of Buildings' smoothed guard, so the coil reproduces its
+rated capacity exactly (SPEC V2.1-5). Buildings itself would be off by up to about 0.03 % there, or fail. PLAN 57.4/57.6 will be
+reworded in the next plan amendment.
 
 If you want the wording changed (for example a different place in the README), say so on the PR.
 
@@ -47,7 +53,7 @@ cargo test -p fluid-engine --test drycoil
 cargo test --workspace
 ```
 
-Expected: 7 passed; 14 passed; the whole suite 342 passed, 0 failed. There is nothing to see in the app.
+Expected: 7 passed; 21 passed; the whole suite 361 passed, 0 failed. There is nothing to see in the app.
 
 ## Manual checks
 
@@ -73,7 +79,7 @@ Expected: 7 passed; 14 passed; the whole suite 342 passed, 0 failed. There is no
 - **`Nominal` has an extra field `heating: bool`** that the plan's API sketch (57.7) omitted. Without it the engine cannot
   tell "wrong side for the mode" (a required error) and cannot check the water temperature. T7 will fill it from the coil's mode.
 - The returned load Q is always a positive magnitude. The mode gives its direction.
-- The README's expected Rust test count was stale (298) and is now 342.
+- The README's expected Rust test count was stale (298) and is now 361 (it includes the golden tests merged from main).
 - `ConstantTemperaturePhaseChange` is not offered, as in the plan.
 - Water cp is passed in by the caller, so this module does not depend on the water or air modules. The tests use the cp values from the reference output.
 

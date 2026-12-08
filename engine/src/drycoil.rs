@@ -210,6 +210,13 @@ pub(crate) fn epsilon_ntu_z(ntu: f64, z: f64, regime: FlowRegime) -> f64 {
 /// while the bracket spans more than a factor 4, then arithmetic) to a
 /// relative bracket of 1e-14.
 ///
+/// For `CrossFlowCMinUnmixedCMaxMixed` the `a = smoothMin(0.02, Z, 0.01)`
+/// guard of Modelica is left out on purpose: the inverse is the exact inverse
+/// of `epsilon_ntuZ` with raw Z, so that the nominal capacity is reproduced
+/// exactly (PLAN 57.6, SPEC V2.1-5). `epsilon_ntuZ` uses raw Z, and Z > 0 is
+/// guaranteed by finite positive nominal flows. For `CrossFlowUnmixed` an
+/// `eps` outside the values the bracket reaches returns NaN.
+///
 /// The caller guarantees `eps` is below the regime's maximum (`RatedCoil::new`
 /// checks it). For parallel flow, `eps >= 1/(1+Z)` returns NaN (Modelica asserts).
 pub(crate) fn ntu_epsilon_z(eps: f64, z: f64, regime: FlowRegime) -> f64 {
@@ -231,6 +238,19 @@ pub(crate) fn ntu_epsilon_z(eps: f64, z: f64, regime: FlowRegime) -> f64 {
         }
         FlowRegime::CrossFlowUnmixed => {
             let (mut lo, mut hi) = (1.5e-10_f64, 1e6_f64);
+            // Check the bracket at both endpoints. An exact endpoint root is
+            // returned as is; an unbracketed target is NaN (`RatedCoil::new`
+            // rejects it).
+            let (f_lo, f_hi) = (epsilon_ntu_z(lo, z, regime), epsilon_ntu_z(hi, z, regime));
+            if f_lo == eps {
+                return lo;
+            }
+            if f_hi == eps {
+                return hi;
+            }
+            if !(f_lo < eps && eps < f_hi) {
+                return f64::NAN;
+            }
             for _ in 0..300 {
                 let mid = if hi / lo > 4.0 {
                     (lo * hi).sqrt()
@@ -248,14 +268,7 @@ pub(crate) fn ntu_epsilon_z(eps: f64, z: f64, regime: FlowRegime) -> f64 {
             }
             (lo + hi) / 2.0
         }
-        FlowRegime::CrossFlowCMinUnmixedCMaxMixed => {
-            let a = if z > 0.03 {
-                z
-            } else {
-                smooth_min(0.02, z, 0.01)
-            };
-            -(1.0 + (1.0 - eps * a).ln() / a).ln()
-        }
+        FlowRegime::CrossFlowCMinUnmixedCMaxMixed => -((-eps * z).ln_1p() / z).ln_1p(),
         FlowRegime::CrossFlowCMinMixedCMaxUnmixed => -(1.0 + z * (1.0 - eps).ln()).ln() / z,
     }
 }
@@ -352,7 +365,9 @@ pub enum NominalError {
     /// The nominal capacity is more than the coil can give at its nominal
     /// flows for its configuration. `max_capacity_btu_hr` is the most it can.
     EffectivenessTooHigh { max_capacity_btu_hr: f64 },
-    /// An input is NaN, infinite, or not positive where it must be.
+    /// An input is NaN, infinite, or not positive where it must be, or the
+    /// nominal capacity is too small to rate (ε below the NTU range of
+    /// `ntu_epsilonZ`).
     NotFinite,
     /// `max_water_lb_hr` is `Some(m)` with `m < water_lb_hr` (this covers
     /// `m <= 0`).
@@ -493,11 +508,20 @@ impl RatedCoil {
             }
         };
 
-        let eps_limit = eps_max(regime, z_nom);
+        let eps_limit = if regime == FlowRegime::CrossFlowUnmixed {
+            epsilon_ntu_z(1e6, z_nom, regime)
+        } else {
+            eps_max(regime, z_nom)
+        };
+        let too_high = || NominalError::EffectivenessTooHigh {
+            max_capacity_btu_hr: eps_limit * c_min_nom * dt_k / W_PER_BTU_HR,
+        };
         if eps_nom >= eps_limit {
-            return Err(NominalError::EffectivenessTooHigh {
-                max_capacity_btu_hr: eps_limit * c_min_nom * dt_k / W_PER_BTU_HR,
-            });
+            return Err(too_high());
+        }
+        if regime == FlowRegime::CrossFlowUnmixed && eps_nom < epsilon_ntu_z(1.5e-10, z_nom, regime)
+        {
+            return Err(NominalError::NotFinite);
         }
 
         let ntu_nom = ntu_epsilon_z(eps_nom, z_nom, regime);
@@ -505,6 +529,12 @@ impl RatedCoil {
         // HADryCoil: hA_nominal_w = UA*(r+1)/r, hA_nominal_a = r*hA_nominal_w.
         let ha_w_nom = ua_nom * (r + 1.0) / r;
         let ha_a_nom = r * ha_w_nom;
+        if ![ntu_nom, ua_nom, ha_w_nom, ha_a_nom]
+            .iter()
+            .all(|x| finite_positive(*x))
+        {
+            return Err(too_high());
+        }
         Ok(RatedCoil {
             regime,
             heating,

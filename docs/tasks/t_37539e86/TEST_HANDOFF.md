@@ -2,7 +2,7 @@
 
 Branch: `feat/v2-1-t3-drycoil` (PR title "V2.1-T3: Dry coil port and attribution", draft).
 Scope: `engine/src/drycoil.rs` (new), `engine/src/lib.rs` (one `pub mod drycoil;` line),
-`engine/tests/drycoil.rs` (new), `THIRD_PARTY_NOTICES.md` (new), `README.md` (notice line, test count 298 → 342).
+`engine/tests/drycoil.rs` (new), `THIRD_PARTY_NOTICES.md` (new), `README.md` (notice line, test count 298 → 361).
 No network or graph code. Rust only; no UI or API change.
 
 ## Setup (exactly as typed)
@@ -15,8 +15,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace` passes **342** tests, 0 failed
-(321 before this card, plus 7 unit tests inside `drycoil.rs` and 14 in `engine/tests/drycoil.rs`).
+Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace` passes **361** tests, 0 failed
+(321 before this card, plus 7 unit tests inside `drycoil.rs` and 21 in `engine/tests/drycoil.rs`, 20 more from main (golden)).
 
 Run only this card's tests:
 
@@ -25,7 +25,7 @@ cargo test -p fluid-engine --lib drycoil
 cargo test -p fluid-engine --test drycoil
 ```
 
-Expected: 7 passed, and 14 passed.
+Expected: 7 passed, and 21 passed.
 
 All expected numbers come from `docs/reference/airside_ref.out.txt` and `airside_ref_extra.out.txt`. Nothing was invented.
 
@@ -87,3 +87,12 @@ so CMin = C2, Z = 0.45178, ε = 100000 / (120 × 2200.78) = 0.378654, NTU = ln((
 
 PR #69 (V2.1-T1, golden files) was not merged on this branch's base; no `engine/tests/golden*` exists here. If it merges first, merge main normally and run the full suite.
 CI: need `ci` and `portability (windows)` green on the final head; `portability (macos)` is ignored (owner decision).
+
+## Fix round 1 (PR #71 architect assessment)
+
+Cases to run: `cargo test -p fluid-engine --test drycoil regime5 cross_flow_unmixed_z1 no_ok_coil` (run each filter).
+1. Regime 5, Z = 0.015, eps 0.8 and 0.9923: `new` is Ok and Q at nominal = Q_nom within 1e-9; 1.0001 x raw-Z bound gives `EffectivenessTooHigh` with max = (1-e^-Z)/Z x CMin x dT.
+2. Per configuration, eps just below eps_max: `EffectivenessTooHigh` or Ok with finite positive UA and finite Q.
+3. Z = 1 cross flow unmixed: eps 1e-11 gives `NotFinite`; 1 - 1e-10 gives `EffectivenessTooHigh`; 2 x eps(1.5e-10, 1) is Ok (Q within 1e-6, because `epsilon_C` adds 1e-10 x deltaCMin to Z; eps 1e-3 holds 1e-9).
+4. `grep density_pTX THIRD_PARTY_NOTICES.md` lists the file.
+5. `git diff origin/main...HEAD -- engine/tests/golden engine/tests/golden.rs` is empty. Full suite: 361 passed, 0 failed.

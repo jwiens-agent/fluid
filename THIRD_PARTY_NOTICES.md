@@ -32,6 +32,7 @@ Files whose equations are ported (paths under `Buildings/` in the v14.0.0 tag):
 - `Utilities/Math/Functions/spliceFunction.mo`
 - `Media/Air.mo`
 - `Utilities/Psychrometrics/Constants.mo` (`cpAir`)
+- `Utilities/Psychrometrics/Functions/density_pTX.mo`
 
 ### Licence text (verbatim from `Buildings/legal.html`, v14.0.0)
 

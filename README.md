@@ -122,7 +122,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: 342 Rust tests pass.
+Expected: 361 Rust tests pass.
 
 ```
 cd ui
