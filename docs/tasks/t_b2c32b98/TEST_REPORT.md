@@ -86,3 +86,19 @@ All AC1-AC9 and the round-1 items are covered by the handoff table (cases 1-25, 
 
 ## Handoff notes
 Nothing unclear or wrong; the handoff's UI figures are carried from round 0.
+
+## Fix round 2 (tester, head bd45d0b)
+
+Diff 90b1ee4..bd45d0b touches only graph.rs, solve.rs, result.rs (comment), tests/series_rooms.rs (+13, 0 removed lines) and docs/tasks/t_b2c32b98. No golden or api file changed; no existing test line removed or edited.
+
+| Case | Result |
+|---|---|
+| `SeriesPlan::new` gate uses series_rule()==MustMatch / sets_outlet_state() / is_pass_through(), no ComponentData::Room | PASS (diff read) |
+| `lead_in_room_flow` uses outlet_setpoint_f()/load_btu_hr()/mode(); no Room or AirflowMode | PASS (diff read) |
+| `the_series_logic_lives_once_and_is_chosen_by_role_not_by_medium` asserts both text conditions | PASS |
+| RC-V1..RC-V18 and all T15 tests unchanged and passing | PASS |
+| Goldens byte-identical | PASS (git diff empty) |
+
+Commands: `cargo fmt --check` (clean); `cargo clippy --workspace --all-targets -- -D warnings` (clean); `cargo test --workspace` (519 passed, 0 failed).
+
+Note: the new "role-only" coverage is the architect's text guard (item 3), not a behavioural network with a non-Room load; no such component exists in the codebase, so a behavioural role-only test was not possible.
