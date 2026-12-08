@@ -16,7 +16,7 @@ cargo test --workspace
 ```
 
 Expected: fmt and clippy print nothing and exit 0. `cargo test --workspace` passes **361** tests, 0 failed
-(321 before this card, plus 7 unit tests inside `drycoil.rs` and 21 in `engine/tests/drycoil.rs`, 20 more from main (golden)).
+(includes 7 unit tests inside `drycoil.rs`, 21 in `engine/tests/drycoil.rs` and the golden tests merged from main).
 
 Run only this card's tests:
 
