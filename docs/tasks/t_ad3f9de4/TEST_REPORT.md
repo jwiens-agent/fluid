@@ -1,6 +1,10 @@
 # Test report: V2.1-T2 Air medium (card t_ad3f9de4, PR #70)
 
-Verdict: FAIL (clippy gate). Behaviour is correct.
+Verdict: PASS on developer head fcd0591 (round 2). Round 1 (17ef317) failed the clippy gate; fixed in fcd0591 with an AirFn alias. Behaviour is correct.
+
+Round 2 (fcd0591) results: `cargo fmt --check` clean; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo test --workspace` 318 passed, 0 failed (incl. my 5 air_tester cases); `git diff origin/main -- engine/src/water.rs` empty. CI results are in the card verdict (macOS ignored).
+
+Round 1 details below are historical.
 
 ## Commands and results
 - `cargo fmt --check`: pass.
