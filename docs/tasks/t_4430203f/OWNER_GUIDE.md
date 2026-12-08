@@ -7,11 +7,11 @@ Before any v2 engine work starts, this card records what the engine answers toda
 
 ## Run it (sandbox or CI only)
     cargo test -p fluid-engine --test golden
-Expect `golden_results_match` and 6 `numbers_match_tests` to pass.
+Expect 9 tests to pass: `golden_results_match`, `collect_skips_results_and_v3_trees` (discovery skips `results/`, `v2/results/` and the `v3/` tree) and 7 `numbers_match_tests` (including rejection of `1e999` and `012.5`).
 
 ## Manual checks
 1. Open `engine/tests/golden/valid__single-loop.json`: it is the pretty-printed result for `schema/examples/valid/single-loop.json`.
-2. Change one digit in that file and rerun the test: it fails and names `valid/single-loop.json`. Undo with `git checkout engine/tests/golden`.
+2. On Linux (sandbox or `ci`), change one digit in that file and rerun the test: it fails and names `valid/single-loop.json`. On Windows, a last-digit change may pass by the tolerance rule. Undo with `git checkout engine/tests/golden`.
 3. Delete a golden file: the test fails, saying it is missing.
 4. `ls engine/tests/golden | wc -l` prints 46.
 

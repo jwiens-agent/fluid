@@ -21,15 +21,17 @@ Branch: `feat/v2-1-t1-golden` (base main b1e05c2). Rust runs only in the sandbox
     cargo fmt --check
     cargo clippy --workspace --all-targets -- -D warnings
     cargo test --workspace
-Expected: all pass, **313 tests** in total (306 existing + 1 golden test + 6 numbers_match tests) on the Rust side.
+Expected: all pass, **330 tests** in total (as counted by summing `test result` lines of `cargo test --workspace` after merging main with T2; the golden binary has 9: 1 golden, 1 discovery regression `collect_skips_results_and_v3_trees`, 7 numbers_match tests incl. `rejects_non_finite_and_non_json_numbers`).
+
+Round 1 checks: `collect` skips top-level `v3/` as well as `results`; fixtures stay 46; `git diff 384642d HEAD -- engine/tests/golden/` is empty; a local probe `schema/examples/v3/valid/x.json` (do not commit) must not break the test.
 
 ## Edge notes
 Regenerating (`FLUID_UPDATE_GOLDEN=1 cargo test -p fluid-engine --test golden`) must leave `git status` clean on this branch.
 
 ## Windows rule (architect ruling on PR #69, option b refined)
-Bytes are compared exactly everywhere. Only when `cfg!(windows)` and the bytes differ does `numbers_match` apply: same line count; each line identical, or both of the form `<spaces>["key": ]<float>[,]` with identical prefix/suffix, both tokens floats (contain `.`/`e`/`E`), and |a−g| ≤ 1e-12 × max(|a|,|g|,1) (`TOLERANCE_REL`). Integers, strings, keys, order must be identical. The Windows run prints `golden fallback (numbers within tolerance): <fixture>` for each fixture that used the fallback (visible in the job log with `--nocapture` only if the test fails; to list them use the failure-free log of the test step, or rely on green status). The unit tests `numbers_match_tests::*` run on Linux in `ci`.
+Bytes are compared exactly everywhere. Only when `cfg!(windows)` and the bytes differ does `numbers_match` apply: same line count; each line identical, or both of the form `<spaces>["key": ]<float>[,]` with identical prefix/suffix, both tokens floats (contain `.`/`e`/`E`), and |a−g| ≤ 1e-12 × max(|a|,|g|,1) (`TOLERANCE_REL`). Integers, strings, keys, order must be identical. The Windows run prints `golden fallback (numbers within tolerance): <fixture>` for each fixture that used the fallback (a passing test's output is captured, so the default CI log does not show these lines. To list them, run `cargo test -p fluid-engine --test golden -- --nocapture` on Windows). The unit tests `numbers_match_tests::*` run on Linux in `ci`.
 
-Extra cases: (9) on Linux, a one-byte edit that stays within 1e-12 (e.g. last digit of a float) must still FAIL (byte-exact). (10) `cargo test -p fluid-engine --test golden numbers_match` → 6 passed.
+Extra cases: (9) on Linux, a one-byte edit that stays within 1e-12 (e.g. last digit of a float) must still FAIL (byte-exact). (10) `cargo test -p fluid-engine --test golden numbers_match` → 7 passed. Float tokens must be strict JSON numbers and finite (`1e999`, `-1e999`, `012.5` are rejected).
 
 ### Replacement text for docs/PLAN.md (from the architect ruling, for Maxwell)
 See comment https://github.com/jwiens-agent/fluid/issues/comments/7503892954 on PR #69: replacement rows for L3, V2.1-T1 Build bullet 2, AC2, AC4 and §62.4 Golden bullet. They are not applied in this PR (scope: golden.rs only).
