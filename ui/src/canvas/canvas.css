@@ -298,11 +298,16 @@
 /* A duct: a wide casing under a narrower core. A pipe stays a single 2 px line. */
 .duct {
   fill: none;
-  stroke-linecap: square;
+  stroke-linecap: butt;
   stroke-linejoin: miter;
 }
 .duct-casing { stroke: var(--duct-edge); stroke-width: 8; }
 .duct-core { stroke: var(--duct-fill); stroke-width: 4; }
+
+/* Duct selection: the pipe halo scheme scaled to the 8 px casing (2 px or more beyond it each side). */
+.pipe-halo-outer.duct-halo-outer { stroke-width: 14; stroke-linecap: butt; }
+.pipe-halo.duct-halo { stroke-width: 12; stroke-linecap: butt; }
+.pipe-halo-active.duct-halo-active { fill: none; stroke: var(--accent); stroke-width: 16; stroke-linecap: butt; }
 
 /* A duct junction: a square in the duct colours. */
 .junction-node.duct-junction { border-radius: 0; }

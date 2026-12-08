@@ -33,6 +33,10 @@ export function routePath(route: readonly GridPoint[]): string {
 
 /** Length of the line break drawn in the vertical pipe at a crossing (E13), flow px. */
 export const CROSSING_GAP = 12
+/** Airside view: the break in a crossed duct. The 8 px casing leaves 6 px of open canvas each side. */
+export const DUCT_CROSSING_GAP = 20
+/** Airside view: visible duct strokes stop this far (flow px) short of an attached port anchor. */
+export const DUCT_PORT_CLEARANCE = 6
 
 /** Crossing y positions (flow px) per pipe id and vertical segment index. */
 export type GapMap = Map<string, Map<number, number[]>>
@@ -77,9 +81,13 @@ export function gapMap(doc: Pick<SystemDescription, 'nodes' | 'pipes'>): GapMap 
  * Stroke path of a route with a `CROSSING_GAP` px break in each crossed
  * vertical segment (PLAN 16.8): the segment is drawn as two pieces.
  */
-export function strokePath(route: readonly GridPoint[], gaps: Map<number, number[]> | undefined): string {
+export function strokePath(
+  route: readonly GridPoint[],
+  gaps: Map<number, number[]> | undefined,
+  gap: number = CROSSING_GAP,
+): string {
   if (!gaps || gaps.size === 0) return routePath(route)
-  const half = CROSSING_GAP / 2
+  const half = gap / 2
   let d = ''
   segments(route).forEach((s) => {
     if (s.index === 0) d += `M${px(s.from)}`
@@ -129,12 +137,16 @@ export interface ArrowSpot {
  * the nearest clear position, else the next-longest segment is tried, else
  * the midpoint of the longest is kept.
  */
-export function arrowSpot(route: readonly GridPoint[], marks: Map<number, number[]> | undefined): ArrowSpot | null {
+export function arrowSpot(
+  route: readonly GridPoint[],
+  marks: Map<number, number[]> | undefined,
+  gap: number = CROSSING_GAP,
+): ArrowSpot | null {
   const ordered = segments(route)
     .filter((s) => segLen(s) > 0)
     .sort((a, b) => segLen(b) - segLen(a)) // stable: the first wins ties
   if (ordered.length === 0) return null
-  const clearance = ARROW_HALF + CROSSING_GAP / 2
+  const clearance = ARROW_HALF + gap / 2
   const at = (s: Segment, t: number): ArrowSpot =>
     s.horizontal ? { x: t, y: s.from.y * GRID, segment: s } : { x: s.from.x * GRID, y: t, segment: s }
   const bounds = (s: Segment) => {
@@ -151,6 +163,27 @@ export function arrowSpot(route: readonly GridPoint[], marks: Map<number, number
     if (cands.length) return at(s, cands.reduce((m, t) => (Math.abs(t - mid) < Math.abs(m - mid) ? t : m)))
   }
   return at(ordered[0], bounds(ordered[0]).mid)
+}
+
+/**
+ * Visible duct route: the first and/or last point moved `by` flow px back along its segment, so
+ * the strokes stop short of a port marker. Only the drawing changes; the hit paths use the route.
+ */
+export function trimmedRoute(route: readonly GridPoint[], start: boolean, end: boolean, by = DUCT_PORT_CLEARANCE): GridPoint[] {
+  const out = route.map((p) => ({ ...p }))
+  const n = out.length
+  if (n < 2) return out
+  const pull = (i: number, j: number) => {
+    const dx = out[j].x - out[i].x
+    const dy = out[j].y - out[i].y
+    const len = Math.abs(dx) + Math.abs(dy)
+    if (len === 0) return
+    const k = Math.min(by / GRID, len) / len
+    out[i] = { x: out[i].x + dx * k, y: out[i].y + dy * k }
+  }
+  if (start) pull(0, 1)
+  if (end) pull(n - 1, n - 2)
+  return out
 }
 
 interface PipeViewProps {
@@ -188,9 +221,13 @@ const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks, d
     return all.length ? all.join('\n') : undefined
   }, [issues, ends])
   const label = result && showResults && result.kind === 'pipe' ? pipeLabel(result, opts, cardValues) : ''
-  const gapped = strokePath(pipe.route, gaps)
+  const vroute = useMemo(
+    () => (duct ? trimmedRoute(pipe.route, pipe.a?.port !== undefined, pipe.b?.port !== undefined) : pipe.route),
+    [duct, pipe.route, pipe.a?.port, pipe.b?.port],
+  )
+  const gapped = strokePath(vroute, gaps, duct ? DUCT_CROSSING_GAP : CROSSING_GAP)
   const stroke = pipe.color ?? (duct ? 'var(--duct-fill)' : 'var(--pipe-default)')
-  const spot = useMemo(() => (result ? arrowSpot(pipe.route, marks) : null), [result, pipe.route, marks])
+  const spot = useMemo(() => (result ? arrowSpot(pipe.route, marks, duct ? DUCT_CROSSING_GAP : CROSSING_GAP) : null), [result, pipe.route, marks, duct])
   const at = spot
   // Direction along the segment the arrow sits on, as drawn (a to b); flipped when the engine says b_to_a.
   const flow = useMemo(() => {
@@ -207,30 +244,35 @@ const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks, d
     <g data-pipe-id={pipe.id} data-testid={`pipe-${pipe.id}`}>
       {tooltip && <title>{tooltip}</title>}
       {outline && <path className={`pipe-issue ${outline}`} d={gapped} style={BUTT} />}
-      {selected && <path className="pipe-halo-outer" d={gapped} style={BUTT} />}
-      {selected && <path className="pipe-halo" d={gapped} style={BUTT} />}
+      {selected && <path className={duct ? 'pipe-halo-outer duct-halo-outer' : 'pipe-halo-outer'} d={gapped} style={BUTT} />}
+      {selected && <path className={duct ? 'pipe-halo duct-halo' : 'pipe-halo'} d={gapped} style={BUTT} />}
       {active.map(
         (k) =>
           pipe.route[k + 1] && (
             <path
               key={k}
-              className="pipe-halo-active"
+              className={duct ? 'pipe-halo-active duct-halo-active' : 'pipe-halo-active'}
               data-testid={`pipe-active-${pipe.id}`}
               data-active-segment={k}
               d={strokePath(
-                [pipe.route[k], pipe.route[k + 1]],
+                [vroute[k], vroute[k + 1]],
                 gaps?.get(k) ? new Map([[0, gaps.get(k) as number[]]]) : undefined,
+                duct ? DUCT_CROSSING_GAP : CROSSING_GAP,
               )}
-              style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 10, strokeLinecap: 'butt' }}
+              style={
+                duct
+                  ? { fill: 'none', strokeLinecap: 'butt' }
+                  : { fill: 'none', stroke: 'var(--accent)', strokeWidth: 10, strokeLinecap: 'butt' }
+              }
             />
           ),
       )}
       {duct ? (
         <>
-          <path className="duct duct-casing" d={strokePath(pipe.route, gaps)} />
+          <path className="duct duct-casing" d={gapped} />
           <path
             className="pipe-path duct duct-core"
-            d={strokePath(pipe.route, gaps)}
+            d={gapped}
             style={pipe.color ? { stroke } : undefined}
             data-color={pipe.color ?? ''}
           />
