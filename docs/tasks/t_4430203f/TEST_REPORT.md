@@ -19,3 +19,14 @@ CI on cbba879 (finished): `ci` pass (1m36s), `portability (windows)` pass (2m27s
 Limit: the Windows log does not list which fixtures used the fallback, because cargo hides stdout of passing tests and I may not change the workflow. Same 18 fixtures failed before the ruling (run 47971645171), so the pass is via `numbers_match`; this is inferred, not shown in the log.
 
 Uncovered criteria: none. Handoff: accurate, apart from the log limitation above.
+
+## Round 1 re-test (card t_c48da3ee, tested head c1ac24f)
+All commands run on Linux in the sandbox.
+- `git diff 384642d HEAD -- engine/tests/golden/` → empty (goldens byte-identical after merge of main); `ls engine/tests/golden | wc -l` → 46. PASS
+- `cargo fmt --check` OK; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo test --workspace` all ok, 330 tests (sum of `test result` lines). PASS
+- `cargo test -p fluid-engine --test golden`: 9 passed (golden_results_match, collect_skips_results_and_v3_trees, 7 numbers_match tests incl. rejects_non_finite_and_non_json_numbers). PASS
+- One-byte edit (last digit of mass_flow_lb_hr in valid__single-loop.json) → fails, names `valid/single-loop.json`. PASS
+- Deleted golden → fails, "golden file valid__single-loop.json is missing". PASS
+- Probe `schema/examples/v3/valid/x.json` added locally (removed, not committed) → 9 passed. PASS
+- Scope: round-1 developer changes touch only engine/tests/golden.rs and docs/tasks/t_4430203f; the engine/src diff vs 384642d comes solely from the merge of main (T2).
+- Docs text changes match the architect's required wording. Uncovered criteria: none.
