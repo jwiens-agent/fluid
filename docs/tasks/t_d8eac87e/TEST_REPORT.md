@@ -41,3 +41,12 @@ See the verdict note on the card; the final run is on the pushed head.
 - Comparison with the v1 reference X = 4.640771319312989 lb/hr: difference 9.1e-13 lb/hr, relative 1.96e-13 (within the 1e-9 the tests use).
 - RC-V20 POST: `invalid`, one `invalid_parameter` on C1, `parameters.coil_type`, message "Coil C1: it is an Air side coil, but the Airside calculation is not available in this build yet. Remove the Airside objects to calculate the water side."
 - Full suite after round 1: 540 passed, 0 failed (proxy_rule 15, proxy_tests 3).
+
+## Round 1 tester verification (head 7e4328c plus the tester file)
+New file `engine/tests/t17_ring_tester.rs` (an engine test folder file, as the architect's comment places tester files; no application code changed). It renames duct D2 to each of D0, A1, Z9, D10, D1x (connection references too) and records the ducts, rooms, components and pipes in original, reversed and rotated order, on RC-V10 (R2 heating 4,000 @ 75 F) and RC-V8 (R2 heating 2,000 @ 70 F). Cases, all PASS:
+1. `rc_v10_heating_r2_is_the_same_for_any_duct_name_and_record_order`: status ok, R2 4161.829026 lb/hr (1e-6), supply 79.0 F in all 18 variants.
+2. `rc_v8_heating_r2_is_the_same_for_any_duct_name_and_record_order`: R2 4161.829026 lb/hr in all 18 variants.
+3. `unchanged_rings_stay_ok_for_any_duct_name`: unchanged RC-V10 and RC-V8 solve with D0 and Z9.
+Guard check: with `engine/src/orient.rs` restored to a5a8aad, cases 1 and 2 FAIL with the reviewer's error ("Room R2: it is set to heating at 75.0 F, but the supply air reaching it is 55.0 F ..."); with the round-1 orient.rs they pass.
+Commands: `cargo fmt --check` clean; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo test --workspace` 543 passed, 0 failed (540 plus 3). `git diff --stat origin/main..HEAD -- engine/tests/golden` is empty (goldens byte-identical). All T17 ACs (1-8, 10) remain covered by the developer cases plus API cases above; no uncovered criterion.
+Notes: the developer's "move tests" item was overruled by the architect, so nothing moved; correct. Developer docs say 540 tests; the final count is 543 with the tester file.
