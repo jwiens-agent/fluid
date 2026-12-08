@@ -20,7 +20,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: fmt and clippy silent; `cargo test --workspace` reports **533 passed, 0 failed** in total over all test binaries (sum of the `test result:` lines, doc-tests included). Per binary: `proxy_rule` 12 passed; lib unit tests 20 passed (2 new, `system::proxy_tests`).
+Expected: fmt and clippy silent; `cargo test --workspace` reports **540 passed, 0 failed** in total over all test binaries (sum of the `test result:` lines, doc-tests included). Per binary: `proxy_rule` 15 passed; lib unit tests 21 passed (3 in `system::proxy_tests`).
 
 ## Test cases
 
@@ -41,6 +41,10 @@ Expected: fmt and clippy silent; `cargo test --workspace` reports **533 passed, 
 | 13 | `r_and_r_with_b2_do_not_depend_on_the_order_or_the_ends`, `rc_v20_does_not_depend_on_the_order_or_the_ends` | reversed / rotated records, alternate pipe ends swapped (4 variants each) | same issues in the same order; results identical (exact `==`, directions excluded); R0 cases same errors | 8 |
 | 14 | `golden` (existing) | — | passes, `engine/tests/golden/**` and `golden.rs` untouched (`git diff origin/main --stat -- engine/tests/golden engine/tests/golden.rs` prints nothing) | 8 |
 | 15 | existing `series_rooms.rs`, `direction.rs`, `orient.rs`, api tests | — | pass; only comment lines changed (`git diff origin/main -- engine/tests/direction.rs engine/tests/series_rooms.rs` shows only `//`/`///` lines) | 4, 8 |
+| 16 | `proxy_rule::rc_v10_with_a_heating_r2_does_not_depend_on_a_duct_name` | `rc-v10-transfer-lead-in.json`, R2 changed to heating 4000 @ 75 F, D2 and D2 renamed D0, `system::solve_air` | both `ok`; R2 4161.829026 lb/hr (1e-6), supply 79.0 F; the two results bit-identical | 5a, 8 |
+| 17 | `proxy_rule::rc_v8_with_a_heating_r2_does_not_depend_on_a_duct_name` | `rc-v8-series-calculated-match.json`, R2 heating 2000 @ 70 F, D2 and D0 | both `ok`; R2 4161.829026 lb/hr; bit-identical | 5a, 8 |
+| 18 | `proxy_rule::the_unchanged_rc_v10_and_rc_v8_give_the_same_numbers_with_a_renamed_duct` | the two unchanged drawings, D2 and D0 | same numbers to 1e-9, same warnings | 8 |
+| 19 | `system::proxy_tests::a_ring_with_a_lead_in_gives_the_seed_flow_whatever_a_duct_is_called` | RC-V10 and RC-V8, D2 renamed D0 | every proxy equals the seed step's flow bit for bit; same count as with D2 | 6 |
 
 ## Live API check (criterion 10)
 
@@ -61,4 +65,4 @@ Build `r.json` as R in v2 form (the JSON of `Doc::r` in `proxy_rule.rs`) and als
 
 ## Full suite
 
-`cargo test --workspace` → 533 passed, 0 failed. Also `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D warnings` clean.
+`cargo test --workspace` → 540 passed, 0 failed. Also `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D warnings` clean.

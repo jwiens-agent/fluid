@@ -14,7 +14,7 @@ Developer commit tested: fdbfdfa (PR #87). Tester adds only `api/tests/t17_live_
 | `cargo test -p fluid-api --test t17_live_binary_tester -- --nocapture` | 3 passed, 0 failed |
 
 ## Developer cases (handoff cases 1-15)
-Cases 1-13 are the developer's tests in `engine/tests/proxy_rule.rs` and `system::proxy_tests`; all pass in the full suite (proxy_rule 12, proxy_tests 2). Cases 14-15 (golden, existing tests) pass. The handoff's setup, counts and expectations matched what I saw.
+Cases 1-13 are the developer's tests in `engine/tests/proxy_rule.rs` and `system::proxy_tests`; all pass in the full suite (proxy_rule 15, proxy_tests 3). Cases 14-15 (golden, existing tests) pass. The handoff's setup, counts and expectations matched what I saw.
 
 ## Tester API cases (real `fluid-api` binary, built from this branch)
 | Case | Result |
@@ -35,3 +35,9 @@ AC1 (R solves as in v1): proxy_rule case 1 and API case 1. AC2 (R0 zero_flow, B2
 
 ## CI
 See the verdict note on the card; the final run is on the pushed head.
+
+## Round 1 additions (developer, real `fluid-api` binary built from the round-1 head)
+- R-B2 (R with X replaced by a second boiler B2, Ja → B2.in, B2.out → Jb; pipes Q1, Q2) POSTed to `/api/v1/calculate`, v1 and v2 forms: `ok`; Q1 `a_to_b` 4.640771319313899 lb/hr, Q2 `a_to_b` 4.640771319313899 lb/hr, in both versions.
+- Comparison with the v1 reference X = 4.640771319312989 lb/hr: difference 9.1e-13 lb/hr, relative 1.96e-13 (within the 1e-9 the tests use).
+- RC-V20 POST: `invalid`, one `invalid_parameter` on C1, `parameters.coil_type`, message "Coil C1: it is an Air side coil, but the Airside calculation is not available in this build yet. Remove the Airside objects to calculate the water side."
+- Full suite after round 1: 540 passed, 0 failed (proxy_rule 15, proxy_tests 3).

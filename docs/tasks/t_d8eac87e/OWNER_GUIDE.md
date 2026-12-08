@@ -33,7 +33,7 @@ If a load's own rule refuses its seed temperature (a coil whose outlet would be 
 ```
 cd <the repo>
 git checkout feat/v2-1-t17-general-proxy
-cargo test --workspace            # 533 tests pass
+cargo test --workspace            # 540 tests pass
 cargo run -p fluid-api            # API on 127.0.0.1:8080 (FLUID_ADDR to change)
 ```
 
@@ -44,12 +44,12 @@ cargo run -p fluid-api            # API on 127.0.0.1:8080 (FLUID_ADDR to change)
    Expect `"ok"` and X = 4.640771319312989 lb/hr, `a_to_b`.
 2. Change C3 to `"load_btu_hr":40000,"dt_f":20` and repeat. Expect `invalid` with one `zero_flow` on X.
 3. POST `schema/examples/v3/valid/rc-v20-equal-room-loads.json`. Expect the one interim error on C1 and no `zero_flow` / `reverse_flow` / `flow_undetermined`.
-4. `cargo test -p fluid-engine --test proxy_rule` (12 tests) and `cargo test -p fluid-engine --lib proxy_tests` (2 tests) pass. `cargo test -p fluid-engine --test golden` passes with no golden file touched.
+4. `cargo test -p fluid-engine --test proxy_rule` (15 tests) and `cargo test -p fluid-engine --lib proxy_tests` (3 tests) pass. `cargo test -p fluid-engine --test golden` passes with no golden file touched.
 
 ## Files worth reading, in order
 
 1. `engine/src/solve.rs`: `LoadRef` and `seed_flow` (the one function), `SeriesPlan::seed_flows` (the seed step uses it); the flow rules now take a medium and a `LoadRef` instead of a directed graph.
-2. `engine/src/orient.rs`: `proxy_flows` (stage 3: seed flows or the rule-failure issues), `load_roles` (which loads get a proxy, by roles only), `seed_temperature` (the seed walk on the undirected topology). The two kind constants are gone.
+2. `engine/src/orient.rs`: `proxy_flows` (stage 3: seed flows or the rule-failure issues), `flow_order` (a ring takes stage 4's start: just after the out port of its source with the smallest id) used by `load_roles` (which loads get a proxy, by roles only) and by the fixed governor flow in `orient`, `seed_temperature` (the seed walk on the undirected topology). The two kind constants are gone.
 3. `engine/src/lib.rs`, `engine/src/system.rs`: the two call sites return the proxy issues; `system.rs` also holds the unit test that every proxy equals the seed step bit for bit.
 4. `engine/tests/proxy_rule.rs`: the acceptance tests (R, R0, boiler variants, RC-V20, precedence, source-text test, order independence).
 5. `schema/examples/v3/valid/rc-v20-equal-room-loads.json`, `docs/SCHEMA.md` (fixture list), `docs/OWNER_GUIDE.md` (the one row of 67.10.10, exact text).
@@ -60,4 +60,14 @@ cargo run -p fluid-api            # API on 127.0.0.1:8080 (FLUID_ADDR to change)
 - The seed walk can pick a different source in stage 3 than in the iteration only where sources of different supply temperatures are joined through an open stream. Then the proxy is a guess at another temperature, which is all a proxy is: stage 4 seeds again and re-orients on real flows (audit A17 limit, unchanged).
 - RC-V19 (a branch whose direction is judged on the converged state) is V2.1-T16's case and still reports `reverse_flow`.
 - Windows and macOS were not run locally; CI (`ci` and `portability (windows)`) decides. The new source-text test normalises CRLF to LF.
-- The 40 F rule-failure cases and R-B2 are covered in `proxy_rule.rs`; a Calculated room with a lead-in at stage 3 is covered through the bit-for-bit unit test on RC-V16 and RC-V20 (RC-V10's lead-in goes through `series_rooms.rs`, unedited and green).
+- The 40 F rule-failure cases and R-B2 are covered in `proxy_rule.rs`; a ring with a lead-in is covered by the ring regression tests (round 1): `proxy_rule.rs` solves RC-V10 (R2 heating 4,000 @ 75 F) and RC-V8 (R2 heating 2,000 @ 70 F) with the duct D2 and with D2 renamed D0, and `system::proxy_tests` checks every proxy against the seed step on both renamed drawings.
+
+## Round 1: rings (closed streams)
+
+The architect found that renaming one duct changed the answer on a ring (a loop of rooms and a coil with no branch), because stage 3 started walking the ring at the smallest pipe id while stage 4 starts after the source. Now both start at the same place, and the order of loads (which is the governor) and the lead-in (rooms just upstream of a load) are taken from there, so no duct or link name matters (SPEC R19.4). This was needed in two places in `engine/src/orient.rs` (`load_roles` and the fixed flow of the governor in `orient`), through one helper, `flow_order`.
+
+Manual checks:
+1. `cargo test -p fluid-engine --test proxy_rule` shows 15 passed. The new ones are `rc_v10_with_a_heating_r2_does_not_depend_on_a_duct_name` and `rc_v8_with_a_heating_r2_does_not_depend_on_a_duct_name` (both `ok`, R2 at 4161.829026 lb/hr, results bit-identical with D2 or D0), and `the_unchanged_rc_v10_and_rc_v8_give_the_same_numbers_with_a_renamed_duct`.
+2. `cargo test -p fluid-engine --lib proxy_tests` shows 3 passed; the new one checks every proxy against the seed step on RC-V10 and RC-V8 with D2 renamed D0.
+
+Limit: with the duct renamed, the unchanged drawings agree to 1e-9, not to the last bit (the iteration's float rounding follows link id order, e.g. 54.99999999999999 against 55.0 F). The heating cases are bit-identical.

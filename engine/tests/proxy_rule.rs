@@ -619,3 +619,105 @@ fn rc_v20_does_not_depend_on_the_order_or_the_ends() {
         assert_eq!(format!("{:?}", got.coils), format!("{:?}", want.coils));
     }
 }
+
+// ---------------------------------------------------------------------------
+// Closed streams (rings): the roles follow stage 4's flow order, whatever the
+// ids are (SPEC R19.4; `docs/PLAN.md` 67.10.10, L54).
+// ---------------------------------------------------------------------------
+
+/// `v` with the duct `from` renamed `to`.
+fn with_duct_renamed(mut v: Value, from: &str, to: &str) -> Value {
+    let ducts = v["ducts"].as_array_mut().unwrap();
+    let d = ducts.iter_mut().find(|d| d["id"] == from).unwrap();
+    d["id"] = json!(to);
+    v
+}
+
+/// `v` with room `id` changed to the given mode, load and setpoint.
+fn with_room(mut v: Value, id: &str, mode: &str, load: f64, setpoint: f64) -> Value {
+    let rooms = v["rooms"].as_array_mut().unwrap();
+    let r = rooms.iter_mut().find(|r| r["id"] == id).unwrap();
+    r["parameters"]["mode"] = json!(mode);
+    r["parameters"]["load_btu_hr"] = json!(load);
+    r["parameters"]["setpoint_f"] = json!(setpoint);
+    v
+}
+
+/// The numbers of a solution, as exact bits, with the duct names mapped back
+/// so a renamed drawing can be compared with the original.
+fn exact(s: &AirSolution, renamed: Option<(&str, &str)>) -> String {
+    let mut v = serde_json::to_value(&s.results).unwrap();
+    if let (Some((from, to)), Some(m)) = (renamed, v.as_object_mut())
+        && let Some(x) = m.remove(from)
+    {
+        m.insert(to.to_owned(), x);
+    }
+    format!("{v}|{:?}|{:?}", s.coils, s.warnings)
+}
+
+#[track_caller]
+fn assert_ring_ok(s: &AirSolution, r2_flow: f64, supply: Option<f64>) {
+    let r2 = room(s, "R2");
+    near(r2.mass_flow_lb_hr, r2_flow, 1e-6);
+    if let Some(t) = supply {
+        near(r2.supply_temp_f, t, 1e-6);
+    }
+}
+
+#[test]
+fn rc_v10_with_a_heating_r2_does_not_depend_on_a_duct_name() {
+    let base = with_room(
+        example("v3/valid", "rc-v10-transfer-lead-in.json"),
+        "R2",
+        "heating",
+        4000.0,
+        75.0,
+    );
+    let named = solved(&base);
+    let renamed = solved(&with_duct_renamed(base, "D2", "D0"));
+    assert_ring_ok(&named, 4161.829026, Some(79.0));
+    assert_ring_ok(&renamed, 4161.829026, Some(79.0));
+    assert_eq!(exact(&named, None), exact(&renamed, Some(("D0", "D2"))));
+}
+
+#[test]
+fn rc_v8_with_a_heating_r2_does_not_depend_on_a_duct_name() {
+    let base = with_room(
+        example("v3/valid", "rc-v8-series-calculated-match.json"),
+        "R2",
+        "heating",
+        2000.0,
+        70.0,
+    );
+    let named = solved(&base);
+    let renamed = solved(&with_duct_renamed(base, "D2", "D0"));
+    assert_ring_ok(&named, 4161.829026, None);
+    assert_ring_ok(&renamed, 4161.829026, None);
+    assert_eq!(exact(&named, None), exact(&renamed, Some(("D0", "D2"))));
+}
+
+#[test]
+fn the_unchanged_rc_v10_and_rc_v8_give_the_same_numbers_with_a_renamed_duct() {
+    // The proxies are the same either way. The iteration's own float
+    // rounding follows the id order of the links, so the final numbers agree
+    // to 1e-9 here, not to the last bit.
+    for name in [
+        "rc-v10-transfer-lead-in.json",
+        "rc-v8-series-calculated-match.json",
+    ] {
+        let base = example("v3/valid", name);
+        let named = solved(&base);
+        let renamed = solved(&with_duct_renamed(base, "D2", "D0"));
+        for id in ["R1", "R2"] {
+            let (a, b) = (room(&named, id), room(&renamed, id));
+            near(b.mass_flow_lb_hr, a.mass_flow_lb_hr, 1e-9);
+            near(b.supply_temp_f, a.supply_temp_f, 1e-9);
+            near(b.return_temp_f, a.return_temp_f, 1e-9);
+            near(b.cfm, a.cfm, 1e-9);
+        }
+        let (a, b) = (&named.coils["C1"], &renamed.coils["C1"]);
+        near(b.load_btu_hr, a.load_btu_hr, 1e-9);
+        near(b.air_cfm, a.air_cfm, 1e-9);
+        assert_eq!(named.warnings, renamed.warnings, "{name}");
+    }
+}

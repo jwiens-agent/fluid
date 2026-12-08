@@ -692,6 +692,16 @@ mod proxy_tests {
         Network::air_from_drawing(&d).net
     }
 
+    /// The air drawing `name` with the duct `D2` renamed `D0`.
+    fn air_net_d2_renamed(name: &str) -> Network {
+        let mut v: serde_json::Value = serde_json::from_str(&example("v3/valid", name)).unwrap();
+        let ducts = v["ducts"].as_array_mut().unwrap();
+        let d2 = ducts.iter_mut().find(|d| d["id"] == "D2").unwrap();
+        d2["id"] = serde_json::json!("D0");
+        let d = parse_drawing(&v.to_string()).unwrap();
+        Network::air_from_drawing(&d).net
+    }
+
     /// Example R of `docs/PLAN.md` 15.2 as a version 2 document, with C3 set
     /// to `q3` BTU/hr at `dt3` F.
     fn example_r(q3: f64, dt3: f64) -> String {
@@ -800,6 +810,26 @@ mod proxy_tests {
         let ac5 = water_net(&example("v2/valid", "ac5-parallel-coils.json"));
         let up = upstream_of(&ac5);
         assert!(assert_proxies_are_seed_flows("ac5-parallel-coils", &ac5, &up) >= 2);
+    }
+
+    #[test]
+    fn a_ring_with_a_lead_in_gives_the_seed_flow_whatever_a_duct_is_called() {
+        // Stage 3 takes the governor and the lead-in of a ring from the same
+        // start as stage 4, so renaming D2 to D0 changes nothing (R19.4).
+        for name in [
+            "rc-v10-transfer-lead-in.json",
+            "rc-v8-series-calculated-match.json",
+        ] {
+            let named = air_net(name);
+            let renamed = air_net_d2_renamed(name);
+            let n = assert_proxies_are_seed_flows(name, &named, &upstream_of(&named));
+            let r = assert_proxies_are_seed_flows(
+                &format!("{name} (D2 -> D0)"),
+                &renamed,
+                &upstream_of(&renamed),
+            );
+            assert_eq!(n, r, "{name}");
+        }
     }
 
     #[test]

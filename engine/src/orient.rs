@@ -980,6 +980,46 @@ impl Topology {
         Err(errors.into_iter().map(|(_, issue)| issue).collect())
     }
 
+    /// The components of `stream` in flow order for the flow sense `sense`.
+    /// A closed stream has no natural start, so it takes stage 4's: the order
+    /// begins just after the out port of the source with the smallest id
+    /// (byte-wise), else just after the pipe with the smallest id
+    /// (`flow::build_streams`). No id of a duct or link decides it when the
+    /// ring has a source (SPEC R19.4).
+    fn flow_order(&self, stream: &Stream, sense: i8) -> Vec<ComponentIdx> {
+        let net = &self.net;
+        let mut comps: Vec<(usize, ComponentIdx)> =
+            stream.comps.iter().map(|&(k, c, _)| (k, c)).collect();
+        if sense == -1 {
+            comps.reverse();
+        }
+        if stream.closed && !comps.is_empty() {
+            let source = comps
+                .iter()
+                .enumerate()
+                .filter(|&(_, &(_, c))| net.components[c].data.is_source())
+                .min_by(|a, b| net.components[a.1.1].id.cmp(&net.components[b.1.1].id))
+                .map(|(i, _)| i);
+            let start = match source {
+                Some(i) => (i + 1) % comps.len(),
+                None => {
+                    let w = stream
+                        .walk
+                        .iter()
+                        .enumerate()
+                        .min_by(|a, b| net.links[a.1.0].id.cmp(&net.links[b.1.0].id))
+                        .map_or(0, |(w, _)| w);
+                    comps
+                        .iter()
+                        .position(|&(k, _)| if sense == 1 { k >= w } else { k < w })
+                        .unwrap_or(0)
+                }
+            };
+            comps.rotate_left(start);
+        }
+        comps.into_iter().map(|(_, c)| c).collect()
+    }
+
     /// For every component that gets a proxy (a load that is not a deferred
     /// follower), the pass-through elements just upstream of it in its
     /// stream, in flow order. Decided by roles only (`is_load`,
@@ -990,10 +1030,8 @@ impl Topology {
         let mut roles: Vec<Option<LoadRole>> = vec![None; net.components.len()];
         for stream in &self.streams {
             let Some(sense) = stream.sense else { continue };
-            let mut ordered: Vec<ComponentIdx> = stream.comps.iter().map(|&(_, c, _)| c).collect();
-            if sense == -1 {
-                ordered.reverse();
-            }
+            let ordered = self.flow_order(stream, sense);
+            let n = ordered.len();
             let mut governor_seen = false;
             for (i, &c) in ordered.iter().enumerate() {
                 let data = &net.components[c].data;
@@ -1006,11 +1044,12 @@ impl Topology {
                 }
                 let mut lead: Vec<ComponentIdx> = Vec::new();
                 if data.sets_outlet_state() {
-                    lead = ordered[..i]
-                        .iter()
-                        .rev()
-                        .take_while(|&&r| net.components[r].data.is_pass_through())
-                        .copied()
+                    // Upstream of the load, round the ring when it is closed
+                    // (`flow::lead_in` does not stop at the walk's start).
+                    let reach = if stream.closed { n - 1 } else { i };
+                    lead = (1..=reach)
+                        .map(|t| ordered[(i + n - t) % n])
+                        .take_while(|&r| net.components[r].data.is_pass_through())
                         .collect();
                     lead.reverse();
                 }
@@ -1137,16 +1176,11 @@ impl Topology {
                 if s.kind != Kind::Coil {
                     return None;
                 }
-                let mut coils = s
-                    .comps
-                    .iter()
-                    .filter(|&&(_, c, _)| net.components[c].data.is_load());
-                let governor = if s.sense == Some(-1) {
-                    coils.next_back()
-                } else {
-                    coils.next()
-                };
-                governor.map(|&(_, c, _)| coil_flow[c])
+                // On a ring, from the same start as stage 4 (`flow_order`).
+                self.flow_order(s, s.sense.unwrap_or(1))
+                    .into_iter()
+                    .find(|&c| net.components[c].data.is_load())
+                    .map(|c| coil_flow[c])
             })
             .collect();
         let free: Vec<usize> = (0..ns).filter(|&s| fixed[s].is_none()).collect();
