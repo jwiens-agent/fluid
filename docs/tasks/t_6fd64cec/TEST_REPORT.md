@@ -206,3 +206,6 @@ The full action list is at the end of `tester/r5-walk-stdout.txt`. Every action 
 
 ## Verdict
 PASS. Changes 1 to 6 and the 17.7 step 5 fix hold. Recorded IP values: B1 supply `176`, C1 dT `18`. Helper passes. Diff against origin/main touches only `docs/OWNER_GUIDE.md` and `docs/tasks/t_6fd64cec/`. No CI exists on this PR (Markdown only, by design).
+
+## Note on the helper and main (Round 5)
+During this run origin/main moved from eba6d50 to e4a9a3f (other cards merged). The helper's `git diff main` check "no app code changed" then FAILS against the new main, because this branch is behind it (not because of any change here): `git diff --name-only $(git merge-base HEAD origin/main) HEAD` lists only `docs/OWNER_GUIDE.md` and `docs/tasks/t_6fd64cec/` (merge-base eba6d50). Run in a scratch clone of the final head with `main` = eba6d50 (the merge-base), the helper gives 25 PASS, 0 FAIL, exit 0. The branch needs a merge of main before merging the PR (owner decision; I did not touch it).
