@@ -18,6 +18,7 @@ pub mod net;
 pub mod orient;
 pub mod result;
 pub mod solve;
+pub(crate) mod stage4;
 pub mod system;
 pub mod thermal;
 pub mod units;
@@ -27,6 +28,8 @@ pub mod water;
 use model::{SystemDescription, v1};
 use result::{CalculationResult, Direction, Issue, IssueCode, ObjectResult};
 use serde::Deserialize;
+use solve::Iterated;
+use std::collections::BTreeSet;
 
 /// Parses a version 1 or version 2 system description JSON document into a
 /// [`SystemDescription`] (version 2).
@@ -126,9 +129,6 @@ fn known_path(path: &serde_path_to_error::Path) -> String {
     if out.is_empty() { ".".to_owned() } else { out }
 }
 
-/// Most re-orientations after the first orientation (section 15.1, stage 4).
-const MAX_REORIENTATIONS: usize = 2;
-
 /// Runs the full calculation on an already-parsed system description.
 ///
 /// The stages of section 15 of the plan: document and topology checks, the
@@ -158,68 +158,56 @@ pub fn calculate_traced(desc: &SystemDescription, max_iter: usize) -> (Calculati
         Ok(topo) => topo,
         Err(issues) => return (CalculationResult::invalid(issues, Vec::new()), 0),
     };
-    // Stage 3 starts from proxy flows `Q / dT`, which only fix the direction of
-    // a stream with no component (67.10.2). If a pass of the iteration
-    // (stage 4) reports a `reverse_flow`, the orientation is redone on the real
-    // flows of that pass, now judging every stream whose flow no component
-    // fixes, and the iteration continues from them.
-    let mut coil_flow = match topo.proxy_flows() {
-        Ok(flows) => flows,
-        Err(issues) => return (CalculationResult::invalid(issues, Vec::new()), 0),
-    };
-    let mut judge = false;
-    let mut warm_start: Option<Vec<f64>> = None;
     // Stage 4 sees the document in id order (section 15.4), so its result
-    // cannot depend on the order of the records. `order[s]` is the request
-    // index of the component at sorted position `s`; coil flows are converted
-    // between the two indexings explicitly, component by component.
+    // cannot depend on the order of the records. The shared loop converts
+    // coil flows between the two indexings, component by component.
     let order = sorted_component_order(desc);
-    for attempt in 0..=MAX_REORIENTATIONS {
-        let upstream = match topo.orient(&coil_flow, judge) {
-            Ok(upstream) => upstream,
-            Err(issues) => return (CalculationResult::invalid(issues, Vec::new()), attempt),
-        };
-        let graph = match validate::validate(&directed(desc, &upstream, &order)) {
-            Ok(graph) => graph,
-            Err(issues) => return (internal_error(&issues), attempt),
-        };
-        match solve::solve_or_reverse(&graph, max_iter, warm_start.as_deref()) {
-            solve::Solved::Done(mut result) => {
-                set_directions(&mut result, desc, &upstream);
-                return (result, attempt);
-            }
-            solve::Solved::Reversed {
-                issues: _,
-                coil_flow: m,
-            } => {
-                // Stage 4 never reports its own `reverse_flow`: every one a
-                // user sees comes from stage 3 on real flows (67.10.2).
-                for (s, &c) in order.iter().enumerate() {
-                    coil_flow[c] = m[s];
-                }
-                judge = true;
-                if attempt == MAX_REORIENTATIONS {
-                    // The limit is reached: one last judged run on the failing
-                    // pass's flows. Its issues are returned if it has any.
-                    if let Err(issues) = topo.orient(&coil_flow, true) {
-                        return (CalculationResult::invalid(issues, Vec::new()), attempt);
-                    }
-                    break;
-                }
-                warm_start = Some(m);
-            }
-        }
-    }
-    let result = CalculationResult::invalid(
-        vec![Issue::system(
-            IssueCode::NotConverged,
-            "The flow directions did not settle: the water balance keeps changing which way \
-             some pipes run. Check cross-connections between headers that carry almost no \
-             flow, and simplify the arrangement.",
-        )],
-        Vec::new(),
+    let not_converged = Issue::system(
+        IssueCode::NotConverged,
+        "The flow directions did not settle: the water balance keeps changing which way \
+         some pipes run. Check cross-connections between headers that carry almost no \
+         flow, and simplify the arrangement.",
     );
-    (result, MAX_REORIENTATIONS)
+    // Stages 3 and 4 are the loop shared with the air solve (`stage4::run`,
+    // 67.10.11), which calls the stage-3 `orient(&coil_flow, judge)` itself;
+    // this function holds no orientation or reversal decision. This is the water side's pass: the directed v1 system for an
+    // orientation, validated and iterated once.
+    let (outcome, reorientations) = stage4::run(&topo, &order, not_converged, |o, warm_start| {
+        let graph = match validate::validate(&directed(desc, o, &order)) {
+            Ok(graph) => graph,
+            Err(issues) => return stage4::Pass::Fatal(internal_error(&issues)),
+        };
+        match solve::iterate_or_reverse(&graph, max_iter, warm_start) {
+            Iterated::Done(flows, temps) => {
+                let result = solve::build_result(&graph, &flows, &temps);
+                if result.errors.is_empty() {
+                    stage4::Pass::Done {
+                        load_flow: stage4::load_flows(&graph, &flows.component_flow),
+                        value: result,
+                    }
+                } else {
+                    stage4::Pass::Failed(result.errors)
+                }
+            }
+            Iterated::Failed(issues) => stage4::Pass::Failed(issues),
+            Iterated::Reversed {
+                issues: _,
+                coil_flow,
+            } => stage4::Pass::Reversed {
+                load_flow: coil_flow,
+            },
+        }
+    });
+    match outcome {
+        Ok((mut result, oriented)) => {
+            set_directions(&mut result, desc, &oriented.upstream);
+            (result, reorientations)
+        }
+        Err(issues) => (
+            CalculationResult::invalid(issues, Vec::new()),
+            reorientations,
+        ),
+    }
 }
 
 /// Request indices of the components in id order (byte order of the id).
@@ -229,20 +217,17 @@ fn sorted_component_order(desc: &SystemDescription) -> Vec<usize> {
     order
 }
 
-/// An `internal_error` for a directed system that stages 1 to 3 should have
+/// The `internal_error` for a directed system that stages 1 to 3 should have
 /// made valid, naming the first issue that was found.
-fn internal_error(issues: &[Issue]) -> CalculationResult {
+fn internal_error(issues: &[Issue]) -> Vec<Issue> {
     let first = issues.first().map_or("none", |i| i.message.as_str());
-    CalculationResult::invalid(
-        vec![Issue::system(
-            IssueCode::InternalError,
-            format!(
-                "Internal error (the oriented system failed validation: {first}). \
-                 Please report this."
-            ),
-        )],
-        Vec::new(),
-    )
+    vec![Issue::system(
+        IssueCode::InternalError,
+        format!(
+            "Internal error (the oriented system failed validation: {first}). \
+             Please report this."
+        ),
+    )]
 }
 
 /// Reports every pipe's direction relative to the request's `a` and `b`.
@@ -259,13 +244,23 @@ fn set_directions(result: &mut CalculationResult, desc: &SystemDescription, upst
 }
 
 /// The directed v1 form the core solver consumes: each pipe runs from its
-/// upstream end (`upstream[p]`: 0 = `a`, 1 = `b`) to the other. Stages 1 to 3
-/// have already rejected open ends.
+/// upstream end (`oriented.upstream[p]`: 0 = `a`, 1 = `b`) to the other.
+/// Stages 1 to 3 have already rejected open ends. A component of a reversed
+/// sensed stream has its `in` and `out` ports swapped, wherever a pipe meets
+/// it (67.10.11): the builder knows roles through the orientation only.
 fn directed(
     desc: &SystemDescription,
-    upstream: &[usize],
+    oriented: &orient::Oriented,
     comp_order: &[usize],
 ) -> v1::SystemDescription {
+    let upstream = &oriented.upstream;
+    let reversed_ids: BTreeSet<&str> = desc
+        .components
+        .iter()
+        .zip(&oriented.reversed)
+        .filter(|&(_, &r)| r)
+        .map(|(c, _)| c.id())
+        .collect();
     let mut node_order: Vec<usize> = (0..desc.nodes.len()).collect();
     node_order.sort_by(|&a, &b| desc.nodes[a].id.cmp(&desc.nodes[b].id));
     let mut pipe_order: Vec<usize> = (0..desc.pipes.len()).collect();
@@ -273,10 +268,17 @@ fn directed(
     use model::Component as C;
     let origin = v1::Position { x: 0.0, y: 0.0 };
     let end = |e: &Option<model::PipeEnd>| {
-        e.clone().unwrap_or(model::PipeEnd {
+        let mut end = e.clone().unwrap_or(model::PipeEnd {
             id: String::new(),
             port: None,
-        })
+        });
+        if reversed_ids.contains(end.id.as_str()) {
+            end.port = end.port.map(|p| match p {
+                model::Port::In => model::Port::Out,
+                model::Port::Out => model::Port::In,
+            });
+        }
+        end
     };
     v1::SystemDescription {
         version: v1::SCHEMA_VERSION,

@@ -541,23 +541,12 @@ fn seed_temperature(graph: &Graph, coil: ComponentIdx) -> Option<f64> {
 
 /// Runs the outer iteration on a validated graph and builds the result.
 pub fn solve(graph: &Graph, max_iter: usize) -> CalculationResult {
-    match solve_or_reverse(graph, max_iter, None) {
-        Solved::Done(result) => result,
-        Solved::Reversed { issues, .. } => CalculationResult::invalid(issues, Vec::new()),
+    match iterate_or_reverse(graph, max_iter, None) {
+        Iterated::Done(flows, temps) => build_result(graph, &flows, &temps),
+        Iterated::Reversed { issues, .. } | Iterated::Failed(issues) => {
+            CalculationResult::invalid(issues, Vec::new())
+        }
     }
-}
-
-/// Outcome of [`solve_or_reverse`].
-pub(crate) enum Solved {
-    /// A finished result (valid or invalid).
-    Done(CalculationResult),
-    /// A pass of the iteration needed a pipe to run backwards. The direction
-    /// solve re-orients with `coil_flow`, the coil flows of that pass
-    /// (section 15.1, stage 4).
-    Reversed {
-        issues: Vec<Issue>,
-        coil_flow: Vec<f64>,
-    },
 }
 
 /// Outcome of [`iterate_or_reverse`].
@@ -590,23 +579,6 @@ pub(crate) fn iterate_or_reverse(
             Iterated::Reversed { issues, coil_flow }
         }
         Err(failure) => Iterated::Failed(failure.issues),
-    }
-}
-
-/// [`solve`], but a `reverse_flow` failure is handed back with the coil flows
-/// of the failing pass instead of being turned into an invalid result.
-pub(crate) fn solve_or_reverse(
-    graph: &Graph,
-    max_iter: usize,
-    warm_start: Option<&[f64]>,
-) -> Solved {
-    match iterate_or_reverse(graph, max_iter, warm_start) {
-        Iterated::Done(flows, temps) => Solved::Done(match build(graph, &flows, &temps) {
-            Ok((results, warnings)) => CalculationResult::ok(results, warnings),
-            Err(errors) => CalculationResult::invalid(errors, Vec::new()),
-        }),
-        Iterated::Reversed { issues, coil_flow } => Solved::Reversed { issues, coil_flow },
-        Iterated::Failed(issues) => Solved::Done(CalculationResult::invalid(issues, Vec::new())),
     }
 }
 
@@ -787,7 +759,11 @@ fn iterate(
                     let rel = (v - m[c]).abs() / m[c];
                     worst = worst.max(rel);
                     change.push((c, rel));
-                    next[c] = v;
+                    next[c] = if warm_start.is_some() {
+                        m[c] + 0.5 * (v - m[c])
+                    } else {
+                        v
+                    };
                 }
                 Err(e) => errors.push(e),
             }
@@ -1041,6 +1017,19 @@ fn governor_mismatch(graph: &Graph, g: ComponentIdx, m_s: f64, followers: &[Stri
 
 /// Result map and warnings of a successful calculation.
 type Built = (BTreeMap<String, ObjectResult>, Vec<Issue>);
+
+/// The result of a converged iteration: valid with its warnings, or invalid
+/// with the errors found while building it.
+pub(crate) fn build_result(
+    graph: &Graph,
+    flows: &FlowSolution,
+    temps: &ThermalSolution,
+) -> CalculationResult {
+    match build(graph, flows, temps) {
+        Ok((results, warnings)) => CalculationResult::ok(results, warnings),
+        Err(errors) => CalculationResult::invalid(errors, Vec::new()),
+    }
+}
 
 /// Builds the result map (section 2.4) and the warnings (section 4.5).
 fn build(
