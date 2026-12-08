@@ -46,3 +46,16 @@ Handoff was accurate and followable. Scope note: lib.rs, drawing.rs, flow.rs, RE
 
 ## CI
 See the verdict comment on the card for the job conclusions on the final head.
+
+## Round 1 addendum (card t_ea5d011d), tested on 8514b27
+
+Commands: `cargo fmt --check` (clean); `cargo clippy --workspace --all-targets -- -D warnings` (clean); `cargo test --workspace` = 450 passed, 0 failed (airside_network 29); `git diff 8a18f94 HEAD -- engine/tests/golden.rs schema` empty (goldens untouched).
+
+Source diff: `solve.rs` only adds `ROOM_MIN_DT_TOLERANCE_F = 1e-9` and compares `|setpoint - t_in| < ROOM_MIN_DT_F - ROOM_MIN_DT_TOLERANCE_F`; ΔT check still precedes wrong-side. OWNER_GUIDE.md line 11 (|…| formula) and the R2/R3 ring row match the architect's text.
+
+Boundary cases through the real `fluid-api` binary (POST /api/v1/calculate, rc-r1/rc-r2 with edited setpoints). Pass = only the interim `invalid_parameter` on C1 (air stage passed):
+- PASS 55/55.1, 65/65.1, 75/75.1 (cooling); supply 70.1/room 70, supply 95.1/room 95 (heating).
+- Controls still refused with `room_dt_too_small` on R1: 55.05/55, 65.099/65, supply 70.099/room 70, and exact 55/55.
+Unit tests added by the developer cover the same pairs plus exact-message failures.
+
+Uncovered criteria: none. Handoff note: the round-1 section of TEST_HANDOFF.md was accurate.
