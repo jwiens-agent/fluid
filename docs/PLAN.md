@@ -3500,7 +3500,7 @@ Legend:
 
 Source: SPEC.md section "v2 Phase 1: air side (sensible only)" (R19–R24, owner decisions D1–D6, acceptance criteria V2.1-1…V2.1-9, open questions 1–4). Phase 3.2 is complete on main except P3.2-T9, which runs in parallel and edits only `docs/OWNER_GUIDE.md`. No Part 6 card touches that file except V2.1-T13, and V2.1-T13 starts only after P3.2-T9 is merged.
 
-Section 53 gives the picture, section 54 the decisions, sections 55–58 the engine design, section 59 the schema and compatibility, section 60 the UI, section 61 attribution, section 62 the files, waves, CI gate and test strategy, section 63 the risks and open questions (including the owner's answers to the SPEC open questions, the two deferred Part 5 amendments and the amendments made after the owner's review), section 64 the tasks and section 65 traceability. Everything in Parts 1–5 still applies unless this part changes it.
+Section 53 gives the picture, section 54 the decisions, sections 55–58 the engine design, section 59 the schema and compatibility, section 60 the UI, section 61 attribution, section 62 the files, waves, CI gate and test strategy, section 63 the risks and open questions (including the owner's answers to the SPEC open questions, the two deferred Part 5 amendments and the amendments made after the owner's review), section 64 the tasks, section 65 traceability, and section 66 the engine id pattern check (an amendment after the owner's review, task V2.1-T14). Everything in Parts 1–5 still applies unless this part changes it.
 
 **Owner review, 2026-12-07:** "For v2 all approved except 2. For which a coil should have a setable maximum flow, it can default to 2x design for now." Open question 2 is therefore answered by a new optional Air side coil input, the maximum water flow (L14, 57.5). Every other proposal of this part stands as approved. 63.5 lists the amendments made after the review.
 
@@ -3950,7 +3950,7 @@ After the water network's streams are built (orient), any stream that contains t
 - **Room.** `id`, optional `name`, `color` and `connectors`, `position`, and `parameters { mode, load_btu_hr, setpoint_f }`. It has no `type` field: the array says what it is. Ports: `in` = supply air, `out` = return air.
 - **Duct junction.** The v2 junction shape (`id`, optional `name`, `position`).
 - **Duct.** The v2 pipe shape (`id`, optional `name` and `color`, optional `a`/`b` ends, `route`), with the same route invariants G1–G3.
-- **Ids.** Unique across all six arrays (`duplicate_id`). The prefixes of L22 are a UI convention, not a schema rule.
+- **Ids.** Unique across all six arrays (`duplicate_id`). The prefixes of L22 are a UI convention, not a schema rule. The id pattern (`$defs/id`) is a schema rule, and from V2.1-T14 the engine checks it at parse time for every version (66).
 - **Ends.** A pipe end may reference only a boiler, chiller, coil or junction. A duct end may reference only a room, a coil or a duct junction. A wrong-network end is `invalid_port`: the id exists but has no port on that network.
 
 ### 59.2 Result: `schema/calculation-result.v3.schema.json`
@@ -4193,6 +4193,8 @@ V2.1-T11  inspector/Inspector.tsx, inspector/SameTypeView.tsx, inspector/validat
 V2.1-T12  results/format.ts, results/ObjectResults.tsx, canvas/nodes/ComponentNode.tsx, canvas/nodes/JunctionNode.tsx,
           canvas/PipeLayer.tsx (result text call sites only), units/messages.ts
 V2.1-T13  docs/OWNER_GUIDE.md
+V2.1-T14  engine/src/model.rs (ID_PATTERN, is_valid_id, de_id, id attributes), engine/src/drawing.rs (two id
+          attributes only), docs/SCHEMA.md (66.4), engine/tests/id_pattern.rs (NEW), api/tests/id_pattern_http.rs (NEW)
 ```
 
 ### 62.2 Waves (at most two cards at once; the two cards of a wave share no file, except as noted)
@@ -4201,7 +4203,7 @@ V2.1-T13  docs/OWNER_GUIDE.md
 |---|---|---|
 | 1 | V2.1-T1 ‖ V2.1-T2 | The golden files are recorded before any engine change. The air medium is a pure addition. |
 | 2 | V2.1-T3 ‖ V2.1-T4 | The coil port is pure. The contract needs no core change. Shared file: one `pub mod drycoil;` line in `engine/src/lib.rs`; whoever merges second keeps both edits. |
-| 3 | V2.1-T5 ‖ V2.1-T8 | The core refactor needs T1 (golden files) and T2 (medium), and comes after T4 (lib.rs). The UI contract needs T4 (schema files) and the engine accepting v3 (T4 interim). Engine and UI files are disjoint. |
+| 3 | engine lane: V2.1-T14, then V2.1-T5 ‖ UI lane: V2.1-T8 | The id check (66) needs T4 (`drawing.rs`, SCHEMA §8) and must merge before T6. It shares no file with T5 or T8, and runs first in the engine lane so that at most two cards run at once (fallback in 66.5). The core refactor needs T1 (golden files) and T2 (medium), and comes after T4 (lib.rs). The UI contract needs T4 (schema files) and the engine accepting v3 (T4 interim). Engine and UI files are disjoint. |
 | 4 | V2.1-T6 ‖ V2.1-T9 | The air network needs T5. The views need T8. |
 | 5 | V2.1-T7 ‖ V2.1-T10 | Coupling needs T3 and T6. The Airside look needs T9. |
 | 6 | V2.1-T11 ‖ V2.1-T12 | The Inspector needs T9 and T10 (port rule for type change), the Enter/blur commit fix (48.7), and T7 for its tester's live check of the maximum water flow. Results need T7 and T10 (node files, in order). Files are disjoint (`inspector/*` versus `results/*`, `units/messages.ts` and the node and PipeLayer result call sites). |
@@ -4212,7 +4214,8 @@ Hotspots, sequenced by the waves:
 - `ComponentNode.tsx` and `PipeLayer.tsx`: T10 → T12;
 - `store.ts`: T8 (EMPTY_DOC only) → T9;
 - `ops.ts`: T8 → T9 → T11, one function each;
-- `docs/SCHEMA.md`: T4 → T7.
+- `docs/SCHEMA.md`: T4 → T14 → T7;
+- `engine/src/drawing.rs`: T4 → T14 → T6/T7.
 
 A card that finds it needs a file outside its list flags it on its card and does not edit it.
 
@@ -4321,6 +4324,7 @@ The owner approved every proposal except number 2, which became an input (L14).
 2. **Owner confirmations recorded:** 63.1 items 1 (Direct load default) and 3 (hand-calculated references); 63.3 §48.4 Option A (the snap applies in both systems), so Q-P3.2-11 is closed (48.4, 50.1).
 3. **Click priority (PR #67, merged).** Parts 2 and 3 now say that a press anywhere inside a component box selects the component, even where a pipe crosses it, while ports, open-end grips and junctions keep their priority (16.3, 25.2).
 4. **Inspector typed fields commit on Enter or blur** (owner decision, card t_67a784a1). Part 5 gains 48.7, with pointers in E17 and 48.3. V2.1-T11's new fields follow the same rule (60.3).
+5. **The engine checks ids against the schema pattern** (owner: "Yes I think the id check in the engine would be wise", 2026-12-07). New section 66 and task V2.1-T14 (owner approval before merge); pointers in 59.1, 62.1, 62.2, the 64 legend and table, V2.1-T6, V2.1-T13 and 65. Q-V2.1-8 and Q-V2.1-9 are in 66.6.
 
 ---
 
@@ -4330,7 +4334,8 @@ Legend:
 - **Owner approval before merge:**
   - V2.1-T3: third-party licensed port and the notice;
   - V2.1-T4: contract change, a new schema version and new issue codes;
-  - V2.1-T8: stored-data migration of the autosave key and the file format.
+  - V2.1-T8: stored-data migration of the autosave key and the file format;
+  - V2.1-T14: contract behaviour change: a pattern-breaking id that used to calculate now gets HTTP 422 `schema_violation` (66).
   These merge only after the owner approves on the PR. The others merge on green CI and an ACCEPT.
 - "Files" lists the only files a task may create or edit, plus new test files beside them. Tester evidence goes under `docs/tasks/<card>/`. Tester test files follow 39.3.
 - Every code task must be green on `ci` and `portability (windows)` on its exact head (62.3). Engine cards pass `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test --workspace` in the sandbox or CI. UI cards pass `npm run lint && npm run typecheck && npm test && npm run build`.
@@ -4342,15 +4347,16 @@ Legend:
 | 1 | V2.1-T2 Air medium | – |
 | 2 | V2.1-T3 Dry coil port and attribution (**owner approval**) | – |
 | 2 | V2.1-T4 Contract v3: schemas, model, codes, interim calculation (**owner approval**) | T1 |
-| 3 | V2.1-T5 Generic network core (refactor, no behaviour change) | T1, T2, T4 |
+| 3 | V2.1-T14 Engine id pattern check (**owner approval**; engine lane, before T5) | T4 |
+| 3 | V2.1-T5 Generic network core (refactor, no behaviour change) | T1, T2, T4 (after T14 in the engine lane, 66.5) |
 | 3 | V2.1-T8 UI contract v3, migration and storage (**owner approval**) | T4 |
-| 4 | V2.1-T6 Air network: rooms and coil air outlets | T5 |
+| 4 | V2.1-T6 Air network: rooms and coil air outlets | T5, T14 |
 | 4 | V2.1-T9 Water and Airside views | T8 |
 | 5 | V2.1-T7 Coupled solve and Air side coil results | T3, T6 |
 | 5 | V2.1-T10 Airside canvas: rooms, coil air ports, ducts | T9 |
 | 6 | V2.1-T11 Inspector: rooms, coil type, Air side fields | T7, T9, T10, Enter/blur fix (t_67a784a1) |
 | 6 | V2.1-T12 Results: rooms, ducts, Air side coils, SI | T7, T10 |
-| 7 | V2.1-T13 Owner guide and traceability (docs only) | T1–T12, P3.2-T9 |
+| 7 | V2.1-T13 Owner guide and traceability (docs only) | T1–T12, T14, P3.2-T9 |
 
 ---
 
@@ -4466,7 +4472,7 @@ Legend:
 
 ### V2.1-T6: Air network: rooms and coil air outlets
 
-- **Depends on:** V2.1-T5
+- **Depends on:** V2.1-T5, V2.1-T14 (66.5: new v3 fixtures must use pattern-valid ids, which the engine now checks)
 - **Build:**
   - section 56 and 58.2;
   - the `net` air builder from a `Drawing`;
@@ -4671,7 +4677,7 @@ Legend:
 
 ### V2.1-T13: Owner guide and traceability (docs only)
 
-- **Depends on:** V2.1-T1…T12 and P3.2-T9 merged
+- **Depends on:** V2.1-T1…T12, V2.1-T14 and P3.2-T9 merged
 - **Build:** `docs/OWNER_GUIDE.md`:
   - a new section "v2 Phase 1: the Airside view":
     - the two views and the switch;
@@ -4687,13 +4693,71 @@ Legend:
   - a traceability section for R19–R24 and V2.1-1…V2.1-9 → test files and `docs/tasks/<card>/` folders;
   - the 63.1 owner answers (review of 2026-12-07);
   - that every Inspector field commits on Enter or blur, and Esc reverts it (48.7);
-  - Limitations: sensible only, no outside air, Air side coils not in series, and undo of the hidden view's edits (63.4).
+  - Limitations: sensible only, no outside air, Air side coils not in series, and undo of the hidden view's edits (63.4);
+  - one sentence on ids (66.4): the app always writes valid ids; a hand-edited file whose id breaks the pattern is refused on open, and the engine refuses it too (`schema_violation`).
 - **Files:** `docs/OWNER_GUIDE.md` only.
 - **Acceptance criteria:**
-  1. Every R19–R24 item and V2.1-1…V2.1-9 is described or traced, with the real test file names from the merged tasks.
+  1. Every R19–R24 item and V2.1-1…V2.1-9 is described or traced, with the real test file names from the merged tasks, and the 66 id rule is traced to V2.1-T14's tests.
   2. Every instruction can be followed literally on a fresh clone. The tester follows the new section in a real browser and records each step.
   3. The diff touches only `docs/OWNER_GUIDE.md` (plus tester evidence). The `check_docs_vs_workflow.sh` helper passes as in P3-T10.
 - **Tests required:** none (docs only).
+
+### V2.1-T14: Engine id pattern check (owner approval before merge)
+
+- **Depends on:** V2.1-T4 merged (PR #72). Wave 3, engine lane, before V2.1-T5 (66.5). V2.1-T6 depends on it.
+- **Build:** section 66:
+  - `model.rs`: `ID_PATTERN`, `is_valid_id` and `de_id` (66.2). No regex crate and no new dependency (L27);
+  - `#[serde(deserialize_with = "de_id")]` on every id field listed in 66.2: v1, v2 and the v2 types reused by v3 in `model.rs`, plus `CoilComponent.id` and `Room.id` in `drawing.rs` (attribute lines only);
+  - the 66.4 `docs/SCHEMA.md` additions.
+  No change to `lib.rs`, `api/src`, the schemas, the fixtures, the goldens or any existing test.
+- **Files:** `engine/src/model.rs`, `engine/src/drawing.rs` (the two `id` attributes only), `docs/SCHEMA.md` (1.2, 1.8, 2, 7, 8.1, 8.4 as in 66.4), `engine/tests/id_pattern.rs` (new), `api/tests/id_pattern_http.rs` (new).
+- **Acceptance criteria:**
+  1. **Same pattern as every schema:** a test reads `$defs.id.pattern` from all six schema files (`system-description.v1/v2/v3`, `calculation-result.v1/v2/v3`) and asserts each equals `model::ID_PATTERN`.
+  2. **Fixed table.** For each string below, `is_valid_id`, the parse path (v2 and v3 documents) and the `jsonschema` validator of the v2 request schema all give the stated verdict.
+     - Accepted: `B`, `b`, `B1`, `CH12`, `DJ3`, `R1`, `B_1-x`, `B1_2`, and `B` followed by 63 `x` (64 characters).
+     - Refused:
+       - `""`, `1B1`, `_B`, `-B`, `B 1`, ` B1`, `B1 `;
+       - `B1\n`, `\nB1`, `B1\t`, `B.1`, `B/1`, `B"1`, `B\u{0}`;
+       - `É1`, `Bé`, `Ｂ1` (fullwidth);
+       - `B` followed by 64 `x` (65 characters), and 10,000 `x` characters.
+  3. **Agreement on a seeded corpus.** Take 500 strings from a fixed-seed generator written in the test (no `rand` dependency), of lengths 0–70, over `A–Z a–z 0–9 _ - . space é \n`. Put each as the id of one object of each kind, with every end that names that object updated, in three base documents:
+     - v1 `valid/ac5-parallel-coils.json`: component, junction, pipe;
+     - v2 `v2/valid/ac5-parallel-coils.json`: the same kinds;
+     - v3 `v3/valid/rc-s.json`: also room, duct junction and duct.
+
+     For every resulting document, `schema.is_valid(doc) == parse succeeds`, where `parse` is `parse_system` for v1/v2 and `parse_drawing` for v3.
+  4. **Results are schema-valid.** For every corpus document that parses, the `calculate_json` response validates against the result schema of its envelope version (v2 for v1/v2 requests, v3 for v3), including `propertyNames`. This is the PR #72 defect, closed.
+  5. **Refusal shape, per version and position.** Use one bad id `1X` in each of these places:
+     - v1: a component, a junction, a pipe, and a `from` id and a `to` id that name no object;
+     - v2: a component, a junction, a pipe, and an `a` and a `b` end id;
+     - v3: a coil, a room, a duct junction, a duct and a duct end id.
+
+     Each gives exactly one error with `code: schema_violation`, `object_id: null`, `field: null` and `related_ids: []`, plus empty `results` and `warnings`, and the 66.2 envelope version (2, 2, 3). The message starts with ``The system description is not valid at `<path>`: invalid id "1X": an id must start with a letter (A-Z or a-z) followed by at most 63 letters, digits, underscores or hyphens`` with the 66.2 path, and ends with `. Fix that field and try again.`
+  6. **First bad id only:** a v2 document with two bad ids (`1X` on a junction, then `2Y` on a later pipe) names `1X` and does not contain `2Y`.
+  7. **Long ids:** a 65-character id shows its first 64 characters, then `... (65 characters)`. A 10,000-character id gives a message under 400 characters that ends its quoted part with `... (10000 characters)`. The 64-character id calculates `ok`, and its result key validates.
+  8. **Other versions and types:**
+     - a v2-shaped `version: 4` document with a bad id gets one `schema_violation` (v2 envelope);
+     - control: the same document with valid ids still gets `unsupported_version`, unchanged;
+     - a non-string id (`"id": 5`) keeps today's message, which contains ``invalid type: integer `5`, expected a string``.
+  9. **HTTP** (`api/tests/id_pattern_http.rs`, through `fluid_api::app()`):
+     - `v2/valid/ac5-parallel-coils.json` and `v3/valid/water-only.json`, each with one bad component id, get **422** with the AC5 body (`version` 2 and 3);
+     - the same two documents with valid ids get 200 with `status: "ok"`. Both are water-only, so this does not depend on the 59.4 interim, and V2.1-T6/T7 need not edit the test.
+  10. **No other change:**
+      - every golden file is byte-identical, with no re-record (66.3);
+      - every existing engine and api test passes unedited;
+      - `git diff --name-only origin/main` lists only the Files above.
+      - `ci` and `portability (windows)` are green on the exact head.
+- **Tests required:** `engine/tests/id_pattern.rs` (criteria 1–8), `api/tests/id_pattern_http.rs` (criterion 9).
+- **Tester:**
+  - Build and run the API binary in the sandbox. POST these and record status and body in `TEST_REPORT.md`:
+    - v2 `ac5-parallel-coils.json` with `C1` → `1C1` (ends updated): 422 with the message;
+    - the v1 `valid/ac5-parallel-coils.json` with a pipe id `9P`: 422, `version: 2`;
+    - v3 `rc-s.json` with room `R1` → `R 1`: 422, `version: 3`;
+    - a duct end id `-D`: 422;
+    - a 64-character id (control): 200 `ok`;
+    - the unmodified v2 fixture (control): 200, with the same status, issues and numbers as its golden file.
+  - Re-run the 66.3 count: the number of v1/v2 request fixtures with any id failing the pattern is 0.
+  - Open `single-loop.json` with `"1B1"` in the app (Open file…) and screenshot the unchanged refusal notice (no UI change is expected).
 
 ---
 
@@ -4732,3 +4796,143 @@ Legend:
 | Part 5 amendments §45.2, §48.4 (Q-P3.2-11, Option A confirmed by the owner 2026-12-07) | this PR (docs) | – |
 | Part 2/3 amendment: a press inside a component box selects the component (16.3, 25.2) | PR #67 (`canvas/componentHitPriority.test.tsx`), merged | PR #67 (`docs/tasks/t_ab29f549/`) |
 | Part 5 amendment 48.7: typed Inspector fields commit on Enter or blur | card t_67a784a1 (`inspector/commitOnEnterBlur.test.tsx`); T11 criterion 6 for the new fields | card t_67a784a1; T11 |
+| Owner decision 2026-12-07: the engine checks ids against the schema pattern (66) | T14 (`engine/tests/id_pattern.rs`, `api/tests/id_pattern_http.rs`; golden unchanged) | T14 (live binary) |
+
+---
+
+## 66. Amendment: the engine checks ids against the schema pattern (owner decision, 2026-12-07)
+
+**Owner, 2026-12-07:** "Yes I think the id check in the engine would be wise."
+
+**The gap.** Every request schema (v1, v2 and v3) gives each object id, and each id in a pipe or duct end, the pattern `^[A-Za-z][A-Za-z0-9_-]{0,63}$` (`$defs/id`). The engine has never checked it: SCHEMA 1.8 lists the checks the engine leaves to the UI, and the id pattern fell into that group without being named. So a drawing with an id such as `1B1` calculates to `status: "ok"`, and its result is keyed by `1B1`. That breaks the result schema's `propertyNames` (the same pattern), so the engine answers a schema-invalid request with a schema-invalid result. The architect found this while assessing V2.1-T4 (PR #72, issuecomment-7505226610). It holds for v1, v2 and v3 alike.
+
+This section adds one task, **V2.1-T14**. It changes no other task's design. 62.1, 62.2, 63.5, the 64 legend and dependency table, V2.1-T6, V2.1-T13 and 65 carry pointers to it.
+
+### 66.1 Decisions (one-line reasons)
+
+| # | Decision | Reason |
+|---|---|---|
+| L30 | **The id pattern becomes a parser rule.** A shared helper `model::de_id` decodes every id field of the request types. It accepts exactly the strings `$defs/id` accepts, and anything else fails the parse. | Result keys are ids, so the pattern is not UI-only. A parser rule is how the engine already enforces the schema's structural rules (an unknown field, an explicit `null`, a fractional coordinate), so the engine then accepts exactly the schema-valid set of ids. |
+| L31 | **Code: the existing `schema_violation`, system-level, one issue, HTTP 422.** No new code, and no per-object issue. | 1. The document does not match the schema, which is exactly what `schema_violation` means (SCHEMA 1.8, "Structural"). 2. The API's 422 rule (`api/src/lib.rs`: exactly one `schema_violation`) and the UI's client path already handle it, so neither changes. 3. A per-object issue (`invalid_parameter` with `field: "id"`) would put the bad id in `object_id`, and the UI would be asked to highlight an object it could never have loaded. It would also need a validation stage in each version's pipeline (`validate.rs` is V2.1-T5's file, and `system.rs` belongs to V2.1-T6/T7), which collides with in-flight work. 4. A new code would change both result schemas' enums and the TS code list (V2.1-T8) for a case the app cannot produce. |
+| L32 | **Covered: every place the request schemas use `$defs/id`.** That means the ids of components (boilers, chillers, coils), junctions (`nodes`) and pipes in v1, v2 and v3; of rooms, duct junctions (`duct_nodes`) and ducts in v3; and the `id` of every pipe end (v1 `from`/`to`, v2/v3 `a`/`b`) and duct end (v3 `a`/`b`). | "Exactly the same pattern as each schema." The schemas pattern-check end ids too. Leaving them out would keep a gap: a pattern-breaking end id becomes `unknown_reference` with HTTP 200, while the schema calls the document invalid. Names and colours are not ids. They never key a result, and they stay UI-only checks (SCHEMA 1.8). |
+| L33 | **The bad id appears only in the message,** quoted with Rust's `{:?}` (escaped quotes and control characters), and cut to 64 characters when it is longer. It is never an `object_id`, a `related_ids` entry or a result key. | The reader can find the offending text even in a 1 MB body, and the response itself stays schema-valid. |
+| L34 | **Only the first bad id is reported,** in document order (serde stops at the first structural error, as for every other structural rule). | It is the existing rule for structural errors. The app never writes a bad id (66.4), so this only meets hand-written files and API callers, who fix and resend. |
+
+### 66.2 The rule, exactly
+
+```rust
+// engine/src/model.rs (V2.1-T14)
+/// The `$defs/id` pattern of every request and result schema (v1, v2, v3).
+pub const ID_PATTERN: &str = "^[A-Za-z][A-Za-z0-9_-]{0,63}$";
+
+/// True when `s` matches ID_PATTERN with ECMA-262 semantics (what Ajv and the schema use):
+/// 1 to 64 characters, all ASCII; the first is A-Z or a-z, the rest A-Z, a-z, 0-9, `_` or `-`.
+/// `$` is the end of input, so a trailing newline is refused. No regex crate (L27).
+pub fn is_valid_id(s: &str) -> bool;
+
+/// `deserialize_with` helper for every id field: String::deserialize (a non-string keeps
+/// today's "invalid type" message), then is_valid_id, else de::Error::custom(<inner text>).
+pub(crate) fn de_id<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error>;
+```
+
+The fields that get `#[serde(deserialize_with = "de_id")]`:
+- `model.rs`, v2 types: `SourceComponent.id`, `CoilComponent.id`, `Junction.id`, `Pipe.id` and `PipeEnd.id`. v3 reuses these for boilers, chillers, `nodes`, `pipes`, `duct_nodes`, `ducts` and every pipe and duct end;
+- `model.rs`, `v1` types: `SourceComponent.id`, `CoilComponent.id`, `Junction.id` and `Pipe.id`. The v1 `from`/`to` ends are covered by `PipeEnd.id`, because `v1::Endpoint` is an alias of `PipeEnd`;
+- `drawing.rs`, v3 types: `CoilComponent.id` and `Room.id` (attribute lines only, as `model::de_id`).
+
+**Inner text**, where `{shown}` is `format!("{s:?}")` when `s` has at most 64 characters, and otherwise `format!("{first64:?}... ({n} characters)")`, with `first64` the first 64 `char`s and `n` the `char` count:
+
+```
+invalid id {shown}: an id must start with a letter (A-Z or a-z) followed by at most 63 letters, digits, underscores or hyphens
+```
+
+**Message.** The existing `parse_doc` template wraps the inner text. Nothing in `lib.rs` changes. serde_json adds its usual ` at line L column C`, as it does for every structural message today:
+
+```
+The system description is not valid at `{path}`: invalid id {shown}: an id must start with a letter (A-Z or a-z) followed by at most 63 letters, digits, underscores or hyphens at line L column C. Fix that field and try again.
+```
+
+`{path}` is `nodes[0].id`, `pipes[2].id`, `pipes[2].a.id`, `pipes[2].from.id` (v1), `rooms[0].id`, `duct_nodes[1].id`, `ducts[3].b.id` and so on. For a component it is `components[N]` without `.id`. The internally tagged component buffers its content, so the path stops there, as it already does for every component field (for example `components[0]` in the `fractional-position.json` golden). The inner text names the id, so the reader still knows the field. Example: v2 `ac5-parallel-coils.json` with coil `C1` renamed to `1C1` (and its pipe ends updated) gives ``…not valid at `components[N]`: invalid id "1C1": an id must start…``, where `N` is C1's index.
+
+**Response** (`POST /api/v1/calculate`):
+
+| Request | HTTP | Envelope |
+|---|---|---|
+| v1 or v2 with a bad id | 422 | `version: 2`, `status: "invalid"`, `results: {}`, `errors: [ { code: "schema_violation", message: <above>, object_id: null, field: null, related_ids: [] } ]`, `warnings: []` |
+| v3 with a bad id | 422 | the same, with `version: 3` (V2.1-T4's parse-failure path, `with_version(3)`) |
+| any other integral version (4, 0, …) with a bad id | 422 | the same, with `version: 2`. Neither the v2 nor the v3 types can read the body, so V2.1-T4's rule (SCHEMA 8.4) keeps the v2 error. This is a precedence change: a v2-shaped version-4 document with valid ids still gets `unsupported_version` with HTTP 200, but with a bad id it now gets the `schema_violation`. Structural errors already come before value errors today. |
+
+`parse_system` (v1/v2) and `parse_drawing` (v3) return the same issue as `Err`, so the public parse API also accepts exactly the schema-valid ids.
+
+### 66.3 Golden files (L3): no change, no re-record
+
+**No v1 or v2 golden file changes, and none may be re-recorded.**
+
+How this was checked, on main `9c588b3`, with a throwaway script outside the repo:
+- It walked every request fixture that `golden.rs` covers: every `schema/examples/**` file except `v3/` and the `results` folders. That is 46 files, equal to the frozen golden count.
+- It collected every value of every `id` key anywhere in each document: 805 strings, which covers object ids and all end ids.
+- It tested each against `[A-Za-z][A-Za-z0-9_-]{0,63}\Z`, the ECMA-262 meaning of the pattern. Result: **0 mismatches**.
+
+The new rule only adds a refusal for a non-matching id, and serde reports the first structural error in document order. With no non-matching id in any fixture:
+- every fixture that parses today parses to the same value;
+- every fixture refused today is refused at the same path with the same message.
+
+So all 46 responses stay byte-identical.
+
+The same scan finds no pattern-breaking id among:
+- the V2.1-T4 v3 fixtures on PR #72's head `18ced5b` (1,636 id strings);
+- the literal ids in `engine/tests/*.rs`, `api/tests/*.rs` and `engine/src`/`api/src` (108);
+- the string arguments to the id-taking helpers (`boiler`, `coil`, `junction`, `node`, `pipe`, `pipe_json`, …) in the eight test files that build documents from helpers.
+
+Every existing test is therefore expected to pass unedited, `contract.rs`'s `ENGINE_MAY_CALCULATE` included (`route-one-point.json` and `bad-color.json` involve no id).
+
+**If V2.1-T14 finds a golden or an existing test that changes,** that is a stop, not a re-record. The developer leaves `engine/tests/golden/**` and the test untouched, names the fixture and the diff on the card, and blocks it for the owner. L3 and the PR #69 ruling stand: no `FLUID_UPDATE_GOLDEN=1` run on this card.
+
+### 66.4 Schema, docs and UI
+
+- **JSON Schemas: unchanged.** The pattern is already in all six files (request and result, v1 to v3). V2.1-T14 adds a test that reads `$defs.id.pattern` from each of the six and compares it with `ID_PATTERN`, so a future schema edit cannot drift from the engine silently.
+- **`docs/SCHEMA.md`** (V2.1-T14 edits it; V2.1-T7 edits it after T14 for its fixture list):
+  - **1.2**, `id` row: add "The engine checks the pattern when it parses the document (V2.1-T14), for object ids and for the ids in pipe ends. An id that does not match is one `schema_violation` (HTTP 422), see 1.8."
+  - **1.8**, Structural row: add "an object id or end id that does not match the id pattern (1.2)" to the examples. After "The schema's coordinate range and colour pattern are likewise UI-only checks." add: "The id pattern is not UI-only: results are keyed by id, so the engine enforces it (1.2)."
+  - **2**, under the example or in 2.1: add "Every key of `results` matches the id pattern, because the engine refuses any other id (1.2)."
+  - **7**, Version 1: one sentence: "The ids of v1 components, nodes and pipes and the ids in `from`/`to` follow the same rule (1.2), and give the same `schema_violation`."
+  - **8.1**, Ids bullet: add "Every id, and every id in a pipe or duct end, must match the pattern of 1.2. The engine refuses one that does not with one `schema_violation` (HTTP 422, `version: 3` envelope)."
+  - **8.4**: after "A body that neither can read stays one `schema_violation` (HTTP 422)" add "; so does a body with an id that does not match the pattern, whatever its version."
+  - One message example (66.2) in 1.8.
+  - The code tables (3, 8.3) are unchanged.
+- **Can the UI ever produce a bad id? No.**
+  - Every id the app writes comes from `model/ids.ts` `nextId`: a prefix (`B`, `CH`, `C`, `J`, `P`, plus `R`, `DJ` and `D` from V2.1-T8, L22) followed by decimal digits, with an explicit fallback that keeps it within 64 characters. That always matches the pattern.
+  - Ids are never user-editable: the Inspector edits `name`, not `id`, and the JSON tab is read-only.
+  - Every document-producing operation passes the R-VALID gate (`parseDrawing` with Ajv), so paste and the other edits cannot introduce one either.
+- **What the UI shows for a loaded file with a bad id:**
+  - **Open file…:** the file is refused before anything is replaced, with today's notice. Ajv's first error is the id. Measured with the v2 `single-loop.json` and `components[0].id = "1B1"`: `single-loop.json was not opened: The drawing does not match the file format at /components/0/id: must match pattern "^[A-Za-z][A-Za-z0-9_-]{0,63}$".`
+  - **Autosave:** a hand-edited autosave with a bad id is treated as corrupted. The drawing is not loaded, and the existing corrupted-storage notice appears (`DrawingMenu.tsx`).
+  - **Calculate:** the UI therefore never sends such a document to the engine. If an API caller does, the 422 body goes through the UI client's existing 422 path (`api/client.ts`) with no code change.
+- **No UI file changes.** A friendlier load message (naming the object, as `describeError` does for coordinates) is owner polish for a later UI card. It is not part of V2.1-T14, because every `ui/src/model/**` file is in V2.1-T8 to T11's lists.
+- **`docs/OWNER_GUIDE.md`: untouched by V2.1-T14.** V2.1-T13 mentions the rule in its v2 Phase 1 section (one sentence: the app always writes valid ids; a hand-edited file with a bad id is refused on open, and the engine refuses it too).
+
+### 66.5 Waves
+
+- **Precondition:** V2.1-T4 (PR #72) merged. V2.1-T14 edits `drawing.rs` and SCHEMA §8, which T4 creates. It is not dispatched while PR #72 is open.
+- **Placement (62.2, wave 3):** the engine lane runs **V2.1-T14 first, then V2.1-T5**. The UI lane runs **V2.1-T8** at the same time. That is at most two cards at once.
+- **File overlap with the in-flight and neighbouring cards:** none.
+  - T14's files are `engine/src/model.rs`, `engine/src/drawing.rs` (id attribute lines only), `docs/SCHEMA.md` and two new test files.
+  - T5's are `net.rs`, `graph.rs`, `orient.rs`, `validate.rs`, `flow.rs`, `thermal.rs`, `solve.rs`, `lib.rs` and `net_core.rs`.
+  - T8's are all under `ui/`.
+  - T4's files are not touched after it merges, except `docs/SCHEMA.md` and `drawing.rs`, whose next owner is T14.
+- **Fallback:** if V2.1-T5 is already running when this amendment is approved, T14 starts as soon as either T5 or T8 has merged (two-card limit). Its files are disjoint from both.
+- **Before T6 and T7:** T14 **must merge before V2.1-T6 starts.**
+  - T6 and T7 add v3 fixtures, which the engine then checks for valid ids.
+  - Their interim edits may touch `drawing.rs`.
+  - T7 edits `docs/SCHEMA.md` after T14.
+  - The 64 table therefore makes T6 depend on T14.
+- **Hotspots, added to 62.2:**
+  - `docs/SCHEMA.md`: T4 → T14 → T7;
+  - `engine/src/drawing.rs`: T4 → T14 → T6/T7.
+
+### 66.6 Risks and owner questions
+
+- **Contract behaviour change, hence owner approval before merge.** A document with a pattern-breaking id that used to calculate (HTTP 200, `ok`, with a schema-invalid result) now gets HTTP 422 with `schema_violation`. The only known client, the UI, cannot produce one (66.4).
+- **Q-V2.1-8: report only the first bad id, or all of them?** Default: **only the first** (L34), the rule for every structural error. Listing all would need a separate pass over the raw JSON, which is more code for a case the app cannot produce. The owner can ask for it later without a contract change, because the code and the status stay the same.
+- **Q-V2.1-9: should the other UI-only pattern checks (colour `^#[0-9a-f]{6}$`, name length 64) also move into the engine?** Default: **no.** They never key a result, so the engine's output stays schema-valid without them, and they stay UI-only checks (SCHEMA 1.8).
+- **Regex semantics.** The schema's pattern is ECMA-262 (Ajv in the UI). `is_valid_id` is hand-written to that meaning: ASCII only, and `$` is the end of input, so `"B1\n"` is refused, as Ajv refuses it. The test checks a fixed table against both the engine and the `jsonschema` dev-dependency. If that crate disagrees with the table on any string, the developer flags it on the card and does not change the table.
