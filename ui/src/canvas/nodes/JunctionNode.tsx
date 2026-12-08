@@ -17,8 +17,9 @@ export function JunctionNode({ id, data }: NodeProps<FlowNode>) {
   const showResults = usePrefs((s) => s.showResults)
   const cardValues = usePrefs((s) => s.cardValues)
   const opts = useDisplayOptions()
-  const duct = useFluidStore((s) => s.view) === 'airside'
-  const lines = result && showResults ? resultLines(result, opts, cardValues) : []
+  const view = useFluidStore((s) => s.view)
+  const duct = view === 'airside'
+  const lines = result && showResults ? resultLines(result, opts, cardValues, view) : []
   const outline = issueClass(issues)
   return (
     <>

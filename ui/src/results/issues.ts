@@ -9,7 +9,7 @@ import type {
   GridPoint,
   IssueCode,
   Issue,
-  ObjectResult,
+  AnyObjectResult,
   SystemDescription,
   WarningCode,
 } from '../model/schema'
@@ -57,7 +57,7 @@ export function useShownResult(): CalculationResult | null {
 }
 
 /** Result entry and issues of one object, from the store. */
-export function useObjectResult(id: string): { result: ObjectResult | undefined; issues: ObjectIssues } {
+export function useObjectResult(id: string): { result: AnyObjectResult | undefined; issues: ObjectIssues } {
   const calc = useShownResult()
   return useMemo(
     () => ({ result: calc?.results[id], issues: issuesFor(calc, id) }),

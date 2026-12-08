@@ -27,11 +27,12 @@ export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
   const view = useFluidStore((s) => s.view)
   if (data.kind !== 'component') return null
   const c = data.component
-  const lines = result && showResults ? resultLines(result, opts, cardValues) : []
   const outline = issueClass(issues)
   // Airside view (PLAN 60.2): a Direct load coil has no air ports, so it is dimmed, says so, and has no markers.
   const directAirside =
     view === 'airside' && c.type === 'coil' && (c.parameters as { coil_type?: string }).coil_type !== 'air_side'
+  // PLAN 60.5: the dimmed Direct load coil shows no card; an Air side coil shows its air values in the Airside view.
+  const lines = result && showResults && !directAirside ? resultLines(result, opts, cardValues, view) : []
   const typeLabel = c.type === 'room' ? 'Room' : c.type
   const style = c.color ? ({ '--component-color': c.color } as React.CSSProperties) : undefined
   return (

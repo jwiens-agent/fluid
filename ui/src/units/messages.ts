@@ -13,9 +13,11 @@ const GOT = String.raw`(?: \(got (${NUM})\))?`
 // A to B F / A..=B F (absolute temperatures), optional (got N).
 const RANGE = new RegExp(`${START}(${NUM})( to |\\.\\.=)(${NUM}) F${GOT}${END}`, 'g')
 // N unit, optional (got N).
-const TOKEN = new RegExp(`${START}(${NUM}) (F|BTU/hr|lb/hr|GPM)${GOT}${END}`, 'g')
+const TOKEN = new RegExp(`${START}(${NUM}) (F|BTU/hr·F|BTU/hr|lb/hr|GPM|CFM)${GOT}${END}`, 'g')
 
-const DT_PREFIXES = ['dT of ', 'dT is ', 'dT must be a number greater than ']
+// A temperature difference follows one of these words, or precedes ` entered` / ` apart` (PLAN 60.5, 67.5).
+const DT_PREFIXES = ['dT of ', 'dT is ', 'dT must be a number greater than ', 'within ']
+const DT_SUFFIXES = [' entered', ' apart']
 
 const si = (q: Quantity, v: string): string => formatQuantity(q, Number(v), 'si', 'standard')
 
@@ -36,9 +38,11 @@ export function messageInUnits(message: string, system: UnitSystem): string {
       if (unit === 'F') {
         const before = ranged.slice(0, offset)
         const after = ranged.slice(offset + m.length)
-        const isDelta = DT_PREFIXES.some((p) => before.endsWith(p)) || after.startsWith(' entered')
+        const isDelta = DT_PREFIXES.some((p) => before.endsWith(p)) || DT_SUFFIXES.some((x) => after.startsWith(x))
         q = isDelta ? 'deltaT' : 'temp'
-      } else if (unit === 'BTU/hr') q = 'load'
+      } else if (unit === 'BTU/hr·F') q = 'ua'
+      else if (unit === 'CFM') q = 'airFlow'
+      else if (unit === 'BTU/hr') q = 'load'
       else if (unit === 'lb/hr') q = 'massFlow'
       else q = 'volFlow'
       const label = UNIT_LABEL.si[q]
