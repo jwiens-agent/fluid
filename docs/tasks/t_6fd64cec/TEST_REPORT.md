@@ -209,3 +209,104 @@ PASS. Changes 1 to 6 and the 17.7 step 5 fix hold. Recorded IP values: B1 supply
 
 ## Note on the helper and main (Round 5)
 During this run origin/main moved from eba6d50 to e4a9a3f (other cards merged). The helper's `git diff main` check "no app code changed" then FAILS against the new main, because this branch is behind it (not because of any change here): `git diff --name-only $(git merge-base HEAD origin/main) HEAD` lists only `docs/OWNER_GUIDE.md` and `docs/tasks/t_6fd64cec/` (merge-base eba6d50). Run in a scratch clone of the final head with `main` = eba6d50 (the merge-base), the helper gives 25 PASS, 0 FAIL, exit 0. The branch needs a merge of main before merging the PR (owner decision; I did not touch it).
+
+
+---
+
+# Round 3 (final) re-test, head 690fc2a (merge of origin/main c16f0c5 into e8eb012, plus one docs commit)
+
+**Result: PASS.** Docs only. No CI by design.
+
+## Setup
+
+- API: `cargo run -p fluid-api` from this clone (`fluid-api listening on 127.0.0.1:8080`).
+- UI: `cd ui && npm run dev`. Port 5173 was taken by another process (it answered 404), so Vite used **http://localhost:5174**. The script uses 5174; nothing else differs from the guide.
+- Script: `docs/tasks/t_6fd64cec/tester/r6-walk.js` (Playwright Chromium, fresh context per run, viewport 1400x850). Run as `node r6-walk.js asis` and `node r6-walk.js bs`. Logs: `r6-asis-walk-log.txt`, `r6-bs-walk-log.txt` (and `*-stdout.txt`).
+- Values are typed with `keyboard.type` (60 ms per key) after Ctrl+A, never `fill()`. Components are selected by clicking the **centre** of the box (`boundingBox` x 50 %, y 50 %). Every selection printed the Inspector header (`Coil` or `Boiler`, never `Pipe`).
+- Page errors in both runs: `[]`.
+
+## Cases
+
+| # | Case | Result |
+|---|---|---|
+| 1 | 17.1 start, Reset to defaults, Close, New drawing (confirm shown, 0 components) | PASS |
+| 2 | 17.6 steps 1 to 14 literally, centre clicks (header `Coil`/`Boiler` each time) | PASS (both runs, identical logs) |
+| 3 | 17.7 lead-in: Calculate, status `Calculated`, 6 cards | PASS |
+| 4 | 17.7 step 1: SI shows `kg/s`, `L/s`, `°C`, no IP units (C1 `0.377 kg/s`, `0.389 L/s`, `82.2 → 71.1 °C`) | PASS |
+| 5 | 17.7 step 2: B1 shows `82.2222`; type `80`, Enter; JSON `"supply_temp_f": 176` | PASS |
+| 6 | 17.7 step 3: C1 `17.5843` and `11.1111`; type `10`, Enter; JSON C1 `"dt_f": 18` | PASS |
+| 7 | 17.7 step 4 **as written** (Ctrl+A, type `-5`, Enter): message `Must be between 0 and 121.1 °C.`, Calculate disabled | PASS |
+| 8 | 17.7 step 4 **control** (Ctrl+A, Backspace, type `-5`, Enter): same message, Calculate disabled | PASS |
+| 9 | 17.7 step 5 (both runs): B1 inputs `Boiler,1,176,on`; after clicking C1's centre, dT `18` (inputs `Coil,1,60000,18,on`); Calculate enabled | PASS |
+| 10 | Docs helper, local main = origin/main (c16f0c5) | PASS, 25 PASS, 0 FAIL, exit 0 |
+| 11 | `cd ui; npm test`: **1858 passed, 92 files** | PASS (matches section 10, P3.2-8 row and `docs/tasks/t_6fd64cec/OWNER_GUIDE.md`) |
+| 12 | `cargo test --workspace`: all `ok`, sum 306 (matches the 306 in the P3.2-8 row) | PASS |
+| 13 | Diff scope and PR head | PASS (see below) |
+
+The "stored value is unchanged" half of step 4 is shown only through step 5 (B1 reads `176`), because a JSON-tab visit after step 4 is not a stated action and was not performed.
+
+## Text checks on the diff e8eb012..690fc2a
+
+- 17.7 steps 2, 3, 4 say press **Enter**; step 4 text is the `-5` + Enter text; "stores each valid number as you type" is gone (`grep -n "as you type\|per-keystroke\|1812\|90 test"` on the guide, README and the card guide finds nothing).
+- 17.6 note is the new text (a press anywhere in a component box selects it; header must read `Boiler` or `Coil`).
+- Section 4.2 "How typed values are saved": Enter or leaving the field saves, Esc restores, out-of-range is not saved, dropdowns and checkboxes apply at once.
+- Section 18 intro lists `docs/tasks/t_ab29f549/` (PR #67) and `docs/tasks/t_67a784a1/` (PR #68). 1858/92 in section 10, the P3.2-8 row and the card OWNER_GUIDE.
+- Step 5 is re-wrapped to about 80 columns with the same words.
+- Not required, so not a failure: 17.6 steps 5, 12, 14 and 17.7 step 5 still say "upper or lower part of its box" (still works, the centre also works since PR #67);  17.7 steps 2 and 3 now have lines of about 100 columns (the added "press Enter" was not re-wrapped), and one section 18 intro line is long.
+
+## Every script action mapped to the guide sentence that requires it
+
+| Script action (log `ACTIONS`) | Guide sentence |
+|---|---|
+| open the UI in a fresh context | 17.1 "Open http://localhost:5173 in your browser" (5174 here, the address Vite printed) |
+| gear, Reset to defaults, Close, New drawing + confirm | 17.1 "open Preferences (17.3), press Reset to defaults, then click Close. Press New drawing and confirm" |
+| Open file, choose ac5-parallel-coils.json (file input), accept confirm; Calculate | 17.6 step 1 |
+| gear; Esc; Ctrl+,; click outside | 17.6 step 2 |
+| gear; Result text size 16; Close; wheel out and in over canvas | 17.6 step 3 |
+| toolbar Show results; gear; tick Show results | 17.6 step 4 |
+| untick Flow; Close; click C1 centre; gear; tick Flow | 17.6 step 5 ("Click Close, then select coil C1", "Open Preferences again and tick Flow") |
+| Decimal places 3, then Standard | 17.6 step 6 |
+| Component label size 16, then 8 | 17.6 step 7 |
+| Dark, then System | 17.6 step 8 |
+| untick and tick Show grid | 17.6 step 9 |
+| choose Same side; Close; click Boiler in palette; move over canvas; click to place; Ctrl+Z | 17.6 step 10 ("close the dialog, click Boiler in the palette and move over the canvas... Click to place... Press Ctrl/Cmd+Z") |
+| click C1 centre; Shift+Right; Ctrl+Z | 17.6 step 11 |
+| gear; tick Confirm large deletes; Ask more than 2; Close; click B1 centre; Delete + Cancel; Delete + accept; Ctrl+Z; gear; untick; Close | 17.6 step 12 |
+| reload; gear; Reset to defaults | 17.6 step 13 |
+| Close; click C1 centre; Right; JSON tab; gear; Decimal places 2; Close; (JSON re-read); click C1 centre; Ctrl+Z; gear; Standard; Close | 17.6 step 14 ("Click Close. ... click C1 and press Right... Open the JSON tab... Open Preferences, set Decimal places to 2 and click Close... Click C1 again and press Ctrl/Cmd+Z... Open Preferences... Set it back to Standard and click Close") |
+| Calculate | 17.7 lead-in "click Calculate now and wait for Calculated" |
+| Inspector tab (JSON tab was showing from 17.6 step 14) | 17.7 lead-in "click the Inspector tab if it is not already showing" |
+| gear; SI; Close | 17.7 step 1 |
+| click B1 centre; Ctrl+A, type `80`, Enter; JSON tab; Inspector tab | 17.7 step 2 |
+| click C1 centre; Ctrl+A, type `10`, Enter; JSON tab; Inspector tab | 17.7 step 3 |
+| click B1 centre; Ctrl+A (Backspace in the control run), type `-5`, Enter | 17.7 step 4 |
+| gear; IP; Close; click C1 centre | 17.7 step 5 ("choose IP and click Close", "after you select coil C1") |
+
+Script-side reads that are not user actions: the Inspector header, field values, status text and card counts.
+
+## Docs helper output (local main = origin/main = c16f0c5)
+
+`git branch -f main origin/main` is refused here because `main` is checked out in the primary worktree; `git rev-parse main origin/main` gave c16f0c5 for both, so the condition holds.
+
+```
+$ bash tests/portability/check_docs_vs_workflow.sh   -> exit 0, 25 PASS, 0 FAIL
+(last lines)
+PASS workflow: read perms, 20 min, cancel-in-progress
+PASS workflow: no skip-ci text
+PASS ci.yml unchanged vs main
+PASS no app code changed
+PASS PLAN mentions portability.yml
+PASS workflow: pwsh step uses npm.cmd ci/test/build
+PASS workflow: no bare npm ci in pwsh step
+PASS OWNER_GUIDE: npm.cmd note and no && in preview row
+```
+
+## Unclear or wrong in the handoff
+
+- It says to open http://localhost:5173; that port was busy here, so 5174 was used.
+- `git branch -f main origin/main` fails in this setup (main is checked out elsewhere); equality was confirmed with `git rev-parse` instead.
+- The developer's run log mentions a failed write to `/tmp/edit_r3.py` (no space). The pushed head was checked: all required edits are present.
+
+## PR head and scope (see the final lines of the card summary for the final SHA check)
+
+`git diff --name-only origin/main...HEAD` lists only `docs/OWNER_GUIDE.md` and `docs/tasks/t_6fd64cec/**`.
