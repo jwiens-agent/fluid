@@ -7,7 +7,7 @@ Branch `feat/v2-1-t12-results` (from origin/main 245f690). UI only: no engine, A
 cd ui && npm ci
 npm run lint && npm run typecheck && npm test && npm run build
 ```
-Expected: lint and typecheck clean, **109 test files, 2257 tests pass** (2167 before this task + 90 new), build succeeds.
+Expected: lint and typecheck clean, **110 test files, 2280 tests pass**, build succeeds.
 
 For the browser checks (AC6): `cargo run -p fluid-api` in one terminal, `cd ui && npm run dev` in another, open http://localhost:5173. Load drawings with **Open file…** from `schema/examples/v3/valid/`.
 
@@ -33,7 +33,26 @@ Follow `OWNER_GUIDE.md` checks 1–8 for RC-S, RC-V4 and RC-V9, in IP and SI. Al
 - Card values all unticked: air cards show nothing (tested for room and junction).
 - An unknown `airflow_mode` string does not throw (tested; shows the raw value).
 - Window with Water view selected and an air result in the store: room and duct entries are not drawn there; nothing should error.
-- Known limits: ducts have no direction arrow (not in T12's file list); the Water view Inspector rows for an Air side coil stay today's five rows.
+- Known limits: ducts have no direction arrow (not in T12's file list). An Air side coil's Inspector shows Air side, Water side and Coil groups in both views (round 1).
 
 ## CI
 Final head needs green `ci` and `portability (windows)`. `portability (macos)` is ignored (owner decision). No `[skip ci]` in commit messages.
+
+## Round 1 (architect changes, issuecomment-7532271357)
+Run in `ui/`: `npm ci && npm run lint && npm run typecheck && npm test && npm run build` → **110 files, 2280 tests pass**.
+
+### Existing tests edited (as the architect allows)
+1. `airsideCards.test.tsx` "Air side coil, Water view: no groups" → replaced by IP and SI tests asserting the three groups and Water dT / Effectiveness / UA rows in the Water view.
+2. `airsideFormat.test.ts` "Water view rows: today's rows only" → now asserts the three groups and 12 rows.
+3. `airsideFormat.test.ts` "water objects are unchanged…": the `resultRows(c1)` line now expects 12 rows (three groups); the card-line assertions are unchanged.
+4. `airsideFormat.test.ts`: dropped the third `view` argument from `resultGroups`/`resultRows` calls (the parameter no longer exists; `ObjectResults` no longer reads the view).
+`format.test.ts` is unedited.
+
+### Cases
+| # | Test | Expected |
+|---|---|---|
+| R1 | `messages.air.test.ts` "engine-emitted samples" (13 cases, from `calculate_json` output) | IP verbatim; SI exact strings, e.g. RC-B `58.61 kW … 53.31 kW`, `between -73.2 and 150.0 °C`, `between 0.0 and 121.1 °C` |
+| R2 | Same file: SI leaves no IP unit; ungrouped `12000 BTU/hr` → `3.52 kW`; `between 32 and 212 F` → `between 0.0 and 100.0 °C` | pass |
+| R3 | `airsideCards.test.tsx` Water-view Inspector for RC-S C1, IP and SI | groups Air side/Water side/Coil; `10.8 F` / `6.0 K`; `2,451 BTU/hr·F` / `1,292.8 W/K` |
+| R4 (live) | Re-run the SI reproductions with the live API and this UI: RC-B (`rc-k-110.json`, C1 parallel_flow, nominal 200000), nominal EWT 300, nominal EAT 400, `invalid/air-side-setpoint-too-hot.json` | Issues panel and tooltips show no IP unit |
+| R5 (AC6) | Browser evidence as the architect lists in section 4 of the comment | in TEST_REPORT.md |

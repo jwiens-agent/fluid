@@ -142,13 +142,11 @@ const AIRFLOW_MODE_LABEL: Record<RoomResult['airflow_mode'], string> = {
 
 /**
  * The Inspector's Results as groups: always every value. Only an Air side coil
- * has more than one group (Air side, Water side, Coil in the Airside view; the
- * water rows and Coil in the Water view).
+ * has more than one group (Air side, Water side and Coil, in both views).
  */
 export function resultGroups(
   r: AnyObjectResult,
   opts: DisplayOptions = IP_STANDARD,
-  view: View = 'water',
 ): ResultGroup[] {
   const u = (q: Quantity, v: number) => formatQuantityUnit(q, v, opts.units, opts.decimals)
   switch (r.kind) {
@@ -205,7 +203,7 @@ export function resultGroups(
         ['Load', u('load', r.load_btu_hr)],
       ]
       const air = r.air_side
-      if (!air || view === 'water') return [{ rows: water }]
+      if (!air) return [{ rows: water }]
       const coil: ResultGroup = {
         title: 'Coil',
         rows: [
@@ -244,9 +242,8 @@ export function resultGroups(
 export function resultRows(
   r: AnyObjectResult,
   opts: DisplayOptions = IP_STANDARD,
-  view: View = 'water',
 ): [string, string][] {
-  return resultGroups(r, opts, view).flatMap((g) => g.rows)
+  return resultGroups(r, opts).flatMap((g) => g.rows)
 }
 
 /** Units and decimals from the preferences. */

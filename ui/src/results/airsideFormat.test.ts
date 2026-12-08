@@ -24,13 +24,13 @@ describe('view omitted keeps today\'s output', () => {
     expect(resultLines(c1)).toEqual(['3,334 lb/hr', '6.66 GPM', '44.0 → 54.8 F'])
     expect(resultLines(c1, IP_STANDARD, undefined, 'water')).toEqual(resultLines(c1))
     expect(pipeLabel(S.P1)).toBe(pipeLabel(S.P1, IP_STANDARD, undefined, 'water'))
-    expect(resultRows(c1).map(([k]) => k)).toEqual(['Mass flow', 'Flow', 'Inlet temperature', 'Outlet temperature', 'Load'])
+    expect(resultRows(c1)).toHaveLength(12) // round 1: an Air side coil has the three groups in both views
     expect(resultRows(S.P1).map(([k]) => k)).toEqual(['Mass flow', 'Flow', 'Temperature'])
   })
   it('a boiler or chiller (no Air side block) ignores the view', () => {
     const ch = S.CH1 as ComponentResult
     expect(resultLines(ch, IP_STANDARD, undefined, 'airside')).toEqual(resultLines(ch))
-    expect(resultRows(ch, IP_STANDARD, 'airside')).toEqual(resultRows(ch))
+    expect(resultRows(ch, IP_STANDARD)).toEqual(resultRows(ch))
   })
 })
 
@@ -137,7 +137,7 @@ describe('Air side coil (60.5)', () => {
     expect(resultLines(c1, IP_STANDARD, ONLY_TEMP, 'airside')).toEqual(['73.9 → 55.0 F'])
   })
   it('Airside view rows: Air side, Water side and Coil groups', () => {
-    const g = resultGroups(c1, IP_STANDARD, 'airside')
+    const g = resultGroups(c1, IP_STANDARD)
     expect(g.map((x) => x.title)).toEqual(['Air side', 'Water side', 'Coil'])
     expect(g[0].rows).toEqual([
       ['Air mass flow', '7,932 lb/hr'],
@@ -159,7 +159,7 @@ describe('Air side coil (60.5)', () => {
     ])
   })
   it('SI rows: water dT is a difference, UA is W/K', () => {
-    const g = resultGroups(c1, SI, 'airside')
+    const g = resultGroups(c1, SI)
     expect(g[0].rows[0]).toEqual(['Air mass flow', '0.999 kg/s'])
     expect(g[0].rows[1]).toEqual(['Air flow', '839.3 L/s'])
     expect(g[0].rows[4]).toEqual(['Load', '10.55 kW'])
@@ -170,11 +170,10 @@ describe('Air side coil (60.5)', () => {
       ['UA', '1,292.8 W/K'],
     ])
   })
-  it('Water view rows: today\'s rows only (the Air side groups are for the Airside view)', () => {
-    const g = resultGroups(c1, IP_STANDARD, 'water')
-    expect(g).toHaveLength(1)
-    expect(g[0].rows.map(([k]) => k)).toEqual(['Mass flow', 'Flow', 'Inlet temperature', 'Outlet temperature', 'Load'])
-    expect(resultRows(c1, IP_STANDARD, 'airside')).toHaveLength(12)
+  it('Water view rows: an Air side coil shows the same three groups as the Airside view (PLAN 60.5)', () => {
+    const g = resultGroups(c1, IP_STANDARD)
+    expect(g.map((x) => x.title)).toEqual(['Air side', 'Water side', 'Coil'])
+    expect(resultRows(c1, IP_STANDARD)).toHaveLength(12)
   })
   it('decimals 0-3 apply to the air lines', () => {
     expect(resultLines(c1, at('ip', 0), undefined, 'airside')).toEqual(['7,932 lb/hr', '1,778 CFM', '74 → 55 F'])
@@ -189,7 +188,7 @@ describe('mixed shapes', () => {
       for (const r of Object.values(all) as AnyObjectResult[]) {
         for (const view of ['water', 'airside'] as const) {
           for (const o of [IP_STANDARD, SI]) {
-            const text = [...resultLines(r, o, undefined, view), ...resultRows(r, o, view).map(([, v]) => v)].join(' ')
+            const text = [...resultLines(r, o, undefined, view), ...resultRows(r, o).map(([, v]) => v)].join(' ')
             expect(text).not.toMatch(/NaN|undefined|–/)
           }
         }

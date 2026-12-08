@@ -3,6 +3,7 @@
 // (the same string); SI converts every quantity and keeps the words.
 import { describe, expect, it } from 'vitest'
 import { messageInUnits } from './messages'
+import { formatQuantity } from './units'
 
 /** [name, IP message, SI message] */
 const SAMPLES: [string, string, string][] = [
@@ -156,5 +157,112 @@ describe('units', () => {
     expect(messageInUnits('flow of 20.00 GPM (2 × nominal) or 14.50 GPM (set on the coil).', 'si')).toBe(
       'flow of 1.262 L/s (2 × nominal) or 0.915 L/s (set on the coil).',
     )
+  })
+})
+
+// Round 1 (architect, issuecomment-7532271357): one sample per new engine template, copied
+// from what `calculate_json` emits for the named v3 fixture (or a one-field edit of it).
+const ENGINE: [string, string, string, string][] = [
+  [
+    'RC-B: rc-k-110 C1 parallel_flow, nominal 200,000 (grouped numbers, 57.3)',
+    'Coil C1: its nominal capacity of 200,000 BTU/hr is more than a parallel flow coil can give at its nominal flows, at most 181,910 BTU/hr. Lower the nominal capacity, raise the nominal flows, or change the configuration.',
+    'Coil C1: its nominal capacity of 58.61 kW is more than a parallel flow coil can give at its nominal flows, at most 53.31 kW. Lower the nominal capacity, raise the nominal flows, or change the configuration.',
+    'v3/valid/rc-k-110.json with C1 parallel_flow, capacity 200000',
+  ],
+  [
+    'leaving air temperature range (between A and B F)',
+    'Coil C1: its leaving air temperature must be between -99.67 and 302 F. Fix `parameters.leaving_air_temp_f` and try again.',
+    'Coil C1: its leaving air temperature must be between -73.2 and 150.0 °C. Fix `parameters.leaving_air_temp_f` and try again.',
+    'v3/invalid/air-side-setpoint-too-hot.json',
+  ],
+  [
+    'nominal entering water range',
+    'Coil C1: its nominal entering water temperature must be between 32 and 250 F. Fix `parameters.nominal.entering_water_temp_f` and try again.',
+    'Coil C1: its nominal entering water temperature must be between 0.0 and 121.1 °C. Fix `parameters.nominal.entering_water_temp_f` and try again.',
+    'rc-k-110 with nominal.entering_water_temp_f 300',
+  ],
+  [
+    'nominal entering air range',
+    'Coil C1: its nominal entering air temperature must be between -99.67 and 302 F. Fix `parameters.nominal.entering_air_temp_f` and try again.',
+    'Coil C1: its nominal entering air temperature must be between -73.2 and 150.0 °C. Fix `parameters.nominal.entering_air_temp_f` and try again.',
+    'rc-k-110 with nominal.entering_air_temp_f 400',
+  ],
+  [
+    'Air side coil setpoint on the wrong side (58.2)',
+    'Coil C1: it is set to heating with a leaving air temperature of 55.0 F, but the air entering it is already 75.0 F. Raise the leaving air temperature above the entering air temperature, or set the coil to cooling.',
+    'Coil C1: it is set to heating with a leaving air temperature of 12.8 °C, but the air entering it is already 23.9 °C. Raise the leaving air temperature above the entering air temperature, or set the coil to cooling.',
+    'rc-r1 with C1 mode heating, entering water 180',
+  ],
+  [
+    'unusable entering water',
+    'Coil C1: its entering water is 58.0 F, which cannot cool the air to its 55.0 F leaving air temperature. Lower the chilled water temperature or raise the leaving air temperature.',
+    'Coil C1: its entering water is 14.4 °C, which cannot cool the air to its 12.8 °C leaving air temperature. Lower the chilled water temperature or raise the leaving air temperature.',
+    'v3/engine-invalid/coil-water-temp-unusable.json',
+  ],
+  [
+    'coil_no_air_flow (no duct)',
+    'Coil C1: no air flows through it, because no duct is connected to its air ports. Connect a duct from its `out` port to a room, and a duct from the room back to its `in` port.',
+    'Coil C1: no air flows through it, because no duct is connected to its air ports. Connect a duct from its `out` port to a room, and a duct from the room back to its `in` port.',
+    'rc-k-110 with ducts []',
+  ],
+  [
+    'air-network no_source (duct)',
+    "Duct D3 is in a part of the Airside drawing with no Air side coil. Connect it, through ducts and duct junctions, to a coil's air ports.",
+    "Duct D3 is in a part of the Airside drawing with no Air side coil. Connect it, through ducts and duct junctions, to a coil's air ports.",
+    'rc-r1 plus rooms R2, R3 and ducts D3, D4 between them',
+  ],
+  [
+    'air-network no_source (room)',
+    "Room R2 is not connected to any Air side coil. Connect it with ducts to a coil's air ports.",
+    "Room R2 is not connected to any Air side coil. Connect it with ducts to a coil's air ports.",
+    'same fixture',
+  ],
+  [
+    'max-water-below-nominal',
+    'Coil C1: its maximum water flow of 9.99 GPM is below its nominal water flow of 10.00 GPM. Enter at least the nominal flow, or clear the field to use 2 × nominal.',
+    'Coil C1: its maximum water flow of 0.630 L/s is below its nominal water flow of 0.631 L/s. Enter at least the nominal flow, or clear the field to use 2 × nominal.',
+    'v3/engine-invalid/max-water-below-nominal.json (rc-k-max-9-99.json)',
+  ],
+  [
+    'nominal direction (cooling, water warmer than air)',
+    'Coil C1: it is set to cooling, so its nominal entering water must be colder than its nominal entering air (90.0 F water, 78.0 F air). Fix `parameters.nominal` and try again.',
+    'Coil C1: it is set to cooling, so its nominal entering water must be colder than its nominal entering air (32.2 °C water, 25.6 °C air). Fix `parameters.nominal` and try again.',
+    'v3/engine-invalid/air-coil-water-warmer-than-air-cooling.json',
+  ],
+  [
+    'setpoint range with (got N)',
+    'Coil C1: setpoint must be a number from -99.67 to 302 F (got 400). Set a temperature in that range.',
+    'Coil C1: setpoint must be a number from -73.2 to 150.0 °C (got 204.4 °C). Set a temperature in that range.',
+    'existing `to` form with (got N)',
+  ],
+  [
+    'coil_capacity_exceeded, heating (rc-k-capacity-exceeded)',
+    'Coil C1: even at its maximum water flow of 20.00 GPM (2 × nominal) it can only heat the air to 116.1 F, short of its 120.0 F leaving air temperature. Raise the supply water temperature, increase the nominal capacity or the maximum water flow, or lower the setpoint.',
+    'Coil C1: even at its maximum water flow of 1.262 L/s (2 × nominal) it can only heat the air to 46.7 °C, short of its 48.9 °C leaving air temperature. Raise the supply water temperature, increase the nominal capacity or the maximum water flow, or lower the setpoint.',
+    'v3/engine-invalid/rc-k-capacity-exceeded.json',
+  ],
+]
+
+describe('engine-emitted samples, one per new template (round 1)', () => {
+  it.each(ENGINE)('%s', (_name, ip, si) => {
+    expect(messageInUnits(ip, 'ip')).toBe(ip)
+    expect(messageInUnits(ip, 'si')).toBe(si)
+  })
+  it('SI never leaves an IP unit behind', () => {
+    for (const [, ip, si] of ENGINE) {
+      if (ip === si) continue
+      expect(si).not.toMatch(/\d (F|BTU\/hr|GPM|CFM|lb\/hr)\b/)
+      expect(si).not.toMatch(/between -?[\d.]+ and -?[\d.]+ F\b/)
+    }
+  })
+  it('the RC-B capacity message uses formatQuantity for its load', () => {
+    expect(formatQuantity('load', 200000, 'si', 'standard')).toBe('58.61')
+    expect(formatQuantity('load', 181910, 'si', 'standard')).toBe('53.31')
+  })
+  it('an ungrouped control still converts', () => {
+    expect(messageInUnits('a capacity of 12000 BTU/hr here', 'si')).toBe('a capacity of 3.52 kW here')
+  })
+  it('between A and B F: both bounds convert, one unit at the end', () => {
+    expect(messageInUnits('must be between 32 and 212 F.', 'si')).toBe('must be between 0.0 and 100.0 °C.')
   })
 })

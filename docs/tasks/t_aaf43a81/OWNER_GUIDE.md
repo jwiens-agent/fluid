@@ -23,6 +23,8 @@ Load a drawing with **Open file…** from `schema/examples/v3/valid/`, then pres
 
 ## Manual checks
 | # | Do this | Expect (IP) | Expect (SI: switch Units to SI) |
+
+> Rows 6 and 7 need T11 (PR #91: the room Inspector panel, the coil type and Air side fields) merged as well; the cards, canvas labels and `rc-s.json` rows work with T12 alone.
 |---|---|---|---|
 | 1 | Open `rc-s.json`, switch to **Airside**, Calculate | Room R1 card: `4,994 lb/hr`, `1,080 CFM`, `55.0 → 75.0 F`. Coil C1 card: `7,932 lb/hr`, `1,778 CFM`, `73.9 → 55.0 F`. Duct D2 is labelled `4,994 lb/hr · 1,080 CFM · 55.0 F`. | R1: `0.629 kg/s`, `509.7 L/s`, `12.8 → 23.9 °C`. C1: `0.999 kg/s`, `839.3 L/s`, `23.3 → 12.8 °C` |
 | 2 | Switch to **Water** (same result) | Coil C1 card: `3,334 lb/hr`, `6.66 GPM`, `44.0 → 54.8 F` | `0.420 kg/s`, `0.420 L/s`, `6.7 → 12.7 °C` |
@@ -43,6 +45,12 @@ Load a drawing with **Open file…** from `schema/examples/v3/valid/`, then pres
 
 ## Known limits
 - A flow arrow on ducts is not drawn (this task only adds the label; arrows are not in the T12 file list).
-- The Water view's Inspector rows for an Air side coil are today's rows only (the 60.5 table has "—" there); Effectiveness and UA are shown in the Airside view.
+- The Inspector shows an Air side coil's three groups (Air side, Water side, Coil) in BOTH views (architect ruling on 60.5, round 1). Only the canvas card changes with the view; the Water-view card keeps the water lines.
 - The Inspector is another task's (T11) file; `ObjectResults` is the part of it that shows results, and is tested directly.
 - Real-browser checks of RC-S, RC-K, RC-V1, RC-V4 and RC-V9 are the tester's job; my tests use the engine-produced result fixtures in `schema/examples/v3/results/`.
+
+## Round 1 (architect changes)
+- `ui/src/units/messages.ts`: comma-grouped numbers (`200,000 BTU/hr`) and `between A and B F` ranges now convert in SI, so no IP leftovers.
+- `ui/src/results/format.ts`: an Air side coil shows the Air side, Water side and Coil groups in both views.
+- Tests: an engine-emitted sample for each new message template in `messages.air.test.ts`; Water-view Inspector tests in `airsideCards.test.tsx` and `airsideFormat.test.ts`.
+- Room steps (rows 6-7) need T11 merged as well; the build-in-app walk moves to V2.1-T13.

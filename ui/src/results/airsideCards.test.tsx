@@ -163,10 +163,20 @@ describe('Inspector Results rows (AC1, AC7)', () => {
     expect(rows()).toContainEqual(['UA', '2,451 BTU/hr·F'])
     expect(rows()).toContainEqual(['Water dT', '10.8 F'])
   })
-  it('Air side coil, Water view: no groups', () => {
+  it('Air side coil, Water view: the same three groups and rows as the Airside view (PLAN 60.5, round 1)', () => {
     show('C1', RC_S_RESULT, RC_S, 'water')
-    expect(screen.queryByRole('group')).toBeNull()
-    expect(rows().map((r) => r[0])).toEqual(['Mass flow', 'Flow', 'Inlet temperature', 'Outlet temperature', 'Load'])
+    for (const t of ['Air side', 'Water side', 'Coil']) expect(screen.getByRole('group', { name: t })).toBeTruthy()
+    expect(rows()).toContainEqual(['Water dT', '10.8 F'])
+    expect(rows()).toContainEqual(['Effectiveness', '0.632'])
+    expect(rows()).toContainEqual(['UA', '2,451 BTU/hr·F'])
+  })
+  it('Air side coil, Water view, SI', () => {
+    pref().setPref('units', 'si')
+    show('C1', RC_S_RESULT, RC_S, 'water')
+    for (const t of ['Air side', 'Water side', 'Coil']) expect(screen.getByRole('group', { name: t })).toBeTruthy()
+    expect(rows()).toContainEqual(['Water dT', '6.0 K'])
+    expect(rows()).toContainEqual(['Effectiveness', '0.632'])
+    expect(rows()).toContainEqual(['UA', '1,292.8 W/K'])
   })
 })
 
