@@ -1,9 +1,10 @@
-# fluid (Phase 3.2): owner guide
+# fluid (v2 Phase 1): owner guide
 
 fluid lets you draw a boiler or chiller system on a grid and see the water
-flow and temperatures worked out for you. You draw in the browser. A separate
-calculation program (the "engine", written in Rust) does the math. Everything
-runs on your own machine.
+flow and temperatures worked out for you. Since v2 Phase 1 you can also draw
+the air side (rooms, ducts and rated coils) in a second view. You draw in the
+browser. A separate calculation program (the "engine", written in Rust) does
+the math. Everything runs on your own machine.
 
 This guide takes you from a fresh clone to a calculated, saved drawing of the
 reference example (SPEC acceptance criterion 5, "AC5"): one boiler at 180 F
@@ -18,7 +19,10 @@ AC9), 14 Phase 2 traceability (P2-1 to P2-12), 15 Phase 3 (segments in the
 selection, connector layouts, multi-edit, limitations), 16 Phase 3
 traceability (P3-1 to P3-8), 17 Phase 3.1 and 3.2: result text and
 preferences, 18 Phase 3.1 and 3.2 traceability (P3.1-1 to P3.1-3 and P3.2-1 to
-P3.2-8).
+P3.2-8), 19 v2 Phase 1: the Airside view (rooms, ducts, coil types, the
+calculation, rooms in series, how directions are decided, errors, a
+walk-through and limitations), 20 v2 Phase 1 traceability (R19 to R24 and
+V2.1-1 to V2.1-10).
 
 ---
 
@@ -98,7 +102,7 @@ there):
 curl.exe http://localhost:5173/api/v1/health
 ```
 
-Expected: `{"status":"ok","engine_version":"0.1.0","schema_version":2}`. That
+Expected: `{"status":"ok","engine_version":"0.1.0","schema_version":3}`. That
 request went to the UI server, which passed it on to the engine, so it proves
 the whole chain works.
 
@@ -107,8 +111,10 @@ Open **http://localhost:5173** in your browser. You see:
 - a toolbar on top: the title, the **Calculate** button, **New drawing**,
   **Save to file**, **Open file…**, and a **System / Light / Dark** switch on
   the right;
-- a palette on the left with five buttons: **Boiler**, **Chiller**, **Coil**,
-  **Junction**, **Pipe**;
+- two view buttons after the title, **Water** (pressed) and **Airside**
+  (section 19.2; this section 4 stays in the Water view);
+- a palette on the left with five buttons in the Water view: **Boiler**,
+  **Chiller**, **Coil**, **Junction**, **Pipe**;
 - the grid canvas in the middle (the window is filled with no page
   scrollbars, down to 1024×640);
 - a side panel on the right with three tabs: **Inspector**, **JSON**,
@@ -568,8 +574,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: no formatting or lint output, then **306 passed, 0 failed** across
-all test files.
+Expected: no formatting or lint output, then **597 passed, 0 failed** across
+all test files (engine and API; add up the `test result` lines).
 
 ```
 cd ui
@@ -580,11 +586,11 @@ npm run build
 cd ..
 ```
 
-Expected: no lint or type errors, **1858 passed (92 test files)**, and a
+Expected: no lint or type errors, **2424 passed (119 test files)**, and a
 finished build. (On Windows PowerShell type `npm.cmd` instead of `npm`.)
 
-(Test counts are for Phase 3.2 on main; they grow if tests are added. The
-engine count of 306 has not changed since Phase 3.)
+(Test counts are for v2 Phase 1 on main at the time of writing (merge 7d2b69d);
+they grow if tests are added. Phase 3.2 had 306 engine and 1858 UI tests.)
 
 The `portability` workflow (`.github/workflows/portability.yml`) repeats the
 build and tests on real macOS and Windows runners for every code pull request.
@@ -1309,3 +1315,782 @@ head. The pull request that added sections 17 and 18 changes only files under
 `docs/`, which both workflows ignore (`paths-ignore`), so it runs no CI by
 design. Its checks are the tester's walk-through of sections 17 and 18 and
 `tests/portability/check_docs_vs_workflow.sh`.
+
+---
+
+## 19. v2 Phase 1: the Airside view
+
+This section covers everything v2 Phase 1 added (SPEC "v2 Phase 1: air side
+(sensible only)", requirements R19 to R24; plan in `docs/PLAN.md` Part 6). In
+one paragraph: besides the water drawing you can now draw the **air** side of
+the same system. **Rooms** carry the load, **ducts** carry the air, and a coil
+can be an **Air side** coil that is rated like a real heat exchanger: you give
+it a leaving-air setpoint and its nameplate data, and the engine works out how
+much water it needs. Sections 1 to 18 still apply as written, except where this
+section says otherwise. Everything here is **sensible heat only** and
+steady state.
+
+Section 19.16 is a walk-through you can follow on a fresh clone. The rest is
+the reference it uses.
+
+### 19.1 Start the engine and the UI
+
+Start both as in section 3. The health check now answers
+`{"status":"ok","engine_version":"0.1.0","schema_version":3}`. The drawing
+format is now **version 3**; drawings from earlier versions open unchanged
+(section 19.11). The example drawings used below are in
+`schema/examples/v3/` in your clone; open one with **Open file…** (section
+4.5).
+
+### 19.2 The two views and the switch
+
+The toolbar has two buttons after the title: **Water** and **Airside**. The
+pressed one is the view you see. They are two views of **one** drawing:
+
+| | Water view | Airside view |
+|---|---|---|
+| Shows | boilers, chillers, coils, junctions, pipes | rooms, every coil, duct junctions, ducts |
+| Palette | Boiler, Chiller, Coil, Junction, Pipe | Room, Duct junction, Duct |
+| Not shown | rooms and ducts | boilers, chillers, pipes |
+
+- **Each view remembers its own pan, zoom and selection.** Switching views
+  never changes the drawing and never adds an undo step.
+- **One undo history covers both views.** Ctrl/Cmd+Z undoes your last edit
+  wherever it was made. Note: if you edit in the Airside view, switch to Water
+  and press Ctrl+Z, the edit that disappears is in the view you cannot see.
+  Switch back to check. (This is what one history means; it is on the
+  limitations list, 19.17.)
+- **Preferences apply to both views** (label size, grid, decimals, units,
+  Show results, nudge step and the rest of section 17). No preference is per
+  view.
+- **Copy and paste stay inside a view.** In the Airside view Ctrl+C copies
+  rooms only (coils are created in the Water view). Pasting into the other view
+  shows the notice "Copied objects can only be pasted in the view they came
+  from." and pastes nothing.
+- **The Issues tab switches views for you.** Clicking an issue whose object
+  lives only in the other view switches to that view and selects the object.
+- **Calculate and Save always use the whole drawing,** whichever view you are in.
+
+### 19.3 Rooms
+
+A **room** exists only in the Airside view. Place one with the **Room** palette
+button, as for any component (a ghost follows the pointer, one click places it;
+section 4.1). It is a box labelled "Room" with its name and two connectors:
+**in** (supply air arrives) and **out** (return air leaves). New rooms are
+named `R1`, `R2`, and so on.
+
+Select a room and the Inspector shows:
+
+| Field | Meaning | New room |
+|---|---|---|
+| Name | Any text | `R1`… |
+| Mode | **heating** or **cooling** | cooling |
+| Sensible load (BTU/hr, kW in SI) | Heat the room gains (cooling) or loses (heating). Must be above 0 | 12,000 |
+| Room setpoint (F, °C in SI) | The room temperature you want | 75 |
+| Airflow mode | **Calculated**, **User airflow** or **Transfer** (19.9) | Calculated |
+| Airflow (CFM, L/s in SI) | Only in User airflow mode: the air you give the room, **measured at the room's own supply-air temperature** | empty |
+
+A room is a well-mixed volume: its return air leaves at the room temperature.
+In Calculated mode the engine finds the air flow that holds the setpoint:
+m = load ÷ (cp × the difference between the setpoint and the supply air
+temperature), with cp of air 0.240278972 BTU/(lb·F). A room's results (after
+Calculate) are its air mass flow, its CFM (L/s in SI) at the supply
+temperature, its supply and return temperatures, its load and its Airflow mode.
+In User airflow and Transfer modes the return temperature is the *resulting room
+temperature* and is labelled **Room temperature**.
+
+A room must have a duct path to a coil, or Calculate reports it (19.13).
+
+### 19.4 Ducts and duct junctions
+
+Ducts are drawn, selected, bent, split, moved and deleted **exactly like
+pipes** (sections 4.3 and 7): the **Duct** tool in the palette works like the
+Pipe tool, and clicking in the middle of a duct makes a **duct junction** and
+splits the duct in two. A duct junction mixes and splits air exactly as a pipe
+junction does with water.
+
+- **Direction is not drawn in.** As with pipes, the engine finds the direction
+  of the air (19.10). Ducts get ids `D1`, `D2`, and duct junctions `DJ1`,
+  `DJ2`.
+- **They never look like pipes.** A duct is a thick outline with a lighter
+  centre, a duct junction is a square, and a duct is clearly wider than a pipe
+  at every zoom. Where two ducts cross without joining, one of them is drawn
+  with a break (clear background on both sides) so the two never look connected.
+- **Ducts join air connectors only, pipes join water connectors only.** Each
+  view shows only its own connectors, so you cannot mix them up. A **Direct
+  load** coil has no air connectors: in the Airside view it is drawn dimmed,
+  says "Direct load" under its name and a click on where its connector would be
+  shows the notice "A Direct load coil has no air connectors".
+- After Calculate, a duct carries a label `lb/hr · CFM · F` (L/s and °C in
+  SI), and duct junctions carry mass flow and temperature. Duct arrows are not
+  drawn in this release (19.17).
+
+### 19.5 Coils in both views, and the two coil types
+
+A coil is **one object with one id and one set of parameters**, but it has a
+position in each view. You place coils in the **Water** view; they appear in the
+Airside view automatically, at the same grid position, and you can move them
+there independently (this can put a coil on top of a room: move it). The
+Inspector shows the **same fields in both views.** Deleting a coil in either
+view deletes it everywhere, together with its pipes **and** ducts; one Ctrl+Z
+brings everything back.
+
+In the Airside view an **Air side** coil shows two air connectors (in and out).
+Its water connectors are not shown there.
+
+A coil has a **Coil type**:
+
+- **Direct load** (the default for every new coil): today's coil. You type its
+  load and design dT and it behaves exactly as in every earlier version.
+  Drawings from before v2 open with all coils as Direct load, and calculate
+  with identical results.
+- **Air side**: the new rated coil. You give it a leaving-air temperature and
+  nameplate (nominal) data. The air through it comes from the rooms. The
+  engine finds the water flow, and the water dT becomes a **result**.
+
+Changing the type is one undo step. To **Air side**, the coil's fields become
+the defaults of 19.6 for its current mode. To **Direct load**, they become
+today's defaults (the mode stays) and **every duct end on that coil becomes an
+open end**: the ducts stay drawn, so no work is lost, and Calculate reports the
+open ends until you reconnect them. Undo brings the Air side coil and its duct
+ends back.
+
+### 19.6 Air side coil inputs: every field, its default and its meaning
+
+An Air side coil is modelled on the dry-coil effectiveness-NTU model of the
+LBNL Modelica Buildings Library (`DryCoilEffectivenessNTU`, steady state). You
+describe the coil at one rated ("nominal") operating point, and the engine
+derives how the coil behaves at other flows.
+
+| Field (IP unit; SI in brackets) | Meaning | Heating default | Cooling default |
+|---|---|---|---|
+| Mode | heating or cooling the air | heating | cooling |
+| Leaving air temperature (F; °C) | The air temperature the coil must deliver (the supply-air setpoint). Rooms downstream are fed with it | 95 | 55 |
+| Capacity (BTU/hr; kW) | Nominal condition: heat transferred at the rated point | 40,000 | 24,000 |
+| Water flow (GPM; L/s) | Nominal condition: water flow at the rated point | 4 | 4.8 |
+| Air flow (CFM; L/s) | Nominal condition: air flow at the rated point | 1,000 | 800 |
+| Entering water temperature (F; °C) | Nominal condition: water temperature at the rated point | 180 | 44 |
+| Entering air temperature (F; °C) | Nominal condition: air temperature at the rated point | 60 | 78 |
+| Configuration | How water and air pass each other: Counter flow, Parallel flow, Cross flow both unmixed, Cross flow water mixed, Cross flow air mixed | Counter flow | Counter flow |
+| **Advanced:** r_nominal | Ratio of the air-side to the water-side convective coefficient at the rated point (0 to 1) | 2/3 (0.667) | 2/3 |
+| **Advanced:** n_w | Exponent of how the water-side coefficient changes with water flow (0 to 1) | 0.85 | 0.85 |
+| **Advanced:** n_a | The same for the air side (0 to 1) | 0.8 | 0.8 |
+| **Advanced:** Maximum water flow (GPM; L/s) | The most water the coil may use. **Empty** means 2 × the nominal Water flow, and it follows when you edit the nominal flow; a typed value stays put | empty (2 × 4 = 8 GPM) | empty (2 × 4.8 = 9.6 GPM) |
+
+Notes in owner words:
+
+- The five nominal values tell the engine how big the coil is. At exactly the
+  nominal flows and temperatures the coil reproduces its nominal capacity.
+- The engine refuses a nominal capacity the chosen configuration cannot
+  physically give (the message quotes the most it could). The nominal
+  temperatures must fit the mode, for example an entering water temperature
+  above the entering air temperature for a heating coil.
+- **Maximum water flow** must be above 0, and **at least the nominal Water
+  flow** (the engine checks this: a value below it is reported on the coil as
+  an `invalid_parameter` that says what to edit). There is no upper limit. **Far
+  above 2 × the rated flow the engine is extrapolating beyond the rating
+  data**, and the result is an optimistic capacity: type a large limit only
+  when you mean it.
+- In the Inspector, the empty field shows a grey placeholder such as
+  "2 × nominal = 9.6 GPM" that follows the nominal Water flow field. Clearing
+  the field puts the coil back on the default (empty is valid for this field
+  only).
+- **Mixed selections.** Several Direct load coils still edit together. A
+  selection with an Air side coil in it shows "2 objects selected" and no
+  fields: edit Air side coils one at a time.
+
+### 19.7 How the calculation runs: air first, then water
+
+Press **Calculate** (as before). The engine does the whole drawing in one call:
+
+1. **Air first.** Every room finds its air flow, the ducts and duct junctions
+   mix and split it, and each coil's air flow and **entering air temperature**
+   (the mixed return air) come out. A coil fixes its leaving air temperature,
+   so the air side does not depend on the water side.
+2. **Then water, for the whole drawing.** Each Air side coil is a load whose
+   water flow is the flow that makes its heat-exchanger model deliver exactly
+   the heat its air needs, at the water temperature that reaches it. Because
+   that temperature depends on the other coils and on mixing, the engine
+   iterates (at most 50 passes, to a relative tolerance of 1e-10). If it does
+   not settle it says so on the coil that was still changing, with
+   `not_converged`, and returns no numbers.
+3. **One answer.** Boilers, chillers, pipes, coils, rooms, ducts and duct
+   junctions are all in the result. An Air side coil shows its water side
+   (flow, in/out temperature, load, water dT) and its **air side** (air flow,
+   entering and leaving air, **Effectiveness** and **UA**).
+
+Direct load coils keep fixing their own flow as always. If an Air side coil and
+a Direct load coil share one water stream, the Air side coil sets the flow and
+the Direct load coil must agree with it within 0.5 %, or you get the v1
+`flow_conflict`.
+
+If there is any error, nothing is calculated: the status is invalid, only the
+issues are shown and the result cards stay empty.
+
+### 19.8 The maximum water flow limit and `coil_capacity_exceeded`
+
+A coil cannot always reach its leaving-air setpoint. If it cannot even at its
+**maximum water flow** (the field of 19.6, or 2 × nominal when empty) the engine
+reports `coil_capacity_exceeded` on the coil. The message quotes the limit in
+GPM, says whether it is the default or **set on the coil**, and says the air
+temperature it *would* reach:
+
+> Coil C1: even at its maximum water flow of 20.00 GPM (2 × nominal) it can only
+> heat the air to 116.1 F, short of its 120.0 F leaving air temperature. Raise
+> the supply water temperature, increase the nominal capacity or the maximum
+> water flow, or lower the setpoint.
+
+With a typed limit it reads, for example, "14.50 GPM (set on the coil)". What to
+do: raise the supply water temperature, choose a bigger coil (nominal
+capacity), raise the maximum water flow, or lower the setpoint. Walk-through
+steps 14 to 16 show it. A related error is `coil_water_temp_unusable`: the
+entering water cannot do the job at all (for example chilled water at 58 F for
+a 55 F leaving air).
+
+### 19.9 Rooms in series (transfer air) and the three airflow modes
+
+The return air of one room may be ducted straight to the supply of another,
+with no coil between them ("transfer air"). Every room in one duct stream
+carries the **same air mass flow**. The **airflow mode** says what each room
+does about that:
+
+| Mode | Use it for | What the room does |
+|---|---|---|
+| **Calculated** (default) | a room that sets its own air from its load | needs the flow that brings its return air to its setpoint (as in 19.3) |
+| **User airflow** | a room whose airflow you know | uses the airflow you type (CFM at **its own supply-air temperature**) and applies its load to that air. Its return air is the resulting room temperature |
+| **Transfer** | a room that just takes the air another room sends it | has no flow of its own: it carries whatever its duct stream carries and applies its load to that air. No Airflow field. It can never cause a flow mismatch |
+
+Rules, in plain words:
+
+- **The first Calculated or User airflow room of a stream sets its flow.** Later
+  ones in the same stream must **match it within 0.5 CFM**, measured at the
+  later room's own supply-air temperature. Otherwise **both** rooms get a
+  `flow_conflict` that names the other. The later room's message quotes the
+  airflow that would match. Fix it by setting the later room to **Transfer**,
+  or to User airflow at the quoted value, or by giving the difference another
+  path (for example a bypass duct).
+- **The same CFM is not the same flow.** User airflow is CFM at the room's *own*
+  supply-air temperature, so 1,313 CFM typed on a room fed with 72 F air is the
+  same air as 1,270.6 CFM at a coil's 55 F. Typing one CFM number on every room
+  of a stream will often give the mismatch error; use the number the message
+  quotes.
+- **Switching a room to User airflow starts with an empty Airflow field** (it is
+  never pre-filled from an old result). A User airflow room with no airflow is
+  an `invalid_parameter`: "it is set to User airflow but has no airflow. Enter
+  its airflow, or set it to Calculated or Transfer."
+- **A stream needs at least one Calculated or User airflow room**, unless the
+  junction balance sets its flow from rooms in other branches (for example a
+  Transfer room on a common return is fine). A duct loop or branch whose rooms
+  are **all** Transfer has nothing that sets its flow, and every such room gets
+  a `flow_undetermined` error.
+- **The 0.5 °F setpoint warning.** A room whose resulting temperature misses its
+  setpoint by more than **0.5 °F (0.28 K)** gets the warning
+  `room_setpoint_missed`. The numbers are still shown, the room is outlined in
+  amber and the warning is in the Issues tab. Which rooms can get it: a User
+  airflow room, a Transfer room, and a **Calculated room that only follows
+  another room's flow** (its flow matches within 0.5 CFM, so it can miss a
+  little, and on a very small stream it can miss by more than 0.5 °F). A
+  Calculated room that sets its stream's flow never gets it.
+- **A Calculated room after Transfer rooms.** The engine solves the Transfer
+  rooms just before a Calculated room together with it in one energy balance,
+  so the pair never diverges. The errors for this case read "no airflow can
+  bring it there" and name the Transfer rooms.
+- **Rooms in parallel** work as before, and a User airflow room in a branch
+  fixes that branch's flow.
+- **Reverse flow** (19.10): a Transfer room on a branch is fine while the real
+  flow runs forward through it. If another room asks for more air than reaches
+  it, the shortfall would have to be pulled backwards through a room or coil,
+  and that is an error with an example in 19.13.
+
+### 19.10 How directions are decided
+
+You never draw a direction; the engine decides which way every pipe and duct
+carries its fluid. The owner's principle (SPEC R19.4, "general network logic")
+is that this is done **one way for everything**: water or air, boiler or room.
+Each component only declares what it does to the stream through it: *it fixes a
+flow* (a coil, a Calculated or User airflow room), *it fixes a temperature* (a
+boiler, a chiller, a coil's air outlet), *it adds or removes heat and takes
+whatever flows* (a Transfer room), or *it brings its outlet to a fixed state*.
+The solver never has a special case for "this component" or "this medium" and
+does not care where in a loop a heat source or sink sits; a new kind of
+component later just declares its role.
+
+In practice, in three steps:
+
+1. **A first guess of every flow.** The engine first guesses how much each coil
+   or room needs, *at its own supply temperature*: its own flow rule applied to
+   the temperature it would be fed with first. This guess is only used to pick a
+   direction for a cross pipe, branch or duct that has nothing in it. Example
+   from the water side: with a boiler at 180 F, coils of 60,000 and 40,000
+   BTU/hr at dT 20 F and one of 80,000 BTU/hr at dT 40 F, and a free pipe
+   between the supply and return mains, loads that only *look* balanced (40,000
+   at dT 20 against 80,000 at dT 40) do not cancel, and the drawing solves like
+   v1. Where two guesses cancel **exactly** (for example 40,000 at dT 20 against
+   another 40,000 at dT 20) on a pipe or duct with nothing to fix its flow, that
+   pipe or duct gets `zero_flow`. That is an input mistake: it means the
+   drawing does not say where the water or air should go.
+2. **Real flows decide the direction.** Every branch with a boiler, chiller,
+   coil outlet or Transfer room in it is judged on the **real flows** the
+   iteration finds, never on the first guess alone.
+3. **Reverse flow is always an error in Phase 1** (SPEC R19.5). The engine can
+   represent a flow that runs against a component's in-to-out sense, but in a
+   closed loop that is physically impossible, so it is reported with the
+   component, the real flow in lb/hr and the junction that forces it. The
+   standard example is a room in series that asks for more air than all the air
+   coming through the rooms before it: it would pull air backwards through the
+   return stream (19.13, RC-V17). **An allow/disallow setting for reverse flow
+   is planned for v2 Phase 2** (relief openings can let air run backwards for
+   real). It will be a user setting: disallowed, reverse flow stays an error as
+   now; allowed, the engine solves it and flags it as an abnormal condition
+   with a clear warning. The Phase 1 engine was built so as not to prevent it.
+
+**One honest limit of step 2:** the direction of a branch with a boiler,
+chiller, coil outlet or Transfer room is judged on the first calculation pass
+that shows it backwards (V2.1-T16 was dropped by the owner after its spike, so
+this stays). A branch that runs forward once the flows settle but backwards on
+the very first guess therefore gets `reverse_flow`, although the drawing is
+fine. It is listed with its example in 19.17 (RC-V19).
+
+### 19.11 Typed fields, ids, files and migration
+
+- **Every Inspector field commits on Enter or blur, and Esc reverts it.** This is
+  section 4.2's rule for the new fields too (room fields, Airflow, the Air side
+  fields, Advanced and Maximum water flow). Typing changes only a draft: the
+  drawing and the undo history stay as they were until you press **Enter** or
+  leave the field, and then the final value is **one** undo step. **Esc** puts
+  the stored value back. An invalid draft is never stored, shows its message
+  under the field and keeps **Calculate** greyed out. Selects (Mode, Airflow
+  mode, Coil type, Configuration) apply at once. Typing `1250` in Airflow
+  therefore never stores 1, 12 or 125 on the way.
+- **Ids.** The app always writes valid ids (a letter, then letters, digits, `_`
+  or `-`, at most 64 characters: `R1`, `DJ2`, `D3`, `C1`). A hand-edited file
+  whose id breaks that pattern is **refused on open** with a message such as
+  "The drawing does not match the file format at /components/0/id: must match
+  pattern ...", and the engine refuses it too (`schema_violation`, HTTP 422).
+- **Old drawings.** A drawing saved before v2 (version 1 or 2) opens
+  unchanged. Its coils become Direct load coils and its Airside view is empty
+  apart from those coils. It calculates with results identical to before. The
+  next save writes version 3. A version 3 file cannot be opened by an older
+  build.
+- **Files and saved data** work as in section 9. A drawing without any room,
+  duct or Air side coil is calculated exactly as before.
+
+### 19.12 Units
+
+Everything is **stored in IP**; SI is display and typing only (section 17.7).
+The new quantities:
+
+| Quantity | IP (stored) | SI (shown and typed) | Exact conversion |
+|---|---|---|---|
+| Air volumetric flow | CFM | L/s | L/s = CFM × 0.4719474432 |
+| Air mass flow | lb/hr | kg/s | as for water |
+| Coil UA | BTU/hr·F | W/K | W/K = BTU/hr·F × 0.527527926 |
+| Effectiveness, r_nominal, n_w, n_a | plain number | plain number | none |
+
+Examples: 1,000 CFM is 471.947 L/s; 1,000 BTU/hr·F is 527.528 W/K. The
+nominal Water flow and Maximum water flow use GPM / L/s as for any water flow.
+Issue messages from the engine are shown with converted numbers in SI, with
+temperature **differences** converted as differences (for example "within 0.1
+F" becomes "within 0.1 K", never an absolute temperature).
+
+### 19.13 Every new error and warning, and what to do
+
+All messages name the object, say what is wrong and what to change. They show
+in the **Issues** tab, as a red outline (errors) or amber outline (warnings) on
+the object, and in the Inspector. Codes are in `docs/SCHEMA.md` 8.3. With any
+error, no numbers are shown.
+
+| What you see (code) | When | What to do |
+|---|---|---|
+| `setpoint_wrong_side`, on a **room** | Cooling room whose supply air is not colder than its setpoint (heating: not warmer). In series: the supply air is the return air of the room before it | Change the setpoints, or set this room to Transfer or User airflow. The text names the upstream room |
+| `setpoint_wrong_side`, on an **Air side coil** | The leaving-air setpoint is on the wrong side of the entering air for the mode | Change the mode or the setpoint |
+| `room_dt_too_small` | A Calculated room's setpoint is within 0.1 F of its supply air, so it would need an enormous flow | Move the setpoint or the supply temperature at least 0.1 F apart |
+| `coil_capacity_exceeded` | The coil cannot reach its setpoint even at its maximum water flow (19.8) | Raise the supply water temperature, nominal capacity or maximum water flow, or lower the setpoint |
+| `coil_water_temp_unusable` | The entering water cannot do the job: not warmer (heating) or not colder (cooling) than the setpoint | Change the water temperature, or the setpoint. It names the sources upstream |
+| `coil_no_air_flow` | No duct on the coil's air connectors, or no room on its air loop | Duct its `out` port to a room and the room back to its `in` port |
+| `no_source` on a room, duct or duct junction | A room or duct in a part of the Airside drawing with no Air side coil | Connect it with ducts to a coil's air connectors |
+| `invalid_port` | A duct ends on a Direct load coil (no air connectors), or a pipe on a room | Switch the coil to Air side, or end the duct elsewhere |
+| `airside_coils_in_series` | Two or more Air side coils share one water stream | Put them in parallel (this is a Phase 1 limit, 19.17) |
+| `flow_conflict`, on rooms | Rooms in series set air flows more than 0.5 CFM apart (19.9). One error on each room involved | Set the later room to Transfer, or User airflow at the quoted CFM, or add a bypass duct |
+| `flow_undetermined`, on Transfer rooms | Nothing sets the flow of their stream (19.9) | Set this room or another one in series with it to Calculated or User airflow |
+| `reverse_flow` | A stream would have to run backwards (19.10) | See the example below |
+| `zero_flow` | Flows cancel exactly on a pipe or duct that nothing else fixes (19.10) | Change a load so they differ, or connect the branch differently |
+| `invalid_parameter` | A field is out of its rule: User airflow with no airflow, airflow at or below 0, maximum water flow below the nominal flow, a nominal capacity the configuration cannot give, nominal temperatures on the wrong side for the mode | The message names the field and the limit |
+| `not_converged` | The water iteration did not settle in 50 passes (a mixing loop through Air side coils) | The message names the coil; simplify the loop |
+| `schema_violation` | A hand-edited file with a bad id or an unknown field | Fix the file (19.11) |
+| `pipe_open_end` | A duct or pipe end is on nothing, for example after switching a coil to Direct load | Reconnect the end, or delete the duct |
+| `room_setpoint_missed` (**warning**) | The room misses its setpoint by more than 0.5 F (19.9). Numbers are shown | Raise the airflow (or lower it, as the message says) or change the supply air temperature |
+
+**The reverse-flow example (RC-V17).** `schema/examples/v3/engine-invalid/rc-v17-room-pulls-air-backwards.json`
+is one coil feeding rooms R1 and R2 in parallel, with a Transfer room R3 on a
+common return. R1 gets 4,994 lb/hr from the coil, and R2 now needs 6,243
+lb/hr. The extra 1,249 lb/hr could only come *backwards* through R3, so
+Calculate reports `reverse_flow` on the two ducts either side of R3 (D6 and D7):
+
+> Duct D6: the real flows need 1248.549 lb/hr to run backwards through Room R3
+> (out port to in port). At duct junction DJ2, where this duct's stream starts,
+> the other ducts take 6242.744 lb/hr out but bring only 4994.195 lb/hr in, and
+> the difference can only come back through this stream. Reverse flow through a
+> component is not allowed: lower the flow taken out at DJ2, or give DJ2 another
+> supply.
+
+The drawing is connected correctly; the loads ask for impossible airflow.
+**What to change:** lower R2's load (with 16,000 instead of 30,000 BTU/hr, which
+is `schema/examples/v3/valid/rc-v16-transfer-branch-forward.json`, R3 carries 1,665 lb/hr forward
+and the drawing solves), or give DJ2 another supply. Reconnecting R3 does not
+help.
+
+### 19.14 Attribution: where the notice is
+
+The Air side coil is a port of equations from the **Modelica Buildings Library**
+(Lawrence Berkeley National Laboratory, version 14.0.0, BSD licence) and the
+air constants of the Modelica Standard Library 4.1.0. fluid does not run
+Modelica and contains no Modelica source file. The required licence notices are
+in **`THIRD_PARTY_NOTICES.md` in the repo root** (the full licence text, the
+files used and a statement of what is ported). `README.md` points to it from
+its licence section, and the top of `engine/src/drycoil.rs` and
+`engine/src/air.rs` name the library, the version and the licence, with a "Port
+of ..." comment on every ported function. The air properties are dry air at
+101,325 Pa as in `Buildings.Media.Air` (ideal-gas density, constant cp, sensible
+only; humidity is ignored).
+
+### 19.15 The owner's answers
+
+**The four SPEC open questions** (review of 2026-12-07):
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | Default coil type for new coils | **Direct load.** A new Air side coil shows "no air flow" until its air side is drawn. Changing the type is one Inspector change. To be revisited in Phase 2 |
+| 2 | Maximum water flow for "cannot reach setpoint" | **A settable maximum on each Air side coil, default 2 × the nominal water flow** (19.6, 19.8). It must be above 0 and at least the nominal flow |
+| 3 | Reference data | **Hand calculation from the Modelica v14.0.0 equations** (`docs/reference/airside_ref.py`), with water properties from IAPWS97, independent of the engine. If you can run Modelica later, send its output and a follow-up task adds it to the tests (expect up to about 0.4 % difference from Modelica's constant water cp) |
+| 4 | Duct junctions | **The existing junction type in its own array** (`duct_nodes`), with ducts as pipes in `ducts` |
+
+**Rooms in series and directions** (2026-12-08):
+
+| Question | Answer |
+|---|---|
+| Q-V2.1-10: how close must two flows in series be? | **0.5 CFM**, measured at the downstream room's supply-air temperature, and the message quotes the airflow that would match |
+| Q-V2.1-11: the setpoint warning threshold | **0.5 °F (0.28 K)** |
+| Q-V2.1-12: a room that just takes the flow it is given | **Yes: the Transfer mode** |
+| Q-V2.1-13: pre-fill the Airflow when switching to User airflow? | **No.** The field starts empty |
+| Q-V2.1-14: proxies that cancel exactly | **One rule for every load: its own flow at its seed temperature** (19.10). Zero stays an error (`zero_flow`) |
+| Q-V2.1-15 and 16: directions judged at convergence | The first design was **dropped after its spike** (it failed on the RC-V19 case). A redesign (**V2.1-T18**) is planned after this release; RC-V19 is a known limit (19.17) |
+
+Also decided: typed fields commit on Enter or blur (19.11); the engine checks
+ids against the schema pattern (19.11); the blanket owner approval of
+2026-12-08 covered the v2 Phase 1 engine tasks.
+
+### 19.16 Walk-through: follow it on a fresh clone
+
+Start the engine and the UI as in section 3 (19.1) and open the app in your
+browser. Keep the **Issues** tab handy. **Open file…** always asks to replace
+the current drawing: click OK. Numbers in the steps are with Unit system **IP**
+and the standard Decimal places (section 17.4); if you changed a preference,
+press **Reset to defaults** first. After you edit a drawing, results vanish:
+press **Calculate** again when a step says so.
+
+#### Part A: a finished drawing, in both views
+
+1. **Open** `schema/examples/v3/valid/rc-s.json`. *Expected:* the **Water**
+   button is pressed. You see chiller `CH1`, two coils `C1` ("AHU-1 CW coil")
+   and `C2` ("AHU-2 CW coil") and their pipes. No room, no duct.
+2. Click **Calculate**. *Expected:* the status says `Calculated`, the Issues tab
+   is empty. Coil `C1` shows `3,334 lb/hr`, `6.66 GPM` and `44.0 → 54.8 F`; the
+   chiller `CH1` shows `5,229 lb/hr`, which is `C1` plus `C2`.
+3. Click **Airside**. *Expected:* the chiller and the pipes are gone. The
+   palette now reads **Room**, **Duct junction**, **Duct**. You see three rooms
+   (`R1` "Office", `R2` "Conference", `R3` "Lab"), duct junctions, ducts as thick
+   outlined lines, and both coils with two markers each. Room `R1` shows
+   `4,994 lb/hr`, `1,080 CFM` and `55.0 → 75.0 F`. Coil `C1` shows
+   `7,932 lb/hr`, `1,778 CFM` and `73.9 → 55.0 F` (air in → air out). Duct `D2`
+   is labelled `4,994 lb/hr · 1,080 CFM · 55.0 F`.
+4. Click coil `C1`. *Expected:* the Inspector's Results show three groups:
+   **Air side** (Air mass flow, Air flow, Entering air, Leaving air, Load),
+   **Water side** (with Water dT `10.8 F`) and **Coil** (Effectiveness `0.632`,
+   UA `2,451 BTU/hr·F`). Click **Water**, then `C1` again: the same fields and
+   values.
+5. **SI.** Open Preferences (section 17.3), set **Unit system** to SI, close it.
+   *Expected* in the Airside view: `R1` shows `0.629 kg/s`, `509.7 L/s` and
+   `12.8 → 23.9 °C`. Click `C1`: UA shows `1,292.8 W/K` and Water dT `6.0 K`.
+   Set Unit system back to IP.
+6. **Typed fields.** In the Airside view click `R1`. In **Sensible load**, select
+   all and type `30000` but do **not** press Enter. *Expected:* nothing else
+   changes (the drawing's undo history is untouched). Press **Esc**: the field
+   goes back to `24000`. Type `30000` again and press **Enter**. Click the
+   **Inspector** tab (outside any field), then press **Ctrl+Z** (Cmd+Z on a
+   Mac). *Expected:* the load is `24000` again, as one undo step.
+
+#### Part B: rooms in series and the airflow modes
+
+7. **Open** `schema/examples/v3/valid/rc-v1-series-pair.json`, click
+   **Airside**, click **Calculate**. *Expected:* no issues. This is a coil with
+   rooms `R1` and `R2` in series. `R1` shows `5,876 lb/hr`, `1,271 CFM` and
+   `55.0 → 72.0 F`; `R2` shows `5,876 lb/hr` (the same air), `1,313 CFM` and
+   `72.0 → 74.8 F`. Click `R2`: **Airflow mode** is User airflow, **Airflow** is
+   `1313`, and its Results show **Airflow mode** User airflow and **Room
+   temperature** `74.8 F`.
+8. **Make the flows disagree.** With `R2` selected, set **Airflow** to `1250`
+   and press Enter. Click **Calculate**. *Expected:* the status says the
+   drawing is invalid, both rooms have a red outline, and the Issues tab lists
+   two `flow_conflict` errors. `R2`'s message reads "Room R2: it is in series
+   with Room R1 (transfer air), so both carry the same air. Room R1 sets 5875.5
+   lb/hr, which is 1312.6 CFM at this room's 72.0 F supply air, but this room's
+   airflow of 1250.0 CFM is 5595.3 lb/hr. Flows in series must match: set this
+   room's airflow to 1312.6 CFM, set it to Transfer, or give the difference
+   another path, such as a bypass duct." Note that `1313` was accepted in
+   step 7 because it is within 0.5 CFM of 1312.6.
+9. **Transfer.** Set **Airflow mode** of `R2` to **Transfer**. *Expected:* the
+   Airflow field disappears and a hint says the room takes the airflow of its
+   duct stream. Click **Calculate**. *Expected:* no issues; `R2` shows
+   `72.0 → 74.8 F`, its Results show Airflow mode Transfer and Room temperature
+   `74.8 F`. The Transfer room can never conflict.
+10. **The setpoint warning.** Open `schema/examples/v3/valid/rc-v4-setpoint-miss.json`,
+    click **Airside**, **Calculate**. *Expected:* the status is `Calculated`
+    (numbers are shown), room `R2` has an **amber** outline, and the Issues tab
+    lists one warning: "Room R2: with its airflow of 1313.0 CFM it reaches 76.3
+    F, not its 75.0 F setpoint. To reach the setpoint, raise its airflow or
+    lower the supply air temperature." Click `R2`: Room temperature `76.3 F`.
+11. **A stream nothing sets.** Open
+    `schema/examples/v3/engine-invalid/rc-v12-all-transfer-ring.json`, click
+    **Airside**, **Calculate**. *Expected:* invalid, with two `flow_undetermined`
+    errors, one on `R1` and one on `R2`; the `R1` message reads "Room R1: it is in Transfer
+    mode, so it takes the air of its duct stream, but no room in Calculated or
+    User airflow mode sets the flow of that stream. Set this room, or another
+    room in series with it, to Calculated or User airflow." (The `R2` message is the same but starts
+    "Room R2:".) Select `R1`, set
+    **Airflow mode** to **Calculated**, press **Calculate**: it solves (a Calculated
+    room sets the flow; `R2` stays Transfer).
+
+#### Part C: reverse flow
+
+12. **Open** `schema/examples/v3/engine-invalid/rc-v17-room-pulls-air-backwards.json`,
+    click **Airside**, **Calculate**. *Expected:* invalid, with two `reverse_flow`
+    errors, on ducts `D6` and `D7`, each naming Room R3. `D6` reads "Duct D6: the
+    real flows need 1248.549 lb/hr to run backwards through Room R3 (out port to
+    in port). At duct junction DJ2, where this duct's stream starts, the other
+    ducts take 6242.744 lb/hr out but bring only 4994.195 lb/hr in, and the
+    difference can only come back through this stream. Reverse flow through a
+    component is not allowed: lower the flow taken out at DJ2, or give DJ2
+    another supply."
+13. Click room `R2` ("Conference", load 30,000), set **Sensible load** to `16000`,
+    press Enter, and **Calculate**. *Expected:* no issues. Room `R3` (the
+    Transfer room, "Corridor") shows `1,665 lb/hr` forward and `65.0 → 67.5 F`.
+    The same drawing now solves because less air is asked of the junction.
+
+#### Part D: the coil limit and the maximum water flow
+
+14. **Open** `schema/examples/v3/engine-invalid/rc-k-capacity-exceeded.json`
+    (a heating Air side coil on a 170 F boiler, leaving air 120 F) and click
+    **Calculate**. *Expected:* invalid, one `coil_capacity_exceeded` on `C1`, and
+    the Issues tab reads the message quoted in 19.8: "…maximum water flow of 20.00
+    GPM (2 × nominal) it can only heat the air to 116.1 F, short of its 120.0 F
+    leaving air temperature…".
+15. In the **Water** view click coil `C1`, set **Leaving air temperature** to
+    `110` and press Enter. Click **Calculate**. *Expected:* it solves: `C1` shows
+    `7,218 lb/hr`, `14.80 GPM` and `170.0 → 156.7 F`. Select `C1` in the
+    **Airside** view: Results show Effectiveness `0.429`.
+16. Click `C1`, open **Advanced**. The **Maximum water flow** field is empty with
+    the grey placeholder `2 × nominal = 20 GPM`. Type `14.5`, press Enter,
+    **Calculate**. *Expected:* invalid, `coil_capacity_exceeded` again, now reading
+    "…maximum water flow of 14.50 GPM (set on the coil) it can only heat the air
+    to 109.7 F, short of its 110.0 F leaving air temperature…". Select the field,
+    clear it, press Enter (the placeholder is back) and **Calculate**: it solves
+    again as in step 15.
+
+#### Part E: build an Airside drawing yourself
+
+17. **Open** `schema/examples/v3/valid/water-only.json`: boiler `B1` ("Boiler 1")
+    at the left, heating coil `C1` ("AHU-1 HW coil", 60,000 BTU/hr, Direct load)
+    at the right, two pipes. Click **Airside**: `C1` is dimmed with "Direct
+    load" under its name and no markers; the boiler is not shown. Click **Water**.
+18. Click `C1`. In the Inspector set **Coil type** to **Air side**. *Expected:* the
+    Direct load fields are replaced by **Mode** heating, **Leaving air
+    temperature** `95`, the **Nominal condition** group (Capacity `40000`, Water
+    flow `4`, Air flow `1000`, Entering water temperature `180`, Entering air
+    temperature `60`), **Configuration** Counter flow, and a collapsed
+    **Advanced**.
+19. Click **Airside**. *Expected:* `C1` is at full strength with an `in` marker on
+    its left and an `out` marker on its right. Click **Room** in the palette,
+    then click on the grid **14 squares to the right of `C1`'s centre, same
+    row**. A box "Room" named `R1` appears and is selected. In the Inspector set
+    **Mode** to heating, **Sensible load** to `20000` (Enter) and **Room
+    setpoint** to `70` (Enter). **Airflow mode** stays Calculated.
+20. Click **Duct** in the palette. Draw, as in section 4.3 (counting squares from
+    `C1`'s centre, right is +x, down is +y; "empty (x, y)" means click the grid
+    crossing at that spot to add a bend):
+
+    | Duct | Clicks, in order |
+    |---|---|
+    | 1 `D1` | `C1` **out** marker, then `R1` **in** marker |
+    | 2 `D2` | `R1` **out** marker, then empty (16, 5), empty (-4, 5), empty (-4, 0), then `C1` **in** marker |
+
+    Press **Esc** once to turn the Duct tool off. Open the **JSON** tab:
+    `rooms` holds `R1`, `ducts` holds `D1` (`C1` `out` to `R1` `in`) and `D2`
+    (`R1` `out` to `C1` `in`).
+21. Click **Calculate**. *Expected:* `Calculated`, no issues. In the Airside view
+    `R1` shows `3,329 lb/hr`, `776 CFM` and `95.0 → 70.0 F`, `C1` shows
+    `3,329 lb/hr`, `741 CFM` and `70.0 → 95.0 F`; duct `D1` is labelled
+    `3,329 lb/hr · 776 CFM · 95.0 F` and `D2` `3,329 lb/hr · 741 CFM · 70.0 F`.
+    Click **Water**: `C1` shows `645 lb/hr`, `1.33 GPM` and `180.0 → 149.0 F`,
+    and `B1` shows the same `645 lb/hr`. Click `C1`: Water dT `31.0 F`,
+    Effectiveness `0.281`, UA `244 BTU/hr·F`. The air flow is the 20,000 BTU/hr
+    room load divided by (cp × 25 F), and the engine found the 1.33 GPM of water
+    that makes the coil deliver it.
+22. **One history, two views.** In the Airside view place a second **Room**
+    anywhere (`R2`). Click **Water**, click an empty spot of the canvas, press
+    **Ctrl+Z**. Click **Airside**: `R2` is gone. Press **Ctrl+Shift+Z**: it is
+    back. Switching views by itself never added an undo step. Finally click
+    `R2` and press **Delete** to remove it again, so the drawing is the one of
+    step 21 (an unconnected room would make Calculate report errors).
+23. **Delete everywhere.** In the Airside view click `C1` and press **Delete**
+    (accept the confirmation if one appears). *Expected:* the coil and its two
+    ducts are gone; click **Water**: the coil and both pipes are gone too. Press
+    **Ctrl+Z**: coil, pipes and ducts are all back.
+24. (Optional) **Save to file**, then **New drawing** and **Open file…** the
+    saved `fluid-drawing.json`: the drawing is identical, and Calculate gives
+    the numbers of step 21.
+
+### 19.17 Limitations (v2 Phase 1)
+
+- **Sensible heat only.** No latent load, humidity, condensation or wet coils
+  (v2 Phase 2). Air is dry air at sea-level pressure.
+- **No outside air, relief air or economizers** (v2 Phase 2). Every room's air
+  returns to a coil (100 % return air). Fans, duct pressure drop, duct sizing,
+  dampers and controls beyond the fixed setpoints are not modelled. Rooms are
+  single well-mixed volumes (no envelope, internal gains or several setpoints).
+  Steady state only.
+- **Air side coils cannot be in series on the water side.** Two or more in one
+  water stream give `airside_coils_in_series` on each; put them in parallel. An
+  Air side coil in series with a Direct load coil follows the v1 rule and usually
+  gives `flow_conflict`.
+- **Undo of the hidden view's edits (19.2).** One undo history covers both
+  views, so Ctrl+Z can undo an edit made in the view you are not looking at.
+  Check the other view after an undo.
+- **Copy and paste do not cross views**, and Airside copy takes rooms only.
+- **Maximum water flow far above nominal.** There is no upper limit. Far above 2
+  × the rated flow the engine extrapolates beyond the rating data and the
+  capacity it reports is optimistic (19.6). No warning is shown.
+- **Slow water loops.** The water iteration stops after 50 passes. A mixing loop
+  in which the water entering an Air side coil depends on that coil's own flow
+  can settle slowly and end as `not_converged`, naming the coil, although it
+  would solve with more passes.
+- **Duct arrows are not drawn.** Ducts carry a label with the flow, but no flow
+  arrow in this release.
+- **Reverse flow is always an error.** An allow/disallow setting is planned for
+  v2 Phase 2 (19.10).
+- **RC-V19: a branch that is forward when settled but backwards on the first
+  guess is refused.** (The "transient reversal"; the redesign V2.1-T18 is
+  planned, and the owner dropped the first attempt V2.1-T16.) Example: a coil
+  feeds rooms `R1` (cooling, 12,000 BTU/hr, 65 F) and a Transfer room `R3`
+  (cooling, 2,000 BTU/hr, 62 F) in parallel; both feed a Calculated room `R2`
+  (cooling, 16,000 BTU/hr, 75 F) on a common return that goes back to the coil
+  (coil leaving air 55 F). Settled, `R1` carries 4,994 lb/hr, `R2` carries 6,243
+  lb/hr, and so `R3`'s branch carries **1,249 lb/hr forward**, which is a valid,
+  ordinary drawing. But the engine's very first guess is made at the 55 F coil
+  setpoint, where `R2` seems to need only 3,329 lb/hr (less than `R1`), so it
+  sees `R3`'s branch running backwards and reports `reverse_flow` on the ducts
+  either side of `R3` (the numbers in the message are those of the first guess:
+  1,664.732 lb/hr). **If you get a `reverse_flow` on a branch you believe is
+  fine, this is the known cause.** The drawing itself is not wrong; the engine's
+  first guess is, which is why a redesign is planned. The same family also
+  contains some forward drawings
+  that a transient room check refuses (`setpoint_wrong_side`,
+  `room_dt_too_small`) and some that report `not_converged` on the first
+  attempt. They are recorded with a 576-drawing sweep in
+  `docs/tasks/t_caef2464/sweep/` for V2.1-T18. Drawings that really run
+  backwards always give `reverse_flow`; none is accepted by mistake.
+- **A friendlier file-open message for a bad id** (naming the object) is not
+  built; the message quotes the file path of the id (19.11).
+- **Not tested by a person here:** real equipment data beyond the plan's
+  reference cases, and an independent Modelica reference run (19.15, item 3).
+
+---
+
+## 20. v2 Phase 1 traceability: R19 to R24 and V2.1-1 to V2.1-10
+
+Each requirement and criterion (SPEC.md, "v2 Phase 1: air side (sensible
+only)"; plan in `docs/PLAN.md` Part 6, task cards V2.1-T1 to V2.1-T17) maps to
+automated tests and to the tester's folders, as in sections 16 and 18. All
+paths are from the repo root. Engine tests are in `engine/tests/`, HTTP tests
+in `api/tests/`, UI tests in `ui/src/`. Function names are the Rust test names.
+The "Manual step here" column points to the sections and walk-through steps
+(19.16) above. Each per-task folder under `docs/tasks/` holds `TEST_HANDOFF.md`
+(the tester cases), `TEST_REPORT.md` (the results) and `OWNER_GUIDE.md` (the
+manual steps); folders with screenshots or scripts say so.
+
+**Task cards and folders.**
+
+| Task | What it built | Folder under `docs/tasks/` |
+|---|---|---|
+| V2.1-T1 | Golden results for every v1/v2 fixture | `t_4430203f/` |
+| V2.1-T2 | Air medium (properties, CFM) | `t_ad3f9de4/` |
+| V2.1-T3 | The dry-coil port, attribution (owner-approved notice) | `t_37539e86/` |
+| V2.1-T4 | Contract v3: schemas, model, codes (and fix round 1) | `t_e22bcc23/`, `t_f7d31d89/` |
+| V2.1-T5 | Medium-neutral network core (refactor) | `t_c055fafc/` |
+| V2.1-T6 | Air network: rooms and coil air outlets | `t_d0553729/` |
+| V2.1-T7 | Coupled air and water solve, Air side coil results | `t_f02ec718/` |
+| V2.1-T8 | UI contract v3, migration, storage | `t_707c5df2/` |
+| V2.1-T9 | Water and Airside views | `t_7d8c0e48/` (screenshots) |
+| V2.1-T10 | Airside canvas: rooms, coil air ports, ducts | `t_142de9c2/` (`airside-demo.json`, screenshots) |
+| V2.1-T11 | Inspector: rooms, coil type, Air side fields | `t_4481dc44/` (screenshots) |
+| V2.1-T12 | Results: rooms, ducts, Air side coils, SI | `t_aaf43a81/` (screenshots) |
+| V2.1-T14 | Engine id pattern check | `t_cd6e3e75/` |
+| V2.1-T15 | Rooms in series and the room airflow modes | `t_b2c32b98/` |
+| V2.1-T16 | **Dropped after its spike** (owner, 2026-12-08). Evidence of the 576-drawing sweep for its follow-up V2.1-T18 | `t_caef2464/sweep/` |
+| V2.1-T17 | The general orientation proxy | `t_d8eac87e/` |
+| Inspector commit on Enter or blur (48.7; Phase 3.2 follow-up) | `ui/src/inspector/commitOnEnterBlur.test.tsx` | `t_67a784a1/` |
+
+### 20.1 Requirements R19 to R24
+
+| SPEC | Requirement | Automated tests | Tester steps (folders) | Manual step here |
+|---|---|---|---|---|
+| R19.1 | One network engine for both media; the medium supplies properties only | `engine/tests/net_core.rs` (`every_valid_v1_fixture_gives_the_same_graph_and_result_through_net`, `air_network_mass_and_energy_balance_match_the_hand_calculation`, `water_is_called_only_from_medium_rs`); `engine/tests/airside_network.rs` (`there_is_no_air_specific_copy_of_the_solver`, `the_air_solve_gives_what_flow_solve_flows_and_solve_thermal_give_on_the_same_network`); `engine/tests/coupled.rs` (`the_water_solve_of_a_drawing_runs_through_the_shared_network_loop`) | V2.1-T5 `t_c055fafc/`; V2.1-T6 `t_d0553729/` | 19.7 |
+| R19.2 | Air properties (`Buildings.Media.Air` as dry air), constants and range documented | `engine/tests/air.rs` (`rc_p_air_reference_values`, `constants_match_plan`, `range_edges`, `cfm_example`); `engine/tests/air_tester.rs`; `engine/tests/air_tester_r1.rs` | V2.1-T2 `t_ad3f9de4/` | 19.14, 19.12 |
+| R19.3 | Roles: coil air outlet = source; Calculated and User airflow rooms fix a flow; Transfer rooms take the stream's; duct junctions mix | `engine/tests/net_core.rs` (`role_helpers_cover_every_component_kind`, `a_room_is_a_load_for_the_flow_solver`); `engine/tests/airside_network.rs`; `engine/tests/series_rooms.rs` | V2.1-T5, T6, T15 | 19.3, 19.9, 19.10 |
+| R19.4 | General logic, no one-off cases: stream classes and directions by role, one orientation proxy for every load (owner principle) | `engine/tests/series_rooms.rs` (`the_series_logic_lives_once_and_is_chosen_by_role_not_by_medium`, `the_order_of_the_records_changes_neither_the_numbers_nor_the_issues`); `engine/tests/proxy_rule.rs` (`no_proxy_formula_per_kind_is_left`, `example_r_solves_as_in_v1_with_no_re_orientation`, `r0_stays_zero_flow_on_x_only`, `r_with_x_replaced_by_a_boiler_solves_and_b2_carries_xs_flow`, `rc_v20_equal_room_loads_solves_with_one_warning`, `r_and_r_with_b2_do_not_depend_on_the_order_or_the_ends`); `engine/tests/t17_ring_tester.rs`; `engine/tests/coupled.rs` (`the_loop_code_does_not_name_the_rated_coil`, `the_rated_flow_rule_lives_once_in_the_flow_rule_and_stage_3_uses_the_seed_function`); `engine/tests/golden.rs` (unchanged goldens) | V2.1-T15 `t_b2c32b98/`; V2.1-T17 `t_d8eac87e/` (live binary `api/tests/t17_live_binary_tester.rs`) | 19.10 |
+| R19.5 | Directions from the real flows; reverse flow is always an error in Phase 1 (an allow/disallow setting is planned for v2 Phase 2); RC-V19 is a known limitation (T16 dropped) | `engine/tests/series_rooms.rs` (`rc_v16_a_transfer_branch_the_junction_balance_sets_is_forward_and_ok`, `rc_v17_a_room_that_asks_for_more_air_than_reaches_it_is_one_reverse_flow_text`, `a_reverse_flow_is_reported_on_the_real_flows_in_every_record_order`, `a_water_source_stream_with_a_negative_proxy_and_a_positive_real_flow_solves`, `a_reversed_water_source_stream_gets_the_one_reverse_flow_text`); `engine/tests/direction.rs`; RC-V19 is **not** pinned by any test; its sweep evidence is `docs/tasks/t_caef2464/sweep/` | V2.1-T15 `t_b2c32b98/` (live API by hand, in its `TEST_REPORT.md`) | 19.10, 19.13 (RC-V17), walk-through 12 and 13, 19.17 (RC-V19) |
+| R20.1 | Two views, switch, own pan and zoom, one undo history | `ui/src/canvas/viewSwitch.test.tsx`; `ui/src/store.views.test.tsx`; `ui/src/model/views.test.ts`; `ui/src/model/views.tester.test.ts` | V2.1-T9 `t_7d8c0e48/` (screenshots 01 to 09) | 19.2; walk-through 3, 22 |
+| R20.2, R20.3, R20.4 | View contents; a coil is one object with a position in each view; delete everywhere; two air ports | `ui/src/model/views.test.ts`; `ui/src/store.views.test.tsx`; `ui/src/canvas/airsideNodes.test.tsx`; `ui/src/inspector/airside.test.tsx` | V2.1-T9 `t_7d8c0e48/`; V2.1-T10 `t_142de9c2/` | 19.2, 19.5; walk-through 3, 17 to 19, 23 |
+| R20.5 | Ducts edited like pipes, own style, pipes join water ports and ducts air ports | `ui/src/canvas/ductStyle.test.tsx`; `ui/src/canvas/ductRendering.test.tsx`; `ui/src/canvas/airsideNodes.test.tsx`; `ui/src/store.views.test.tsx`; `engine/tests/airside_network.rs` (`invalid_port_for_a_duct_on_a_direct_load_coil`, `invalid_port_for_a_pipe_on_a_room`) | V2.1-T10 `t_142de9c2/` (screenshots) | 19.4; walk-through 20 |
+| R20.6 | Preferences apply to both views | `ui/src/canvas/airsideNodes.test.tsx`; `ui/src/results/airsideCards.test.tsx` | V2.1-T10, T12 | 19.2; walk-through 5 |
+| R21.1, R21.2 (fields) | Room component and its inputs; the three airflow modes; Airflow empty after a switch | `ui/src/inspector/room.test.tsx`; `ui/src/inspector/roomAirflow.test.tsx`; `ui/src/inspector/validation.air.test.ts`; `ui/src/inspector/t11.tester.test.tsx`; `ui/src/inspector/t11.round1.tester.test.tsx`; `engine/tests/series_rooms.rs` (`user_mode_without_an_airflow_is_an_invalid_parameter`, `a_zero_or_negative_airflow_is_an_invalid_parameter_in_any_mode`, `an_airflow_on_a_transfer_room_is_ignored`) | V2.1-T11 `t_4481dc44/` (screenshots 01 to 17) | 19.3, 19.9; walk-through 7 to 9 |
+| R21.2, R21.3 | Calculation per mode: Calculated, User airflow (T_return = T_supply ± Q/(m·cp)), Transfer; the 0.5 °F setpoint warning | `engine/tests/series_rooms.rs` (RC-V1, RC-V4, RC-V5, RC-V9: `rc_v1_a_matching_series_pair_calculates_with_no_warning`, `rc_v4_a_user_airflow_room_that_misses_its_setpoint_gets_the_warning`, `rc_v4_the_half_degree_threshold`, `rc_v5_a_user_airflow_room_in_a_parallel_branch_sets_its_own_flow`, `rc_v9_a_transfer_room_after_the_governor_takes_its_flow`, `rc_v9_the_warning_controls`); `engine/tests/coupled.rs` (`the_series_fixtures_calculate_ok_with_the_67_6_room_values`, `the_result_fixtures_of_the_series_cases_match_the_engine_and_validate`) | V2.1-T15 `t_b2c32b98/`; V2.1-T7 `t_f02ec718/` (live `api/tests/v3_live_binary_tester.rs` `ac8_rooms_in_series_end_to_end`); V2.1-T11, T12 | 19.9; walk-through 7, 9, 10 |
+| R21.4 | Room errors: wrong side, too close, **all-Transfer stream** (`flow_undetermined`), no path to a coil, series mismatch | `engine/tests/airside_network.rs` (`setpoint_wrong_side_for_a_cooling_room`, `setpoint_wrong_side_for_a_heating_room`, `room_dt_too_small`, `no_source_for_a_room_with_no_coil`); `engine/tests/series_rooms.rs` (`rc_v12_every_room_of_a_stream_in_transfer_mode_is_an_error_on_each_room`, `rc_v14_a_transfer_room_alone_in_a_branch_is_one_error_and_no_cascade`, `rc_v11_a_lead_in_that_cannot_reach_the_setpoint`); `engine/tests/coupled.rs` (`the_series_engine_invalid_fixtures_give_exactly_their_errors_through_calculate_json`) | V2.1-T6 `t_d0553729/`; V2.1-T15; V2.1-T11 (browser, RC-V12) | 19.13; walk-through 11 |
+| R21.5 | Room results: mass flow, CFM at the supply temperature, supply and return (room) temperature, load, airflow mode | `engine/tests/airside_network.rs` (`rc_r1_cooling_room_matches_the_reference`); `engine/tests/series_rooms.rs` (`serializing_a_room_result_writes_the_mode_last`, `a_v3_result_built_from_rc_v4_and_rc_v9_validates_against_the_result_schema`); `ui/src/results/airsideFormat.test.ts`; `ui/src/results/airsideCards.test.tsx` | V2.1-T12 `t_aaf43a81/` (screenshots) | 19.3; walk-through 3, 4, 7, 9 |
+| R21.6 | Rooms in series: same mass flow, 0.5 CFM match with the matching airflow quoted, per-room errors, Calculated follower warning, Transfer on a junction-balance branch | `engine/tests/series_rooms.rs` (`rc_v2_two_calculated_rooms_with_different_flows_name_the_conflict`, `rc_v3_a_user_airflow_mismatch_names_the_matching_airflow`, `rc_v3_the_half_cfm_boundary_either_side_of_the_stream_flow`, `rc_v6_a_user_airflow_governor_with_a_calculated_follower`, `rc_v8_two_calculated_rooms_that_match_at_their_real_inlets_calculate`, `rc_v10_a_transfer_room_before_a_calculated_governor_is_solved_in_closed_form`, `rc_v13_a_transfer_room_on_the_common_return_takes_the_balance_flow`, `rc_v15_a_transfer_room_before_a_user_airflow_governor_converges`, `rc_v18_a_follower_that_matches_but_misses_its_setpoint_gets_the_warning`); `engine/tests/coupled.rs` (end to end, as for R21.2) | V2.1-T15; V2.1-T7; V2.1-T11 (browser); V2.1-T12 (SI messages) | 19.9; walk-through 7 to 11 |
+| R22.1 | Coil type: Direct load unchanged, Air side new | `engine/tests/contract_v3.rs` (`a_direct_load_coil_keeps_its_v2_value_rules_in_a_v3_document`, `the_water_only_v3_path_gives_the_v2_result_bit_for_bit_in_a_version_3_envelope`); `ui/src/model/ops.v3.test.ts`; `ui/src/inspector/airside.test.tsx`; `ui/src/inspector/airsideNarrowing.test.tsx` | V2.1-T4 `t_e22bcc23/`; V2.1-T8 `t_707c5df2/`; V2.1-T11 | 19.5; walk-through 17, 18 |
+| R22.2, R22.3 | Air side inputs and the coil calculation (effectiveness-NTU, water flow solved for the load) | `engine/tests/drycoil.rs` (`rc_c_nominal_and_part_load`, `rc_x_nominal_and_part_load`, `rc_m_p2_u_configurations`, `bisection_reproduces_load`, `q_is_monotone_in_water_flow`); `engine/tests/drycoil_tester.rs`; `engine/tests/drycoil_tester_r1.rs`; `engine/tests/coupled.rs` (`rc_s_matches_the_reference_table`, `rc_s_setpoints_and_balances_hold`, `the_rule_finds_the_flow_that_gives_the_load`); `ui/src/inspector/airside.test.tsx` | V2.1-T3 `t_37539e86/`; V2.1-T7 `t_f02ec718/`; V2.1-T11 `t_4481dc44/` | 19.6, 19.7; walk-through 4, 18, 21 |
+| R22.4 | Coil errors: wrong side, capacity exceeded, no air flow, water temperature unusable | `engine/tests/airside_network.rs` (`setpoint_wrong_side_for_a_coil`, `coil_no_air_flow_with_no_ducts_is_one_error_not_two_port_unconnected`, `coil_no_air_flow_for_a_loop_without_rooms`); `engine/tests/coupled.rs` (`rc_k_capacity_exceeded_names_the_limit_and_the_best_the_coil_can_do`, `a_chiller_too_warm_for_the_setpoint_is_coil_water_temp_unusable`, `a_boiler_too_cool_for_the_setpoint_is_coil_water_temp_unusable_for_heating`, `a_saturated_coil_gives_its_own_error_and_never_a_range_error`); `engine/tests/drycoil.rs` (`rc_k_capacity_limits`, `water_temp_unusable`) | V2.1-T7 (live: `api/tests/v3_live_binary_tester.rs` `ac7_rc_k_error_and_solve`, `ac4_other_errors`); V2.1-T11 (browser, RC-K) | 19.8, 19.13; walk-through 14 to 16 |
+| R22.4 (open question 2) | Settable maximum water flow, default 2 × nominal | `engine/tests/drycoil.rs` (`max_water_default_is_twice_nominal`, `max_water_settable`); `engine/tests/contract_v3.rs` (`an_air_side_coil_with_and_without_max_water_gpm_both_pass`, `max_water_gpm_zero_negative_and_null_are_refused_by_schema_and_engine`, `max_water_gpm_below_nominal_is_an_input_error_and_equal_is_allowed`); `engine/tests/coupled.rs` (`rc_k_max_at_14_5_gpm_is_capacity_exceeded_set_on_the_coil`, `rc_k_max_at_15_gpm_solves_with_the_same_ratio`, `rc_k_max_at_20_gpm_is_bit_identical_to_the_field_being_absent`, `rc_k_max_below_nominal_is_an_input_error_and_the_nominal_flow_is_accepted`); `ui/src/inspector/maxWaterFlow.test.tsx` | V2.1-T7 (live, `ac7_rc_k_max`); V2.1-T11 `t_4481dc44/` (screenshots 09, 10) | 19.6, 19.8; walk-through 16 |
+| R22.5 | Coil results: air side, water side, effectiveness and UA | `engine/tests/coupled.rs` (`an_air_side_coil_has_the_v2_fields_and_an_air_side_block_and_a_direct_coil_has_none`, `rc_s_gives_the_result_fixture_and_it_validates`); `ui/src/results/airsideFormat.test.ts`; `ui/src/results/airsideCards.test.tsx` | V2.1-T12 `t_aaf43a81/` | 19.7; walk-through 4, 21 |
+| R22.6 | Attribution: notice file, code comments | `THIRD_PARTY_NOTICES.md` (reviewed by the owner before merge); module comments in `engine/src/drycoil.rs` and `engine/src/air.rs`; `README.md` licence section | V2.1-T3 `t_37539e86/` (owner approval) | 19.14 |
+| R23.1, R23.2, R23.3 | Steady state; air first; water coupled, iteration, tolerance, non-convergence | `engine/tests/airside_network.rs` (`a_solved_air_network_gives_the_coupled_result_for_every_fixture`, `not_converged_names_a_room_in_air_words`); `engine/tests/coupled.rs` (`a_mixing_loop_through_air_side_coils_solves_and_balances`, `not_converged_with_air_side_coils_names_the_coil_with_the_largest_change`) | V2.1-T6 `t_d0553729/`; V2.1-T7 `t_f02ec718/` | 19.7 |
+| R23.4 | Air side coils in series are an error; a Direct load coil in series keeps the v1 rule | `engine/tests/coupled.rs` (`two_air_side_coils_in_series_give_the_error_on_both_and_no_iteration_runs`, `three_air_side_coils_in_series_name_the_two_others`, `a_direct_load_and_an_air_side_coil_in_series_is_the_v1_flow_conflict`) | V2.1-T7 (live, `ac4_other_errors`) | 19.13, 19.17 |
+| R24.1 | Schema v3 with JSON Schema, docs, examples | `engine/tests/contract_v3.rs` (`every_valid_and_engine_invalid_fixture_passes_the_request_schema_and_parses`, `every_result_fixture_passes_the_v3_result_schema_and_the_rust_types`, `the_seven_new_codes_are_v3_only_at_the_end_of_all`); `engine/tests/contract_v3_tester.rs`; `engine/tests/series_rooms.rs` (`schema_md_documents_the_new_codes_modes_and_messages`); `ui/src/model/schema.v2.test.ts` | V2.1-T4 `t_e22bcc23/`, `t_f7d31d89/`; V2.1-T15 | 19.11, `docs/SCHEMA.md` section 8 |
+| R24.2 | Drawings saved before v2 open and calculate identically; their coils become Direct load | `engine/tests/golden.rs` (`golden_results_match`; the goldens in `engine/tests/golden/`); `engine/tests/contract_v3.rs` (`from_v2_changes_nothing_but_the_additions_of_59_5`, `the_water_only_v3_path_matches_the_golden_files_apart_from_the_version`); `ui/src/model/migrate.v3.test.ts`; `ui/src/storage/persistence.v3.test.tsx`; `ui/src/storage/fileio.v3.tester.test.ts` | V2.1-T1 `t_4430203f/`; V2.1-T4 (live diff); V2.1-T8 `t_707c5df2/` (browser) | 19.11 |
+| R24.3 | IP stored; CFM and L/s, UA and W/K shown in SI | `ui/src/units/units.air.test.ts`; `ui/src/units/messages.air.test.ts`; `ui/src/units/messages.air.tester.test.ts`; `ui/src/units/messages.air.tester2.test.ts`; `ui/src/inspector/airside.test.tsx` | V2.1-T8, T11, T12 `t_aaf43a81/` (SI screenshots) | 19.12; walk-through 5 |
+| Ids (owner decision 2026-12-07; PLAN section 66) | The engine checks ids against the schema pattern; the app always writes valid ids | `engine/tests/id_pattern.rs` (`id_pattern_equals_every_schema`, `fixed_table_agrees_for_helper_parser_and_schema`, `parser_agrees_with_schema_on_seeded_corpus_and_results_are_schema_valid`, `v3_bad_id_in_every_place`); `api/tests/id_pattern_http.rs` (`a_bad_component_id_is_422_with_the_schema_violation_body`); `api/tests/id_pattern_matrix.rs`; `ui/src/model/ids.v3.test.ts` | V2.1-T14 `t_cd6e3e75/` (live binary) | 19.11 |
+| 48.7 (Phase 3.2) | Every typed Inspector field, the new ones included, commits on Enter or blur, Esc reverts | `ui/src/inspector/commitOnEnterBlur.test.tsx`; `ui/src/inspector/roomAirflow.test.tsx`; `ui/src/inspector/maxWaterFlow.test.tsx` | `t_67a784a1/`; V2.1-T11 | 19.11; walk-through 6, 8, 16 |
+
+### 20.2 Acceptance criteria V2.1-1 to V2.1-10
+
+| Criterion | Short wording | Automated tests | Tester steps (folders) | Manual step here |
+|---|---|---|---|---|
+| V2.1-1 | In the Airside view: place rooms, see every coil, connect with ducts and duct junctions, edit ducts like pipes; both views keep their state; delete a coil in either view removes it from both; one undo history | `ui/src/model/views.test.ts`; `ui/src/store.views.test.tsx`; `ui/src/canvas/viewSwitch.test.tsx`; `ui/src/canvas/airsideNodes.test.tsx`; `ui/src/canvas/ductRendering.test.tsx`; `ui/src/canvas/ductStyle.test.tsx` | V2.1-T9 `t_7d8c0e48/`; V2.1-T10 `t_142de9c2/` | walk-through 3, 17 to 23 |
+| V2.1-2 | A pre-v2 drawing loads unchanged with identical results (engine contract test) | `engine/tests/golden.rs`; `engine/tests/contract_v3.rs` (`the_water_only_v3_path_matches_the_golden_files_apart_from_the_version`); `engine/tests/contract.rs` | V2.1-T1; V2.1-T4 (live diff); V2.1-T8 (browser) | 19.11 |
+| V2.1-3 | A room fed by one coil matches a hand calculation within 0.5 % | `engine/tests/airside_network.rs` (`rc_r1_cooling_room_matches_the_reference`, `rc_r2_heating_room_matches_the_reference`; checked at 1e-6, `docs/reference/airside_ref.out.txt`) | none (engine only) | walk-through 21 (the 20,000 BTU/hr room: 3,329 lb/hr) |
+| V2.1-4 | Two rooms on one coil with mixed return air match a hand mass and energy balance; same solver code as water | `engine/tests/airside_network.rs` (`rc_n_two_rooms_match_the_reference_and_the_balances_hold`, `the_air_solve_gives_what_flow_solve_flows_and_solve_thermal_give_on_the_same_network`, `there_is_no_air_specific_copy_of_the_solver`); `engine/tests/net_core.rs` | V2.1-T5; V2.1-T6 (review of the same-code test) | walk-through 2, 3 (`rc-s.json`) |
+| V2.1-5 | Effectiveness-NTU results match the Modelica equations within 0.5 % (counter flow and a cross flow, at nominal and part flow); the nominal capacity is reproduced | `engine/tests/drycoil.rs` (`rc_c_nominal_and_part_load`, `rc_x_nominal_and_part_load`, `regime5_nominal_exact_eps_08`; `docs/reference/airside_ref.out.txt`, `docs/reference/airside_ref_extra.out.txt`); the unit tests in `engine/src/drycoil.rs` | V2.1-T3 `t_37539e86/` | none (engine only) |
+| V2.1-6 | One boiler or chiller and two Air side coils in parallel, each serving rooms, converge and meet the setpoints and the balances | `engine/tests/coupled.rs` (`rc_s_matches_the_reference_table`, `rc_s_setpoints_and_balances_hold`) | V2.1-T7 (live, `api/tests/v3_live_binary_tester.rs` `ac7_rc_s_matches_the_reference_values`); V2.1-T12 (browser, RC-S) | walk-through 1 to 4 |
+| V2.1-7 | Each new error gives a readable per-object message: wrong side, cannot reach setpoint, no air flow, room with no coil, Air side coils in series, non-convergence | `engine/tests/airside_network.rs`; `engine/tests/coupled.rs` (as in R22.4 and R23.4); `ui/src/units/messages.air.test.ts` (SI) | V2.1-T6; V2.1-T7 (live); V2.1-T12 (SI) | 19.13; walk-through 8, 11, 12, 14 |
+| V2.1-8 | Inspector, result cards, Show results, decimal places and SI work for rooms, ducts and Air side coils | `ui/src/inspector/room.test.tsx`; `ui/src/inspector/airside.test.tsx`; `ui/src/results/airsideCards.test.tsx`; `ui/src/results/airsideFormat.test.ts`; `ui/src/units/messages.air.test.ts` | V2.1-T11 `t_4481dc44/`; V2.1-T12 `t_aaf43a81/` (IP and SI screenshots) | walk-through 3 to 6, 21 |
+| V2.1-9 | Engine unit tests (air, rooms, coil, coupled solve), UI tests (Airside view, migration, serialization), real-browser checks, CI green, guide and attribution updated | the whole suite of section 10 (see the counts there); `.github/workflows/ci.yml`, `.github/workflows/portability.yml` | every task's `TEST_REPORT.md`; the walk-through of 19.16 on a fresh clone: this task's folder `docs/tasks/t_9f5782e7/` | 19.14, 19.16 |
+| V2.1-10 | Rooms in series and User airflow match a hand calculation (matching pair; two Calculated rooms needing different flows; mismatched User airflow; parallel User airflow room); reference cases RC-V1 to RC-V18 and RC-V20 | `engine/tests/series_rooms.rs` (RC-V1 to RC-V18, as listed under R21.6; `docs/reference/series_rooms_ref.out.txt`); `engine/tests/proxy_rule.rs` (RC-V20); `engine/tests/coupled.rs` (`the_series_fixtures_calculate_ok_with_the_67_6_room_values`, end to end); `ui/src/units/messages.air.test.ts` (SI messages). RC-V19 is a known limitation | V2.1-T15; V2.1-T17; V2.1-T7 (live, `ac8_rooms_in_series_end_to_end`); V2.1-T11 (browser) | 19.9; walk-through 7 to 13 |
+
+Notes: the criterion wording is shortened from SPEC.md. Every v2 Phase 1 code
+pull request needed `ci` and `portability (windows)` green on its exact head
+(`portability (macos)` is ignored by the owner's decision). The pull request
+that added sections 19 and 20 changes only files under `docs/`, which both
+workflows ignore (`paths-ignore`), so it runs no CI by design if the workflows
+skip it; its checks are the tester's walk-through of 19.16, the check that every
+file named in these tables exists, and `tests/portability/check_docs_vs_workflow.sh`.

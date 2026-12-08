@@ -1,0 +1,15 @@
+const h=require('./h');
+const sf=async(p,label,val)=>{const f=p.getByLabel(label);await f.click();await f.press('Control+a');await f.type(String(val));await f.press('Enter');await p.waitForTimeout(300)};
+const issues=async p=>{await p.getByRole('tab',{name:'Issues'}).click();await p.waitForTimeout(300);const t=await h.insp(p);await p.getByRole('tab',{name:'Inspector'}).click();return t.replace('React Flow\nInspector\nJSON\nIssues\n','')};
+const st=async p=>{const t=await h.txt(p);return t.split('\n').find(l=>/Calculated|invalid|Not calc|error/i.test(l)&&l.length<120)};
+(async()=>{const {b,p}=await h.start();
+await h.open(p,'schema/examples/v3/engine-invalid/rc-k-capacity-exceeded.json');await h.view(p,'Water');
+await h.node(p,'C1');await sf(p,/Leaving air temperature/,110);await h.calc(p);
+console.log('C1 card:',(await h.loc(p,'C1').innerText()).replace(/\n/g,' | '));
+await h.node(p,'C1');await p.getByText('Advanced',{exact:true}).click();await sf(p,/Maximum water flow/,14.5);await h.calc(p);
+console.log('status',await st(p));
+await h.node(p,'C1');const mf=p.getByLabel(/Maximum water flow/);
+if(!(await mf.isVisible()))await p.getByText('Advanced',{exact:true}).click();await mf.click();await mf.press('Control+a');await mf.press('Delete');await mf.press('Enter');await p.waitForTimeout(300);
+console.log('cleared; placeholder',await mf.getAttribute('placeholder'),JSON.stringify(await mf.inputValue()));
+await h.calc(p);console.log('end status',await st(p),await issues(p));
+await b.close()})();

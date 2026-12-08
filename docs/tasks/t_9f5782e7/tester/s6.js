@@ -1,0 +1,21 @@
+const h=require('./h');
+(async()=>{const {b,p}=await h.start();
+await h.open(p,'schema/examples/v3/valid/rc-s.json');await h.calc(p);await h.view(p,'Airside');
+await h.node(p,'Office');
+const f=p.getByLabel(/Sensible load/);
+console.log('field value',await f.inputValue());
+await f.click();await f.press('Control+a');await f.type('30000');
+console.log('typed, value',await f.inputValue());
+let t=await h.txt(p);console.log('results still shown:',/4,994 lb\/hr/.test(t));
+await h.shot(p,'step06a-typed');
+// is undo available? check via Ctrl+Z on heading later; first Esc
+await f.press('Escape');await p.waitForTimeout(300);
+console.log('after Esc value',await f.inputValue());
+await f.click();await f.press('Control+a');await f.type('30000');await f.press('Enter');await p.waitForTimeout(400);
+console.log('after Enter value',await f.inputValue(),'results shown:',/4,994 lb\/hr/.test(await h.txt(p)));
+await p.getByRole('heading',{name:/Room|Inspector/}).first().click().catch(e=>console.log('no heading click',e.message.slice(0,80)));
+const ae=await p.evaluate(()=>document.activeElement.tagName);console.log('active',ae);
+await p.keyboard.press('Control+z');await p.waitForTimeout(400);
+console.log('after Ctrl+Z value',await p.getByLabel(/Sensible load/).inputValue());
+await h.shot(p,'step06b-undone');
+await b.close()})();
