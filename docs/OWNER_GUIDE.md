@@ -176,6 +176,14 @@ Click an object (with no palette button or Pipe tool active). The
 | Coil `C3` | Load (BTU/hr) | 25000 |
 | Coil `C3` | Design dT (F) | 10 |
 
+**How typed values are saved.** A typed field (name, supply temperature,
+load, design dT) saves only when you press **Enter** or leave the field (click
+the canvas, another field, a tab, the toolbar or **Calculate**). Until then
+the text is a draft and the drawing and undo history do not change. **Esc**
+inside a field puts the stored value back. An out-of-range value is not
+saved: its message stays and **Calculate** stays greyed out until it is fixed.
+Dropdowns and checkboxes apply at once.
+
 A new coil starts at 10,000 BTU/hr, dT 20 F, heating. Leave every coil's mode
 on **heating**. A bad value (empty, text, zero or negative load or dT, a
 supply temperature outside 32 to 250 F) shows a red message under the field
@@ -572,7 +580,7 @@ npm run build
 cd ..
 ```
 
-Expected: no lint or type errors, **1812 passed (90 test files)**, and a
+Expected: no lint or type errors, **1858 passed (92 test files)**, and a
 finished build. (On Windows PowerShell type `npm.cmd` instead of `npm`.)
 
 (Test counts are for Phase 3.2 on main; they grow if tests are added. The
@@ -1130,11 +1138,10 @@ default, field by field. **Reset to defaults** clears them all.
 Do 17.1 first (engine API and UI running). Then, in the browser:
 
 **Clicking a component in this example:** a pipe passes through the middle of
-every component box, so a click in the middle selects the pipe (P5, P6, P7 or
-P8), not the component. Wherever a step says to click or select a component
-(C1, C2, C3, B1), click the **upper or lower part of its box**, away from the
-pipe, and check the Inspector header reads `Boiler` or `Coil` (not `Pipe`)
-before you press any key. The same applies to 17.7.
+every component box, but a press anywhere inside a component's box selects the
+component, not the pipe. Wherever a step says to click or select a component
+(C1, C2, C3, B1), check that the Inspector header reads `Boiler` or `Coil`
+(not `Pipe`) before you press any key. The same applies to 17.7.
 
 1. Click **Open file…**, choose `schema/examples/v2/valid/ac5-parallel-coils.json`
    from your clone, and click OK. Click **Calculate**. Expected: status
@@ -1232,18 +1239,18 @@ Then click the **Inspector** tab on the right if it is not already showing.
    Expected: the cards and labels show `kg/s`, `L/s` and `°C` (for coil C1
    about `0.377 kg/s`, `0.389 L/s` and `82.2 → 71.1 °C`), with no IP units.
 2. Select the boiler B1. Expected: the field reads `Supply temperature (°C)`
-   with `82.2222`. Replace the value with `80`. Open the **JSON** tab: it shows
+   with `82.2222`. Replace the value with `80` and press **Enter**. Open the **JSON** tab: it shows
    `176` for B1's `supply_temp_f`. Click the **Inspector** tab again.
 3. Select coil C1. Expected: `Load (kW)` shows `17.5843` and `Design dT (K)`
-   shows `11.1111`. Replace the Design dT value with `10`. Open the **JSON**
-   tab: it shows `18` for C1's `dt_f`. Click the **Inspector** tab again.
-4. Select B1 and replace the supply temperature with `-5`. Expected: the
-   message `Must be between 0 and 121.1 °C.` and **Calculate** is greyed out.
-   (The field stores each valid number as you type, so use a value that is out
-   of range from the first key. Typing `130` would store 13 °C on the way.)
+   shows `11.1111`. Replace the Design dT value with `10` and press **Enter**. Open the
+   **JSON** tab: it shows `18` for C1's `dt_f`. Click the **Inspector** tab again.
+4. Select B1, replace the supply temperature with `-5` and press **Enter**.
+   Expected: the message `Must be between 0 and 121.1 °C.` appears,
+   **Calculate** is greyed out, and the stored value is unchanged.
 5. Open Preferences, choose **IP** and click **Close**. Expected: the invalid
-   `-5` is dropped, B1 shows `176` and, after you select coil C1 (upper or lower part of its box),
-   its dT shows `18` (the values you committed, in IP), and Calculate is enabled. Nothing was changed by the switch itself.
+   `-5` is dropped, B1 shows `176` and, after you select coil C1 (upper or
+   lower part of its box), its dT shows `18` (the values you committed, in
+   IP), and Calculate is enabled. Nothing was changed by the switch itself.
 
 
 ## 18. Phase 3.1 and 3.2 traceability: P3.1-1 to P3.1-3 and P3.2-1 to P3.2-8
@@ -1258,7 +1265,10 @@ hold the tester's scripts, measurements and screenshots. Task cards: P3.1-T1
 `t_2f777a3a`, P3.2-T1 `t_e28bcdea`, T2 `t_e1f4c8cd`, T3 `t_a26b9c56` (its fix
 rounds, card `t_2c16fe58`, are recorded in the `t_a26b9c56` folder, which has
 no folder of its own), T4 `t_c8c6e938`, T5 `t_cf76f1a0`, T6 `t_ed080823`, T7
-`t_1f51835f`, T8 `t_e9edbfee`, and this guide (T9) `t_6fd64cec`.
+`t_1f51835f`, T8 `t_e9edbfee`, and this guide (T9) `t_6fd64cec`. Follow-up fixes found while walking this
+guide: the click priority inside component boxes (PR #67), folder
+`docs/tasks/t_ab29f549/`, and saving typed Inspector fields only on Enter or
+blur (PR #68), folder `docs/tasks/t_67a784a1/`.
 
 | SPEC | Criterion | Automated tests | Tester steps (folders) | Manual step here |
 |---|---|---|---|---|
@@ -1272,7 +1282,7 @@ no folder of its own), T4 `t_c8c6e938`, T5 `t_cf76f1a0`, T6 `t_ed080823`, T7
 | P3.2-5 | Card value checkboxes and Decimal places change the canvas output as specified; the Inspector Results keep all values | `ui/src/results/cardValues.test.tsx` ("unticking Flow removes every GPM line and label part", "unticking all three removes every card and label", "decimals 3 shows 3 decimals on every value", "shows all five rows of a coil whatever the card values are"); `ui/src/results/displayOptions.test.ts` ("covers 8 combinations", "all off gives [] and the empty label", "IP standard equals the old per-value formatters"); `ui/src/units/units.test.ts` ("decimals 0-3 override in both systems") | P3.2-T7 `docs/tasks/t_1f51835f/` (`tester/t7-browser.js`, `tester/t7-results.json`, screenshots for each value combination and each decimals setting); P3.2-T2 `docs/tasks/t_e1f4c8cd/` | 17.6 steps 5 and 6 |
 | P3.2-6 | New components use the default connector layout; Shift+arrow moves by the chosen step as one undo step; large-delete confirmation works and cancelling changes nothing | `ui/src/canvas/place/defaultLayout.test.tsx` ("boiler, chiller and coil are placed with the preferred layout, one undo step each", "with the default preference a placed component has no connectors key", "the ghost markers equal markerPoints for the layout and the ghost has a .node-label", "changing the preference does not change the document"); `ui/src/canvas/nudgeStep.test.tsx` ("step 5: one move, one history entry, one Ctrl+Z restores doc", "plain arrows still move 1", "a Shift move across ±1,000,000 is refused whole with the notice"); `ui/src/canvas/deleteGuard.test.tsx` ("N = 5: five objects do not ask, six ask with the text", "cancel changes nothing (same references); accept is one undo step", "is present by default and absent with showGrid false, reacting live") | P3.2-T8 `docs/tasks/t_e9edbfee/` (`tester/browser-run.js`, ghost and placed-component screenshots, reload and paste checks); P3.2-T6 `docs/tasks/t_ed080823/` (`tester/ac5-browser.js`, `tester/ac5-browser-results.json`, screenshots) | 17.6 steps 9 to 12 |
 | P3.2-7 | With SI everything shown and typed uses SI; a value typed in SI round-trips to the expected IP value in the saved file; Calculate gives the same request body and results as IP; switching back to IP shows the original values | `ui/src/units/units.test.ts` ("reference values hold", "SI -> IP -> SI for 1,000 seeded values per quantity", "inputText", "parseInput values"); `ui/src/units/units.tester.test.ts`; `ui/src/units/messages.test.ts` ("${name}: SI conversion", "${name}: unchanged (same string) in IP"); `ui/src/units/messages.tester.test.ts`; `ui/src/inspector/units.test.tsx` ("shows 180 F as 82.2222 under the °C label and stores 176 for 80", "validateField accepts 0 and 121.1 and refuses outside values in SI", "IP → SI → IP changes neither doc (same reference) nor history", "Calculate sends the same body in IP and SI"); `ui/src/inspector/units.tester.test.tsx`; `ui/src/results/messagesInUnits.test.tsx` ("returns the store result reference in IP", "Issues panel: SI text in SI, engine text verbatim in IP"); `ui/src/results/cardValues.test.tsx` ("SI shows kg/s, L/s and °C everywhere and no IP units") | P3.2-T4 `docs/tasks/t_c8c6e938/` (saved file, request body, issue messages); P3.2-T7 `docs/tasks/t_1f51835f/` (display, `tester/07-si-standard.png`, `tester/12-back-to-ip.png`); P3.2-T2 `docs/tasks/t_e1f4c8cd/` (conversion module) | 17.7 steps 1 to 5 |
-| P3.2-8 | Unit tests, real-browser checks, CI, this guide | the whole suite of section 10 (1812 UI tests in 90 files and 306 engine tests at the time of writing); `.github/workflows/ci.yml`, `.github/workflows/portability.yml` | every task's `TEST_REPORT.md` above; the walk-through of sections 17 and 18: `docs/tasks/t_6fd64cec/` | sections 17.1 to 17.7 followed on a fresh clone |
+| P3.2-8 | Unit tests, real-browser checks, CI, this guide | the whole suite of section 10 (1858 UI tests in 92 files and 306 engine tests at the time of writing); `.github/workflows/ci.yml`, `.github/workflows/portability.yml` | every task's `TEST_REPORT.md` above; the walk-through of sections 17 and 18: `docs/tasks/t_6fd64cec/` | sections 17.1 to 17.7 followed on a fresh clone |
 
 ### 18.1 SPEC requirements R15 to R18 and where they are described
 

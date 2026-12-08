@@ -51,7 +51,7 @@ npm ci
 npm test
 ```
 
-Expected: `Test Files 90 passed (90)`, `Tests 1812 passed (1812)`, matching section 10. (The engine count of 306 is unchanged; `cargo test --workspace` if you want to confirm.)
+Expected: `Test Files 92 passed (92)`, `Tests 1858 passed (1858)`, matching section 10. (The engine count of 306 is unchanged; `cargo test --workspace` if you want to confirm.)
 
 ## Edge cases and failure paths
 
@@ -84,3 +84,15 @@ Test (change 7, AC2): in ONE fresh Chromium context walk 17.1, 17.6 steps 1-14 a
 
 ## Round 5 (tester finding on 17.7 step 5; docs only)
 17.7 step 5 now says to select coil C1 (upper or lower part of its box) before reading its dT `18`. Re-walk in a fresh context from 17.1 through 17.7 step 5, key by key; selecting C1 is now a stated action. Then run the docs helper with local main = origin/main.
+
+## Round 3 (final): re-walk after PR #67 and PR #68
+
+Head is the merge of `origin/main` (c16f0c5) into e8eb012. Docs only.
+
+- Fresh clone setup as above, then `git checkout wt/t_6fd64cec`; start API and UI from that head.
+- Walk 17.1, 17.6 steps 1 to 14 and the 17.7 lead-in to step 5 literally in ONE fresh Chromium context. Type key by key (never `fill()`). Do no tab, Close, gear or Calculate action the guide does not state. Select components by clicking the **centre** of their box; the Inspector header must read Boiler or Coil.
+- 17.7 steps 2 to 4: press Enter after each typed value. Step 4 (`-5` + Enter) must show `Must be between 0 and 121.1 °C.`, Calculate greyed, stored value unchanged. Run step 4 twice: as written, and as a control deleting with Backspace before typing `-5`. Step 5 must show B1 `176` and C1 dT `18` both times.
+- Section 4.2 "How typed values are saved" must match README "Editing values in the Inspector". Section 18 intro lists `docs/tasks/t_ab29f549/` (PR #67) and `docs/tasks/t_67a784a1/` (PR #68).
+- Counts: `cd ui; npm test` gives 1858 tests, 92 files (section 10, P3.2-8 row, `docs/tasks/t_6fd64cec/OWNER_GUIDE.md`).
+- Map every script action to the guide sentence that requires it in TEST_REPORT.md.
+- Run `git branch -f main origin/main` then `tests/portability/check_docs_vs_workflow.sh`: 0 FAIL. Confirm `headRefOid` equals local HEAD and `git diff --name-only origin/main...HEAD` lists only `docs/OWNER_GUIDE.md` and `docs/tasks/t_6fd64cec/**`.

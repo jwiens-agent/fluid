@@ -13,8 +13,8 @@ Open `docs/OWNER_GUIDE.md` and go to section 17. To follow it, start two termina
 ## Manual checks
 
 1. Section 17.6 step 1 to 14: each has an expected result.
-2. Section 17.7 steps 1 to 5: SI display and input; for example B1 shows `82.2222` °C, typing `80` stores `176`.
-3. Section 10: `npm test` in `ui` should show 1812 passed (90 test files).
+2. Section 17.7 steps 1 to 5: SI display and input; for example B1 shows `82.2222` °C, typing `80` and pressing Enter stores `176`.
+3. Section 10: `npm test` in `ui` should show 1858 passed (92 test files).
 4. Section 18: any path can be checked with `ls`.
 
 ## Files worth reading, in order
