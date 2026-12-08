@@ -71,7 +71,7 @@ async fn health_returns_json_with_versions() {
 
     let v: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
     assert_eq!(v["status"], "ok");
-    assert_eq!(v["schema_version"], 2);
+    assert_eq!(v["schema_version"], 3);
     assert_eq!(v["engine_version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(v.as_object().unwrap().len(), 3);
 }
@@ -147,14 +147,14 @@ async fn empty_and_non_utf8_bodies_are_422() {
 
 #[tokio::test]
 async fn domain_errors_are_200_invalid() {
-    // Version 3 parses (a value error), so it is a 200 `invalid`, not a 422.
+    // Version 4 parses (a value error), so it is a 200 `invalid`, not a 422.
     let text = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../schema/examples/v2/valid/single-loop.json"),
     )
     .unwrap()
-    .replacen("\"version\": 2", "\"version\": 3", 1);
-    assert!(text.contains("\"version\": 3"));
+    .replacen("\"version\": 2", "\"version\": 4", 1);
+    assert!(text.contains("\"version\": 4"));
     let resp = send(post(text)).await;
     assert_eq!(resp.status(), StatusCode::OK);
     let result: CalculationResult = serde_json::from_slice(&body_bytes(resp).await).unwrap();
@@ -366,4 +366,61 @@ async fn trailing_input_after_a_valid_document_is_a_root_path_422_for_both_versi
         assert!(!msg.contains("unknown field"), "{label}: {msg}");
         assert!(!msg.contains("`from`"), "{label}: {msg}");
     }
+}
+
+fn v3_fixture(dir: &str, name: &str) -> String {
+    std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../schema/examples/v3")
+            .join(dir)
+            .join(name),
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn v3_water_only_request_is_200_ok_with_a_version_3_result() {
+    let text = v3_fixture("valid", "water-only.json");
+    let resp = send(post(text.clone())).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let got = body_bytes(resp).await;
+    assert_eq!(
+        got,
+        serde_json::to_vec(&fluid_engine::calculate_json(&text)).unwrap()
+    );
+    let v: serde_json::Value = serde_json::from_slice(&got).unwrap();
+    assert_eq!(v["version"], 3);
+    assert_eq!(v["status"], "ok");
+}
+
+#[tokio::test]
+async fn v3_with_rooms_is_200_invalid_with_the_interim_message() {
+    let resp = send(post(v3_fixture("valid", "rc-s.json"))).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_eq!(v["version"], 3);
+    assert_eq!(v["status"], "invalid");
+    assert_eq!(v["results"], serde_json::json!({}));
+    assert!(
+        v["errors"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("not available in this build yet")
+    );
+}
+
+#[tokio::test]
+async fn v3_structural_error_is_422_and_version_4_is_200_unsupported() {
+    let resp = send(post(v3_fixture("invalid", "missing-rooms.json"))).await;
+    assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let v: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_eq!(v["version"], 3);
+    assert_eq!(v["errors"][0]["code"], "schema_violation");
+
+    let v2 =
+        v2_fixture("valid", "single-loop.json").replacen("\"version\": 2", "\"version\": 4", 1);
+    let resp = send(post(v2)).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_eq!(v["errors"][0]["code"], "unsupported_version");
 }

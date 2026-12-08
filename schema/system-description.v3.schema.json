@@ -1,0 +1,340 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fluid.local/schema/system-description.v3.schema.json",
+  "title": "SystemDescription (version 3)",
+  "description": "The UI-to-engine request document: the water network of version 2 (components, junctions, undirected pipes) plus an Airside network (rooms, duct junctions, ducts) and Air side coils. US customary units; the unit is part of every numeric field name. See docs/SCHEMA.md section 8.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "components", "nodes", "pipes", "rooms", "duct_nodes", "ducts"],
+  "properties": {
+    "version": {
+      "description": "Schema version. Must be 3. (The engine also accepts versions 1 and 2; those are different schemas.)",
+      "type": "integer",
+      "const": 3
+    },
+    "components": {
+      "description": "Boilers, chillers and coils. Each has exactly two water ports, 'in' and 'out'. A coil also has two air ports with the same names.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/boiler" },
+          { "$ref": "#/$defs/chiller" },
+          { "$ref": "#/$defs/coil" }
+        ]
+      }
+    },
+    "nodes": {
+      "description": "Water junctions where pipes meet. No ports, no parameters.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/junction" }
+    },
+    "pipes": {
+      "description": "Water pipes. A pipe end may name only a boiler, chiller, coil or water junction (the engine reports invalid_port otherwise). An omitted end is an open end.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/pipe" }
+    },
+    "rooms": {
+      "description": "Rooms: the Airside loads. Required, possibly empty. Ports: 'in' is supply air, 'out' is return air.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/room" }
+    },
+    "duct_nodes": {
+      "description": "Duct junctions where ducts meet. Required, possibly empty.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/junction" }
+    },
+    "ducts": {
+      "description": "Ducts. A duct end may name only a room, a coil or a duct junction (the engine reports invalid_port otherwise). Same shape as a pipe.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/pipe" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "description": "Object id. Unique across components, nodes, pipes, rooms, duct_nodes and ducts together (the schema cannot express uniqueness across arrays; the engine reports duplicate_id).",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"
+    },
+    "name": {
+      "description": "Optional display label. Ignored by the engine.",
+      "type": "string",
+      "maxLength": 64
+    },
+    "color": {
+      "description": "Optional colour, lowercase #rrggbb. Absent means the theme default. Ignored by the engine.",
+      "type": "string",
+      "pattern": "^#[0-9a-f]{6}$"
+    },
+    "connectors": {
+      "description": "Optional connector layout. Absent means left-right, not switched. The port spots are in docs/SCHEMA.md 1.4. Ignored by the engine.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sides"],
+      "properties": {
+        "sides": { "enum": ["left-right", "top-bottom", "top", "right", "bottom", "left"] },
+        "switched": { "type": "boolean" }
+      }
+    },
+    "gridInt": {
+      "description": "An integer grid coordinate (1 unit = 20 px on screen).",
+      "type": "integer",
+      "minimum": -1000000,
+      "maximum": 1000000
+    },
+    "position": {
+      "description": "A grid point. For a component or room: the centre of its box. For a junction: the junction point. Ignored by the engine.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "$ref": "#/$defs/gridInt" },
+        "y": { "$ref": "#/$defs/gridInt" }
+      }
+    },
+    "mode": {
+      "description": "heating or cooling.",
+      "type": "string",
+      "enum": ["heating", "cooling"]
+    },
+    "supplyParameters": {
+      "description": "Parameters of a boiler or chiller.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["supply_temp_f"],
+      "properties": {
+        "supply_temp_f": {
+          "description": "Supply water temperature in F, within the water property range 32..250.",
+          "type": "number",
+          "minimum": 32,
+          "maximum": 250
+        }
+      }
+    },
+    "directLoadParameters": {
+      "description": "Parameters of a Direct load coil: the version 2 coil.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coil_type", "load_btu_hr", "dt_f", "mode"],
+      "properties": {
+        "coil_type": { "const": "direct_load" },
+        "load_btu_hr": {
+          "description": "Coil load in BTU/hr. Must be greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "dt_f": {
+          "description": "Design temperature difference across the coil in F. Must be greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "mode": { "$ref": "#/$defs/mode" }
+      }
+    },
+    "airTemp": {
+      "description": "An air temperature in F, within the air property range -99.67..302.",
+      "type": "number",
+      "minimum": -99.67,
+      "maximum": 302
+    },
+    "nominal": {
+      "description": "The rating point of an Air side coil.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capacity_btu_hr", "water_gpm", "air_cfm", "entering_water_temp_f", "entering_air_temp_f"],
+      "properties": {
+        "capacity_btu_hr": {
+          "description": "Rated capacity magnitude in BTU/hr. Must be greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "water_gpm": {
+          "description": "Rated water flow in GPM at entering_water_temp_f. Must be greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "air_cfm": {
+          "description": "Rated air flow in CFM at entering_air_temp_f. Must be greater than 0.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "entering_water_temp_f": {
+          "description": "Rated entering water temperature in F, 32..250.",
+          "type": "number",
+          "minimum": 32,
+          "maximum": 250
+        },
+        "entering_air_temp_f": { "$ref": "#/$defs/airTemp" }
+      }
+    },
+    "airSideParameters": {
+      "description": "Parameters of an Air side coil. Every field is required except max_water_gpm. The cross-field rules (heating needs entering water warmer than entering air, cooling the reverse, max_water_gpm at least nominal.water_gpm) cannot be expressed here; the engine reports them as invalid_parameter.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["coil_type", "mode", "leaving_air_temp_f", "nominal", "configuration", "r_nominal", "n_w", "n_a"],
+      "properties": {
+        "coil_type": { "const": "air_side" },
+        "mode": { "$ref": "#/$defs/mode" },
+        "leaving_air_temp_f": { "$ref": "#/$defs/airTemp" },
+        "nominal": { "$ref": "#/$defs/nominal" },
+        "configuration": {
+          "type": "string",
+          "enum": [
+            "parallel_flow",
+            "counter_flow",
+            "cross_flow_unmixed",
+            "cross_flow_water_mixed_air_unmixed",
+            "cross_flow_water_unmixed_air_mixed"
+          ]
+        },
+        "r_nominal": {
+          "description": "Air-to-water convective coefficient ratio, 0 < r <= 1.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "n_w": {
+          "description": "Water-side flow exponent, 0 < n <= 1.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "n_a": {
+          "description": "Air-side flow exponent, 0 < n <= 1.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "max_water_gpm": {
+          "description": "Optional maximum water flow in GPM, on the same basis as nominal.water_gpm. Absent means 2 x nominal.water_gpm. When present it must be greater than 0 (null is not allowed), and the engine requires at least nominal.water_gpm.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "airside": {
+      "description": "A coil's Airside placement and air-port layout. Required on every coil.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position"],
+      "properties": {
+        "position": { "$ref": "#/$defs/position" },
+        "connectors": { "$ref": "#/$defs/connectors" }
+      }
+    },
+    "boiler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "position", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "boiler" },
+        "name": { "$ref": "#/$defs/name" },
+        "color": { "$ref": "#/$defs/color" },
+        "connectors": { "$ref": "#/$defs/connectors" },
+        "position": { "$ref": "#/$defs/position" },
+        "parameters": { "$ref": "#/$defs/supplyParameters" }
+      }
+    },
+    "chiller": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "position", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "chiller" },
+        "name": { "$ref": "#/$defs/name" },
+        "color": { "$ref": "#/$defs/color" },
+        "connectors": { "$ref": "#/$defs/connectors" },
+        "position": { "$ref": "#/$defs/position" },
+        "parameters": { "$ref": "#/$defs/supplyParameters" }
+      }
+    },
+    "coil": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "position", "airside", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "coil" },
+        "name": { "$ref": "#/$defs/name" },
+        "color": { "$ref": "#/$defs/color" },
+        "connectors": { "$ref": "#/$defs/connectors" },
+        "position": { "$ref": "#/$defs/position" },
+        "airside": { "$ref": "#/$defs/airside" },
+        "parameters": {
+          "oneOf": [
+            { "$ref": "#/$defs/directLoadParameters" },
+            { "$ref": "#/$defs/airSideParameters" }
+          ]
+        }
+      }
+    },
+    "room": {
+      "description": "A room. It has no type field: the rooms array says what it is.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "position", "parameters"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "color": { "$ref": "#/$defs/color" },
+        "connectors": { "$ref": "#/$defs/connectors" },
+        "position": { "$ref": "#/$defs/position" },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "load_btu_hr", "setpoint_f"],
+          "properties": {
+            "mode": { "$ref": "#/$defs/mode" },
+            "load_btu_hr": {
+              "description": "Room load in BTU/hr. Must be greater than 0.",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "setpoint_f": { "$ref": "#/$defs/airTemp" }
+          }
+        }
+      }
+    },
+    "junction": {
+      "description": "A water or duct junction. No colour.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "position"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "position": { "$ref": "#/$defs/position" }
+      }
+    },
+    "pipeEnd": {
+      "description": "One end of a pipe or duct: a component, room or coil port (port required) or a junction (port absent). The schema cannot check that rule, or which network the id belongs to, because it does not know what the id refers to; the engine reports invalid_port. Either port may be used at either end.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "port": { "type": "string", "enum": ["in", "out"] }
+      }
+    },
+    "pipe": {
+      "description": "A pipe or a duct (the same shape).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "route"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/name" },
+        "color": { "$ref": "#/$defs/color" },
+        "a": { "$ref": "#/$defs/pipeEnd" },
+        "b": { "$ref": "#/$defs/pipeEnd" },
+        "route": {
+          "description": "Grid points from end a to end b, including both ends. At least 2 points. The UI also keeps geometry invariants G1-G3 (docs/SCHEMA.md); the schema and the engine do not check them.",
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/position" }
+        }
+      }
+    }
+  }
+}

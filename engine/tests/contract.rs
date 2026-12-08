@@ -627,6 +627,12 @@ fn issue_code_serializes_to_exactly_the_section_14_4_strings() {
         "mode_conflict",
         "source_load_reversed",
         "series_dt_adjusted",
+        "setpoint_wrong_side",
+        "room_dt_too_small",
+        "coil_capacity_exceeded",
+        "coil_water_temp_unusable",
+        "coil_no_air_flow",
+        "airside_coils_in_series",
     ];
     let got: Vec<String> = IssueCode::ALL
         .iter()
@@ -650,17 +656,22 @@ fn issue_code_serializes_to_exactly_the_section_14_4_strings() {
 
 #[test]
 fn issue_codes_match_the_result_schema_enums_and_severity() {
-    let schema = read_json(&schema_dir().join("calculation-result.v2.schema.json"));
-    let enum_of = |def: &str| -> BTreeSet<String> {
-        schema["$defs"][def]["allOf"][1]["properties"]["code"]["enum"]
-            .as_array()
-            .unwrap_or_else(|| panic!("{def} enum missing"))
-            .iter()
-            .map(|v| v.as_str().unwrap().to_owned())
-            .collect()
+    // The version 3 result schema lists every code; the version 2 schema lists
+    // every code except the six that only a v3 request can raise (59.3).
+    let enums = |file: &str| -> (BTreeSet<String>, BTreeSet<String>) {
+        let schema = read_json(&schema_dir().join(file));
+        let enum_of = |def: &str| -> BTreeSet<String> {
+            schema["$defs"][def]["allOf"][1]["properties"]["code"]["enum"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{file} {def} enum missing"))
+                .iter()
+                .map(|v| v.as_str().unwrap().to_owned())
+                .collect()
+        };
+        (enum_of("errorIssue"), enum_of("warningIssue"))
     };
-    let schema_errors = enum_of("errorIssue");
-    let schema_warnings = enum_of("warningIssue");
+    let (v3_errors, v3_warnings) = enums("calculation-result.v3.schema.json");
+    let (v2_errors, v2_warnings) = enums("calculation-result.v2.schema.json");
     let rust_errors: BTreeSet<String> = IssueCode::ALL
         .iter()
         .filter(|c| c.severity() == Severity::Error)
@@ -671,13 +682,24 @@ fn issue_codes_match_the_result_schema_enums_and_severity() {
         .filter(|c| c.severity() == Severity::Warning)
         .map(|c| c.as_str().to_owned())
         .collect();
-    assert_eq!(schema_errors, rust_errors);
-    assert_eq!(schema_warnings, rust_warnings);
-    assert_eq!(rust_errors.len(), 23);
+    assert_eq!(v3_errors, rust_errors);
+    assert_eq!(v3_warnings, rust_warnings);
+    assert_eq!(rust_errors.len(), 29);
     assert_eq!(rust_warnings.len(), 3);
-    assert_eq!(IssueCode::ALL.len(), 26);
+    assert_eq!(IssueCode::ALL.len(), 32);
     let distinct: BTreeSet<_> = IssueCode::ALL.iter().map(|c| c.as_str()).collect();
-    assert_eq!(distinct.len(), 26);
+    assert_eq!(distinct.len(), 32);
+    let v3_only: BTreeSet<String> = IssueCode::V3_ONLY
+        .iter()
+        .map(|c| c.as_str().to_owned())
+        .collect();
+    assert_eq!(v3_only.len(), 6);
+    assert_eq!(
+        v2_errors,
+        rust_errors.difference(&v3_only).cloned().collect()
+    );
+    assert_eq!(v2_warnings, rust_warnings);
+    assert_eq!(v2_errors.len(), 23);
 }
 
 // ---------------------------------------------------------------------------
@@ -1120,13 +1142,14 @@ fn version_dispatch_converts_v1_and_keeps_v2() {
         parse_system(&doc.to_string()).unwrap_err().code,
         IssueCode::SchemaViolation
     );
-    // Version 3 parses as v2 and is an engine (value) error.
+    // Version 3 is a different document (rooms and ducts); version 4 is not
+    // understood at all.
     let mut doc: Value = fixtures("v2/valid")[0].2.clone();
-    doc["version"] = json!(3);
+    doc["version"] = json!(4);
     let r = calculate_json(&doc.to_string());
     assert_eq!(r.status, Status::Invalid);
     assert_eq!(r.errors[0].code, IssueCode::UnsupportedVersion);
-    assert!(r.errors[0].message.contains("versions 1 and 2"));
+    assert!(r.errors[0].message.contains("versions 1, 2 and 3"));
     // Version 1.0 is the integer 1.
     let mut doc: Value = serde_json::from_str(&v1_text).unwrap();
     doc["version"] = json!(1.0);

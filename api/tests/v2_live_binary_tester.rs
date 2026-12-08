@@ -111,7 +111,7 @@ fn health_reports_schema_version_2() {
     assert_eq!(st, 200);
     assert_eq!(b["status"], "ok");
     assert_eq!(b["engine_version"], "0.1.0");
-    assert_eq!(b["schema_version"], 2);
+    assert_eq!(b["schema_version"], 3);
 }
 
 #[test]
@@ -218,7 +218,7 @@ fn ui_only_defects_do_not_fail_the_engine() {
 fn version_dispatch_unsupported_and_v1_doc_relabelled_as_v2() {
     let (addr, _g) = start();
     let v2 = fixture("v2/valid/single-loop.json");
-    let v3 = v2.replacen("\"version\": 2", "\"version\": 3", 1);
+    let v3 = v2.replacen("\"version\": 2", "\"version\": 4", 1);
     assert_ne!(v2, v3);
     let (st, r) = post(addr, &v3);
     assert_eq!(st, 200);
@@ -228,7 +228,7 @@ fn version_dispatch_unsupported_and_v1_doc_relabelled_as_v2() {
         r["errors"][0]["message"]
             .as_str()
             .unwrap()
-            .contains("versions 1 and 2")
+            .contains("versions 1, 2 and 3")
     );
 
     let v1 = fixture("valid/ac5-parallel-coils.json");

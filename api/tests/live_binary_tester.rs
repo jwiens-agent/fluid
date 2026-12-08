@@ -49,7 +49,7 @@ fn fluid_addr_overrides_bind_and_serves_health_and_calculate() {
             .to_lowercase()
             .contains("content-type: application/json")
     );
-    assert!(health.contains("\"schema_version\":2"), "{health}");
+    assert!(health.contains("\"schema_version\":3"), "{health}");
     assert!(health.contains("\"engine_version\":\"0.1.0\""), "{health}");
 
     let body = "{not json";

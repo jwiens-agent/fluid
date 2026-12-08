@@ -481,5 +481,10 @@ fn all_finite(results: &BTreeMap<String, ObjectResult>) -> bool {
         ObjectResult::Pipe(p) => {
             p.mass_flow_lb_hr.is_finite() && p.gpm.is_finite() && p.temp_f.is_finite()
         }
+        // The water solver never produces the v3 air kinds.
+        ObjectResult::AirSideCoil(_)
+        | ObjectResult::Room(_)
+        | ObjectResult::DuctJunction(_)
+        | ObjectResult::Duct(_) => true,
     })
 }
