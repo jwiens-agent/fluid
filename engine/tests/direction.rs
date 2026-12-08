@@ -1039,8 +1039,8 @@ fn a_cross_connection_with_equal_coil_flows_carries_no_flow() {
 }
 
 /// A cross-connection whose flow is a tiny fraction of the total, built so
-/// that the `Q / dT` proxy flows and the real coil flows disagree about its
-/// direction. The proxies say Jb to Ja, but the real flow of C3 (whose inlet
+/// that the seed flows (both coils at 180 F) and the real coil flows disagree about its
+/// direction. The seed flows say Jb to Ja, but the real flow of C3 (whose inlet
 /// is the colder water at Jb) is a little larger than C2's, so the water must
 /// run Ja to Jb. This needs the stage-4 re-orientation.
 fn near_balanced(v: i64) -> Value {
@@ -1049,7 +1049,7 @@ fn near_balanced(v: i64) -> Value {
     let (r180, r160) = (h(180.0) - h(160.0), h(160.0) - h(140.0));
     assert!(r180 > r160, "water's enthalpy per F rises with temperature");
     let q2 = 40_000.0;
-    // Proxy: q3 / 20 < q2 / 20 (Jb to Ja). Real: q3 / r160 > q2 / r180.
+    // Seed flows (both coils at 180 F): q3 / r180 < q2 / r180 (Jb to Ja). Real: q3 / r160 > q2 / r180.
     let q3 = q2 * (1.0 + r160 / r180) / 2.0;
     assert!(q3 < q2 && q3 / r160 > q2 / r180);
     cross_connection(b, 60_000.0, q2, q3)
@@ -1288,8 +1288,8 @@ fn random_record_orders_and_end_swaps_give_bit_identical_results() {
 }
 
 /// Two loops with disjoint ids. The first solves alone (C3 79950 at 40 F); in
-/// the second the real seeded flows of C2 and C3 are equal, so its free pipe
-/// `X_2` carries no flow.
+/// the second the seeded flows of C2 and C3 are equal, so its free pipe `X_2` carries no
+/// flow (the zero now comes from stage 3, 67.10.10).
 fn two_loops() -> Value {
     let (mut c, mut n, mut p) = reviewer_parts("", (79_950.0, 40.0), false);
     let (c2, n2, p2) = reviewer_parts("_2", (79_929.902_596_240_72, 40.0), false);

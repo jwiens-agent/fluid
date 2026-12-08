@@ -163,7 +163,10 @@ pub fn calculate_traced(desc: &SystemDescription, max_iter: usize) -> (Calculati
     // (stage 4) reports a `reverse_flow`, the orientation is redone on the real
     // flows of that pass, now judging every stream whose flow no component
     // fixes, and the iteration continues from them.
-    let mut coil_flow = topo.proxy_flows();
+    let mut coil_flow = match topo.proxy_flows() {
+        Ok(flows) => flows,
+        Err(issues) => return (CalculationResult::invalid(issues, Vec::new()), 0),
+    };
     let mut judge = false;
     let mut warm_start: Option<Vec<f64>> = None;
     // Stage 4 sees the document in id order (section 15.4), so its result

@@ -20,9 +20,10 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::drawing::AirflowMode;
 use crate::flow::ZERO_FLOW_FACTOR;
-use crate::graph::{ComponentData, ComponentIdx, JunctionIdx, ObjectRef, PipeIdx, Vertex};
+use crate::graph::{
+    ComponentData, ComponentIdx, JunctionIdx, ObjectRef, PipeIdx, SeriesRule, Vertex,
+};
 use crate::linalg;
 use crate::medium::Medium;
 use crate::model::{Port, SystemDescription};
@@ -31,17 +32,7 @@ use crate::net::{
     source_word,
 };
 use crate::result::{Issue, IssueCode};
-
-/// Room proxy flow for the first orientation, like a coil's `Q / dT`: the
-/// room's load over this temperature difference (F). Only the sign and rough
-/// size matter; the iteration re-orients with the real flows if a duct has to
-/// run the other way.
-const ROOM_PROXY_DT_F: f64 = 20.0;
-
-/// Proxy flow of a User airflow room, BTU/hr per (CFM·F): 60 min/hr ×
-/// 0.075 lb/ft³ × 0.24 BTU/(lb·F). With a CFM it gives the same Q/ΔT scale as
-/// a Calculated room's `Q / ROOM_PROXY_DT_F` (`docs/PLAN.md` 67.3).
-const USER_AIRFLOW_PROXY: f64 = 1.08;
+use crate::solve;
 
 /// `Water`/`Air` with a capital, for the start of a sentence.
 fn fluid_cap(medium: Medium) -> &'static str {
@@ -93,6 +84,13 @@ struct Stream {
     /// +1 if the water runs along the walk, −1 against it. `None` when the
     /// stream has no component or its components disagree.
     sense: Option<i8>,
+}
+
+/// What stage 3 knows of a load that gets a proxy: the pass-through elements
+/// just upstream of it (its lead-in), in flow order. Empty for most loads.
+#[derive(Debug, Clone)]
+struct LoadRole {
+    lead: Vec<ComponentIdx>,
 }
 
 /// A document that passed stages 1 and 2: resolved pipe ends and the streams.
@@ -907,30 +905,252 @@ impl Topology {
     // Stage 3: orientation solve.
     // -----------------------------------------------------------------------
 
-    /// The proxy flow of every component for the first orientation:
-    /// `Q / dT` for a coil (lb/hr with a unit heat capacity), 0 otherwise.
-    pub(crate) fn proxy_flows(&self) -> Vec<f64> {
-        self.net
+    /// The orientation proxy of every component (`docs/PLAN.md` 67.10.10): the
+    /// **seed flow** of each load, its own flow rule at its seed temperature,
+    /// computed by [`solve::seed_flow`], the function the iteration's seed
+    /// step calls too. Sources, pass-through elements, deferred followers and
+    /// junctions have none (0). There is no proxy formula per kind: a load
+    /// gets a proxy by having a flow rule (R19.4).
+    ///
+    /// When a load's rule refuses its seed temperature, the answer is the
+    /// issues of the precedence of 67.10.10 (L55): a rank-deficient balance
+    /// gives its `flow_undetermined` issues, otherwise the rule errors, in
+    /// component-id order, exactly as the seed step reports them.
+    pub(crate) fn proxy_flows(&self) -> Result<Vec<f64>, Vec<Issue>> {
+        let net = &self.net;
+        let roles = self.load_roles();
+        let ports = self.component_ports();
+        let up = self.upstream_ends();
+        let mut proxy = vec![0.0; net.components.len()];
+        let mut errors: Vec<(&str, Issue)> = Vec::new();
+        for (c, role) in roles.iter().enumerate() {
+            let Some(role) = role else { continue };
+            let comp = &net.components[c];
+            // The seed walk starts at the first element of the lead-in.
+            let from = role.lead.first().copied().unwrap_or(c);
+            let t_seed = self
+                .seed_temperature(from, &ports, &up, false)
+                .or_else(|| self.seed_temperature(from, &ports, &up, true));
+            let result = match t_seed {
+                Some(t) => {
+                    let lead: Vec<solve::LoadRef<'_>> = role
+                        .lead
+                        .iter()
+                        .map(|&r| solve::LoadRef {
+                            id: &net.components[r].id,
+                            data: &net.components[r].data,
+                        })
+                        .collect();
+                    let load = solve::LoadRef {
+                        id: &comp.id,
+                        data: &comp.data,
+                    };
+                    solve::seed_flow(net.medium, load, &lead, t)
+                }
+                None => Err(Issue::system(
+                    IssueCode::InternalError,
+                    "Internal error (a coil has no upstream source). Please report this.",
+                )),
+            };
+            match result {
+                Ok(flow) => proxy[c] = flow,
+                Err(issue) => errors.push((comp.id.as_str(), issue)),
+            }
+        }
+        if errors.is_empty() {
+            return Ok(proxy);
+        }
+        // A balance cannot be judged with a load whose flow is undefined, but
+        // whether it is rank deficient does not depend on any flow value.
+        let unit: Vec<f64> = net
             .components
             .iter()
-            .map(|c| match c.data {
-                ComponentData::Coil {
-                    load_btu_hr, dt_f, ..
-                } => load_btu_hr / dt_f,
-                ComponentData::Room {
-                    load_btu_hr,
-                    airflow_mode,
-                    airflow_cfm,
-                    ..
-                } => match airflow_mode {
-                    // A Transfer room is not a load: it has no proxy flow.
-                    AirflowMode::Transfer => 0.0,
-                    AirflowMode::User => USER_AIRFLOW_PROXY * airflow_cfm.unwrap_or(0.0),
-                    AirflowMode::Calculated => load_btu_hr / ROOM_PROXY_DT_F,
-                },
-                _ => 0.0,
-            })
-            .collect()
+            .map(|c| if c.data.is_load() { 1.0 } else { 0.0 })
+            .collect();
+        if let Err(issues) = self.orient(&unit, false) {
+            let undetermined: Vec<Issue> = issues
+                .into_iter()
+                .filter(|i| i.code == IssueCode::FlowUndetermined)
+                .collect();
+            if !undetermined.is_empty() {
+                return Err(undetermined);
+            }
+        }
+        errors.sort_by(|a, b| a.0.cmp(b.0));
+        Err(errors.into_iter().map(|(_, issue)| issue).collect())
+    }
+
+    /// The components of `stream` in flow order for the flow sense `sense`.
+    /// A closed stream has no natural start, so it takes stage 4's: the order
+    /// begins just after the out port of the source with the smallest id
+    /// (byte-wise), else just after the pipe with the smallest id
+    /// (`flow::build_streams`). No id of a duct or link decides it when the
+    /// ring has a source (SPEC R19.4).
+    fn flow_order(&self, stream: &Stream, sense: i8) -> Vec<ComponentIdx> {
+        let net = &self.net;
+        let mut comps: Vec<(usize, ComponentIdx)> =
+            stream.comps.iter().map(|&(k, c, _)| (k, c)).collect();
+        if sense == -1 {
+            comps.reverse();
+        }
+        if stream.closed && !comps.is_empty() {
+            let source = comps
+                .iter()
+                .enumerate()
+                .filter(|&(_, &(_, c))| net.components[c].data.is_source())
+                .min_by(|a, b| net.components[a.1.1].id.cmp(&net.components[b.1.1].id))
+                .map(|(i, _)| i);
+            let start = match source {
+                Some(i) => (i + 1) % comps.len(),
+                None => {
+                    let w = stream
+                        .walk
+                        .iter()
+                        .enumerate()
+                        .min_by(|a, b| net.links[a.1.0].id.cmp(&net.links[b.1.0].id))
+                        .map_or(0, |(w, _)| w);
+                    comps
+                        .iter()
+                        .position(|&(k, _)| if sense == 1 { k >= w } else { k < w })
+                        .unwrap_or(0)
+                }
+            };
+            comps.rotate_left(start);
+        }
+        comps.into_iter().map(|(_, c)| c).collect()
+    }
+
+    /// For every component that gets a proxy (a load that is not a deferred
+    /// follower), the pass-through elements just upstream of it in its
+    /// stream, in flow order. Decided by roles only (`is_load`,
+    /// `series_rule`, `is_pass_through`, `sets_outlet_state`), as
+    /// `solve::SeriesPlan` does on the directed graph.
+    fn load_roles(&self) -> Vec<Option<LoadRole>> {
+        let net = &self.net;
+        let mut roles: Vec<Option<LoadRole>> = vec![None; net.components.len()];
+        for stream in &self.streams {
+            let Some(sense) = stream.sense else { continue };
+            let ordered = self.flow_order(stream, sense);
+            let n = ordered.len();
+            let mut governor_seen = false;
+            for (i, &c) in ordered.iter().enumerate() {
+                let data = &net.components[c].data;
+                if !data.is_load() {
+                    continue;
+                }
+                let is_governor = !std::mem::replace(&mut governor_seen, true);
+                if !is_governor && data.series_rule() == SeriesRule::MustMatch {
+                    continue;
+                }
+                let mut lead: Vec<ComponentIdx> = Vec::new();
+                if data.sets_outlet_state() {
+                    // Upstream of the load, round the ring when it is closed
+                    // (`flow::lead_in` does not stop at the walk's start).
+                    let reach = if stream.closed { n - 1 } else { i };
+                    lead = (1..=reach)
+                        .map(|t| ordered[(i + n - t) % n])
+                        .take_while(|&r| net.components[r].data.is_pass_through())
+                        .collect();
+                    lead.reverse();
+                }
+                roles[c] = Some(LoadRole { lead });
+            }
+        }
+        roles
+    }
+
+    /// For every component, its `in` and `out` connection: the pipe and the
+    /// end of that pipe at the component.
+    fn component_ports(&self) -> Vec<[Option<(PipeIdx, usize)>; 2]> {
+        let mut ports = vec![[None; 2]; self.net.components.len()];
+        for (p, link) in self.net.links.iter().enumerate() {
+            for (e, end) in [(A, &link.a), (B, &link.b)] {
+                if let (
+                    Vertex::Component(c),
+                    Some(NetEnd {
+                        port: Some(port), ..
+                    }),
+                ) = (self.ends[p][e], end)
+                {
+                    ports[c][usize::from(*port == Port::Out)] = Some((p, e));
+                }
+            }
+        }
+        ports
+    }
+
+    /// The supply temperature of the source nearest upstream of component
+    /// `from`: the iteration's walk (`solve::seed_temperature`: fewest links
+    /// back, ties to the source whose id sorts first, byte-wise) on the
+    /// topology, which has no direction yet on its open streams
+    /// (`docs/PLAN.md` 67.10.10, L54). A link of a stream with a fixed sense
+    /// is walked only against that sense, and a link of an open stream both
+    /// ways. With `any_direction` every link is walked both ways.
+    fn seed_temperature(
+        &self,
+        from: ComponentIdx,
+        ports: &[[Option<(PipeIdx, usize)>; 2]],
+        up: &[Option<usize>],
+        any_direction: bool,
+    ) -> Option<f64> {
+        let net = &self.net;
+        let mut seen = vec![false; net.links.len()];
+        // (pipe, the end of it that the walk came in at); the walk looks at
+        // the other end.
+        let mut queue: Vec<(PipeIdx, usize)> = Vec::new();
+        let (p0, e0) = ports[from][0]?;
+        seen[p0] = true;
+        queue.push((p0, e0));
+        while !queue.is_empty() {
+            let level = std::mem::take(&mut queue);
+            let mut best: Option<(&str, f64)> = None;
+            let mut next: Vec<(PipeIdx, usize)> = Vec::new();
+            for (p, near) in level {
+                let far = 1 - near;
+                match self.ends[p][far] {
+                    Vertex::Component(c) => match net.components[c].data.source_temp_f() {
+                        Some(t) => {
+                            let id = net.components[c].id.as_str();
+                            if best.is_none_or(|(b, _)| id < b) {
+                                best = Some((id, t));
+                            }
+                        }
+                        None => {
+                            // Through the component, to its other connection.
+                            let came_in = ports[c].iter().position(|&x| x == Some((p, far)));
+                            if let Some(i) = came_in
+                                && let Some(other) = ports[c][1 - i]
+                            {
+                                next.push(other);
+                            }
+                        }
+                    },
+                    Vertex::Junction(j) => {
+                        for &(q, eq) in &self.node_pipes[j] {
+                            if (q, eq) == (p, far) {
+                                continue;
+                            }
+                            // The water must be able to run from the far end
+                            // of `q` to its end at this junction.
+                            let possible = any_direction || up[q].is_none_or(|u| u == 1 - eq);
+                            if possible {
+                                next.push((q, eq));
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some((_, t)) = best {
+                return Some(t);
+            }
+            for (q, eq) in next {
+                if !seen[q] {
+                    seen[q] = true;
+                    queue.push((q, eq));
+                }
+            }
+        }
+        None
     }
 
     /// Solves the junction balance over the streams with the given load flows
@@ -956,16 +1176,11 @@ impl Topology {
                 if s.kind != Kind::Coil {
                     return None;
                 }
-                let mut coils = s
-                    .comps
-                    .iter()
-                    .filter(|&&(_, c, _)| net.components[c].data.is_load());
-                let governor = if s.sense == Some(-1) {
-                    coils.next_back()
-                } else {
-                    coils.next()
-                };
-                governor.map(|&(_, c, _)| coil_flow[c])
+                // On a ring, from the same start as stage 4 (`flow_order`).
+                self.flow_order(s, s.sense.unwrap_or(1))
+                    .into_iter()
+                    .find(|&c| net.components[c].data.is_load())
+                    .map(|c| coil_flow[c])
             })
             .collect();
         let free: Vec<usize> = (0..ns).filter(|&s| fixed[s].is_none()).collect();
