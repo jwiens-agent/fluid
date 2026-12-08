@@ -82,14 +82,27 @@ pub fn calculate_with_max_iter(desc: &SystemDescription, max_iter: usize) -> Cal
     }
 }
 
+/// A room's supply air must differ from its setpoint by at least this much
+/// (F); closer than that, `m = Q / (cp · dT)` is unusably large (`room_dt_too_small`).
+pub const ROOM_MIN_DT_F: f64 = 0.1;
+
 /// The mass flow (lb/hr) a load needs. This is the only place that knows each
 /// load's flow rule. A direct-load coil needs `Q / |h(T_in) − h(T_in ∓ dT)|`;
-/// rated coils and rooms get their rules in V2.1-T6 and T7.
+/// a room needs `Q / |h(T_room) − h(T_in)|` (section 56); rated coils get
+/// their rule in V2.1-T7.
 ///
 /// `temperature_out_of_range` on the coil when the outlet (or the inlet)
 /// would leave the medium's range.
 fn required_flow(graph: &Graph, coil: ComponentIdx, t_in: f64) -> Result<f64, Issue> {
     let comp = &graph.components[coil];
+    if let ComponentData::Room {
+        load_btu_hr,
+        setpoint_f,
+        mode,
+    } = comp.data
+    {
+        return room_flow(graph, &comp.id, load_btu_hr, setpoint_f, mode, t_in);
+    }
     let ComponentData::Coil {
         load_btu_hr,
         dt_f,
@@ -145,6 +158,97 @@ fn required_flow(graph: &Graph, coil: ComponentIdx, t_in: f64) -> Result<f64, Is
                 comp.id
             ),
             comp.id.clone(),
+            Some("parameters"),
+        ))
+    }
+}
+
+/// The flow rule of a room (section 56): the air must leave at the room
+/// setpoint, so `m = Q / |h(T_room) − h(T_in)|` with `T_in` the supply air.
+///
+/// - `room_dt_too_small` when `|T_room − T_in| < ROOM_MIN_DT_F` (checked
+///   first, so a supply exactly at the setpoint is this error);
+/// - `setpoint_wrong_side` when a cooling room's supply is not below the room
+///   setpoint, or a heating room's is not above it;
+/// - `temperature_out_of_range` when the supply air is outside the medium's
+///   range.
+fn room_flow(
+    graph: &Graph,
+    id: &str,
+    load_btu_hr: f64,
+    setpoint_f: f64,
+    mode: CoilMode,
+    t_in: f64,
+) -> Result<f64, Issue> {
+    let medium = graph.medium;
+    let t_in = snap_to_range(medium, t_in);
+    let h = |t: f64| {
+        medium.enthalpy_btu_lb(t).map_err(|_| {
+            Issue::on_object(
+                IssueCode::TemperatureOutOfRange,
+                format!(
+                    "Room {id}: the supply air reaching it would be {t_in:.1} F, outside the \
+                     supported {} range. Change the leaving air temperature of the coil that \
+                     feeds it.",
+                    medium.range_text()
+                ),
+                id,
+                None,
+            )
+        })
+    };
+    let (h_room, h_in) = (h(setpoint_f)?, h(t_in)?);
+    if (setpoint_f - t_in).abs() < ROOM_MIN_DT_F {
+        return Err(Issue::on_object(
+            IssueCode::RoomDtTooSmall,
+            format!(
+                "Room {id}: its setpoint of {setpoint_f:.2} F is within {ROOM_MIN_DT_F} F of \
+                 the supply air reaching it ({t_in:.2} F), so it would need an enormous air \
+                 flow. Move the room setpoint or the leaving air temperature of the coil that \
+                 feeds it at least {ROOM_MIN_DT_F} F apart."
+            ),
+            id,
+            Some("parameters.setpoint_f"),
+        ));
+    }
+    let (wrong, name, relation, fix) = match mode {
+        CoilMode::Cooling => (
+            t_in > setpoint_f,
+            "cooling",
+            "warmer",
+            "Lower the leaving air temperature of the coil that feeds it below the room setpoint, \
+             or set the room to heating.",
+        ),
+        CoilMode::Heating => (
+            t_in < setpoint_f,
+            "heating",
+            "cooler",
+            "Raise the leaving air temperature of the coil that feeds it above the room setpoint, \
+             or set the room to cooling.",
+        ),
+    };
+    if wrong {
+        return Err(Issue::on_object(
+            IssueCode::SetpointWrongSide,
+            format!(
+                "Room {id}: it is set to {name} at {setpoint_f:.1} F, but the supply air \
+                 reaching it is {t_in:.1} F, which is {relation} than the room. {fix}"
+            ),
+            id,
+            Some("parameters.setpoint_f"),
+        ));
+    }
+    let m = load_btu_hr / (h_room - h_in).abs();
+    if m.is_finite() && m > 0.0 {
+        Ok(m)
+    } else {
+        Err(Issue::on_object(
+            IssueCode::InvalidParameter,
+            format!(
+                "Room {id}: load {load_btu_hr} BTU/hr does not give a usable air flow. Check \
+                 the load and the setpoint."
+            ),
+            id,
             Some("parameters"),
         ))
     }
@@ -215,6 +319,39 @@ pub(crate) enum Solved {
     },
 }
 
+/// Outcome of [`iterate_or_reverse`].
+pub(crate) enum Iterated {
+    /// The iteration converged.
+    Done(FlowSolution, ThermalSolution),
+    /// Errors: nothing to report but the issues.
+    Failed(Vec<Issue>),
+    /// A pass needed a pipe to run backwards; the coil flows of that pass
+    /// are handed back for re-orientation.
+    Reversed {
+        issues: Vec<Issue>,
+        coil_flow: Vec<f64>,
+    },
+}
+
+/// The outer iteration of [`solve_or_reverse`] without building a result, so
+/// the air solve can build its own.
+pub(crate) fn iterate_or_reverse(
+    graph: &Graph,
+    max_iter: usize,
+    warm_start: Option<&[f64]>,
+) -> Iterated {
+    match iterate(graph, max_iter, warm_start) {
+        Ok((flows, temps)) => Iterated::Done(flows, temps),
+        Err(Failure {
+            issues,
+            coil_flow: Some(coil_flow),
+        }) if issues.iter().any(|i| i.code == IssueCode::ReverseFlow) => {
+            Iterated::Reversed { issues, coil_flow }
+        }
+        Err(failure) => Iterated::Failed(failure.issues),
+    }
+}
+
 /// [`solve`], but a `reverse_flow` failure is handed back with the coil flows
 /// of the failing pass instead of being turned into an invalid result.
 pub(crate) fn solve_or_reverse(
@@ -222,18 +359,13 @@ pub(crate) fn solve_or_reverse(
     max_iter: usize,
     warm_start: Option<&[f64]>,
 ) -> Solved {
-    match iterate(graph, max_iter, warm_start) {
-        Ok((flows, temps)) => Solved::Done(match build(graph, &flows, &temps) {
+    match iterate_or_reverse(graph, max_iter, warm_start) {
+        Iterated::Done(flows, temps) => Solved::Done(match build(graph, &flows, &temps) {
             Ok((results, warnings)) => CalculationResult::ok(results, warnings),
             Err(errors) => CalculationResult::invalid(errors, Vec::new()),
         }),
-        Err(Failure {
-            issues,
-            coil_flow: Some(coil_flow),
-        }) if issues.iter().any(|i| i.code == IssueCode::ReverseFlow) => {
-            Solved::Reversed { issues, coil_flow }
-        }
-        Err(failure) => Solved::Done(CalculationResult::invalid(failure.issues, Vec::new())),
+        Iterated::Reversed { issues, coil_flow } => Solved::Reversed { issues, coil_flow },
+        Iterated::Failed(issues) => Solved::Done(CalculationResult::invalid(issues, Vec::new())),
     }
 }
 
@@ -280,6 +412,8 @@ fn iterate(
         return Err(errors.into());
     }
 
+    // The change of each load's flow in the last pass (for `not_converged`).
+    let mut last_change: Vec<(ComponentIdx, f64)> = Vec::new();
     for _ in 0..max_iter {
         let flows = flow::solve_flows(graph, &m).map_err(|issues| Failure {
             issues,
@@ -288,11 +422,14 @@ fn iterate(
         let temps = thermal::solve_thermal(graph, &flows)?;
         let mut next = m.clone();
         let mut worst = 0.0_f64;
+        let mut change: Vec<(ComponentIdx, f64)> = Vec::new();
         for c in graph.loads() {
             let t_in = temps.pipe_temp[graph.components[c].in_pipe];
             match required_flow(graph, c, t_in) {
                 Ok(v) => {
-                    worst = worst.max((v - m[c]).abs() / m[c]);
+                    let rel = (v - m[c]).abs() / m[c];
+                    worst = worst.max(rel);
+                    change.push((c, rel));
                     next[c] = v;
                 }
                 Err(e) => errors.push(e),
@@ -305,6 +442,41 @@ fn iterate(
             return Ok((flows, temps));
         }
         m = next;
+        last_change = change;
+    }
+    if graph.medium == Medium::Air {
+        // The room with the largest change in the last pass is named; the
+        // other rooms still above the tolerance are related to it.
+        let worst = last_change
+            .iter()
+            .copied()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(c, _)| c);
+        let related: Vec<String> = last_change
+            .iter()
+            .filter(|&&(c, rel)| Some(c) != worst && rel >= CONVERGENCE_TOLERANCE)
+            .map(|&(c, _)| graph.components[c].id.clone())
+            .collect();
+        let issue = match worst {
+            Some(c) => Issue::on_object(
+                IssueCode::NotConverged,
+                format!(
+                    "{} {}: its air flow did not settle after {max_iter} iterations. Check for \
+                     loops where mixed air feeds back into the room flows, and simplify the \
+                     arrangement.",
+                    graph.components[c].data.kind().name(),
+                    graph.components[c].id
+                ),
+                graph.components[c].id.clone(),
+                None,
+            )
+            .with_related(related),
+            None => Issue::system(
+                IssueCode::NotConverged,
+                format!("The air calculation did not settle after {max_iter} iterations."),
+            ),
+        };
+        return Err(vec![issue].into());
     }
     Err(vec![Issue::system(
         IssueCode::NotConverged,

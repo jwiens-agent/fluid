@@ -1,0 +1,512 @@
+//! The calculation of a version 3 drawing with Airside objects (stages 1 to 3
+//! of `docs/PLAN.md` 58.1 and 58.2, V2.1-T6).
+//!
+//! The stages, in order:
+//!
+//! 1. **Across the drawings.** Unique ids over all six arrays and the right
+//!    kind of object at every pipe and duct end
+//!    ([`crate::drawing::cross_network_issues`]). Any issue here ends the
+//!    calculation, because the two networks cannot be built from references
+//!    that name the wrong kind of object.
+//! 2. **Structure of both networks.** The water network (boilers, chillers
+//!    and every coil, an Air side coil as a rated coil) and the air network
+//!    (Air side coil air outlets, rooms, duct junctions and ducts) each go
+//!    through [`crate::orient::analyze_network`], and the Air side coil inputs
+//!    are checked, so a drawing with problems in both views reports them
+//!    together.
+//! 3. **The air solve.** Orient → validate → iterate, with the same
+//!    [`crate::flow::solve_flows`] and [`crate::thermal::solve_thermal`] as
+//!    the water network (through [`crate::solve`]'s outer iteration), with
+//!    `Medium::Air`. Rooms are loads; each Air side coil is a source whose
+//!    outlet is its leaving-air setpoint. Afterwards each Air side coil's
+//!    setpoint is checked against its entering air.
+//!
+//! The water stage that couples the coils to the air solve (58.3) is
+//! V2.1-T7. Until then [`calculate`] ends a drawing whose air solve succeeded
+//! with the interim `invalid_parameter` on each Air side coil.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::drawing::{self, CoilParams, Drawing};
+use crate::flow::FlowSolution;
+use crate::graph::{ComponentData, ComponentIdx, Graph};
+use crate::medium::Medium;
+use crate::model::CoilMode;
+use crate::net::{AirNetwork, NetComponent, NetEnd, NetJunction, NetLink, Network};
+use crate::orient::{self, Topology};
+use crate::result::{
+    CalculationResult, Direction, DuctJunctionResult, DuctResult, Issue, IssueCode, ObjectResult,
+    RoomResult,
+};
+use crate::solve::{self, Iterated};
+use crate::thermal::ThermalSolution;
+use crate::validate;
+
+/// Most re-orientations after the first orientation (as in `lib.rs`).
+const MAX_REORIENTATIONS: usize = 2;
+
+/// What the air solve found out about one Air side coil's air side. The
+/// water side and the coil model are V2.1-T7.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CoilAir {
+    /// Air mass flow through the coil, lb/hr.
+    pub air_mass_flow_lb_hr: f64,
+    /// Air volume flow at the entering air temperature, CFM.
+    pub air_cfm: f64,
+    /// Entering air temperature (the mixed return air), F.
+    pub entering_air_temp_f: f64,
+    /// Leaving air temperature (the setpoint), F.
+    pub leaving_air_temp_f: f64,
+    /// Heat the coil moves, BTU/hr (positive): `m · cp · |T_in − T_set|`.
+    pub load_btu_hr: f64,
+}
+
+/// A successful air solve.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AirSolution {
+    /// Results of every room, duct junction and duct, by id.
+    pub results: BTreeMap<String, ObjectResult>,
+    /// The air side of every Air side coil, by id.
+    pub coils: BTreeMap<String, CoilAir>,
+}
+
+/// Calculates a version 3 drawing that has Airside objects, with a
+/// `version: 3` envelope.
+///
+/// Any structural or air error is returned as `invalid`. A drawing whose air
+/// solve succeeds is also `invalid` for now: each Air side coil gets the
+/// interim `invalid_parameter` (V2.1-T7 replaces it with the coupled water
+/// solve), and there are no numbers.
+pub fn calculate(d: &Drawing) -> CalculationResult {
+    calculate_with_max_iter(d, solve::MAX_ITERATIONS)
+}
+
+/// [`calculate`] with the outer-iteration limit exposed, so tests can force
+/// `not_converged`.
+#[doc(hidden)]
+pub fn calculate_with_max_iter(d: &Drawing, max_iter: usize) -> CalculationResult {
+    let issues = match solve_air_with_max_iter(d, max_iter) {
+        Ok(_) => drawing::interim_coil_issues(d),
+        Err(issues) => issues,
+    };
+    CalculationResult::invalid(issues, Vec::new()).with_version(3)
+}
+
+/// Stages 1 to 3 on a drawing: the structure of both networks, then the air
+/// solve. Returns the room, duct junction and duct results and the air side
+/// of every Air side coil, or every issue found.
+pub fn solve_air(d: &Drawing) -> Result<AirSolution, Vec<Issue>> {
+    solve_air_with_max_iter(d, solve::MAX_ITERATIONS)
+}
+
+/// [`solve_air`] with the outer-iteration limit exposed.
+#[doc(hidden)]
+pub fn solve_air_with_max_iter(d: &Drawing, max_iter: usize) -> Result<AirSolution, Vec<Issue>> {
+    // Stage 1: across the drawings.
+    let across = drawing::cross_network_issues(d);
+    if !across.is_empty() {
+        return Err(across);
+    }
+
+    // Stage 2: the structure of both networks, and the coil inputs.
+    let mut issues = drawing::air_side_input_issues(d);
+    if !(d.components.is_empty() && d.nodes.is_empty() && d.pipes.is_empty())
+        && let Err(water) =
+            orient::analyze_network(Network::water_structure_from_drawing(d), Vec::new())
+    {
+        issues.extend(water);
+    }
+    let AirNetwork { net, unfed_coils } = Network::air_from_drawing(d);
+    issues.extend(unfed_coils.iter().map(|id| no_air_flow_unfed(id)));
+    let topo = if net.components.is_empty() && net.junctions.is_empty() && net.links.is_empty() {
+        None
+    } else {
+        match orient::analyze_network(net, Vec::new()) {
+            Ok(topo) => Some(topo),
+            Err(air) => {
+                issues.extend(air);
+                None
+            }
+        }
+    };
+    if !issues.is_empty() {
+        return Err(issues);
+    }
+    let Some(topo) = topo else {
+        return Ok(AirSolution {
+            results: BTreeMap::new(),
+            coils: BTreeMap::new(),
+        });
+    };
+
+    // Stage 3: the air solve.
+    let solved =
+        solve_network(&topo, max_iter).map_err(|issues| map_air_flow_issues(&topo, issues))?;
+    let solution = build_solution(&solved)?;
+    check_coil_setpoints(d, &solution)?;
+    Ok(solution)
+}
+
+// ---------------------------------------------------------------------------
+// Orient, validate and iterate on a network (the same code as the water solve).
+// ---------------------------------------------------------------------------
+
+/// The directed graph, the flows and the temperatures of a solved network.
+struct SolvedNetwork {
+    graph: Graph,
+    flows: FlowSolution,
+    temps: ThermalSolution,
+    /// For every link of the topology's network (document order): the end the
+    /// air enters at, `0` = `a`, `1` = `b`.
+    upstream: Vec<usize>,
+    /// Link id → index in the topology's network.
+    link_index: BTreeMap<String, usize>,
+}
+
+/// Orients every duct, validates the directed network and runs the outer
+/// iteration, re-orienting when a pass needs a duct to run backwards. This is
+/// `lib.rs`'s `calculate_traced` for a network that is not water.
+fn solve_network(topo: &Topology, max_iter: usize) -> Result<SolvedNetwork, Vec<Issue>> {
+    let net = topo.network();
+    let mut order: Vec<ComponentIdx> = (0..net.components.len()).collect();
+    order.sort_by(|&a, &b| net.components[a].id.cmp(&net.components[b].id));
+    let mut coil_flow = topo.proxy_flows();
+    let mut warm_start: Option<Vec<f64>> = None;
+    for attempt in 0..=MAX_REORIENTATIONS {
+        let upstream = topo.orient(&coil_flow)?;
+        let directed = directed_network(net, &upstream, &order);
+        let graph =
+            validate::validate_network(&directed).map_err(|issues| internal_error(&issues))?;
+        match solve::iterate_or_reverse(&graph, max_iter, warm_start.as_deref()) {
+            Iterated::Done(flows, temps) => {
+                return Ok(SolvedNetwork {
+                    graph,
+                    flows,
+                    temps,
+                    upstream,
+                    link_index: net
+                        .links
+                        .iter()
+                        .enumerate()
+                        .map(|(i, l)| (l.id.clone(), i))
+                        .collect(),
+                });
+            }
+            Iterated::Failed(issues) => return Err(issues),
+            Iterated::Reversed {
+                issues,
+                coil_flow: m,
+            } => {
+                let free_reversal = issues.iter().any(|i| {
+                    i.code == IssueCode::ReverseFlow
+                        && i.object_id
+                            .as_deref()
+                            .is_some_and(|id| topo.is_free_pipe(id))
+                });
+                let only_reversals = issues.iter().all(|i| i.code == IssueCode::ReverseFlow);
+                if !(free_reversal || only_reversals) {
+                    return Err(name_sources(topo, issues));
+                }
+                if attempt == MAX_REORIENTATIONS {
+                    break;
+                }
+                for (s, &c) in order.iter().enumerate() {
+                    coil_flow[c] = m[s];
+                }
+                warm_start = Some(m);
+            }
+        }
+    }
+    Err(vec![Issue::system(
+        IssueCode::NotConverged,
+        "The flow directions did not settle: the air balance keeps changing which way some \
+         ducts run. Check cross-connections between duct junctions that carry almost no flow, \
+         and simplify the arrangement.",
+    )])
+}
+
+/// Names the sources of the stream on every `reverse_flow` issue on a duct of
+/// a source stream (`lib.rs` does the same for water).
+fn name_sources(topo: &Topology, mut issues: Vec<Issue>) -> Vec<Issue> {
+    for issue in &mut issues {
+        if issue.code == IssueCode::ReverseFlow
+            && issue.related_ids.is_empty()
+            && let Some(sources) = issue
+                .object_id
+                .as_deref()
+                .and_then(|id| topo.source_stream_sources(id))
+        {
+            issue.related_ids = sources;
+        }
+    }
+    issues
+}
+
+fn internal_error(issues: &[Issue]) -> Vec<Issue> {
+    let first = issues.first().map_or("none", |i| i.message.as_str());
+    vec![Issue::system(
+        IssueCode::InternalError,
+        format!(
+            "Internal error (the oriented air system failed validation: {first}). \
+             Please report this."
+        ),
+    )]
+}
+
+/// The directed form the core solver consumes: components, junctions and
+/// links in id order (so the result cannot depend on the order of the
+/// records), each link running from its upstream end to the other.
+fn directed_network(net: &Network, upstream: &[usize], comp_order: &[ComponentIdx]) -> Network {
+    let mut junction_order: Vec<usize> = (0..net.junctions.len()).collect();
+    junction_order.sort_by(|&a, &b| net.junctions[a].id.cmp(&net.junctions[b].id));
+    let mut link_order: Vec<usize> = (0..net.links.len()).collect();
+    link_order.sort_by(|&a, &b| net.links[a].id.cmp(&net.links[b].id));
+    let end = |e: &Option<NetEnd>| {
+        e.clone().unwrap_or(NetEnd {
+            id: String::new(),
+            port: None,
+        })
+    };
+    Network {
+        medium: net.medium,
+        components: comp_order
+            .iter()
+            .map(|&c| NetComponent {
+                id: net.components[c].id.clone(),
+                data: net.components[c].data,
+            })
+            .collect(),
+        junctions: junction_order
+            .iter()
+            .map(|&j| NetJunction {
+                id: net.junctions[j].id.clone(),
+            })
+            .collect(),
+        links: link_order
+            .iter()
+            .map(|&i| {
+                let l = &net.links[i];
+                let (a, b) = (end(&l.a), end(&l.b));
+                let (from, to) = if upstream[i] == 0 { (a, b) } else { (b, a) };
+                NetLink {
+                    id: l.id.clone(),
+                    a: Some(from),
+                    b: Some(to),
+                }
+            })
+            .collect(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Results.
+// ---------------------------------------------------------------------------
+
+fn internal(message: &str) -> Vec<Issue> {
+    vec![Issue::system(
+        IssueCode::InternalError,
+        format!("Internal error ({message}). Please report this."),
+    )]
+}
+
+fn build_solution(s: &SolvedNetwork) -> Result<AirSolution, Vec<Issue>> {
+    let g = &s.graph;
+    let medium = Medium::Air;
+    let cfm = |m: f64, t: f64| -> Result<f64, Vec<Issue>> {
+        let rho = medium
+            .density_lb_ft3(t)
+            .map_err(|_| internal("air density out of range"))?;
+        Ok(medium.volumetric_flow(m, rho))
+    };
+    let mut results = BTreeMap::new();
+    let mut coils = BTreeMap::new();
+    for (c, comp) in g.components.iter().enumerate() {
+        let m = s.flows.component_flow[c];
+        let t_in = s.temps.pipe_temp[comp.in_pipe];
+        let t_out = s.temps.pipe_temp[comp.out_pipe];
+        match comp.data {
+            ComponentData::Room { load_btu_hr, .. } => {
+                results.insert(
+                    comp.id.clone(),
+                    ObjectResult::Room(RoomResult {
+                        mass_flow_lb_hr: m,
+                        // At the supply temperature (R21.5).
+                        cfm: cfm(m, t_in)?,
+                        supply_temp_f: t_in,
+                        return_temp_f: t_out,
+                        load_btu_hr,
+                    }),
+                );
+            }
+            ComponentData::CoilAirOutlet { .. } => {
+                let h = |t: f64| {
+                    medium
+                        .enthalpy_btu_lb(t)
+                        .map_err(|_| internal("air enthalpy out of range"))
+                };
+                coils.insert(
+                    comp.id.clone(),
+                    CoilAir {
+                        air_mass_flow_lb_hr: m,
+                        air_cfm: cfm(m, t_in)?,
+                        entering_air_temp_f: t_in,
+                        leaving_air_temp_f: t_out,
+                        load_btu_hr: (m * (h(t_in)? - h(t_out)?)).abs(),
+                    },
+                );
+            }
+            _ => {
+                return Err(internal(
+                    "an air network holds only rooms and coil air outlets",
+                ));
+            }
+        }
+    }
+    for (j, junction) in g.junctions.iter().enumerate() {
+        results.insert(
+            junction.id.clone(),
+            ObjectResult::DuctJunction(DuctJunctionResult {
+                mass_flow_lb_hr: s.flows.junction_flow[j],
+                temp_f: s.temps.pipe_temp[junction.outlets[0]],
+            }),
+        );
+    }
+    for (p, pipe) in g.pipes.iter().enumerate() {
+        let (m, t) = (s.flows.pipe_flow[p], s.temps.pipe_temp[p]);
+        let original = s.link_index[&pipe.id];
+        results.insert(
+            pipe.id.clone(),
+            ObjectResult::Duct(DuctResult {
+                direction: if s.upstream[original] == 0 {
+                    Direction::AToB
+                } else {
+                    Direction::BToA
+                },
+                mass_flow_lb_hr: m,
+                cfm: cfm(m, t)?,
+                temp_f: t,
+            }),
+        );
+    }
+    Ok(AirSolution { results, coils })
+}
+
+/// After the air solve: heating needs the leaving air temperature above the
+/// entering air, and cooling below it (`setpoint_wrong_side` on the coil,
+/// field `parameters.leaving_air_temp_f`, 58.2).
+fn check_coil_setpoints(d: &Drawing, solution: &AirSolution) -> Result<(), Vec<Issue>> {
+    let mut issues = Vec::new();
+    for c in &d.components {
+        let drawing::Component::Coil(k) = c else {
+            continue;
+        };
+        let CoilParams::AirSide(a) = &k.parameters else {
+            continue;
+        };
+        let Some(air) = solution.coils.get(&k.id) else {
+            continue;
+        };
+        let (t_in, t_set) = (air.entering_air_temp_f, a.leaving_air_temp_f);
+        let (wrong, name, fix) = match a.mode {
+            CoilMode::Heating => (
+                t_set <= t_in,
+                "heating",
+                "Raise the leaving air temperature above the entering air temperature, or set \
+                 the coil to cooling.",
+            ),
+            CoilMode::Cooling => (
+                t_set >= t_in,
+                "cooling",
+                "Lower the leaving air temperature below the entering air temperature, or set \
+                 the coil to heating.",
+            ),
+        };
+        if wrong {
+            issues.push(Issue::on_object(
+                IssueCode::SetpointWrongSide,
+                format!(
+                    "Coil {}: it is set to {name} with a leaving air temperature of {t_set:.1} F, \
+                     but the air entering it is already {t_in:.1} F. {fix}",
+                    k.id
+                ),
+                &k.id,
+                Some("parameters.leaving_air_temp_f"),
+            ));
+        }
+    }
+    if issues.is_empty() {
+        Ok(())
+    } else {
+        Err(issues)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Error mapping (58.2).
+// ---------------------------------------------------------------------------
+
+/// An Air side coil that no duct touches: one `coil_no_air_flow`, not two
+/// `port_unconnected`.
+fn no_air_flow_unfed(id: &str) -> Issue {
+    Issue::on_object(
+        IssueCode::CoilNoAirFlow,
+        format!(
+            "Coil {id}: no air flows through it, because no duct is connected to its air ports. \
+             Connect a duct from its `out` port to a room, and a duct from the room back to its \
+             `in` port."
+        ),
+        id,
+        None,
+    )
+}
+
+/// A `flow_undetermined` or `zero_flow` stream that passes through an Air side
+/// coil and no room is replaced by one `coil_no_air_flow` on that coil, with
+/// the ducts of the stream as `related_ids`. Every other issue is kept.
+fn map_air_flow_issues(topo: &Topology, issues: Vec<Issue>) -> Vec<Issue> {
+    let net = topo.network();
+    let mut out = Vec::with_capacity(issues.len());
+    let mut reported: BTreeSet<String> = BTreeSet::new();
+    for issue in issues {
+        let stream = match issue.code {
+            IssueCode::FlowUndetermined | IssueCode::ZeroFlow => issue
+                .object_id
+                .as_deref()
+                .and_then(|id| topo.stream_of_link(id)),
+            _ => None,
+        };
+        let Some((ducts, comps)) = stream else {
+            out.push(issue);
+            continue;
+        };
+        let has_room = comps
+            .iter()
+            .any(|&c| matches!(net.components[c].data, ComponentData::Room { .. }));
+        let outlets: Vec<&str> = comps
+            .iter()
+            .filter(|&&c| matches!(net.components[c].data, ComponentData::CoilAirOutlet { .. }))
+            .map(|&c| net.components[c].id.as_str())
+            .collect();
+        if has_room || outlets.is_empty() {
+            out.push(issue);
+            continue;
+        }
+        for id in outlets {
+            if reported.insert(id.to_owned()) {
+                out.push(
+                    Issue::on_object(
+                        IssueCode::CoilNoAirFlow,
+                        format!(
+                            "Coil {id}: no air flows through it, because no room is on its air \
+                             loop. Connect a room between its `out` and `in` ports with ducts."
+                        ),
+                        id,
+                        None,
+                    )
+                    .with_related(ducts.clone()),
+                );
+            }
+        }
+    }
+    out
+}
