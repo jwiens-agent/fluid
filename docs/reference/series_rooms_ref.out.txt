@@ -1,0 +1,86 @@
+RC-V1 matching series pair (ring): R1 Calculated cooling 24000 @ 72 F;
+      R2 User airflow cooling 4000 @ 75 F, airflow = V_s rounded to whole CFM
+  stream mass flow m (R1 = R2 = C1), lb/hr       5875.523331
+  R1 cfm at 55 F                                 1270.62467
+  V_s = m at R2's 72 F supply, CFM               1312.594514
+  R2 airflow_cfm entered                         1313.0
+  |airflow - V_s| CFM (<= 0.5: match)            0.4054864029
+  R2 mass flow of its own entry, lb/hr           5877.338396
+  R2 result cfm (stream flow at 72 F)            1312.594514
+  R2 return (resulting room) temperature, F      74.83333333
+  R2 miss |T_ret - 75| F (<= 0.5: no warning)    0.1666666667
+  C1 entering air, F                             74.83333333
+  C1 load = m cp (T_in - 55), BTU/hr             28000
+  D1 cfm at 55 F                                 1270.62467
+  D2 cfm at 72 F                                 1312.594514
+  D3 cfm at T_ret2                               1319.589488
+
+RC-V2 two Calculated rooms (ring): R1 Calculated 24000 @ 72; R2 Calculated 4000 @ 75
+  m_s set by R1, lb/hr                           5875.523331
+  R2 needs at its 72 F supply, lb/hr             5549.105368
+  |V_2 - V_s| CFM                                72.92191742
+  message R2 (flow_conflict, field parameters.airflow_mode, related [R1]):
+    Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 5875.5 lb/hr, which is 1312.6 CFM at this room's 72.0 F supply air, but this room needs 5549.1 lb/hr to hold its 75.0 F setpoint. Flows in series must match: set one of the two rooms to User airflow, for example this room at 1312.6 CFM, or give the difference another path, such as a bypass duct.
+  message R1 (flow_conflict, field parameters.airflow_mode, related [R2]):
+    Room R1: it sets the air of its duct stream to 5875.5 lb/hr, but Room R2 in series with it needs a different flow (transfer air). Flows in series must match: set the other rooms to User airflow with the flow this room sets, or give the difference another path, such as a bypass duct.
+
+RC-V3 User airflow mismatch (ring): R1 Calculated 24000 @ 72; R2 User 1250 CFM, 4000 @ 75
+  m_s set by R1, lb/hr                           5875.523331
+  V_s at R2's 72 F supply, CFM                   1312.594514
+  R2 airflow 1250 CFM as mass at 72 F, lb/hr     5595.333583
+  message R2 (flow_conflict, field parameters.airflow_cfm, related [R1]):
+    Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 5875.5 lb/hr, which is 1312.6 CFM at this room's 72.0 F supply air, but this room's airflow of 1250.0 CFM is 5595.3 lb/hr. Flows in series must match: set this room's airflow to 1312.6 CFM, or give the difference another path, such as a bypass duct.
+  message R1: as RC-V2 (R1 is Calculated).
+  boundary controls on R2's airflow (V_s +/- d):
+  airflow 1312.08 CFM                            0.514514 -> flow_conflict
+  airflow 1312.10 CFM                            0.494514 -> match
+  airflow 1313.08 CFM                            0.485486 -> match
+  airflow 1313.10 CFM                            0.505486 -> flow_conflict
+
+RC-V4 setpoint miss (ring): RC-V1 with R2's load 6100 (airflow as RC-V1)
+  R2 load 6100: return F, miss F, warning        76.32083333  miss 1.320833  WARNING
+  R2 load 4927: return F, miss F, warning        75.48995833  miss 0.489958  none
+  R2 load 4955: return F, miss F, warning        75.50979167  miss 0.509792  WARNING
+  C1 load with R2 6100, BTU/hr                   30100
+  message R2 (room_setpoint_missed, warning, field parameters.airflow_cfm):
+    Room R2: with its airflow of 1313.0 CFM it reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise its airflow or lower the supply air temperature.
+
+RC-V5 parallel User airflow room (RC-N layout: C1 -> DJ1 splits to R1, R2; DJ2 mixes):
+      R1 Calculated 24000 @ 75; R2 User 650 CFM, 12000 @ 72
+  R1 mass flow, lb/hr                            4994.194831
+  R2 mass flow = 650 CFM at 55 F, lb/hr          3005.679218
+  R2 result cfm (= its entry)                    650
+  R2 return (resulting room) temperature, F      71.61586107
+  R2 miss |T_ret - 72| F (<= 0.5: no warning)    0.3841389304
+  total (C1) mass flow, lb/hr                    7999.874049
+  mixed return (C1 entering air), F              73.72852548
+  C1 load, BTU/hr                                36000
+  C1 cfm at mixed return                         1792.985735
+  control: R2 at 600 CFM, return F               73.00051616  miss 1.000516  WARNING
+  message R2 at 600 CFM (room_setpoint_missed):
+    Room R2: with its airflow of 600.0 CFM it reaches 73.0 F, not its 72.0 F setpoint. To reach the setpoint, raise its airflow or lower the supply air temperature.
+
+RC-V6 User governor, Calculated follower (ring): R1 User 1300 CFM, 24000 @ 72;
+      R2 Calculated 4000 @ 75
+  m_s = 1300 CFM at 55 F, lb/hr                  6011.358436
+  R1 return = R2 supply, F                       71.61586107
+  R2 needs, lb/hr                                4919.217693
+  V_s at R2's supply, CFM                        1341.969844
+  message R2 (flow_conflict, field parameters.airflow_mode, related [R1]):
+    Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 6011.4 lb/hr, which is 1342.0 CFM at this room's 71.6 F supply air, but this room needs 4919.2 lb/hr to hold its 75.0 F setpoint. Flows in series must match: set this room to User airflow at 1342.0 CFM, change the airflow of Room R1, or give the difference another path, such as a bypass duct.
+  message R1 (flow_conflict, field parameters.airflow_cfm, related [R2]):
+    Room R1: it sets the air of its duct stream to 6011.4 lb/hr, but Room R2 in series with it needs a different flow (transfer air). Flows in series must match: change this room's airflow or theirs, or give the difference another path, such as a bypass duct.
+
+RC-V8 two Calculated rooms that match at their real inlets (ring): R1 Calculated
+      17000 @ 72; R2 Calculated 3000 @ 75 (m cp = 1000 BTU/hr F for both)
+  m_s set by R1, lb/hr                           4161.829026
+  R2 needs at its real 72 F supply, lb/hr        4161.829026
+  |V_2 - V_s| CFM (match)                        1.136868377e-13
+  R2 demand at the 55 F seed (T6 compared this)  624.2743539
+  R2 return, F                                   75
+  C1 load, BTU/hr                                20000
+
+RC-V7 Calculated follower on the wrong side (ring): R1 Calculated 24000 @ 75;
+      R2 Calculated 12000 @ 72 (T6's series test drawing)
+  R2's supply is R1's return, 75.0 F, warmer than its 72 F setpoint:
+    Room R2: it is set to cooling at 72.0 F, but the supply air reaching it is 75.0 F, which is warmer than the room. Its supply air is the return air of Room R1 (rooms in series), so set this room to User airflow, or change the setpoints.
