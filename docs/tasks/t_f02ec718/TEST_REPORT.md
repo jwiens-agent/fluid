@@ -69,3 +69,28 @@ All of AC1-AC9 are covered (AC1-AC8 by round-0 tester and developer tests, AC9 /
 - The worktree path `.worktrees/t_f02ec718` is empty; the branch is checked out in the main checkout, where I worked.
 - Reviewer's literal numbers (C0 72.6136 BTU/hr) solve `ok` with C1 under the cap when C0 is first, as the handoff says; the test accepts either allowed outcome.
 - Deviation noted by the developer (air error wins when only the rating is wrong and the air solve fails) is pinned by an existing test; not a failure.
+
+---
+
+# Round 2 (fix round on PR #89, developer head c2e7f59)
+
+Tester file: `api/tests/v3_live_binary_tester.rs` (3 new live-binary tests, `r2_*`, each POSTs to the real `fluid-api` binary). No application code or existing test was changed.
+
+| Case | Result |
+|---|---|
+| `r2_bad_rating_is_never_masked_by_an_air_error` (1a: RC-B alone and with R1 setpoint 109.95 F: the same single `invalid_parameter` on C1 `parameters.nominal.capacity_btu_hr`, same message; 1b control: valid rating + 109.95 F gives only `room_dt_too_small` on R1; RC-B + no ducts: rating error plus a structural error) | PASS |
+| `r2_first_saturation_in_a_pass_gives_no_range_error` (2a, 2b: B1 249 F, C1 nominal 175,000, heating Direct C0 dT 140 before C1, load 99,562.24 and 100,000: exactly one `flow_conflict` on C0, related `[C1]`, no `temperature_out_of_range`) | PASS |
+| `r2_c_results_stay_as_they_were` (2c: 0.5 GPM / 15,000 gives one `coil_capacity_exceeded` "1.00 GPM (2 × nominal)"; CH1 58/200/249 F gives `coil_water_temp_unusable`; Direct 150 F dT still gives `temperature_out_of_range`; `rc-k-110` and `rc-k-max-15` still `ok`) | PASS |
+
+Round-1 live tests and all earlier AC tests still pass.
+
+## Commands
+```
+cargo fmt --check                                          # clean
+cargo clippy --workspace --all-targets -- -D warnings      # clean
+cargo test --workspace                                     # 597 passed, 0 failed (594 developer head + 3 new tester)
+git diff origin/main -- engine/tests/golden engine/tests/golden.rs   # empty: goldens byte-identical
+```
+
+## Criteria / handoff notes
+Architect items 1(a-b), 2(a-c) are covered live and in the developer's `coupled.rs` tests; item 4 (goldens) checked. The only existing-test edit is the allowed input-only change in `airside_network.rs::setpoint_wrong_side_for_a_coil`. Uncovered: none. Handoff followed as written (commands run from the main checkout, as the handoff says).

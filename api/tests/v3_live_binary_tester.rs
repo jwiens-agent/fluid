@@ -444,3 +444,122 @@ fn r1_one_point_duct_route_and_rating_preflight() {
     );
     assert!(e.iter().any(|x| x["code"] != "invalid_parameter"), "{e:?}");
 }
+
+// ---------------------------------------------------------------------------
+// Fix round 2 (architect ruling on PR #89), through the real binary
+// ---------------------------------------------------------------------------
+
+fn only_error(r: &Value) -> Value {
+    let e = r["errors"].as_array().unwrap();
+    assert_eq!(e.len(), 1, "{e:?}");
+    e[0].clone()
+}
+
+fn rc_b_in_rc_k() -> Value {
+    let mut v: Value = serde_json::from_str(&v3("valid/rc-k-110.json")).unwrap();
+    v["components"][1]["parameters"]["configuration"] = json!("parallel_flow");
+    v["components"][1]["parameters"]["nominal"]["capacity_btu_hr"] = json!(200000);
+    v
+}
+
+#[test]
+fn r2_bad_rating_is_never_masked_by_an_air_error() {
+    let (addr, _g) = start();
+    // 1(a): RC-B alone, then with R1 setpoint 109.95 F: the same single error.
+    let (_, alone) = post(addr, &rc_b_in_rc_k().to_string());
+    let a = only_error(&alone);
+    assert_eq!(a["code"], "invalid_parameter");
+    assert_eq!(a["object_id"], "C1");
+    assert_eq!(a["field"], "parameters.nominal.capacity_btu_hr");
+
+    let mut v = rc_b_in_rc_k();
+    v["rooms"][0]["parameters"]["setpoint_f"] = json!(109.95);
+    let (_, masked) = post(addr, &v.to_string());
+    let b = only_error(&masked);
+    assert_eq!(b["code"], "invalid_parameter");
+    assert_eq!(b["object_id"], "C1");
+    assert_eq!(b["field"], "parameters.nominal.capacity_btu_hr");
+    assert_eq!(b["message"], a["message"]);
+
+    // 1(b): control, valid rating: the air error is still reported.
+    let mut v: Value = serde_json::from_str(&v3("valid/rc-k-110.json")).unwrap();
+    v["rooms"][0]["parameters"]["setpoint_f"] = json!(109.95);
+    let (_, ctl) = post(addr, &v.to_string());
+    let c = only_error(&ctl);
+    assert_eq!(c["code"], "room_dt_too_small");
+    assert_eq!(c["object_id"], "R1");
+
+    // Rating + no ducts: still the rating error, plus a structural one.
+    let mut v = rc_b_in_rc_k();
+    v["ducts"] = json!([]);
+    let (_, both) = post(addr, &v.to_string());
+    let e = both["errors"].as_array().unwrap();
+    assert!(
+        e.iter().any(|x| x["code"] == "invalid_parameter"
+            && x["field"] == "parameters.nominal.capacity_btu_hr"),
+        "{e:?}"
+    );
+    assert!(e.iter().any(|x| x["code"] != "invalid_parameter"), "{e:?}");
+}
+
+#[test]
+fn r2_first_saturation_in_a_pass_gives_no_range_error() {
+    // 2(a), 2(b): B1 249 F, C1 nominal 175,000, heating Direct load C0 (dT 140)
+    // before C1.
+    for load in [99562.24, 100000.0] {
+        let mut v = shared(true, load, None);
+        v["components"][0]["parameters"]["supply_temp_f"] = json!(249);
+        v["components"][1]["parameters"]["nominal"]["capacity_btu_hr"] = json!(175000);
+        v["components"][2]["parameters"]["dt_f"] = json!(140);
+        let r = live(&v);
+        let e = only_error(&r);
+        assert_eq!(e["code"], "flow_conflict", "{load}: {r}");
+        assert_eq!(e["object_id"], "C0", "{load}");
+        assert_eq!(e["related_ids"], json!(["C1"]), "{load}");
+    }
+}
+
+#[test]
+fn r2_c_results_stay_as_they_were() {
+    // 2(c): 0.5 GPM / 15,000 -> one coil_capacity_exceeded; CH1 58/200/249 ->
+    // coil_water_temp_unusable; Direct load 170 -> 20 F is a genuine range error.
+    let mut v: Value =
+        serde_json::from_str(&v3("engine-invalid/rc-k-capacity-exceeded.json")).unwrap();
+    v["components"][1]["parameters"]["nominal"]["water_gpm"] = json!(0.5);
+    v["components"][1]["parameters"]["nominal"]["capacity_btu_hr"] = json!(15000);
+    let e = only_error(&live(&v));
+    assert_eq!(e["code"], "coil_capacity_exceeded");
+    assert!(
+        e["message"]
+            .as_str()
+            .unwrap()
+            .contains("1.00 GPM (2 × nominal)")
+    );
+
+    for t in [58, 200, 249] {
+        let mut v: Value =
+            serde_json::from_str(&v3("engine-invalid/coil-water-temp-unusable.json")).unwrap();
+        v["components"][0]["parameters"]["supply_temp_f"] = json!(t);
+        let e = only_error(&live(&v));
+        assert_eq!(e["code"], "coil_water_temp_unusable", "{t}");
+        assert_eq!(e["object_id"], "C1");
+    }
+
+    let mut v = shared(true, 7218.0 * 150.0, None);
+    v["components"][2]["parameters"]["dt_f"] = json!(150);
+    let r = live(&v);
+    let codes: Vec<&str> = r["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["code"].as_str().unwrap())
+        .collect();
+    assert!(codes.contains(&"temperature_out_of_range"), "{codes:?}");
+
+    // Every ok case unchanged: the shipped valid RC-K examples still solve.
+    for name in ["valid/rc-k-110.json", "valid/rc-k-max-15.json"] {
+        let (addr, _g) = start();
+        let (_, r) = post(addr, &v3(name));
+        assert_eq!(r["status"], "ok", "{name}: {r}");
+    }
+}
