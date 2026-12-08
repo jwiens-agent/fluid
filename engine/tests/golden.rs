@@ -60,6 +60,74 @@ fn golden_name(rel: &str) -> String {
     rel.replace('/', "__")
 }
 
+/// Diagnostic only: describes how two JSON texts differ (first differing
+/// path with both values, count of differing numbers, max abs/rel numeric
+/// difference, and whether anything other than numbers differs).
+fn diagnose(golden: &[u8], actual: &str) -> String {
+    use serde_json::Value;
+    #[derive(Default)]
+    struct Stats {
+        first: Option<String>,
+        numeric: usize,
+        other: usize,
+        max_abs: f64,
+        max_rel: f64,
+    }
+    fn walk(path: &str, g: &Value, a: &Value, st: &mut Stats) {
+        match (g, a) {
+            (Value::Number(x), Value::Number(y)) => {
+                if x != y {
+                    let xf = x.as_f64().unwrap_or(f64::NAN);
+                    let yf = y.as_f64().unwrap_or(f64::NAN);
+                    let abs = (xf - yf).abs();
+                    let rel = abs / xf.abs().max(yf.abs()).max(f64::MIN_POSITIVE);
+                    st.numeric += 1;
+                    st.max_abs = st.max_abs.max(abs);
+                    st.max_rel = st.max_rel.max(rel);
+                    if st.first.is_none() {
+                        st.first = Some(format!("{path}: golden {x} actual {y}"));
+                    }
+                }
+            }
+            (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+                for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                    walk(&format!("{path}/{i}"), p, q, st);
+                }
+            }
+            (Value::Object(x), Value::Object(y)) if x.keys().eq(y.keys()) => {
+                for (k, p) in x {
+                    walk(&format!("{path}/{k}"), p, &y[k], st);
+                }
+            }
+            _ => {
+                if g != a {
+                    st.other += 1;
+                    if st.first.is_none() {
+                        st.first = Some(format!("{path}: golden {g} actual {a}"));
+                    }
+                }
+            }
+        }
+    }
+    let (Ok(g), Ok(a)) = (
+        serde_json::from_slice::<Value>(golden),
+        serde_json::from_str::<Value>(actual),
+    ) else {
+        return "  (not parseable as JSON)".to_string();
+    };
+    let mut st = Stats::default();
+    walk("", &g, &a, &mut st);
+    format!(
+        "  first differing path: {}\n  differing numbers: {}, non-numeric or structural differences: {}, max abs diff: {:e}, max rel diff: {:e}",
+        st.first
+            .unwrap_or_else(|| "none (bytes differ only in formatting)".into()),
+        st.numeric,
+        st.other,
+        st.max_abs,
+        st.max_rel
+    )
+}
+
 #[test]
 fn golden_results_match_byte_for_byte() {
     let mut fixtures = Vec::new();
@@ -93,9 +161,10 @@ fn golden_results_match_byte_for_byte() {
         }
         match fs::read(&golden_path) {
             Err(_) => failures.push(format!("{rel}: golden file {name} is missing")),
-            Ok(bytes) if bytes != actual.as_bytes() => {
-                failures.push(format!("{rel}: result differs from golden file {name}"))
-            }
+            Ok(bytes) if bytes != actual.as_bytes() => failures.push(format!(
+                "{rel}: result differs from golden file {name}\n{}",
+                diagnose(&bytes, &actual)
+            )),
             Ok(_) => {}
         }
     }
