@@ -192,6 +192,7 @@ pub(crate) fn analyze_network(
     topo.check_sources(&mut issues);
     topo.build_streams(&comp_pipe, &mut issues);
     topo.check_one_way_junctions(&mut issues);
+    topo.check_exclusive_series(&mut issues);
     if issues.is_empty() {
         Ok(topo)
     } else {
@@ -856,6 +857,62 @@ impl Topology {
         up
     }
 
+    /// The series rule (`docs/PLAN.md` 58.4, R23.4): any stream that holds two
+    /// or more components whose series rule is `Exclusive` (Air side coils)
+    /// gives `airside_coils_in_series` on each of them, with the others as
+    /// `related_ids`. It is a structural error, so no iteration runs. The rule
+    /// reads the role, never the kind; only the wording names the kind.
+    fn check_exclusive_series(&self, issues: &mut Vec<Issue>) {
+        let net = &self.net;
+        let mut found: Vec<Issue> = Vec::new();
+        for stream in &self.streams {
+            let mut ids: Vec<&str> = stream
+                .comps
+                .iter()
+                .map(|&(_, c, _)| &net.components[c])
+                .filter(|comp| comp.data.series_rule() == SeriesRule::Exclusive)
+                .map(|comp| comp.id.as_str())
+                .collect();
+            ids.sort_unstable();
+            ids.dedup();
+            if ids.len() < 2 {
+                continue;
+            }
+            for &id in &ids {
+                let others: Vec<String> = ids
+                    .iter()
+                    .filter(|&&o| o != id)
+                    .map(|&o| o.to_owned())
+                    .collect();
+                let word = if others.len() == 1 {
+                    "Air side coil"
+                } else {
+                    "Air side coils"
+                };
+                let named = match others.as_slice() {
+                    [one] => one.clone(),
+                    [init @ .., last] => format!("{} and {last}", init.join(", ")),
+                    [] => String::new(),
+                };
+                found.push(
+                    Issue::on_object(
+                        IssueCode::AirsideCoilsInSeries,
+                        format!(
+                            "Coil {id}: it is in series with {word} {named} on the water side. \
+                             Air side coils in series are not supported yet; put them in \
+                             parallel."
+                        ),
+                        id,
+                        None,
+                    )
+                    .with_related(others),
+                );
+            }
+        }
+        found.sort_by(|a, b| a.object_id.cmp(&b.object_id));
+        issues.extend(found);
+    }
+
     /// A branching junction whose attached streams all have a fixed sense and
     /// all point into it (or all out of it) cannot balance.
     fn check_one_way_junctions(&self, issues: &mut Vec<Issue>) {
@@ -936,15 +993,15 @@ impl Topology {
                     let lead: Vec<solve::LoadRef<'_>> = role
                         .lead
                         .iter()
-                        .map(|&r| solve::LoadRef {
-                            id: &net.components[r].id,
-                            data: &net.components[r].data,
+                        .map(|&r| {
+                            solve::LoadRef::new(
+                                &net.components[r].id,
+                                &net.components[r].data,
+                                &net.rated,
+                            )
                         })
                         .collect();
-                    let load = solve::LoadRef {
-                        id: &comp.id,
-                        data: &comp.data,
-                    };
+                    let load = solve::LoadRef::new(&comp.id, &comp.data, &net.rated);
                     solve::seed_flow(net.medium, load, &lead, t)
                 }
                 None => Err(Issue::system(

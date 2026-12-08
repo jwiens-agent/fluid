@@ -1,0 +1,86 @@
+{
+  "version": 3,
+  "status": "ok",
+  "results": {
+    "C1": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 2415.6199216009563,
+      "gpm": 4.82407283491895,
+      "inlet_temp_f": 44.0,
+      "outlet_temp_f": 55.568787911897196,
+      "load_btu_hr": 28000.000000000007,
+      "air_side": {
+        "air_mass_flow_lb_hr": 5875.523330604608,
+        "air_cfm": 1319.589487525557,
+        "entering_air_temp_f": 74.83333333333334,
+        "leaving_air_temp_f": 55.0,
+        "water_dt_f": 11.568787911897196,
+        "effectiveness": 0.6432432432432421,
+        "ua_btu_hr_f": 1897.7155595455756
+      }
+    },
+    "CH1": {
+      "kind": "chiller",
+      "mass_flow_lb_hr": 2415.6199216009563,
+      "gpm": 4.82407283491895,
+      "inlet_temp_f": 55.568787911897196,
+      "outlet_temp_f": 44.0,
+      "load_btu_hr": 28000.000000000007
+    },
+    "D1": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5875.523330604608,
+      "cfm": 1270.6246700265885,
+      "temp_f": 55.00000000000001
+    },
+    "D2": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5875.523330604608,
+      "cfm": 1312.594513597133,
+      "temp_f": 72.0
+    },
+    "D3": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5875.523330604608,
+      "cfm": 1319.589487525557,
+      "temp_f": 74.83333333333334
+    },
+    "P1": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 2415.6199216009563,
+      "gpm": 4.82407283491895,
+      "temp_f": 44.0
+    },
+    "P2": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 2415.6199216009563,
+      "gpm": 4.826755682656971,
+      "temp_f": 55.568787911897196
+    },
+    "R1": {
+      "kind": "room",
+      "mass_flow_lb_hr": 5875.523330604608,
+      "cfm": 1270.6246700265885,
+      "supply_temp_f": 55.00000000000001,
+      "return_temp_f": 72.0,
+      "load_btu_hr": 24000.0,
+      "airflow_mode": "calculated"
+    },
+    "R2": {
+      "kind": "room",
+      "mass_flow_lb_hr": 5875.523330604608,
+      "cfm": 1312.594513597133,
+      "supply_temp_f": 72.0,
+      "return_temp_f": 74.83333333333334,
+      "load_btu_hr": 4000.0,
+      "airflow_mode": "transfer"
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

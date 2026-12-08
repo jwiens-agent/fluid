@@ -140,9 +140,11 @@ fn rc_v20_over_http_is_not_refused_by_orientation() {
     let (addr, _g) = start();
     let (_, body) = post(addr, &fixture("v3/valid/rc-v20-equal-room-loads.json"));
     eprintln!("RC-V20: {body}");
-    assert_eq!(body["status"], "invalid");
-    let errs = body["errors"].as_array().expect("errors");
-    assert_eq!(errs.len(), 1, "{body}");
-    assert_eq!(errs[0]["code"], "invalid_parameter");
-    assert_eq!(errs[0]["field"], "parameters.coil_type");
+    // Not refused by orientation, and since V2.1-T7 it calculates (it ended
+    // in the 59.4 interim error before): `ok` with the one warning on R3.
+    assert_eq!(body["status"], "ok", "{body}");
+    let warnings = body["warnings"].as_array().expect("warnings");
+    assert_eq!(warnings.len(), 1, "{body}");
+    assert_eq!(warnings[0]["code"], "room_setpoint_missed");
+    assert_eq!(warnings[0]["object_id"], "R3");
 }

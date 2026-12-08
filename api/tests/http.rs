@@ -394,19 +394,17 @@ async fn v3_water_only_request_is_200_ok_with_a_version_3_result() {
 }
 
 #[tokio::test]
-async fn v3_with_rooms_is_200_invalid_with_the_interim_message() {
+async fn v3_with_rooms_is_200_ok_with_the_coupled_result() {
+    // V2.1-T7 removed the interim error: RC-S solves, air and water.
     let resp = send(post(v3_fixture("valid", "rc-s.json"))).await;
     assert_eq!(resp.status(), StatusCode::OK);
     let v: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
     assert_eq!(v["version"], 3);
-    assert_eq!(v["status"], "invalid");
-    assert_eq!(v["results"], serde_json::json!({}));
-    assert!(
-        v["errors"][0]["message"]
-            .as_str()
-            .unwrap()
-            .contains("not available in this build yet")
-    );
+    assert_eq!(v["status"], "ok");
+    assert_eq!(v["errors"], serde_json::json!([]));
+    assert_eq!(v["results"]["C1"]["kind"], "coil");
+    assert!(v["results"]["C1"]["air_side"]["effectiveness"].is_number());
+    assert_eq!(v["results"]["R1"]["kind"], "room");
 }
 
 #[tokio::test]

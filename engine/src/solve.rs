@@ -22,14 +22,15 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::drawing::AirflowMode;
+use crate::drycoil::Rated;
 use crate::flow::{self, FlowSolution};
-use crate::graph::{ComponentData, ComponentIdx, Graph, PipeIdx, SeriesRule, Vertex};
+use crate::graph::{ComponentData, ComponentIdx, Graph, PipeIdx, RatedLoad, SeriesRule, Vertex};
 use crate::medium::Medium;
 use crate::model::CoilMode;
 use crate::model::v1::SystemDescription;
 use crate::result::{
-    CalculationResult, ComponentResult, Direction, Issue, IssueCode, JunctionResult, ObjectResult,
-    PipeResult,
+    AirSideCoilResult, AirSideResult, CalculationResult, ComponentResult, Direction, Issue,
+    IssueCode, JunctionResult, ObjectResult, PipeResult,
 };
 use crate::thermal::{self, ThermalSolution};
 use crate::units;
@@ -113,13 +114,27 @@ pub const ROOM_AIRFLOW_ROUND_OFF: f64 = 1e-9;
 pub(crate) struct LoadRef<'a> {
     pub(crate) id: &'a str,
     pub(crate) data: &'a ComponentData,
+    /// The load's rated model and air side, for a load that has one.
+    pub(crate) rated: Option<&'a RatedLoad>,
 }
 
-fn load_ref(graph: &Graph, c: ComponentIdx) -> LoadRef<'_> {
-    LoadRef {
-        id: &graph.components[c].id,
-        data: &graph.components[c].data,
+impl<'a> LoadRef<'a> {
+    /// A load of a network or graph whose table of rated loads is `table`.
+    pub(crate) fn new(id: &'a str, data: &'a ComponentData, table: &'a [RatedLoad]) -> Self {
+        LoadRef {
+            id,
+            data,
+            rated: data.rated_index().and_then(|i| table.get(i)),
+        }
     }
+}
+
+pub(crate) fn load_ref(graph: &Graph, c: ComponentIdx) -> LoadRef<'_> {
+    LoadRef::new(
+        &graph.components[c].id,
+        &graph.components[c].data,
+        &graph.rated,
+    )
 }
 
 fn lead_refs<'a>(graph: &'a Graph, lead: &flow::LeadIn) -> Vec<LoadRef<'a>> {
@@ -148,8 +163,10 @@ pub(crate) fn seed_flow(
 /// load's flow rule. A direct-load coil needs `Q / |h(T_in) − h(T_in ∓ dT)|`;
 /// a room in Calculated mode needs `Q / |h(T_room) − h(T_in)|` (section 56); a
 /// room in User airflow mode needs its airflow as a mass flow at the supply
-/// temperature (`docs/PLAN.md` 67.2.1); rated coils get their rule in V2.1-T7.
-/// A room in Transfer mode is not a load and has no rule.
+/// temperature (`docs/PLAN.md` 67.2.1); a rated coil (V2.1-T7) needs the flow
+/// its dry-coil model gives for the heat its air side needs, at the water
+/// temperature entering it, or its maximum water flow when no flow reaches the
+/// setpoint (L16). A room in Transfer mode is not a load and has no rule.
 ///
 /// `series_up` is the id of the room just upstream of a room that is in
 /// series with it, for the wording of 67.2.5 (`None` everywhere else).
@@ -191,6 +208,14 @@ fn required_flow(
                 ),
             )),
         };
+    }
+    if comp.data.rated_index().is_some() {
+        return rated_state(medium, comp, t_in).map(|state| match state {
+            RatedState::Flow(m) => m,
+            // The pass uses the maximum flow and the coil is recorded as
+            // saturated; its error is raised at convergence (58.3, L16).
+            RatedState::Saturated(_) => comp.rated.map_or(0.0, |r| r.model.max_water_lb_hr()),
+        });
     }
     let ComponentData::Coil {
         load_btu_hr,
@@ -249,6 +274,167 @@ fn required_flow(
             Some("parameters"),
         ))
     }
+}
+
+/// Why a rated coil cannot reach its setpoint (`docs/PLAN.md` 57.5, 58.3).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Saturation {
+    /// Even at the maximum water flow the coil gives only `q_max_btu_hr`.
+    CapacityExceeded { q_max_btu_hr: f64 },
+    /// The entering water is on the wrong side of the leaving-air setpoint.
+    WaterTempUnusable,
+}
+
+/// What a rated coil's flow rule finds at one water inlet temperature.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum RatedState {
+    /// The water flow that gives the coil's load, lb/hr.
+    Flow(f64),
+    /// No flow gives it (L16).
+    Saturated(Saturation),
+}
+
+/// The flow rule of a rated coil (`docs/PLAN.md` 57.5, 58.3): the water flow
+/// that gives the heat its air side needs, at the water inlet temperature
+/// `t_in`, or the reason there is none.
+pub(crate) fn rated_state(
+    medium: Medium,
+    comp: LoadRef<'_>,
+    t_in: f64,
+) -> Result<RatedState, Issue> {
+    let Some(rated) = comp.rated else {
+        return Err(Issue::system(
+            IssueCode::InternalError,
+            format!(
+                "Internal error (coil {} has no rated model). Please report this.",
+                comp.id
+            ),
+        ));
+    };
+    let t_in = snap_to_range(medium, t_in);
+    let cp_w = medium.cp_btu_lb_f(t_in).map_err(|_| {
+        Issue::on_object(
+            IssueCode::TemperatureOutOfRange,
+            format!(
+                "Coil {}: the water entering it would be {t_in:.1} F, outside the supported {} \
+                 range. Change the supply water temperature.",
+                comp.id,
+                medium.range_text()
+            ),
+            comp.id,
+            None,
+        )
+    })?;
+    Ok(
+        match rated.model.water_flow_for(
+            rated.q_btu_hr,
+            rated.m_a_lb_hr,
+            cp_w,
+            t_in,
+            rated.t_a_in_f,
+            rated.t_set_f,
+        ) {
+            Rated::Flow(m) => RatedState::Flow(m),
+            Rated::CapacityExceeded { q_max_btu_hr } => {
+                RatedState::Saturated(Saturation::CapacityExceeded { q_max_btu_hr })
+            }
+            Rated::WaterTempUnusable => RatedState::Saturated(Saturation::WaterTempUnusable),
+        },
+    )
+}
+
+/// The errors of the rated coils that are still saturated at convergence
+/// (`docs/PLAN.md` 58.3): `coil_capacity_exceeded` and
+/// `coil_water_temp_unusable`, in component-id order (graph order).
+fn saturated_coil_issues(graph: &Graph, temps: &ThermalSolution) -> Vec<Issue> {
+    let medium = graph.medium;
+    let mut out = Vec::new();
+    for c in graph.loads() {
+        let comp = &graph.components[c];
+        let (Some(rated), Some(mode)) = (
+            comp.data.rated_index().and_then(|i| graph.rated.get(i)),
+            comp.data.mode(),
+        ) else {
+            continue;
+        };
+        let t_w = temps.pipe_temp[comp.in_pipe];
+        let state = match rated_state(medium, load_ref(graph, c), t_w) {
+            Ok(state) => state,
+            Err(issue) => {
+                out.push(issue);
+                continue;
+            }
+        };
+        let RatedState::Saturated(why) = state else {
+            continue;
+        };
+        let (id, t_set) = (comp.id.as_str(), rated.t_set_f);
+        let (verb, short, raise, lower) = match mode {
+            CoilMode::Heating => (
+                "heat",
+                "short of",
+                "Raise the supply water temperature",
+                "lower the setpoint",
+            ),
+            CoilMode::Cooling => (
+                "cool",
+                "above",
+                "Lower the supply water temperature",
+                "raise the setpoint",
+            ),
+        };
+        out.push(match why {
+            Saturation::CapacityExceeded { q_max_btu_hr } => {
+                let sign = if mode == CoilMode::Heating { 1.0 } else { -1.0 };
+                let t_best = Medium::Air
+                    .enthalpy_btu_lb(rated.t_a_in_f)
+                    .and_then(|h| {
+                        Medium::Air.temperature_from_enthalpy_f(h + sign * q_max_btu_hr / rated.m_a_lb_hr)
+                    })
+                    .unwrap_or(f64::NAN);
+                let source = if rated.limit_set_on_coil {
+                    "set on the coil"
+                } else {
+                    "2 × nominal"
+                };
+                Issue::on_object(
+                    IssueCode::CoilCapacityExceeded,
+                    format!(
+                        "Coil {id}: even at its maximum water flow of {:.2} GPM ({source}) it can \
+                         only {verb} the air to {t_best:.1} F, {short} its {t_set:.1} F leaving air \
+                         temperature. {raise}, increase the nominal capacity or the maximum water \
+                         flow, or {lower}.",
+                        rated.limit_gpm
+                    ),
+                    id,
+                    Some("parameters.leaving_air_temp_f"),
+                )
+            }
+            Saturation::WaterTempUnusable => {
+                let (advice, cannot) = match mode {
+                    CoilMode::Heating => (
+                        "Raise the hot water temperature or lower the leaving air temperature.",
+                        "heat",
+                    ),
+                    CoilMode::Cooling => (
+                        "Lower the chilled water temperature or raise the leaving air temperature.",
+                        "cool",
+                    ),
+                };
+                Issue::on_object(
+                    IssueCode::CoilWaterTempUnusable,
+                    format!(
+                        "Coil {id}: its entering water is {t_w:.1} F, which cannot {cannot} the \
+                         air to its {t_set:.1} F leaving air temperature. {advice}"
+                    ),
+                    id,
+                    None,
+                )
+                .with_related(graph.upstream_source_ids(c).into_iter().map(str::to_owned))
+            }
+        });
+    }
+    out
 }
 
 /// The flow rule of a room (section 56): the air must leave at the room
@@ -796,6 +982,12 @@ fn iterate(
             return Err(errors.into());
         }
         if worst < CONVERGENCE_TOLERANCE {
+            // A coil that still cannot reach its setpoint at the maximum flow
+            // is an error now, not in the pass that clamped it (58.3, L16).
+            let saturated = saturated_coil_issues(graph, &temps);
+            if !saturated.is_empty() {
+                return Err(saturated.into());
+            }
             let followers = check_followers(graph, &plan, &flows, &temps);
             if !followers.is_empty() {
                 return Err(followers.into());
@@ -806,12 +998,15 @@ fn iterate(
         plan.carry(&mut m);
         last_change = change;
     }
-    if graph.medium == Medium::Air {
-        // The room with the largest change in the last pass is named; the
-        // other rooms still above the tolerance are related to it.
+    // With Air side coils the object is the coil with the largest change in
+    // the last pass (water, 58.3); on the air network it is the room (T6). The
+    // other loads still above the tolerance are related to it.
+    let rated_water = graph.medium == Medium::Water && !graph.rated.is_empty();
+    if graph.medium == Medium::Air || rated_water {
         let worst = last_change
             .iter()
             .copied()
+            .filter(|&(c, _)| !rated_water || graph.components[c].data.rated_index().is_some())
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(c, _)| c);
         let related: Vec<String> = last_change
@@ -820,6 +1015,18 @@ fn iterate(
             .map(|&(c, _)| graph.components[c].id.clone())
             .collect();
         let issue = match worst {
+            Some(c) if rated_water => Issue::on_object(
+                IssueCode::NotConverged,
+                format!(
+                    "Coil {}: its water flow did not settle after {max_iter} iterations. Check \
+                     for loops where mixed water feeds back into Air side coils, and simplify \
+                     the arrangement.",
+                    graph.components[c].id
+                ),
+                graph.components[c].id.clone(),
+                None,
+            )
+            .with_related(related),
             Some(c) => Issue::on_object(
                 IssueCode::NotConverged,
                 format!(
@@ -835,7 +1042,10 @@ fn iterate(
             .with_related(related),
             None => Issue::system(
                 IssueCode::NotConverged,
-                format!("The air calculation did not settle after {max_iter} iterations."),
+                format!(
+                    "The {} calculation did not settle after {max_iter} iterations.",
+                    crate::net::fluid_word(graph.medium)
+                ),
             ),
         };
         return Err(vec![issue].into());
@@ -1042,8 +1252,37 @@ fn governor_mismatch(graph: &Graph, g: ComponentIdx, m_s: f64, followers: &[Stri
 /// Result map and warnings of a successful calculation.
 type Built = (BTreeMap<String, ObjectResult>, Vec<Issue>);
 
+/// `mode_conflict` for a coil of either kind: it is set to heating but no
+/// boiler feeds it, or to cooling and no chiller does.
+fn mode_conflict_warning(graph: &Graph, c: ComponentIdx, mode: CoilMode) -> Option<Issue> {
+    let comp = &graph.components[c];
+    let (needed, needed_name) = match mode {
+        CoilMode::Heating => ("boiler", "heating"),
+        CoilMode::Cooling => ("chiller", "cooling"),
+    };
+    let has_match = comp.upstream_sources.iter().any(|&s| {
+        matches!(
+            (&graph.components[s].data, mode),
+            (ComponentData::Boiler { .. }, CoilMode::Heating)
+                | (ComponentData::Chiller { .. }, CoilMode::Cooling)
+        )
+    });
+    (!has_match).then(|| {
+        Issue::on_object(
+            IssueCode::ModeConflict,
+            format!(
+                "Coil {}: it is set to {needed_name} but no {needed} feeds it. Change \
+                 the coil's mode or connect it to a {needed}.",
+                comp.id
+            ),
+            comp.id.clone(),
+            Some("parameters.mode"),
+        )
+    })
+}
+
 /// Builds the result map (section 2.4) and the warnings (section 4.5).
-fn build(
+pub(crate) fn build(
     graph: &Graph,
     flows: &FlowSolution,
     temps: &ThermalSolution,
@@ -1125,29 +1364,7 @@ fn build(
                         load_btu_hr,
                     }),
                 );
-                let (needed, needed_name) = match mode {
-                    CoilMode::Heating => ("boiler", "heating"),
-                    CoilMode::Cooling => ("chiller", "cooling"),
-                };
-                let has_match = comp.upstream_sources.iter().any(|&s| {
-                    matches!(
-                        (&graph.components[s].data, mode),
-                        (ComponentData::Boiler { .. }, CoilMode::Heating)
-                            | (ComponentData::Chiller { .. }, CoilMode::Cooling)
-                    )
-                });
-                if !has_match {
-                    warnings.push(Issue::on_object(
-                        IssueCode::ModeConflict,
-                        format!(
-                            "Coil {}: it is set to {needed_name} but no {needed} feeds it. Change \
-                             the coil's mode or connect it to a {needed}.",
-                            comp.id
-                        ),
-                        comp.id.clone(),
-                        Some("parameters.mode"),
-                    ));
-                }
+                warnings.extend(mode_conflict_warning(graph, c, mode));
                 if flows.series_governor[c].is_some() {
                     let actual = (t_in - t_out).abs();
                     if (actual - dt_f).abs() > SERIES_DT_WARNING_F {
@@ -1169,10 +1386,47 @@ fn build(
                     }
                 }
             }
-            // Air kinds are built by the air solver (V2.1-T6/T7), never here.
-            ComponentData::RatedCoil { .. }
-            | ComponentData::CoilAirOutlet { .. }
-            | ComponentData::Room { .. } => {
+            // The water side of an Air side coil (58.5): the same fields as a
+            // Direct load coil, plus the `air_side` block from the model at
+            // the converged flows. `mode_conflict` applies as it does to a
+            // Direct load coil; `series_dt_adjusted` does not, because the dT
+            // of an Air side coil is a result.
+            ComponentData::RatedCoil { mode, .. } => {
+                let Some(rated) = comp.data.rated_index().and_then(|i| graph.rated.get(i)) else {
+                    return Err(internal("a rated coil has no rated load"));
+                };
+                let cp_w = graph
+                    .medium
+                    .cp_btu_lb_f(snap_to_range(graph.medium, t_in))
+                    .map_err(|_| internal("water cp out of range"))?;
+                let op = rated
+                    .model
+                    .operate(m, rated.m_a_lb_hr, cp_w, t_in, rated.t_a_in_f);
+                results.insert(
+                    comp.id.clone(),
+                    ObjectResult::AirSideCoil(AirSideCoilResult {
+                        water: ComponentResult {
+                            mass_flow_lb_hr: m,
+                            gpm: gpm(m, t_in)?,
+                            inlet_temp_f: t_in,
+                            outlet_temp_f: t_out,
+                            load_btu_hr: rated.q_btu_hr,
+                        },
+                        air_side: AirSideResult {
+                            air_mass_flow_lb_hr: rated.m_a_lb_hr,
+                            air_cfm: rated.air_cfm,
+                            entering_air_temp_f: rated.t_a_in_f,
+                            leaving_air_temp_f: rated.t_set_f,
+                            water_dt_f: (t_in - t_out).abs(),
+                            effectiveness: op.effectiveness,
+                            ua_btu_hr_f: op.ua_btu_hr_f,
+                        },
+                    }),
+                );
+                warnings.extend(mode_conflict_warning(graph, c, mode));
+            }
+            // Air kinds are built by the air solver (V2.1-T6), never here.
+            ComponentData::CoilAirOutlet { .. } | ComponentData::Room { .. } => {
                 return Err(internal("this component has no water result"));
             }
         }
@@ -1212,6 +1466,20 @@ fn build(
 
 fn all_finite(results: &BTreeMap<String, ObjectResult>) -> bool {
     results.values().all(|r| match r {
+        ObjectResult::AirSideCoil(c) => [
+            c.water.mass_flow_lb_hr,
+            c.water.gpm,
+            c.water.inlet_temp_f,
+            c.water.outlet_temp_f,
+            c.water.load_btu_hr,
+            c.air_side.air_mass_flow_lb_hr,
+            c.air_side.air_cfm,
+            c.air_side.water_dt_f,
+            c.air_side.effectiveness,
+            c.air_side.ua_btu_hr_f,
+        ]
+        .iter()
+        .all(|v| v.is_finite()),
         ObjectResult::Boiler(c) | ObjectResult::Chiller(c) | ObjectResult::Coil(c) => [
             c.mass_flow_lb_hr,
             c.gpm,
@@ -1226,9 +1494,6 @@ fn all_finite(results: &BTreeMap<String, ObjectResult>) -> bool {
             p.mass_flow_lb_hr.is_finite() && p.gpm.is_finite() && p.temp_f.is_finite()
         }
         // The water solver never produces the v3 air kinds.
-        ObjectResult::AirSideCoil(_)
-        | ObjectResult::Room(_)
-        | ObjectResult::DuctJunction(_)
-        | ObjectResult::Duct(_) => true,
+        ObjectResult::Room(_) | ObjectResult::DuctJunction(_) | ObjectResult::Duct(_) => true,
     })
 }

@@ -429,7 +429,7 @@ fn build_graph(net: &Network, conn: &Connections) -> Graph {
             to: to.expect("validated pipe has a to end"),
         })
         .collect();
-    Graph::new(net.medium, components, junctions, pipes)
+    Graph::new(net.medium, components, junctions, pipes, net.rated.clone())
 }
 
 /// Forward search from every source `out` port, passing through components

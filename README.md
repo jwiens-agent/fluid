@@ -170,10 +170,16 @@ Since V2.1-T6 a version 3 drawing with rooms, ducts, duct junctions or Air side
 coils goes through `engine/src/system.rs`: the structure checks of the water
 and the air network, then the air solve (each room is a load that fixes its
 air flow from its setpoint; each Air side coil is a source at its leaving-air
-setpoint). The coupled water solve is V2.1-T7, so a drawing with an Air side
-coil still ends in the interim error on that coil. The air reference cases are
+setpoint). Since V2.1-T7 the water solve is coupled to it: each Air side coil
+is a load on the water network whose flow is the one that gives the heat its air
+needs (the dry-coil model of `engine/src/drycoil.rs`), found at the water
+temperature entering it, so the whole drawing solves in one call. A coil that
+cannot reach its setpoint at its maximum water flow is
+`coil_capacity_exceeded`, and one whose entering water is on the wrong side of
+the setpoint is `coil_water_temp_unusable`. The air reference cases are
 `schema/examples/v3/valid/rc-r1.json`, `rc-r2.json` and `rc-n.json`, tested in
-`engine/tests/airside_network.rs`.
+`engine/tests/airside_network.rs`; the coupled ones (RC-S, RC-K, RC-K-max) are
+tested in `engine/tests/coupled.rs`.
 
 Since V2.1-T15 a room has an **airflow mode** (`parameters.airflow_mode`:
 `calculated` (the default), `user` with `airflow_cfm`, or `transfer`) and rooms

@@ -340,8 +340,7 @@ pub(crate) fn unsupported_version(version: i64) -> Issue {
 
 /// Convenience wrapper: parse then calculate in one call, dispatching on
 /// `version`. Versions 1 and 2 give a `version: 2` result, byte for byte as
-/// before; version 3 gives a `version: 3` result (see [`drawing`] for the
-/// interim rules). A structural parse failure becomes an `invalid` result
+/// before; version 3 gives a `version: 3` result (see [`drawing`] and [`system`]). A structural parse failure becomes an `invalid` result
 /// with the single `schema_violation`.
 pub fn calculate_json(json: &str) -> CalculationResult {
     if probe_version(json) == Some(drawing::SCHEMA_VERSION) {

@@ -1,0 +1,195 @@
+{
+  "version": 3,
+  "status": "ok",
+  "results": {
+    "C1": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 3334.0017594617575,
+      "gpm": 6.6581117234420315,
+      "inlet_temp_f": 44.000000000000014,
+      "outlet_temp_f": 54.776120212377684,
+      "load_btu_hr": 35999.999999999985,
+      "air_side": {
+        "air_mass_flow_lb_hr": 7931.956496316221,
+        "air_cfm": 1778.2980698917106,
+        "entering_air_temp_f": 73.88888888888889,
+        "leaving_air_temp_f": 55.0,
+        "water_dt_f": 10.77612021237767,
+        "effectiveness": 0.6319702602230471,
+        "ua_btu_hr_f": 2450.603787835027
+      }
+    },
+    "C2": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 1895.4487766797026,
+      "gpm": 3.7852738635723995,
+      "inlet_temp_f": 44.000000000000014,
+      "outlet_temp_f": 54.53012200769886,
+      "load_btu_hr": 20000.0,
+      "air_side": {
+        "air_mass_flow_lb_hr": 4624.254473161035,
+        "air_cfm": 1036.9465934394607,
+        "entering_air_temp_f": 74.0,
+        "leaving_air_temp_f": 56.0,
+        "water_dt_f": 10.530122007698843,
+        "effectiveness": 0.6000000000000003,
+        "ua_btu_hr_f": 1420.5069268020359
+      }
+    },
+    "CH1": {
+      "kind": "chiller",
+      "mass_flow_lb_hr": 5229.45053614146,
+      "gpm": 10.443385587014431,
+      "inlet_temp_f": 54.686955399729044,
+      "outlet_temp_f": 44.000000000000014,
+      "load_btu_hr": 55999.99999999999
+    },
+    "D1": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 7931.956496316221,
+      "cfm": 1715.3433045358945,
+      "temp_f": 55.00000000000001
+    },
+    "D2": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 4994.194831013917,
+      "cfm": 1080.0309695226001,
+      "temp_f": 55.00000000000001
+    },
+    "D3": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 2937.761665302304,
+      "cfm": 635.3123350132943,
+      "temp_f": 55.00000000000001
+    },
+    "D4": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 4994.194831013917,
+      "cfm": 1122.0008130931446,
+      "temp_f": 75.0
+    },
+    "D5": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 2937.761665302304,
+      "cfm": 656.2972567985665,
+      "temp_f": 72.0
+    },
+    "D6": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 7931.956496316221,
+      "cfm": 1778.2980698917106,
+      "temp_f": 73.88888888888889
+    },
+    "D7": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 4624.254473161035,
+      "cfm": 1001.9717237973404,
+      "temp_f": 56.0
+    },
+    "D8": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 4624.254473161035,
+      "cfm": 1036.9465934394607,
+      "temp_f": 74.0
+    },
+    "DJ1": {
+      "kind": "duct_junction",
+      "mass_flow_lb_hr": 7931.956496316221,
+      "temp_f": 55.00000000000001
+    },
+    "DJ2": {
+      "kind": "duct_junction",
+      "mass_flow_lb_hr": 7931.956496316221,
+      "temp_f": 73.88888888888889
+    },
+    "J1": {
+      "kind": "junction",
+      "mass_flow_lb_hr": 5229.45053614146,
+      "temp_f": 44.000000000000014
+    },
+    "J2": {
+      "kind": "junction",
+      "mass_flow_lb_hr": 5229.45053614146,
+      "temp_f": 54.686955399729044
+    },
+    "P1": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5229.45053614146,
+      "gpm": 10.443385587014431,
+      "temp_f": 44.000000000000014
+    },
+    "P2": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 3334.0017594617575,
+      "gpm": 6.6581117234420315,
+      "temp_f": 44.000000000000014
+    },
+    "P3": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 1895.4487766797026,
+      "gpm": 3.7852738635723995,
+      "temp_f": 44.000000000000014
+    },
+    "P4": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 3334.0017594617575,
+      "gpm": 6.661445894326662,
+      "temp_f": 54.776120212377684
+    },
+    "P5": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 1895.4487766797026,
+      "gpm": 3.7871062221212908,
+      "temp_f": 54.53012200769886
+    },
+    "P6": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5229.45053614146,
+      "gpm": 10.448551834025546,
+      "temp_f": 54.686955399729044
+    },
+    "R1": {
+      "kind": "room",
+      "mass_flow_lb_hr": 4994.194831013917,
+      "cfm": 1080.0309695226001,
+      "supply_temp_f": 55.00000000000001,
+      "return_temp_f": 75.0,
+      "load_btu_hr": 24000.0,
+      "airflow_mode": "calculated"
+    },
+    "R2": {
+      "kind": "room",
+      "mass_flow_lb_hr": 2937.761665302304,
+      "cfm": 635.3123350132943,
+      "supply_temp_f": 55.00000000000001,
+      "return_temp_f": 72.0,
+      "load_btu_hr": 12000.0,
+      "airflow_mode": "calculated"
+    },
+    "R3": {
+      "kind": "room",
+      "mass_flow_lb_hr": 4624.254473161035,
+      "cfm": 1001.9717237973404,
+      "supply_temp_f": 56.0,
+      "return_temp_f": 74.0,
+      "load_btu_hr": 20000.0,
+      "airflow_mode": "calculated"
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

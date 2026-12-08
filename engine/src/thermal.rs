@@ -8,7 +8,7 @@
 //! | pipe leaves      | equation                                                |
 //! |------------------|---------------------------------------------------------|
 //! | boiler / chiller | `h_p = h(T_supply)` (the source fixes its outlet)       |
-//! | heating coil     | `h_p = h_in − Q/m`                                      |
+//! | heating coil     | `h_p = h_in − Q/m` (Q: the load, or a rated coil's air side) |
 //! | cooling coil     | `h_p = h_in + Q/m`                                      |
 //! | junction         | `h_p = Σ (m_i / M) · h_i` over its inlet pipes, `M = Σ m_i` |
 //!
@@ -29,6 +29,7 @@ use crate::medium::Medium;
 use crate::model::CoilMode;
 use crate::net::{fluid_word, junction_word, link_word};
 use crate::result::{Issue, IssueCode};
+use crate::solve::{RatedState, load_ref, rated_state};
 
 /// Enthalpies that miss the 32/250 F limits by no more than this (BTU/lb) are
 /// round-off from the linear solve, and are clamped to the limit.
@@ -57,6 +58,46 @@ fn internal(message: &str) -> Vec<Issue> {
 /// temperature, or `internal_error` if the system is singular or a source
 /// supply temperature is not valid (neither can happen for validated input).
 pub fn solve_thermal(graph: &Graph, flow: &FlowSolution) -> Result<ThermalSolution, Vec<Issue>> {
+    let mut duty: Vec<Option<f64>> = vec![None; graph.components.len()];
+    let mut pipe_h = solve_enthalpies(graph, flow, &duty)?;
+    // A rated coil that cannot reach its setpoint in this pass gives the heat
+    // it can actually give at its maximum flow, so a saturated pass never
+    // invents a temperature; the error itself comes at convergence
+    // (`docs/PLAN.md` 58.3, L16).
+    if !graph.rated.is_empty() {
+        for _ in 0..RATED_DUTY_PASSES {
+            let mut changed = false;
+            for c in graph.loads() {
+                let Some(t_in) = coil_inlet_temp(graph, c, &pipe_h) else {
+                    continue;
+                };
+                let next = saturated_duty(graph, c, t_in, flow.component_flow[c]);
+                let same = match (duty[c], next) {
+                    (None, None) => true,
+                    (Some(a), Some(b)) => (a - b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0),
+                    _ => false,
+                };
+                if !same {
+                    duty[c] = next;
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+            pipe_h = solve_enthalpies(graph, flow, &duty)?;
+        }
+    }
+    finish(graph, pipe_h)
+}
+
+/// The linear enthalpy solve, with no range check. `duty` overrides the heat a
+/// load puts into its stream (`None`: the load's own heat).
+fn solve_enthalpies(
+    graph: &Graph,
+    flow: &FlowSolution,
+    duty: &[Option<f64>],
+) -> Result<Vec<f64>, Vec<Issue>> {
     let n = graph.pipes.len();
     if flow.pipe_flow.len() != n || flow.component_flow.len() != graph.components.len() {
         return Err(internal("flow solution does not match the graph"));
@@ -73,9 +114,10 @@ pub fn solve_thermal(graph: &Graph, flow: &FlowSolution) -> Result<ThermalSoluti
                         .medium
                         .enthalpy_btu_lb(t)
                         .map_err(|_| internal("source supply temperature out of range"))?;
-                } else if let (Some(load_btu_hr), Some(mode)) =
-                    (comp.data.load_btu_hr(), comp.data.mode())
-                {
+                } else if let (Some(load_btu_hr), Some(mode)) = (
+                    duty[c].or_else(|| graph.heat_load_btu_hr(c)),
+                    comp.data.mode(),
+                ) {
                     let m = flow.component_flow[c];
                     if !(m.is_finite() && m > 0.0) {
                         return Err(internal("non-positive coil flow"));
@@ -103,8 +145,62 @@ pub fn solve_thermal(graph: &Graph, flow: &FlowSolution) -> Result<ThermalSoluti
         }
     }
 
-    let mut pipe_h = linalg::solve_unique(&a, &b).map_err(|_| internal("singular system"))?;
+    linalg::solve_unique(&a, &b).map_err(|_| internal("singular system"))
+}
 
+/// Most passes of the saturated-duty fixed point (it settles in two or three).
+const RATED_DUTY_PASSES: usize = 50;
+
+/// The temperature of the water entering the load `c`, clamped to the
+/// medium's range, for a rated coil; `None` for every other load.
+fn coil_inlet_temp(graph: &Graph, c: usize, pipe_h: &[f64]) -> Option<f64> {
+    graph.components[c].data.rated_index()?;
+    let medium = graph.medium;
+    let h = pipe_h[graph.components[c].in_pipe];
+    let (lo, hi) = (medium.t_min_f(), medium.t_max_f());
+    let h = h.clamp(
+        medium.enthalpy_btu_lb(lo).ok()?,
+        medium.enthalpy_btu_lb(hi).ok()?,
+    );
+    medium
+        .temperature_from_enthalpy_f(h)
+        .ok()
+        .map(|t| t.clamp(lo, hi))
+}
+
+/// The heat a rated coil gives in this pass when it is saturated, `None` when
+/// it can reach its setpoint. It is what the coil gives at the water flow its
+/// enthalpy row uses in this pass (`row_flow`; the row divides the duty by that
+/// flow, so the outlet stays between the water and air inlets), capped at the
+/// load it needs, and zero when the entering water is on the wrong side of the
+/// entering air for its mode.
+fn saturated_duty(graph: &Graph, c: usize, t_w_in: f64, row_flow: f64) -> Option<f64> {
+    let comp = &graph.components[c];
+    let rated = graph.rated.get(comp.data.rated_index()?)?;
+    let mode = comp.data.mode()?;
+    let cp_w = graph.medium.cp_btu_lb_f(t_w_in).ok()?;
+    // The one flow rule (`solve::rated_state`) decides whether it is saturated.
+    match rated_state(graph.medium, load_ref(graph, c), t_w_in) {
+        Ok(RatedState::Saturated(_)) => {}
+        _ => return None,
+    }
+    let wrong_side = match mode {
+        CoilMode::Heating => t_w_in <= rated.t_a_in_f,
+        CoilMode::Cooling => t_w_in >= rated.t_a_in_f,
+    };
+    if wrong_side {
+        return Some(0.0);
+    }
+    let q = rated
+        .model
+        .operate(row_flow, rated.m_a_lb_hr, cp_w, t_w_in, rated.t_a_in_f)
+        .q_btu_hr;
+    Some(q.min(rated.q_btu_hr))
+}
+
+/// The range check of the solved enthalpies and their temperatures.
+fn finish(graph: &Graph, mut pipe_h: Vec<f64>) -> Result<ThermalSolution, Vec<Issue>> {
+    let n = graph.pipes.len();
     let medium = graph.medium;
     let h_lo = medium
         .enthalpy_btu_lb(medium.t_min_f())
