@@ -17,7 +17,7 @@ The UI does not show any of this yet (that is T9 to T12). This is the engine and
 ## How to run it on the Mac
 
 ```
-cd /Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_f02ec718
+cd /Users/jwiens/hermes-workspace/repos/fluid
 git checkout feat/v2-1-t7-coupled-solve
 cargo build -p fluid-api
 FLUID_ADDR=127.0.0.1:8080 ./target/debug/fluid-api
@@ -89,7 +89,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: no formatting or lint output, and 587 tests passed, none failed. The new ones are `engine/tests/coupled.rs` (37 tests, 6 of them from the fix round), two in `engine/src/system.rs`, and the tester's five live-binary tests in `api/tests/v3_live_binary_tester.rs`.
+Expected: no formatting or lint output, and 594 tests passed, none failed (final head of fix round 2; the developer head of round 1 had 587, and 592 with the tester's five live-binary tests). The new ones are `engine/tests/coupled.rs` (39 tests: 31 first round, 6 fix round 1, 2 fix round 2), two in `engine/src/system.rs`, and the tester's five live-binary tests in `api/tests/v3_live_binary_tester.rs`.
 
 ### 6. Fix round 1: the rated coil sets the flow, a saturated coil reports its own error
 
@@ -117,3 +117,11 @@ Two rules were tightened after review (the architect's ruling on the pull reques
 - **A route-only fault no longer stops a drawing.** The engine never reads duct or pipe routes (as for v2), so the invalid fixture `duct-route-one-point.json` now calculates. Before, the interim error hid this. That test was adjusted (listed in `TEST_HANDOFF.md`).
 - **RC-V19** is not part of this card (T16 was dropped, 67.10.12). Nothing here pins its behaviour.
 - **Not tested:** the UI (untouched, so its checks were not run), the Windows and macOS runs (CI does those), and anything with real equipment data beyond the plan's reference cases.
+
+### 7. Fix round 2: a bad rating is reported on its own, and a coil that saturates mid-solve invents no temperature
+
+- **Rating first.** If the structure of the drawing is fine and only a coil's nominal rating is wrong (for example a parallel flow coil rated 200,000 BTU/hr in `rc-k-110.json`), the engine now reports that one `invalid_parameter` on `parameters.nominal.capacity_btu_hr` and stops: the air solve does not run, so an air error such as `room_dt_too_small` can no longer hide it. Check: `cargo test -p fluid-engine --test coupled a_bad_rating`. Standalone `solve_air` is unchanged.
+- **Saturation inside a pass.** A coil that first reaches its limit inside an iteration pass now gives the heat it can give at the flow that pass actually uses, so its outlet stays between its water and air inlet temperatures. The reviewer's case (boiler 249 F, C1 nominal 175,000, a heating Direct load C0 before C1) now ends in exactly one `flow_conflict` on C0 (related C1), not `temperature_out_of_range`. Check: `cargo test -p fluid-engine --test coupled first_saturates`.
+- Files: `engine/src/system.rs` (the early return), `engine/src/thermal.rs` (`saturated_duty` takes the pass flow), `engine/tests/coupled.rs` (2 new tests), `engine/tests/airside_network.rs` (one input edit, below).
+- Existing test touched, input only: `airside_network.rs::setpoint_wrong_side_for_a_coil` gives its cooling case a valid nominal capacity (30,000 BTU/hr), because the flipped mode had made the old rating invalid. Assertions and messages are unchanged.
+- Not tested beyond the suite: the live binary (the tester replays both reproductions).

@@ -1600,3 +1600,71 @@ fn a_coil_rating_error_is_reported_with_the_structural_errors_of_the_air_side() 
         "the structural error is missing: {errors:#?}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Fix round 2: the rating stops the solve before stage 3, and a coil that
+// saturates inside a pass uses the flow of that pass
+// ---------------------------------------------------------------------------
+
+const RATING_FIELD: &str = "parameters.nominal.capacity_btu_hr";
+
+fn rc_b_in_rc_k() -> Value {
+    let mut v = valid("rc-k-110.json");
+    set(&mut v, "C1", &["configuration"], json!("parallel_flow"));
+    set(&mut v, "C1", &["nominal", "capacity_btu_hr"], json!(200000));
+    v
+}
+
+#[test]
+fn a_bad_rating_is_never_masked_by_an_air_solve_error() {
+    // (a) RC-B alone, then with R1's setpoint 0.05 F from the 110 F supply air
+    // (a valid structure that fails only in the air solve): the same one error.
+    let alone = errors_of(&rc_b_in_rc_k());
+    assert_eq!(alone.len(), 1, "{alone:#?}");
+    assert_eq!(alone[0].code, IssueCode::InvalidParameter);
+    assert_eq!(alone[0].object_id.as_deref(), Some("C1"));
+    assert_eq!(alone[0].field.as_deref(), Some(RATING_FIELD));
+
+    let mut v = rc_b_in_rc_k();
+    v["rooms"][0]["parameters"]["setpoint_f"] = json!(109.95);
+    let errors = errors_of(&v);
+    assert_eq!(errors.len(), 1, "{errors:#?}");
+    assert_eq!(errors[0].code, IssueCode::InvalidParameter);
+    assert_eq!(errors[0].object_id.as_deref(), Some("C1"));
+    assert_eq!(errors[0].field.as_deref(), Some(RATING_FIELD));
+    assert_eq!(errors[0].message, alone[0].message);
+
+    // (b) Control: a valid rating still gives the air error.
+    let mut v = valid("rc-k-110.json");
+    v["rooms"][0]["parameters"]["setpoint_f"] = json!(109.95);
+    let errors = errors_of(&v);
+    assert_eq!(errors.len(), 1, "{errors:#?}");
+    assert_eq!(errors[0].code, IssueCode::RoomDtTooSmall);
+    assert_eq!(errors[0].object_id.as_deref(), Some("R1"));
+}
+
+/// The reviewer's second reproduction: boiler at 249 F, C1 nominal 175,000,
+/// a heating Direct load C0 before C1.
+fn first_saturation_in_a_pass(c0_load: f64) -> Value {
+    let mut v = shared_stream(true, c0_load, 140.0, None);
+    set(&mut v, "B1", &["supply_temp_f"], json!(249));
+    set(&mut v, "C1", &["nominal", "capacity_btu_hr"], json!(175000));
+    v
+}
+
+#[test]
+fn a_coil_that_first_saturates_inside_a_pass_gives_no_range_error() {
+    for load in [99562.24, 100000.0] {
+        let errors = errors_of(&first_saturation_in_a_pass(load));
+        assert!(
+            errors
+                .iter()
+                .all(|e| e.code != IssueCode::TemperatureOutOfRange),
+            "{load}: {errors:#?}"
+        );
+        assert_eq!(errors.len(), 1, "{load}: {errors:#?}");
+        assert_eq!(errors[0].code, IssueCode::FlowConflict, "{load}");
+        assert_eq!(errors[0].object_id.as_deref(), Some("C0"), "{load}");
+        assert_eq!(errors[0].related_ids, ["C1"], "{load}");
+    }
+}

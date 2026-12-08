@@ -71,7 +71,7 @@ pub fn solve_thermal(graph: &Graph, flow: &FlowSolution) -> Result<ThermalSoluti
                 let Some(t_in) = coil_inlet_temp(graph, c, &pipe_h) else {
                     continue;
                 };
-                let next = saturated_duty(graph, c, t_in);
+                let next = saturated_duty(graph, c, t_in, flow.component_flow[c]);
                 let same = match (duty[c], next) {
                     (None, None) => true,
                     (Some(a), Some(b)) => (a - b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0),
@@ -169,10 +169,12 @@ fn coil_inlet_temp(graph: &Graph, c: usize, pipe_h: &[f64]) -> Option<f64> {
 }
 
 /// The heat a rated coil gives in this pass when it is saturated, `None` when
-/// it can reach its setpoint. It is what the coil gives at its maximum water
-/// flow, capped at the load it needs, and zero when the entering water is on
-/// the wrong side of the entering air for its mode.
-fn saturated_duty(graph: &Graph, c: usize, t_w_in: f64) -> Option<f64> {
+/// it can reach its setpoint. It is what the coil gives at the water flow its
+/// enthalpy row uses in this pass (`row_flow`; the row divides the duty by that
+/// flow, so the outlet stays between the water and air inlets), capped at the
+/// load it needs, and zero when the entering water is on the wrong side of the
+/// entering air for its mode.
+fn saturated_duty(graph: &Graph, c: usize, t_w_in: f64, row_flow: f64) -> Option<f64> {
     let comp = &graph.components[c];
     let rated = graph.rated.get(comp.data.rated_index()?)?;
     let mode = comp.data.mode()?;
@@ -191,13 +193,7 @@ fn saturated_duty(graph: &Graph, c: usize, t_w_in: f64) -> Option<f64> {
     }
     let q = rated
         .model
-        .operate(
-            rated.model.max_water_lb_hr(),
-            rated.m_a_lb_hr,
-            cp_w,
-            t_w_in,
-            rated.t_a_in_f,
-        )
+        .operate(row_flow, rated.m_a_lb_hr, cp_w, t_w_in, rated.t_a_in_f)
         .q_btu_hr;
     Some(q.min(rated.q_btu_hr))
 }

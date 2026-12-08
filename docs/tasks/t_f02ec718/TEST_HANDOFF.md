@@ -5,7 +5,7 @@ Card `t_f02ec718`. Branch `feat/v2-1-t7-coupled-solve`. Plan: `docs/PLAN.md` 57.
 ## Setup, exactly as typed
 
 ```
-cd /Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_f02ec718   # or your own worktree on the branch
+cd /Users/jwiens/hermes-workspace/repos/fluid   # the checkout that holds the PR branch (the .worktrees/t_f02ec718 folder is empty)
 git fetch origin && git checkout feat/v2-1-t7-coupled-solve
 cargo build -p fluid-api
 FLUID_ADDR=127.0.0.1:18080 ./target/debug/fluid-api &      # live binary for AC7 and AC8
@@ -21,7 +21,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: `fmt` and `clippy` print nothing. **587 tests passed, 0 failed** (sum of the `test result` lines). Of these, 37 are in `engine/tests/coupled.rs` (31 from the first round, 6 from fix round 1) and 2 are new in `engine/src/system.rs` (`proxy_tests`); the 5 live-binary tests of the tester (`api/tests/v3_live_binary_tester.rs`) are in the sum. No UI file is touched, so the UI checks are not needed (the UI reads only `schema/examples/v3/valid/rc-s.json`, which is unchanged).
+Expected: `fmt` and `clippy` print nothing. **594 tests passed, 0 failed** at the final head of fix round 2 (sum of the `test result` lines; for comparison the fix-round-1 developer head had 587 and the tester head 592). Of these, 39 are in `engine/tests/coupled.rs` (31 first round, 6 fix round 1, 2 fix round 2) and 2 are new in `engine/src/system.rs` (`proxy_tests`); the 5 live-binary tests of the tester (`api/tests/v3_live_binary_tester.rs`) are in the sum. No UI file is touched, so the UI checks are not needed (the UI reads only `schema/examples/v3/valid/rc-s.json`, which is unchanged).
 
 ## Goldens and edits to existing tests (confirm both)
 
@@ -118,3 +118,20 @@ Live binary, with `B` and `X` as above. Build each drawing by editing `X/valid/r
 - Three Air side coils on one stream: each error names the other two ("Air side coils C1 and C3").
 - A bypass that feeds water back into a coil settles slowly: 50 passes give `not_converged` on the coil, 100 passes solve (`a_mixing_loop_through_air_side_coils_solves_and_balances`). Known, and noted in the owner guide.
 - Windows: result-fixture comparisons use the existing Windows-only 1e-12 helper; reference comparisons are 1e-6 or 1e-9 everywhere.
+
+## Fix round 2 (architect ruling, issuecomment-7530079480)
+
+Final-head total: **594 passed, 0 failed** (labelled apart from the round-1 developer head, 587, and the round-1 tester head, 592). Files: `engine/src/system.rs`, `engine/src/thermal.rs`, `engine/tests/coupled.rs` (+2 tests), `engine/tests/airside_network.rs` (one input edit).
+
+Edit to an existing test (input only, granted by the architect): `airside_network.rs::setpoint_wrong_side_for_a_coil`, cooling case: nominal capacity set to 30,000 BTU/hr (a comment says why). Every assertion and message is unchanged.
+
+| Case | Input | Expected |
+|---|---|---|
+| 1a | `rc-k-110.json`, C1 `parallel_flow`, nominal capacity 200,000; then the same with `rooms[0].parameters.setpoint_f` = 109.95 | both: exactly one error, `invalid_parameter` on C1, field `parameters.nominal.capacity_btu_hr`, identical messages |
+| 1b | `rc-k-110.json` valid rating, R1 setpoint 109.95 | exactly one error, `room_dt_too_small` on R1 |
+| 1c | RC-B plus `ducts: []` | structural errors plus the rating error (existing test, unchanged) |
+| 2a | `rc-k-110.json`, B1 supply 249, C1 nominal 175,000, a heating Direct load coil C0 (dT 140, load 99,562.24 BTU/hr) in series BEFORE C1 (B1→C0→C1→B1) | exactly one error: `flow_conflict` on C0, related `[C1]`; no `temperature_out_of_range` |
+| 2b | same, C0 load 100,000 | same property |
+| 2c | round-1 cases | unchanged (existing tests `a_saturated_coil_gives_its_own_error_and_never_a_range_error`, RC-K and RC-K-max tests, the Direct 170→20 F range test) |
+
+Run: `cargo test -p fluid-engine --test coupled a_bad_rating a_coil_that_first_saturates` (one filter per run: `cargo test -p fluid-engine --test coupled a_bad_rating`, then `... first_saturates`). Goldens: `git diff $(git merge-base origin/main HEAD) -- engine/tests/golden engine/tests/golden.rs` prints nothing.

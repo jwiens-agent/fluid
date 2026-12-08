@@ -463,6 +463,8 @@ fn setpoint_wrong_side_for_a_coil() {
     let mut v = fixture("rc-r2.json");
     v["components"][1]["parameters"]["mode"] = json!("cooling");
     v["components"][1]["parameters"]["nominal"]["entering_water_temp_f"] = json!(44);
+    // The flipped mode needs a rating the coil can give (input only).
+    v["components"][1]["parameters"]["nominal"]["capacity_btu_hr"] = json!(30000);
     v["rooms"][0]["parameters"]["mode"] = json!("heating");
     assert_issue(
         &only_error(&v),

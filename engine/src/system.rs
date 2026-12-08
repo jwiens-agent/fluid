@@ -207,16 +207,17 @@ fn air_stages(d: &Drawing, max_iter: usize, extra: Vec<Issue>) -> Result<AirSolu
         });
     };
 
-    // Stage 3: the air solve. The air errors keep precedence over the
-    // caller's input errors, as `solve_air` alone reports them, so a drawing
-    // with only input errors goes no further than this.
+    // The caller's input errors (the coil ratings) stop the solve here, before
+    // stage 3, so an air error never masks them.
+    if !extra.is_empty() {
+        return Err(extra);
+    }
+
+    // Stage 3: the air solve.
     let solved =
         solve_network(&topo, max_iter).map_err(|issues| map_air_flow_issues(&topo, issues))?;
     let solution = build_solution(&solved)?;
     check_coil_setpoints(d, &solution)?;
-    if !extra.is_empty() {
-        return Err(extra);
-    }
     Ok(solution)
 }
 
