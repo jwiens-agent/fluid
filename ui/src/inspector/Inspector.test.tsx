@@ -53,6 +53,8 @@ describe('Inspector', () => {
     render(<Inspector />)
     expect(screen.getByTestId('inspector-id')).toHaveTextContent(coilId)
     await user.type(screen.getByLabelText('Name'), 'AHU')
+    expect(coil(coilId).name).toBeUndefined() // a draft until Enter or blur
+    await user.tab()
     expect(coil(coilId).name).toBe('AHU')
   })
 
@@ -61,6 +63,7 @@ describe('Inspector', () => {
     act(() => st().select(coilId))
     render(<Inspector />)
     await user.type(screen.getByLabelText('Name'), 'AHU')
+    await user.tab()
     expect(st().history.past).toHaveLength(1)
     act(() => st().undo())
     expect(coil(coilId).name).toBeUndefined()
@@ -93,12 +96,15 @@ describe('Inspector', () => {
     await user.clear(input)
     await user.click(input)
     await user.paste('a'.repeat(65))
+    await user.tab()
     expect(Array.from(coil(coilId).name ?? '')).toHaveLength(64)
-    // the onChange clamp holds even if maxLength is bypassed
+    // the clamp holds even if maxLength is bypassed
     fireEvent.change(input, { target: { value: 'b'.repeat(65) } })
+    fireEvent.blur(input)
     expect(Array.from(coil(coilId).name ?? '')).toHaveLength(64)
     // code points, not UTF-16 units
     fireEvent.change(input, { target: { value: '😀'.repeat(65) } })
+    fireEvent.blur(input)
     expect(Array.from(coil(coilId).name ?? '')).toHaveLength(64)
     expect(parseDrawing(JSON.parse(JSON.stringify(st().doc))).ok).toBe(true)
   })
@@ -115,6 +121,8 @@ describe('Inspector', () => {
     await user.type(load, '25000')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(st().invalidFields).toEqual({})
+    expect(coil(coilId).parameters.load_btu_hr).toBe(10000) // still a draft
+    await user.tab()
     expect(coil(coilId).parameters.load_btu_hr).toBe(25000)
   })
 
@@ -152,6 +160,7 @@ describe('Inspector', () => {
     expect(st().invalidFields).toHaveProperty(`${boilerId}.supply_temp_f`)
     await user.clear(input)
     await user.type(input, '200')
+    await user.tab()
     expect(st().invalidFields).toEqual({})
     const b = st().doc.components.find((n) => n.id === boilerId)
     expect(b?.type === 'boiler' && b.parameters.supply_temp_f).toBe(200)
@@ -173,6 +182,7 @@ describe('Inspector', () => {
     const load = screen.getByLabelText('Load (BTU/hr)')
     await user.clear(load)
     await user.type(load, '25000')
+    await user.tab()
     expect(st().history.past).toHaveLength(1)
     expect(coil(coilId).parameters.load_btu_hr).toBe(25000)
     act(() => st().undo())
@@ -190,6 +200,7 @@ describe('Inspector', () => {
     await user.tab()
     await user.clear(load)
     await user.type(load, '3')
+    await user.tab()
     expect(st().history.past).toHaveLength(2)
   })
 

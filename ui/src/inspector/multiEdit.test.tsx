@@ -129,7 +129,10 @@ describe('commit to all', () => {
     const user = userEvent.setup()
     render(<Inspector />)
     const before = pastLen()
-    await user.type(dt(), '5') // "205"
+    await user.type(dt(), '5') // "205", still a draft
+    expect(coils.map((c) => params(c).dt_f)).toEqual([20, 20, 20])
+    expect(pastLen()).toBe(before)
+    await user.tab()
     expect(coils.map((c) => params(c).dt_f)).toEqual([205, 205, 205])
     expect(coils.map((c) => params(c).load_btu_hr)).toEqual([1000, 2000, 3000])
     expect(pastLen()).toBe(before + 1) // 20 -> 205 is a single committed change
@@ -144,12 +147,14 @@ describe('commit to all', () => {
     const before = pastLen()
     await user.clear(dt()) // empty: invalid, not committed
     expect(pastLen()).toBe(before)
-    await user.type(dt(), '30') // 3 then 30
+    await user.type(dt(), '30') // 3 then 30: a draft until blur
+    expect(pastLen()).toBe(before)
+    await user.tab()
     expect(coils.map((c) => params(c).dt_f)).toEqual([30, 30, 30])
     expect(pastLen()).toBe(before + 1)
-    await user.tab()
     await user.clear(load())
     await user.type(load(), '500')
+    await user.tab()
     expect(coils.map((c) => params(c).load_btu_hr)).toEqual([500, 500, 500])
     expect(pastLen()).toBe(before + 2)
     act(() => st().undo())
@@ -161,6 +166,7 @@ describe('commit to all', () => {
     const user = userEvent.setup()
     render(<Inspector />)
     await user.type(load(), '750')
+    await user.tab()
     expect(coils.map((c) => params(c).load_btu_hr)).toEqual([750, 750, 750])
     expect(load().value).toBe('750')
     expect(load().placeholder).toBe('')
@@ -170,6 +176,7 @@ describe('commit to all', () => {
     const user = userEvent.setup()
     render(<Inspector />)
     await user.type(load(), '750')
+    await user.tab()
     act(() => st().undo())
     expect(load().value).toBe('')
     expect(load().placeholder).toBe('mixed')
@@ -193,6 +200,7 @@ describe('commit to all', () => {
     const f = screen.getByLabelText('Supply temperature (F)') as HTMLInputElement
     expect(f.value).toBe('')
     await user.type(f, '150')
+    await user.tab()
     expect(boilers.map((b) => params(b).supply_temp_f)).toEqual([150, 150])
   })
 
@@ -223,6 +231,7 @@ describe('invalid drafts', () => {
     expect(pastLen()).toBeGreaterThanOrEqual(before)
     await user.clear(dt())
     await user.type(dt(), '25')
+    await user.tab()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(st().invalidFields).toEqual({})
     expect(coils.map((c) => params(c).dt_f)).toEqual([25, 25, 25])
