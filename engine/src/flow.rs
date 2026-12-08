@@ -35,6 +35,7 @@ use std::collections::BTreeSet;
 
 use crate::graph::{ComponentIdx, Graph, JunctionIdx, PipeIdx, Vertex};
 use crate::linalg;
+use crate::medium::Medium;
 use crate::result::{Issue, IssueCode};
 
 /// Series coils must agree within this relative amount (0.5 %).
@@ -232,6 +233,12 @@ pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec
     let largest = graph.loads().map(|c| coil_flow[c]).fold(1.0_f64, f64::max);
     let eps = ZERO_FLOW_FACTOR * largest;
 
+    let medium = graph.medium;
+    let (jword, lword, load) = (
+        crate::net::junction_word(medium),
+        crate::net::link_word(medium),
+        crate::net::load_word(medium),
+    );
     let mut issues = Vec::new();
     let mut series_governor = vec![None; graph.components.len()];
 
@@ -246,11 +253,19 @@ pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec
         for &c in &stream.coils[1..] {
             let rel = (coil_flow[c] - g_flow).abs() / g_flow;
             if rel > SERIES_FLOW_TOLERANCE {
+                let fix = match medium {
+                    Medium::Water => {
+                        "Give them matching loads and dTs, or put them in parallel branches."
+                    }
+                    Medium::Air => {
+                        "Give them matching loads and setpoints, or put them in parallel branches."
+                    }
+                };
                 issues.push(
                     Issue::on_object(
                         IssueCode::FlowConflict,
                         format!(
-                            "{} is in series with {}, but needs {:.1} lb/hr while {} sets {:.1} lb/hr (more than {:.1}% apart). Give them matching loads and dTs, or put them in parallel branches.",
+                            "{} is in series with {}, but needs {:.1} lb/hr while {} sets {:.1} lb/hr (more than {:.1}% apart). {fix}",
                             comp_label(graph, c),
                             comp_label(graph, governor),
                             coil_flow[c],
@@ -343,12 +358,17 @@ pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec
             }
         }
         coils.sort_unstable();
+        let (what, check) = match medium {
+            Medium::Water => ("coil flows", "loads and dTs of the coils"),
+            Medium::Air => ("room flows", "loads and setpoints of the rooms"),
+        };
         issues.push(
             Issue::on_object(
                 IssueCode::FlowConflict,
                 format!(
-                    "Junction {}: the coil flows around it cannot balance (what flows in must equal what flows out). Check the loads and dTs of the coils connected to it, or the pipe layout.",
-                    junction.id
+                    "{jword} {}: the {what} around it cannot balance (what flows in must equal what flows out). Check the {check} connected to it, or the {} layout.",
+                    junction.id,
+                    lword.to_lowercase()
                 ),
                 junction.id.clone(),
                 None,
@@ -373,13 +393,20 @@ pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec
         }
         adjacent.sort_unstable();
         for &p in &stream.pipes {
+            let message = match medium {
+                Medium::Water => format!(
+                    "Pipe {}: the flow here is not set by any coil, so the flow split cannot be determined (parallel sources, a bypass, or a decoupler). Put a coil in this branch or remove the extra path.",
+                    graph.pipes[p].id
+                ),
+                Medium::Air => format!(
+                    "Duct {}: the flow here is not set by any room, so the air split cannot be determined (parallel coils, a bypass, or a loop with no room). Put a room in this branch or remove the extra path.",
+                    graph.pipes[p].id
+                ),
+            };
             issues.push(
                 Issue::on_object(
                     IssueCode::FlowUndetermined,
-                    format!(
-                        "Pipe {}: the flow here is not set by any coil, so the flow split cannot be determined (parallel sources, a bypass, or a decoupler). Put a coil in this branch or remove the extra path.",
-                        graph.pipes[p].id
-                    ),
+                    message,
                     graph.pipes[p].id.clone(),
                     None,
                 )
@@ -410,14 +437,17 @@ pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec
         };
         for &p in &stream.pipes {
             let fix = if code == IssueCode::ReverseFlow {
-                "Redraw the pipe in the direction the water flows."
+                match medium {
+                    Medium::Water => "Redraw the pipe in the direction the water flows.".to_owned(),
+                    Medium::Air => "Redraw the duct in the direction the air flows.".to_owned(),
+                }
             } else {
-                "Remove the dead branch or give it a coil."
+                format!("Remove the dead branch or give it a {load}.")
             };
             issues.push(Issue::on_object(
                 code,
                 format!(
-                    "Pipe {}: the solved flow is {:.3} lb/hr, so it {what}. {fix}",
+                    "{lword} {}: the solved flow is {:.3} lb/hr, so it {what}. {fix}",
                     graph.pipes[p].id, f
                 ),
                 graph.pipes[p].id.clone(),

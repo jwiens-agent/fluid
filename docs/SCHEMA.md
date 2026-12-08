@@ -620,7 +620,7 @@ Files: `schema/system-description.v3.schema.json` (request),
 - **Duct** (`ducts[]`): the v2 pipe shape (`id`, optional `name` and `color`,
   optional `a`/`b` ends, `route`), with the same route invariants G1 to G3.
 - **Ends.** A pipe end may name only a boiler, chiller, coil or water junction.
-  A duct end may name only a room, a coil or a duct junction. A wrong-network
+  A duct end may name only a room, an Air side coil or a duct junction. A wrong-network
   end is `invalid_port` (the id exists but has no port on that network). Port
   names stay `in` and `out` on both networks; the array the pipe or duct is in
   says which network is meant.
@@ -639,8 +639,9 @@ those of section 2. `results[id]` adds:
 
 `air_side` holds `air_mass_flow_lb_hr`, `air_cfm`, `entering_air_temp_f`,
 `leaving_air_temp_f`, `water_dt_f`, `effectiveness` and `ua_btu_hr_f`. Every
-number is a raw `f64` in IP units. No engine path produces the new kinds yet
-(see 8.5).
+number is a raw `f64` in IP units. The air solve (V2.1-T6) computes the `room`,
+`duct_junction` and `duct` values; they reach a response when the water stage
+(V2.1-T7) lets a drawing with Air side coils succeed (see 8.5).
 
 ### 8.3 Issue codes: six new errors (32 codes in all: 29 errors, 3 warnings)
 
@@ -691,20 +692,36 @@ envelope). The first kind is, for example, a v1-shaped document (with
 
 ### 8.5 Interim calculation (until V2.1-T7)
 
-The Airside calculation is not built yet.
+The coupled water calculation is not built yet; the air calculation is
+(V2.1-T6).
 
 - A v3 document with **no Airside object** (no room, no duct, no duct junction,
   and every coil `direct_load`) calculates through today's water path. The
   result is the v2 result with `version: 3`: same status, issues and numbers,
   bit for bit.
-- A v3 document with **any room, duct, duct junction or Air side coil** is
-  `invalid`, with no results. Each such object gets one `invalid_parameter`
-  whose message ends "the Airside calculation is not available in this build
-  yet. Remove the Airside objects to calculate the water side." (an Air side
-  coil: "Coil C1: it is an Air side coil, but …", field
-  `parameters.coil_type`). The interim also reports `duplicate_id` across the
-  six arrays, `invalid_port` for a wrong-network end, and the `invalid_parameter`
-  field rules of 8.1 for Air side coils and rooms.
+- A v3 document with **any room, duct, duct junction or Air side coil** goes
+  through the structure checks of both networks and the air solve
+  (`docs/PLAN.md` 58.1 and 58.2). Every error of those stages is returned as
+  an ordinary issue, `invalid`, with no results:
+  - across the drawings: `duplicate_id` across the six arrays, and
+    `invalid_port` for a wrong-network end, for example "Duct D3 ends at coil
+    C2, which is a Direct load coil and has no air ports." (field `a` or `b`);
+  - the `invalid_parameter` field rules of 8.1 for Air side coils and rooms;
+  - the structure of the water network and of the air network (`port_unconnected`,
+    `port_multiple_pipes`, `no_source`, `direction_conflict`, …, worded for
+    rooms and ducts on the air network);
+  - the air solve: `setpoint_wrong_side` and `room_dt_too_small` on a room,
+    `coil_no_air_flow`, `flow_conflict`, `temperature_out_of_range` (air range
+    -99.67 to 302 F), and `setpoint_wrong_side` on an Air side coil (field
+    `parameters.leaving_air_temp_f`).
+- When all of that passes, the document is still `invalid`, with no results:
+  each **Air side coil** (and only the coil) gets one `invalid_parameter`,
+  field `parameters.coil_type`, whose message ends "the Airside calculation is
+  not available in this build yet. Remove the Airside objects to calculate the
+  water side." ("Coil C1: it is an Air side coil, but …"). Rooms, ducts and
+  duct junctions get no interim error any more: they are calculated (the room,
+  duct junction and duct results of 8.2 exist in the engine and are tested),
+  and V2.1-T7 puts them in the response.
 
 ### 8.6 Migration v2 → v3 (`Drawing::from_v2`; the UI uses the same rule)
 
@@ -724,10 +741,14 @@ envelope, and the same text as the golden files with `version` changed.
 
 | Directory | Meaning |
 |---|---|
-| `valid/` | pass the schema. `water-only.json` and `ac5-parallel-coils.json` (migrated v2) calculate to `ok`; `rc-s.json` (two Air side coils, three rooms) and `rc-s-max-water.json` (the same with `max_water_gpm: 20` on C1) return the interim error |
+| `valid/` | pass the schema. `water-only.json` and `ac5-parallel-coils.json` (migrated v2) calculate to `ok`; `rc-s.json` (two Air side coils, three rooms) and `rc-s-max-water.json` (the same with `max_water_gpm: 20` on C1) return the interim error on their two coils; `rc-r1.json` (one cooling room), `rc-r2.json` (one heating room) and `rc-n.json` (two cooling rooms on one coil, with duct junctions) are the air-network reference cases RC-R1, RC-R2 and RC-N and return the interim error on their one coil |
 | `engine-invalid/` | pass the schema; the engine reports an error: `max_water_gpm` below nominal, water on the wrong side of the air, a duplicate id across networks, a duct end on a chiller, a pipe end on a room, no source |
 | `invalid/` | fail the schema: missing `rooms`/`duct_nodes`/`ducts`, a coil without `airside`, an unknown or missing `coil_type`, `max_water_gpm` 0, −1 and `null`, a room with a `type`, a duct with a bad port, and so on. `max-water-gpm-null.json` and similar are structural (`schema_violation`); `max-water-gpm-zero.json` and similar parse and are reported per object |
-| `results/` | pass the result schema: `water-only.result.json` (the real engine result), `interim-airside-not-available.result.json` (the real interim result for `rc-s.json`), `air-kinds-shape.result.json` (shape example for the new kinds; the numbers are illustrative, not engine output) |
+| `results/` | pass the result schema: `water-only.result.json` (the real engine result), `interim-airside-not-available.result.json` (the real interim result for `rc-s.json`: the two Air side coils only), `air-kinds-shape.result.json` (shape example for the new kinds; the numbers are illustrative, not engine output) |
 
-Engine-invalid fixtures for the six new codes arrive with V2.1-T6 and T7,
-because the codes cannot be raised until the air calculation exists.
+Engine-invalid fixtures for the six new codes arrive with V2.1-T7. The air
+errors of V2.1-T6 (`setpoint_wrong_side`, `room_dt_too_small`,
+`coil_no_air_flow`) are tested by changing the valid fixtures in memory
+(`engine/tests/airside_network.rs`), so no fixture is added to `engine-invalid/`
+for them; `coil_capacity_exceeded`, `coil_water_temp_unusable` and
+`airside_coils_in_series` need the water stage.

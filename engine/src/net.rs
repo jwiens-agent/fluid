@@ -13,17 +13,22 @@
 //!   water network of a version 1 or 2 system description;
 //! - [`Network::water_from_drawing`] builds the water part of a version 3
 //!   [`Drawing`];
+//! - [`Network::water_structure_from_drawing`] builds the whole water network
+//!   of a version 3 [`Drawing`], with each Air side coil as a
+//!   [`ComponentData::RatedCoil`] (structure checks only, V2.1-T6);
+//! - [`Network::air_from_drawing`] builds the air network of a version 3
+//!   [`Drawing`] (V2.1-T6);
 //! - [`Network::new`] with [`Network::add_component`],
 //!   [`Network::add_junction`] and [`Network::add_link`] builds any other
-//!   network by hand (the air network of V2.1-T6 uses these).
+//!   network by hand.
 //!
 //! The checks that are the same for every caller of the core (unique ids,
 //! parameter ranges, labels for messages) live here too, so [`crate::orient`]
 //! and [`crate::validate`] share one copy.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use crate::drawing::Drawing;
+use crate::drawing::{self, CoilParams, Drawing};
 use crate::graph::{ComponentData, ObjectRef};
 use crate::medium::Medium;
 use crate::model::{self, Port, v1};
@@ -108,6 +113,16 @@ pub struct NetLink {
     pub a: Option<NetEnd>,
     /// The `b` end.
     pub b: Option<NetEnd>,
+}
+
+/// The air network of a drawing and the Air side coils left out of it
+/// (see [`Network::air_from_drawing`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AirNetwork {
+    /// Coil air outlets, rooms, duct junctions and ducts.
+    pub net: Network,
+    /// Ids of the Air side coils that no duct touches.
+    pub unfed_coils: Vec<String>,
 }
 
 /// A medium-neutral network.
@@ -267,6 +282,97 @@ impl Network {
         water.duct_nodes.clear();
         water.ducts.clear();
         water.to_v2().map(|v2| Self::water_from_v2(&v2))
+    }
+
+    /// The whole water network of a version 3 drawing: boilers, chillers and
+    /// every coil, with rooms, duct junctions and ducts left out. A Direct
+    /// load coil is a [`ComponentData::Coil`]; an Air side coil is a
+    /// [`ComponentData::RatedCoil`] (its index counts Air side coils in
+    /// document order). V2.1-T6 uses this network for the structure checks
+    /// only; V2.1-T7 solves it.
+    pub fn water_structure_from_drawing(d: &Drawing) -> Self {
+        let mut rated = 0;
+        let components = d
+            .components
+            .iter()
+            .map(|c| match c {
+                drawing::Component::Boiler(s) => NetComponent {
+                    id: s.id.clone(),
+                    data: ComponentData::Boiler {
+                        supply_temp_f: s.parameters.supply_temp_f,
+                    },
+                },
+                drawing::Component::Chiller(s) => NetComponent {
+                    id: s.id.clone(),
+                    data: ComponentData::Chiller {
+                        supply_temp_f: s.parameters.supply_temp_f,
+                    },
+                },
+                drawing::Component::Coil(k) => NetComponent {
+                    id: k.id.clone(),
+                    data: match &k.parameters {
+                        CoilParams::DirectLoad(p) => coil_data(p),
+                        CoilParams::AirSide(a) => {
+                            rated += 1;
+                            ComponentData::rated_coil(rated - 1, a.mode)
+                        }
+                    },
+                },
+            })
+            .collect();
+        Network {
+            medium: Medium::Water,
+            components,
+            junctions: d
+                .nodes
+                .iter()
+                .map(|n| NetJunction { id: n.id.clone() })
+                .collect(),
+            links: d.pipes.iter().map(link_of).collect(),
+        }
+    }
+
+    /// The air network of a version 3 drawing: one
+    /// [`ComponentData::CoilAirOutlet`] per Air side coil, one
+    /// [`ComponentData::Room`] per room, the duct junctions and the ducts, all
+    /// in document order (coils first).
+    ///
+    /// An Air side coil that no duct touches is not part of the network; its
+    /// id is returned in [`AirNetwork::unfed_coils`] so the caller can report
+    /// it once as `coil_no_air_flow`.
+    pub fn air_from_drawing(d: &Drawing) -> AirNetwork {
+        let touched: HashSet<&str> = d
+            .ducts
+            .iter()
+            .flat_map(|p| [&p.a, &p.b])
+            .flatten()
+            .map(|e| e.id.as_str())
+            .collect();
+        let mut net = Network::new(Medium::Air);
+        let mut unfed_coils = Vec::new();
+        for c in &d.components {
+            if let drawing::Component::Coil(k) = c
+                && let CoilParams::AirSide(a) = &k.parameters
+            {
+                if touched.contains(k.id.as_str()) {
+                    net.add_component(&k.id, ComponentData::coil_air_outlet(a.leaving_air_temp_f));
+                } else {
+                    unfed_coils.push(k.id.clone());
+                }
+            }
+        }
+        for r in &d.rooms {
+            let p = &r.parameters;
+            net.add_component(
+                &r.id,
+                ComponentData::room(p.load_btu_hr, p.setpoint_f, p.mode),
+            );
+        }
+        for j in &d.duct_nodes {
+            net.add_junction(&j.id);
+        }
+        net.links = d.ducts.iter().map(link_of).collect();
+        AirNetwork { net, unfed_coils }
     }
 
     /// The word for a link in messages: `Pipe` (water) or `Duct` (air).
@@ -459,6 +565,38 @@ pub fn fluid_word(medium: Medium) -> &'static str {
     match medium {
         Medium::Water => "water",
         Medium::Air => "air",
+    }
+}
+
+/// One undirected pipe or duct of a version 2 or 3 document.
+fn link_of(p: &model::Pipe) -> NetLink {
+    let end = |e: &Option<model::PipeEnd>| {
+        e.as_ref().map(|e| NetEnd {
+            id: e.id.clone(),
+            port: e.port,
+        })
+    };
+    NetLink {
+        id: p.id.clone(),
+        a: end(&p.a),
+        b: end(&p.b),
+    }
+}
+
+/// The kind of source in messages: `boiler or chiller` (water) or
+/// `Air side coil` (air).
+pub fn source_word(medium: Medium) -> &'static str {
+    match medium {
+        Medium::Water => "boiler or chiller",
+        Medium::Air => "Air side coil",
+    }
+}
+
+/// The kind of load in messages, lower case: `coil` (water) or `room` (air).
+pub fn load_word(medium: Medium) -> &'static str {
+    match medium {
+        Medium::Water => "coil",
+        Medium::Air => "room",
     }
 }
 

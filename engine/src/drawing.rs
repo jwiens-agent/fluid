@@ -9,10 +9,11 @@
 //! decoding rules as [`crate::model`]: unknown fields, arrays in place of
 //! objects and explicit `null` on an optional field are refused.
 //!
-//! **Interim (V2.1-T4 to V2.1-T7).** The Airside calculation does not exist
-//! yet. [`calculate_drawing`] solves a drawing with no air objects through
-//! today's water path (a v3 envelope) and reports every air object of any
-//! other drawing as `invalid_parameter` with the interim message.
+//! **Interim (V2.1-T4 to V2.1-T7).** [`calculate_drawing`] solves a drawing
+//! with no air objects through today's water path (a v3 envelope). Any other
+//! drawing goes through [`crate::system`] (structure checks and the air solve,
+//! V2.1-T6); the coupled water stage is not built yet (V2.1-T7), so a drawing
+//! with an Air side coil ends in an `invalid_parameter` on that coil.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -522,9 +523,12 @@ impl Drawing {
 
 /// Calculates a version 3 drawing, with a `version: 3` envelope.
 ///
-/// Interim (V2.1-T4 to V2.1-T7): a drawing with no Airside objects goes
-/// through today's water path unchanged. Any other drawing is `invalid`, with
-/// `invalid_parameter` on each Airside object and no numbers.
+/// A drawing with no Airside objects goes through today's water path
+/// unchanged. Any other drawing goes through [`crate::system::calculate`]:
+/// the structure checks of both networks and the air solve (V2.1-T6). Until
+/// V2.1-T7 adds the coupled water solve, a drawing whose air solve succeeds
+/// is still `invalid`, with the interim `invalid_parameter` on each Air side
+/// coil and no numbers (`docs/PLAN.md` 59.4).
 pub fn calculate_drawing(d: &Drawing) -> CalculationResult {
     if d.version != SCHEMA_VERSION {
         return CalculationResult::invalid(vec![crate::unsupported_version(d.version)], Vec::new())
@@ -532,15 +536,17 @@ pub fn calculate_drawing(d: &Drawing) -> CalculationResult {
     }
     match d.to_v2() {
         Some(v2) => crate::calculate(&v2).with_version(3),
-        None => CalculationResult::invalid(interim_issues(d), Vec::new()).with_version(3),
+        None => crate::system::calculate(d),
     }
 }
 
-/// What kind of object an id belongs to (for the interim checks).
+/// What kind of object an id belongs to (for the cross-network checks).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    Source,
-    Coil,
+    Boiler,
+    Chiller,
+    DirectCoil,
+    AirCoil,
     Junction,
     Pipe,
     Room,
@@ -551,8 +557,8 @@ enum Kind {
 impl Kind {
     fn label(self) -> &'static str {
         match self {
-            Kind::Source => "a boiler or chiller",
-            Kind::Coil => "a coil",
+            Kind::Boiler | Kind::Chiller => "a boiler or chiller",
+            Kind::DirectCoil | Kind::AirCoil => "a coil",
             Kind::Junction => "a junction",
             Kind::Pipe => "a pipe",
             Kind::Room => "a room",
@@ -560,12 +566,35 @@ impl Kind {
             Kind::Duct => "a duct",
         }
     }
+
+    /// The name used in "ends at …" messages.
+    fn short(self) -> &'static str {
+        match self {
+            Kind::Boiler => "boiler",
+            Kind::Chiller => "chiller",
+            Kind::DirectCoil | Kind::AirCoil => "coil",
+            Kind::Junction => "junction",
+            Kind::Pipe => "pipe",
+            Kind::Room => "room",
+            Kind::DuctJunction => "duct junction",
+            Kind::Duct => "duct",
+        }
+    }
 }
 
+/// The interim notice of the water stage (`docs/PLAN.md` 59.4), which V2.1-T7
+/// removes.
 const INTERIM: &str = "the Airside calculation is not available in this build yet. \
                        Remove the Airside objects to calculate the water side.";
 
-fn interim_issues(d: &Drawing) -> Vec<Issue> {
+/// The checks across the two drawings (`docs/PLAN.md` 58.2), made before
+/// either network is built:
+///
+/// - ids are unique across all six arrays (`duplicate_id`);
+/// - a pipe end names only a boiler, chiller, coil or junction, and a duct end
+///   only a room, an **Air side** coil or a duct junction (`invalid_port`, on
+///   the duct or pipe, field `a` or `b`).
+pub(crate) fn cross_network_issues(d: &Drawing) -> Vec<Issue> {
     let mut issues = Vec::new();
 
     // Ids are unique across all six arrays.
@@ -575,8 +604,12 @@ fn interim_issues(d: &Drawing) -> Vec<Issue> {
         all.push((
             c.id(),
             match c {
-                Component::Coil(_) => Kind::Coil,
-                _ => Kind::Source,
+                Component::Boiler(_) => Kind::Boiler,
+                Component::Chiller(_) => Kind::Chiller,
+                Component::Coil(k) => match k.parameters {
+                    CoilParams::DirectLoad(_) => Kind::DirectCoil,
+                    CoilParams::AirSide(_) => Kind::AirCoil,
+                },
             },
         ));
     }
@@ -609,10 +642,21 @@ fn interim_issues(d: &Drawing) -> Vec<Issue> {
     }
 
     // A pipe end may name only a boiler, chiller, coil or junction; a duct end
-    // only a room, a coil or a duct junction.
-    let water = [Kind::Source, Kind::Coil, Kind::Junction];
-    let air = [Kind::Room, Kind::Coil, Kind::DuctJunction];
-    for (arr, label, ok) in [(&d.pipes, "Pipe", &water[..]), (&d.ducts, "Duct", &air[..])] {
+    // only a room, an Air side coil or a duct junction. An end that names an
+    // object of its own network (or nothing) is left to that network's checks.
+    let water = [
+        Kind::Boiler,
+        Kind::Chiller,
+        Kind::DirectCoil,
+        Kind::AirCoil,
+        Kind::Junction,
+        Kind::Pipe,
+    ];
+    let air = [Kind::Room, Kind::AirCoil, Kind::DuctJunction, Kind::Duct];
+    for (arr, label, ok, ports) in [
+        (&d.pipes, "Pipe", &water[..], "water"),
+        (&d.ducts, "Duct", &air[..], "air"),
+    ] {
         for p in arr {
             for (field, end) in [("a", &p.a), ("b", &p.b)] {
                 let Some(end) = end else { continue };
@@ -620,16 +664,14 @@ fn interim_issues(d: &Drawing) -> Vec<Issue> {
                     continue;
                 };
                 if !ok.contains(kind) {
+                    let what = if *kind == Kind::DirectCoil {
+                        format!("coil {}, which is a Direct load coil and", end.id)
+                    } else {
+                        format!("{} {}, which", kind.short(), end.id)
+                    };
                     issues.push(Issue::on_object(
                         IssueCode::InvalidPort,
-                        format!(
-                            "{label} {}: its `{field}` end refers to `{}`, which is {} and has \
-                             no port on this network. Connect it to an object of the {} drawing.",
-                            p.id,
-                            end.id,
-                            kind.label(),
-                            if label == "Pipe" { "water" } else { "Airside" }
-                        ),
+                        format!("{label} {} ends at {what} has no {ports} ports.", p.id),
                         &p.id,
                         Some(field),
                     ));
@@ -637,8 +679,13 @@ fn interim_issues(d: &Drawing) -> Vec<Issue> {
             }
         }
     }
+    issues
+}
 
-    // Air side coil inputs (57.2).
+/// The value rules of the Air side coil inputs (57.2) that need no coil model
+/// (`invalid_parameter` with the field).
+pub(crate) fn air_side_input_issues(d: &Drawing) -> Vec<Issue> {
+    let mut issues = Vec::new();
     for c in &d.components {
         if let Component::Coil(k) = c
             && let CoilParams::AirSide(a) = &k.parameters
@@ -646,64 +693,26 @@ fn interim_issues(d: &Drawing) -> Vec<Issue> {
             check_air_side(&k.id, a, &mut issues);
         }
     }
-    for r in &d.rooms {
-        let p = &r.parameters;
-        if !(p.load_btu_hr.is_finite() && p.load_btu_hr > 0.0) {
-            issues.push(bad(
-                &r.id,
-                "Room",
-                "parameters.load_btu_hr",
-                "its load must be a number greater than 0 BTU/hr",
-            ));
-        }
-        if !in_range(p.setpoint_f, AIR_T_MIN_F, AIR_T_MAX_F) {
-            issues.push(bad(
-                &r.id,
-                "Room",
-                "parameters.setpoint_f",
-                "its setpoint must be between -99.67 and 302 F",
-            ));
-        }
-    }
-
-    // The interim notice, on every Airside object.
-    for c in &d.components {
-        if let Component::Coil(k) = c
-            && matches!(k.parameters, CoilParams::AirSide(_))
-        {
-            issues.push(Issue::on_object(
-                IssueCode::InvalidParameter,
-                format!("Coil {}: it is an Air side coil, but {INTERIM}", k.id),
-                &k.id,
-                Some("parameters.coil_type"),
-            ));
-        }
-    }
-    for r in &d.rooms {
-        issues.push(Issue::on_object(
-            IssueCode::InvalidParameter,
-            format!("Room {}: {INTERIM}", r.id),
-            &r.id,
-            None,
-        ));
-    }
-    for j in &d.duct_nodes {
-        issues.push(Issue::on_object(
-            IssueCode::InvalidParameter,
-            format!("Duct junction {}: {INTERIM}", j.id),
-            &j.id,
-            None,
-        ));
-    }
-    for p in &d.ducts {
-        issues.push(Issue::on_object(
-            IssueCode::InvalidParameter,
-            format!("Duct {}: {INTERIM}", p.id),
-            &p.id,
-            None,
-        ));
-    }
     issues
+}
+
+/// The interim error on each Air side coil: the water stage that couples the
+/// coils to the air solve is V2.1-T7 (`docs/PLAN.md` 59.4).
+pub(crate) fn interim_coil_issues(d: &Drawing) -> Vec<Issue> {
+    d.components
+        .iter()
+        .filter_map(|c| match c {
+            Component::Coil(k) if matches!(k.parameters, CoilParams::AirSide(_)) => {
+                Some(Issue::on_object(
+                    IssueCode::InvalidParameter,
+                    format!("Coil {}: it is an Air side coil, but {INTERIM}", k.id),
+                    &k.id,
+                    Some("parameters.coil_type"),
+                ))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 fn capitalise(s: &str) -> String {
