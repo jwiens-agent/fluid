@@ -31,7 +31,7 @@ cd ui && npm ci && npm run dev
 8. `ui/src/canvas/airsideNodes.test.tsx`, `ui/src/canvas/ductStyle.test.tsx`: the new tests.
 
 ## Decisions to check (approved by the orchestrator, architect may overrule)
-- Four existing T9 tests drew ducts from or to a Direct load coil, which the new rule forbids. Their fixture coil was changed to a full Air side coil (one line in `store.views.test.tsx`, one in `canvas/viewSwitch.test.tsx`); no assertion or name changed.
+- Four existing T9 tests drew ducts from or to a Direct load coil, which the new rule forbids. Their fixture coil is now a full Air side coil: in `store.views.test.tsx`, `base()`/`withDuct()` take a `coilType` argument (default: the original Direct load coil) and three call sites pass `'air_side'`; in `canvas/viewSwitch.test.tsx` one fixture line changed. The test "renames, recolours and edits a room and a coil's parameters" is untouched and still uses a Direct load coil. No assertion or test name changed (fixture-only edits).
 - Duct and room colours are defined in `canvas.css` using `color-mix()` of existing theme variables (no hex), and `index.css` was not touched.
 
 ## Known limits

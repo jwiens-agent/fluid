@@ -14,10 +14,11 @@ npm run build
 Expected: lint and typecheck clean; build succeeds; all tests pass (previous 2090 + 16 new in `canvas/airsideNodes.test.tsx` (12) and `canvas/ductStyle.test.tsx` (4)).
 
 ## Two decisions the reviewer and architect must check (approved by the orchestrator on this card)
-1. **Four existing T9 tests have an edited fixture.** AC3 (the pipe tool refuses a Direct load coil in the Airside view) contradicts four T9 tests that drew a duct from or to a Direct load coil. Only the fixture coil's `parameters` changed, from the Direct load coil to a full Air side coil (`coil_type: 'air_side'` plus the required air-side fields: mode, leaving_air_temp_f, nominal, configuration, r_nominal, n_w, n_a). No test name or assertion changed.
-   - `ui/src/store.views.test.tsx` line 21 (affects "cancels a pending placement, a pipe draft and a gesture", "draws a duct D1 from a coil's out to a room's in", "a bent duct keeps its route" and the other tests using the same `base()`)
-   - `ui/src/canvas/viewSwitch.test.tsx` line 22 (the "draws a duct with the Duct tool" test)
-   Check with `git diff origin/main -- ui/src/store.views.test.tsx ui/src/canvas/viewSwitch.test.tsx`: exactly one changed line in each file.
+1. **Existing T9 tests: fixture-only edits.** AC3 (the pipe tool refuses a Direct load coil in the Airside view) contradicts four T9 tests that drew a duct from or to a Direct load coil. The four duct tests now use a full Air side coil (`coil_type: 'air_side'` plus mode, leaving_air_temp_f, nominal, configuration, r_nominal, n_w, n_a). No test name or assertion changed.
+   - `ui/src/store.views.test.tsx`: `base()` and `withDuct()` take a `coilType` argument defaulting to the ORIGINAL `direct_load` coil (constants `DIRECT_LOAD`, `AIR_SIDE`). Three call sites pass `'air_side'`: the `beforeEach` of "editing in the Airside view" (covers "draws a duct D1 from a coil's out to a room's in" and "a bent duct keeps its route"), and "cancels a pending placement, a pipe draft and a gesture".
+   - The test "renames, recolours and edits a room and a coil's parameters" is byte-identical and keeps a **Direct load** coil (`updateParameters('C1', {load_btu_hr: 4000})`).
+   - `ui/src/canvas/viewSwitch.test.tsx`: the `coil` fixture line (22) is the Air side coil (the "draws a duct with the Duct tool" test).
+   Check with `git diff origin/main -- ui/src/store.views.test.tsx ui/src/canvas/viewSwitch.test.tsx`: only fixture/helper lines change; no `it(`/`expect(` line changes.
 2. **Colours.** `--duct-edge`, `--duct-fill` and `--fill-room` are defined in `canvas.css` for both themes with `color-mix()` of existing theme variables, no hex, no `index.css` edit (`colors.test.ts` forbids hex in canvas.css).
 
 ## Test cases
@@ -30,7 +31,7 @@ Expected: lint and typecheck clean; build succeeds; all tests pass (previous 209
 | 5 | Duct strokes | `npx vitest run src/canvas/ductStyle.test.tsx` | every duct group has two `path.duct` (casing, core); pipe has one path, none `duct`; duct junction has `duct-junction`, water junction not; canvas.css rules for both themes | AC2 |
 | 6 | Port rule | `-t "Pipe tool port rule"` | `classify` refuses both ports of a Direct load coil in Airside (notice "A Direct load coil has no air connectors"), accepts Air side coil and room; clicking one with the Duct tool leaves draft and doc unchanged; Air side to room makes D1; Water view still allows it | AC3 |
 | 7 | Preferences | `-t "Preferences apply"` | label size writes `--label-font`; grid toggles background; default layout applies to a new room; nudge step 10 moves a room 10 | AC4 |
-| 8 | No regression | full suite | all pass; only the two fixture lines above edited | AC5 |
+| 8 | No regression | full suite | all pass; only the fixture edits above | AC5 |
 
 ## AC6 (tester, real browser; see OWNER_GUIDE.md for the steps)
 Start API and UI from this branch. Save under `docs/tasks/t_142de9c2/`:
@@ -44,7 +45,7 @@ Start API and UI from this branch. Save under `docs/tasks/t_142de9c2/`:
 - Switching Water to Airside and back never changes the document.
 
 ## Full suite
-`cd ui && npm test` expects every test to pass (2106 expected: 2090 + 16).
+`cd ui && npm test` expects every test to pass (2110 expected, 105 files; 2094 before this card + 16 new).
 CI: the final head needs green `ci` and `portability (windows)`; ignore macOS.
 
 ## Files outside the PLAN 62.1 list
