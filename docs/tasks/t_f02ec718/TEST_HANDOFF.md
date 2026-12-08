@@ -134,4 +134,4 @@ Edit to an existing test (input only, granted by the architect): `airside_networ
 | 2b | same, C0 load 100,000 | same property |
 | 2c | round-1 cases | unchanged (existing tests `a_saturated_coil_gives_its_own_error_and_never_a_range_error`, RC-K and RC-K-max tests, the Direct 170→20 F range test) |
 
-Run: `cargo test -p fluid-engine --test coupled a_bad_rating a_coil_that_first_saturates` (one filter per run: `cargo test -p fluid-engine --test coupled a_bad_rating`, then `... first_saturates`). Goldens: `git diff $(git merge-base origin/main HEAD) -- engine/tests/golden engine/tests/golden.rs` prints nothing.
+Run (one filter per run): `cargo test -p fluid-engine --test coupled a_bad_rating`, then `... first_saturates`. Goldens: `git diff $(git merge-base origin/main HEAD) -- engine/tests/golden engine/tests/golden.rs` prints nothing.
