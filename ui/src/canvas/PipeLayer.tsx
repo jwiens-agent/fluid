@@ -220,7 +220,7 @@ const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks, d
     const all = [...(ends.length > 0 ? [OPEN_END_MESSAGE] : []), ...engine]
     return all.length ? all.join('\n') : undefined
   }, [issues, ends])
-  const label = result && showResults && result.kind === 'pipe' ? pipeLabel(result, opts, cardValues) : ''
+  const label = result && showResults && (result.kind === 'pipe' || result.kind === 'duct') ? pipeLabel(result, opts, cardValues) : ''
   const vroute = useMemo(
     () => (duct ? trimmedRoute(pipe.route, pipe.a?.port !== undefined, pipe.b?.port !== undefined) : pipe.route),
     [duct, pipe.route, pipe.a?.port, pipe.b?.port],

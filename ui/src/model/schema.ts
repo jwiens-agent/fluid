@@ -331,7 +331,7 @@ export interface CalculationResult {
   version: SchemaVersion
   status: 'ok' | 'invalid'
   /** Keyed by object id. Empty when status is `invalid`. */
-  results: Record<string, ObjectResult>
+  results: Record<string, AnyObjectResult>
   errors: Issue<ErrorCode>[]
   warnings: Issue<WarningCode>[]
 }
