@@ -272,3 +272,175 @@ fn ac8_rooms_in_series_end_to_end() {
         ]
     );
 }
+
+// ---------------------------------------------------------------------------
+// Fix round 1 (architect ruling on PR #89), through the real binary
+// ---------------------------------------------------------------------------
+
+fn pipe_json(id: &str, a: &str, ap: &str, b: &str, bp: &str) -> Value {
+    json!({
+        "id": id,
+        "a": { "id": a, "port": ap },
+        "b": { "id": b, "port": bp },
+        "route": [{ "x": 0, "y": 0 }, { "x": 2, "y": 0 }]
+    })
+}
+
+fn live(v: &Value) -> Value {
+    let (addr, _g) = start();
+    let (code, r) = post(addr, &v.to_string());
+    assert_eq!(code, 200);
+    r
+}
+
+fn shared(c0_first: bool, load: f64, max_gpm: Option<f64>) -> Value {
+    let mut v: Value = serde_json::from_str(&v3("valid/rc-k-110.json")).unwrap();
+    v["components"].as_array_mut().unwrap().push(json!({
+        "id": "C0", "type": "coil", "position": { "x": 30, "y": 20 },
+        "airside": { "position": { "x": 30, "y": 20 } },
+        "parameters": { "coil_type": "direct_load", "load_btu_hr": load,
+                        "dt_f": 0.01, "mode": "heating" }
+    }));
+    if let Some(g) = max_gpm {
+        v["components"][1]["parameters"]["max_water_gpm"] = json!(g);
+    }
+    v["pipes"] = if c0_first {
+        json!([
+            pipe_json("P1", "B1", "out", "C0", "in"),
+            pipe_json("P2", "C0", "out", "C1", "in"),
+            pipe_json("P3", "C1", "out", "B1", "in")
+        ])
+    } else {
+        json!([
+            pipe_json("P1", "B1", "out", "C1", "in"),
+            pipe_json("P2", "C1", "out", "C0", "in"),
+            pipe_json("P3", "C0", "out", "B1", "in")
+        ])
+    };
+    v
+}
+
+#[test]
+fn r1_shared_stream_never_exceeds_the_cap() {
+    // 72.4: inside 0.5 % of C1's own flow; 72.6136...: the reviewer's value.
+    for load in [72.4, 72.61361121605006] {
+        for first in [true, false] {
+            let r = live(&shared(first, load, Some(14.86)));
+            if r["status"] == "ok" {
+                let c1 = &r["results"]["C1"];
+                assert!(
+                    c1["gpm"].as_f64().unwrap() <= 14.86,
+                    "{load} {first}: {} GPM",
+                    c1["gpm"]
+                );
+                near(&c1["load_btu_hr"], 96000.0, 1e-9, "C1 load");
+                near(&c1["mass_flow_lb_hr"], 7218.052805, 2e-3, "C1 flow");
+                near(
+                    &r["results"]["C0"]["mass_flow_lb_hr"],
+                    c1["mass_flow_lb_hr"].as_f64().unwrap(),
+                    1e-12,
+                    "C0 follows C1",
+                );
+            } else {
+                assert_eq!(r["status"], "invalid", "{load} {first}: {r}");
+                assert!(load != 72.4, "72.4 must solve: {r}");
+                let e = r["errors"].as_array().unwrap();
+                assert_eq!(e.len(), 1);
+                assert_eq!(e[0]["code"], "flow_conflict");
+                assert_eq!(e[0]["object_id"], "C0");
+                assert_eq!(e[0]["related_ids"], json!(["C1"]));
+            }
+        }
+    }
+    // 72.4 must be ok in both orders (checked explicitly).
+    for first in [true, false] {
+        assert_eq!(live(&shared(first, 72.4, Some(14.86)))["status"], "ok");
+    }
+}
+
+#[test]
+fn r1_beyond_tolerance_is_flow_conflict_on_the_direct_coil() {
+    for first in [true, false] {
+        for max in [None, Some(14.86)] {
+            let r = live(&shared(first, 73.5, max));
+            assert_eq!(r["status"], "invalid", "{first} {max:?}: {r}");
+            let e = r["errors"].as_array().unwrap();
+            assert_eq!(e.len(), 1, "{e:?}");
+            assert_eq!(e[0]["code"], "flow_conflict");
+            assert_eq!(e[0]["object_id"], "C0");
+            assert_eq!(e[0]["related_ids"], json!(["C1"]));
+        }
+    }
+}
+
+#[test]
+fn r1_saturated_coil_gives_its_own_error() {
+    let mut v: Value =
+        serde_json::from_str(&v3("engine-invalid/rc-k-capacity-exceeded.json")).unwrap();
+    let p = &mut v["components"][1]["parameters"]["nominal"];
+    p["water_gpm"] = json!(0.5);
+    p["capacity_btu_hr"] = json!(15000);
+    let r = live(&v);
+    assert_eq!(r["status"], "invalid");
+    let e = r["errors"].as_array().unwrap();
+    assert_eq!(e.len(), 1, "{e:?}");
+    assert_eq!(e[0]["code"], "coil_capacity_exceeded");
+    assert_eq!(e[0]["object_id"], "C1");
+    assert_eq!(e[0]["field"], "parameters.leaving_air_temp_f");
+    assert!(
+        e[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("1.00 GPM (2 × nominal)")
+    );
+
+    for t in [58, 200, 249] {
+        let mut v: Value =
+            serde_json::from_str(&v3("engine-invalid/coil-water-temp-unusable.json")).unwrap();
+        v["components"][0]["parameters"]["supply_temp_f"] = json!(t);
+        let r = live(&v);
+        let e = r["errors"].as_array().unwrap();
+        assert_eq!(e.len(), 1, "{t}: {e:?}");
+        assert_eq!(e[0]["code"], "coil_water_temp_unusable", "{t}");
+        assert_eq!(e[0]["object_id"], "C1");
+        assert_eq!(e[0]["related_ids"], json!(["CH1"]));
+    }
+}
+
+#[test]
+fn r1_genuine_range_error_is_kept() {
+    let mut v = shared(true, 7218.0 * 150.0, None);
+    v["components"][2]["parameters"]["dt_f"] = json!(150);
+    let r = live(&v);
+    let codes: Vec<&str> = r["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["code"].as_str().unwrap())
+        .collect();
+    assert!(codes.contains(&"temperature_out_of_range"), "{codes:?}");
+    assert!(!codes.contains(&"coil_capacity_exceeded"), "{codes:?}");
+    assert!(!codes.contains(&"coil_water_temp_unusable"), "{codes:?}");
+}
+
+#[test]
+fn r1_one_point_duct_route_and_rating_preflight() {
+    let (addr, _g) = start();
+    let (_, r) = post(addr, &v3("invalid/duct-route-one-point.json"));
+    assert_eq!(r["status"], "ok", "{r}");
+
+    let mut v: Value = serde_json::from_str(&v3("valid/rc-k-110.json")).unwrap();
+    v["components"][1]["parameters"]["configuration"] = json!("parallel_flow");
+    v["components"][1]["parameters"]["nominal"]["capacity_btu_hr"] = json!(200000);
+    let (_, alone) = post(addr, &v.to_string());
+    assert_eq!(alone["errors"].as_array().unwrap().len(), 1, "{alone}");
+    v["ducts"] = json!([]);
+    let (_, both) = post(addr, &v.to_string());
+    let e = both["errors"].as_array().unwrap();
+    assert!(
+        e.iter().any(|x| x["code"] == "invalid_parameter"
+            && x["field"] == "parameters.nominal.capacity_btu_hr"),
+        "{e:?}"
+    );
+    assert!(e.iter().any(|x| x["code"] != "invalid_parameter"), "{e:?}");
+}

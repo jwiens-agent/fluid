@@ -37,3 +37,35 @@ Nothing wrong or unclear. The handoff was followed as written. One note: the fil
 
 ## CI
 See the final section appended after CI finished.
+
+---
+
+# Round 1 (fix round on PR #89, developer head 9659c79)
+
+Tester file: `api/tests/v3_live_binary_tester.rs` (5 new live-binary tests, `r1_*`; each starts the real `fluid-api` binary and POSTs to `/api/v1/calculate`). No application code or existing test was changed.
+
+| Case | Result |
+|---|---|
+| `r1_shared_stream_never_exceeds_the_cap` (rc-k-110 + C0 in series, max 14.86 GPM; C0 72.4 and the reviewer's 72.61361121605006; both orders; C1 gpm <= 14.86, load 96000, C0 follows C1; 72.4 is `ok` in both orders) | PASS |
+| `r1_beyond_tolerance_is_flow_conflict_on_the_direct_coil` (C0 73.5; both orders; with/without cap: one `flow_conflict` on C0, related C1) | PASS |
+| `r1_saturated_coil_gives_its_own_error` (0.5 GPM / 15,000 BTU/hr: one `coil_capacity_exceeded` on C1, field `parameters.leaving_air_temp_f`, "1.00 GPM (2 × nominal)"; CH1 58/200/249 F: one `coil_water_temp_unusable` on C1, related CH1; no `temperature_out_of_range`) | PASS |
+| `r1_genuine_range_error_is_kept` (Direct load dT 150 F ahead of C1: `temperature_out_of_range` present, no capacity/unusable error) | PASS |
+| `r1_one_point_duct_route_and_rating_preflight` (`invalid/duct-route-one-point.json` -> `ok`; RC-B alone gives one error; RC-B + no ducts gives the rating `invalid_parameter` plus a structural error) | PASS |
+
+Earlier AC1-AC8 live tests (`ac7_*`, `ac4_*`, `ac8_*`) still pass: every T7 AC holds.
+
+## Commands
+```
+cargo fmt --check                                          # clean
+cargo clippy --workspace --all-targets -- -D warnings      # clean
+cargo test --workspace                                     # 592 passed, 0 failed (587 developer + 5 new tester)
+git diff $(git merge-base origin/main HEAD) -- engine/tests/golden engine/tests/golden.rs   # empty: goldens byte-identical
+```
+
+## Coverage of acceptance criteria
+All of AC1-AC9 are covered (AC1-AC8 by round-0 tester and developer tests, AC9 / architect items 1-3 by the five new tests plus the developer's six in `coupled.rs`). None uncovered.
+
+## Notes on the handoff
+- The worktree path `.worktrees/t_f02ec718` is empty; the branch is checked out in the main checkout, where I worked.
+- Reviewer's literal numbers (C0 72.6136 BTU/hr) solve `ok` with C1 under the cap when C0 is first, as the handoff says; the test accepts either allowed outcome.
+- Deviation noted by the developer (air error wins when only the rating is wrong and the air solve fails) is pinned by an existing test; not a failure.
