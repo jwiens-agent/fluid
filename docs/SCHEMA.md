@@ -362,7 +362,7 @@ All five keys are always present in the JSON (nulls are written, not omitted).
 | `no_source` | error | every object in a connected part of the drawing that contains no boiler or chiller | Connectivity, not direction |
 | `flow_undetermined` | error | each pipe of an undetermined stream | Flow split not fixed by any coil (parallel sources, bypass, decoupler) |
 | `flow_conflict` | error | the junctions/coils involved | Series coils needing different flows (beyond tolerance), or a junction mass balance that coil flows make impossible |
-| `reverse_flow` | error | each pipe of a source stream (`related_ids`: its sources) | The mass balance needs flow to run backwards through a boiler or chiller |
+| `reverse_flow` | error | each link of a stream whose flow no component fixes (`related_ids`: its components) | The real flows need flow to run backwards through a component whose stream has nothing that fixes its flow (a boiler, chiller, coil air outlet or Transfer room); judged on real flows only |
 | `zero_flow` | error | pipe | Solved flow is zero (dead branch) |
 | `temperature_out_of_range` | error | object producing it | A computed temperature falls outside 32–250 F |
 | `not_converged` | error | system | Outer iteration did not converge in 50 iterations |
@@ -646,7 +646,7 @@ those of section 2. `results[id]` adds:
 | `kind` | Fields |
 |---|---|
 | `coil` | the v2 fields; plus `air_side` if and only if it is an Air side coil |
-| `room` | `mass_flow_lb_hr`, `cfm` (at supply temperature, the flow of its duct stream), `supply_temp_f`, `return_temp_f` (the resulting room temperature in User airflow and Transfer modes), `load_btu_hr`, `airflow_mode` (the effective mode, always present) |
+| `room` | `mass_flow_lb_hr`, `cfm` (at supply temperature, the flow of its duct stream), `supply_temp_f`, `return_temp_f` (the room's actual outlet air temperature in every mode; the resulting room temperature in User airflow and Transfer modes), `load_btu_hr`, `airflow_mode` (the effective mode, always present) |
 | `duct_junction` | `mass_flow_lb_hr`, `temp_f` |
 | `duct` | `direction` (`a_to_b`/`b_to_a`), `mass_flow_lb_hr`, `cfm` (at the duct temperature), `temp_f` |
 
@@ -666,7 +666,7 @@ number is a raw `f64` in IP units. The air solve (V2.1-T6) computes the `room`,
 | `coil_water_temp_unusable` | Air side coil (`related_ids`: upstream sources) | the entering water is not warmer (heating) or colder (cooling) than the setpoint |
 | `coil_no_air_flow` | Air side coil (`related_ids`: the ducts involved) | no duct on either air port, or no room on its air loop |
 | `airside_coils_in_series` | each Air side coil of the stream (`related_ids`: the others) | two or more Air side coils share one water stream |
-| `room_setpoint_missed` (**warning**) | User airflow room (`parameters.airflow_cfm`) or Transfer room (`parameters.airflow_mode`) | the resulting room temperature misses the setpoint by more than 0.5 F (0.28 K). The numbers are still shown |
+| `room_setpoint_missed` (**warning**) | any room: User airflow room (`parameters.airflow_cfm`), Transfer room or Calculated follower (`parameters.airflow_mode`; a follower's `related_ids` is its governor) | the resulting room temperature misses the setpoint by more than 0.5 F (0.28 K). The numbers are still shown |
 
 Two existing codes also have a new use (no new code): `flow_conflict` on every
 room involved when flow-setting rooms in one duct stream need flows more than
@@ -693,7 +693,8 @@ ones. Messages (PLAN 58 and 67; wording marked *T6/T7* is not fixed yet):
 | `coil_water_temp_unusable` | "Coil C2: its entering water is 58.0 F, which cannot cool the air to its 55.0 F leaving air temperature. Lower the chilled water temperature or raise the leaving air temperature." |
 | `coil_no_air_flow` | *T6* |
 | `airside_coils_in_series` | "Coil C2: it is in series with Air side coil C1 on the water side. Air side coils in series are not supported yet; put them in parallel." |
-| `room_setpoint_missed` | "Room R2: with its airflow of 1313.0 CFM it reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise its airflow or lower the supply air temperature." Transfer: "Room R2: in Transfer mode it takes 1312.6 CFM from its duct stream and reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream or lower the supply air temperature." |
+| `room_setpoint_missed` | "Room R2: with its airflow of 1313.0 CFM it reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise its airflow or lower the supply air temperature." Transfer: "Room R2: in Transfer mode it takes 1312.6 CFM from its duct stream and reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream or lower the supply air temperature." Calculated follower (a room that carries the flow another room sets and misses its own setpoint, RC-V18): "Room R2: it carries 9.8 CFM, the flow Room R1 sets, and reaches 92.8 F, not its 92.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream or lower the supply air temperature." |
+| `reverse_flow` | The same text for every component of a stream whose flow nothing fixes (RC-V17, a room that asks for more air than reaches it): "Duct D6: the real flows need 1248.549 lb/hr to run backwards through Room R3 (out port to in port). At duct junction DJ2, where this duct's stream starts, the other ducts take 6242.744 lb/hr out but bring only 4994.195 lb/hr in, and the difference can only come back through this stream. Reverse flow through a component is not allowed: lower the flow taken out at DJ2, or give DJ2 another supply." The template is `{Link} {id}: the real flows need {flow:.3} lb/hr to run backwards through {components} (out port to in port). At {junction} {J}, where this {link}'s stream starts, the other {link}s take {out:.3} lb/hr out but bring only {in:.3} lb/hr in, and the difference can only come back through this stream. Reverse flow through a component is not allowed: lower the flow taken out at {J}, or give {J} another supply.` One issue per link of the stream, in link-id order, no field, `related_ids` the components of the stream. In water it reads "Pipe P1: the real flows need … lb/hr to run backwards through Boiler B1 (out port to in port). At junction J2, …" |
 
 ### 8.3.1 Rooms in series (transfer air) and airflow mode
 
@@ -703,7 +704,7 @@ return air of the room before it. Each room has an **airflow mode**:
 
 | Mode | The room's flow | Return air |
 |---|---|---|
-| `calculated` (default) | m = Q / (cp · \|T_set − T_in\|): the flow that brings the return air to the setpoint | the setpoint |
+| `calculated` (default) | m = Q / (cp · \|T_set − T_in\|): the flow that brings the return air to the setpoint | the setpoint when the room sets its stream's flow; when it follows another flow-setting room (flows matched within 0.5 CFM), its actual return, which may miss the setpoint (warning above 0.5 F) |
 | `user` | m = `airflow_cfm` × ρ(T_in) × 60, with T_in the room's supply-air temperature | the resulting room temperature, T_in ± Q / (m · cp) |
 | `transfer` | none: it takes the flow of its duct stream, from the other rooms in it | the resulting room temperature |
 
@@ -737,10 +738,18 @@ return air of the room before it. Each room has an **airflow mode**:
   to Calculated or User airflow." The other `flow_undetermined` issues of the same
   calculation are dropped while it is reported. A Transfer room whose flow the
   junction balance fixes (for example on a common return) is not an error.
-- **The setpoint warning.** A User airflow or Transfer room whose resulting
-  temperature misses its setpoint by more than **0.5 F** gets the
-  `room_setpoint_missed` warning; the numbers are still shown. A Calculated room
-  never gets it.
+- **The setpoint warning.** Any room whose resulting temperature misses its
+  setpoint by more than **0.5 F** gets the `room_setpoint_missed` warning; the
+  numbers are still shown. In practice that is a User airflow room, a Transfer
+  room or a Calculated follower (its flow matched the governor's within 0.5
+  CFM, so its return can miss its setpoint, RC-V18); a Calculated governor
+  never misses.
+- **Reverse flow.** A stream whose flow no component fixes (a boiler, chiller,
+  coil air outlet or Transfer room on it) must carry its flow in the drawn
+  sense. This is judged on the real flows, never on the first guess, and the
+  one `reverse_flow` text above names the components and the junction balance
+  that forces the flow backwards (RC-V17; RC-V16 is the same drawing with a
+  lighter room, which is forward and solves).
 - **Water is untouched.** Direct load coils in series keep the v1 rule (0.5 % on
   every pass, the v1 `flow_conflict` text and `series_dt_adjusted`).
 - **Room result.** `airflow_mode` is the effective mode and `cfm` is the stream
@@ -834,8 +843,8 @@ PLAN 67.6 (hand-worked values in `docs/reference/series_rooms_ref.out.txt`):
 
 | Directory | Files |
 |---|---|
-| `valid/` | `rc-v1-series-pair.json` (a Calculated room then a matching User airflow room), `rc-v4-setpoint-miss.json` (the `room_setpoint_missed` warning), `rc-v5-parallel-user.json` (a User airflow room in a branch), `rc-v8-series-calculated-match.json` (two Calculated rooms that match at their real inlets), `rc-v9-series-transfer.json` (a Transfer room after the governor), `rc-v10-transfer-lead-in.json` (a Transfer room before a Calculated governor), `rc-v13-transfer-return-main.json` (a Transfer room on the common return). Each ends in the interim error on its one coil until V2.1-T7 |
-| `engine-invalid/` | `rc-v2-series-calculated-mismatch.json` and `rc-v3-series-user-mismatch.json` (`flow_conflict` on both rooms), `room-user-airflow-missing.json` (`invalid_parameter`), `rc-v11-transfer-lead-in-wrong-side.json` (`setpoint_wrong_side`, lead-in form), `rc-v12-all-transfer-ring.json` and `rc-v14-transfer-branch.json` (`flow_undetermined` on the Transfer rooms) |
+| `valid/` | `rc-v1-series-pair.json` (a Calculated room then a matching User airflow room), `rc-v4-setpoint-miss.json` (the `room_setpoint_missed` warning), `rc-v5-parallel-user.json` (a User airflow room in a branch), `rc-v8-series-calculated-match.json` (two Calculated rooms that match at their real inlets), `rc-v9-series-transfer.json` (a Transfer room after the governor), `rc-v10-transfer-lead-in.json` (a Transfer room before a Calculated governor), `rc-v13-transfer-return-main.json` (a Transfer room on the common return), `rc-v16-transfer-branch-forward.json` (a Transfer branch whose flow the junction balance sets, forward and `ok`). Each ends in the interim error on its one coil until V2.1-T7 |
+| `engine-invalid/` | `rc-v2-series-calculated-mismatch.json` and `rc-v3-series-user-mismatch.json` (`flow_conflict` on both rooms), `room-user-airflow-missing.json` (`invalid_parameter`), `rc-v11-transfer-lead-in-wrong-side.json` (`setpoint_wrong_side`, lead-in form), `rc-v12-all-transfer-ring.json` and `rc-v14-transfer-branch.json` (`flow_undetermined` on the Transfer rooms), `rc-v17-room-pulls-air-backwards.json` (`reverse_flow` on D6 and D7) |
 | `invalid/` | `room-airflow-cfm-zero.json` (parses; the engine reports it), `room-airflow-cfm-null.json`, `room-airflow-mode-null.json`, `room-airflow-mode-unknown.json` (`"auto"`) (structural) |
 
 `results/air-kinds-shape.result.json` now carries `"airflow_mode": "calculated"` on its room. The end-to-end

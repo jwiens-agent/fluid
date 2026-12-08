@@ -913,6 +913,9 @@ fn the_engine_invalid_fixtures_report_the_documented_issues() {
                 "R2",
                 Some("parameters.airflow_mode"),
             ),
+            "rc-v17-room-pulls-air-backwards.json" => {
+                has(IssueCode::ReverseFlow, "D6", None) && has(IssueCode::ReverseFlow, "D7", None)
+            }
             "duplicate-id-across-networks.json" => has(IssueCode::DuplicateId, "P1", Some("id")),
             "duct-end-at-chiller.json" => has(IssueCode::InvalidPort, "D1", Some("a")),
             "pipe-end-at-room.json" => has(IssueCode::InvalidPort, "P1", Some("b")),

@@ -278,7 +278,7 @@ pub(crate) fn lead_in(graph: &Graph, g: ComponentIdx) -> LeadIn {
         }
         seen[pipe] = true;
         match graph.pipes[pipe].from {
-            Vertex::Component(c) if graph.components[c].data.is_transfer() => {
+            Vertex::Component(c) if graph.components[c].data.is_pass_through() => {
                 rooms.push(c);
                 pipe = graph.components[c].in_pipe;
             }

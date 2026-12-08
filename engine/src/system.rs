@@ -174,9 +174,10 @@ fn solve_network(topo: &Topology, max_iter: usize) -> Result<SolvedNetwork, Vec<
     let mut order: Vec<ComponentIdx> = (0..net.components.len()).collect();
     order.sort_by(|&a, &b| net.components[a].id.cmp(&net.components[b].id));
     let mut coil_flow = topo.proxy_flows();
+    let mut judge = false;
     let mut warm_start: Option<Vec<f64>> = None;
     for attempt in 0..=MAX_REORIENTATIONS {
-        let upstream = topo.orient(&coil_flow)?;
+        let upstream = topo.orient(&coil_flow, judge)?;
         let directed = directed_network(net, &upstream, &order);
         let graph =
             validate::validate_network(&directed).map_err(|issues| internal_error(&issues))?;
@@ -197,24 +198,20 @@ fn solve_network(topo: &Topology, max_iter: usize) -> Result<SolvedNetwork, Vec<
             }
             Iterated::Failed(issues) => return Err(issues),
             Iterated::Reversed {
-                issues,
+                issues: _,
                 coil_flow: m,
             } => {
-                let free_reversal = issues.iter().any(|i| {
-                    i.code == IssueCode::ReverseFlow
-                        && i.object_id
-                            .as_deref()
-                            .is_some_and(|id| topo.is_free_pipe(id))
-                });
-                let only_reversals = issues.iter().all(|i| i.code == IssueCode::ReverseFlow);
-                if !(free_reversal || only_reversals) {
-                    return Err(name_sources(topo, issues));
-                }
-                if attempt == MAX_REORIENTATIONS {
-                    break;
-                }
+                // Stage 4 never reports its own `reverse_flow`: every one a
+                // user sees comes from stage 3 on real flows (67.10.2).
                 for (s, &c) in order.iter().enumerate() {
                     coil_flow[c] = m[s];
+                }
+                judge = true;
+                if attempt == MAX_REORIENTATIONS {
+                    // The limit is reached: one last judged run on the failing
+                    // pass's flows. Its issues are returned if it has any.
+                    topo.orient(&coil_flow, true)?;
+                    break;
                 }
                 warm_start = Some(m);
             }
@@ -226,23 +223,6 @@ fn solve_network(topo: &Topology, max_iter: usize) -> Result<SolvedNetwork, Vec<
          ducts run. Check cross-connections between duct junctions that carry almost no flow, \
          and simplify the arrangement.",
     )])
-}
-
-/// Names the sources of the stream on every `reverse_flow` issue on a duct of
-/// a source stream (`lib.rs` does the same for water).
-fn name_sources(topo: &Topology, mut issues: Vec<Issue>) -> Vec<Issue> {
-    for issue in &mut issues {
-        if issue.code == IssueCode::ReverseFlow
-            && issue.related_ids.is_empty()
-            && let Some(sources) = issue
-                .object_id
-                .as_deref()
-                .and_then(|id| topo.source_stream_sources(id))
-        {
-            issue.related_ids = sources;
-        }
-    }
-    issues
 }
 
 fn internal_error(issues: &[Issue]) -> Vec<Issue> {
@@ -314,6 +294,7 @@ fn internal(message: &str) -> Vec<Issue> {
 
 fn build_solution(s: &SolvedNetwork) -> Result<AirSolution, Vec<Issue>> {
     let g = &s.graph;
+    let governors = crate::flow::series_governors(g)?;
     let medium = Medium::Air;
     let cfm = |m: f64, t: f64| -> Result<f64, Vec<Issue>> {
         let rho = medium
@@ -344,8 +325,15 @@ fn build_solution(s: &SolvedNetwork) -> Result<AirSolution, Vec<Issue>> {
                     (setpoint_f, mode),
                     (t_in, t_out),
                     room_cfm,
+                    governors[c].map(|gv| g.components[gv].id.as_str()),
                 ) {
-                    warnings.push(w);
+                    // A follower names the load that sets its flow (67.2.6).
+                    warnings.push(match governors[c] {
+                        Some(gv) if airflow_mode == AirflowMode::Calculated => {
+                            w.with_related([g.components[gv].id.clone()])
+                        }
+                        _ => w,
+                    });
                 }
                 results.insert(
                     comp.id.clone(),
@@ -420,8 +408,11 @@ fn build_solution(s: &SolvedNetwork) -> Result<AirSolution, Vec<Issue>> {
     })
 }
 
-/// The `room_setpoint_missed` warning of a User airflow or Transfer room whose
-/// resulting temperature misses its setpoint by more than 0.5 F (67.2.6).
+/// The `room_setpoint_missed` warning of any room whose resulting temperature
+/// misses its setpoint by more than 0.5 F (67.2.6, amended by 67.10 L51). The
+/// rule has no mode condition; only the wording of the lead follows the room's
+/// own mode. `governor` is the id of the load that sets the room's flow when
+/// the room only follows it (rooms in series).
 fn setpoint_warning(
     id: &str,
     airflow_mode: AirflowMode,
@@ -429,15 +420,14 @@ fn setpoint_warning(
     (setpoint_f, mode): (f64, CoilMode),
     (t_in, t_ret): (f64, f64),
     room_cfm: f64,
+    governor: Option<&str>,
 ) -> Option<Issue> {
-    if airflow_mode == AirflowMode::Calculated
-        || (t_ret - setpoint_f).abs()
-            <= solve::ROOM_SETPOINT_WARNING_F + solve::ROOM_AIRFLOW_ROUND_OFF
+    if (t_ret - setpoint_f).abs() <= solve::ROOM_SETPOINT_WARNING_F + solve::ROOM_AIRFLOW_ROUND_OFF
     {
         return None;
     }
-    let (lead, field, its_airflow) = match airflow_mode {
-        AirflowMode::User => (
+    let (lead, field, its_airflow) = match (airflow_mode, governor) {
+        (AirflowMode::User, _) => (
             format!(
                 "Room {id}: with its airflow of {:.1} CFM it reaches {t_ret:.1} F, ",
                 airflow_cfm.unwrap_or(room_cfm)
@@ -445,11 +435,24 @@ fn setpoint_warning(
             "parameters.airflow_cfm",
             "its airflow",
         ),
-        _ => (
+        (AirflowMode::Transfer, _) => (
             format!(
                 "Room {id}: in Transfer mode it takes {room_cfm:.1} CFM from its duct stream \
                  and reaches {t_ret:.1} F, "
             ),
+            "parameters.airflow_mode",
+            "the airflow of its duct stream",
+        ),
+        (AirflowMode::Calculated, Some(g)) => (
+            format!(
+                "Room {id}: it carries {room_cfm:.1} CFM, the flow Room {g} sets, and reaches \
+                 {t_ret:.1} F, "
+            ),
+            "parameters.airflow_mode",
+            "the airflow of its duct stream",
+        ),
+        (AirflowMode::Calculated, None) => (
+            format!("Room {id}: it sets the flow of its duct stream and reaches {t_ret:.1} F, "),
             "parameters.airflow_mode",
             "the airflow of its duct stream",
         ),
@@ -574,7 +577,7 @@ fn map_air_flow_issues(topo: &Topology, issues: Vec<Issue>) -> Vec<Issue> {
         let mut rooms: Vec<ComponentIdx> = comps
             .iter()
             .copied()
-            .filter(|&c| net.components[c].data.is_transfer())
+            .filter(|&c| net.components[c].data.is_pass_through())
             .collect();
         rooms.sort_by(|&a, &b| net.components[a].id.cmp(&net.components[b].id));
         rooms

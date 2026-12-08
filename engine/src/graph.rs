@@ -196,7 +196,36 @@ impl ComponentData {
         }
     }
 
-    /// Role: a room in Transfer mode.
+    /// Role: takes whatever flows through it and adds its own heat to the air;
+    /// it fixes neither the flow nor the temperature (a room in Transfer mode).
+    /// The lead-in rule (`docs/PLAN.md` 67.2.8, L52) and the all-pass-through
+    /// rule (67.2.9) are written on this role, never on the kind.
+    pub fn is_pass_through(&self) -> bool {
+        matches!(
+            self,
+            ComponentData::Room {
+                airflow_mode: AirflowMode::Transfer,
+                ..
+            }
+        )
+    }
+
+    /// Role: a load whose flow rule brings its outlet to a fixed state (a room
+    /// in Calculated mode: the air leaves at the setpoint). With pass-through
+    /// elements just upstream it gets its flow from one energy balance over
+    /// them and itself (67.2.8, L45, L52).
+    pub fn sets_outlet_state(&self) -> bool {
+        matches!(
+            self,
+            ComponentData::Room {
+                airflow_mode: AirflowMode::Calculated,
+                ..
+            }
+        )
+    }
+
+    /// Wording and result fields only: a room in Transfer mode. Flow,
+    /// orientation and lead-in decisions use [`Self::is_pass_through`].
     pub fn is_transfer(&self) -> bool {
         matches!(
             self,

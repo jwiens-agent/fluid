@@ -1024,7 +1024,47 @@ fn the_series_logic_lives_once_and_is_chosen_by_role_not_by_medium() {
     // The role comes from the component, in graph.rs.
     let graph = src("graph.rs");
     assert!(graph.contains("pub fn series_rule(&self)"));
-    assert!(graph.contains("pub fn is_transfer(&self)"));
+    assert!(graph.contains("pub fn is_pass_through(&self)"));
+    assert!(graph.contains("pub fn sets_outlet_state(&self)"));
+    // Orientation, lead-in and the iteration decide by role, never by the
+    // Transfer kind or an airflow mode (67.10 L52, SPEC R19.4).
+    let orient = src("orient.rs");
+    let flow = src("flow.rs");
+    let solve = src("solve.rs");
+    let iterate_text = {
+        let start = solve.find("struct SeriesPlan {").unwrap();
+        let end = solve.find("\nfn upstream_room(").unwrap();
+        &solve[start..end]
+    };
+    for (name, text) in [
+        ("orient.rs", orient.as_str()),
+        ("flow.rs", flow.as_str()),
+        ("solve.rs `iterate`", iterate_text),
+    ] {
+        assert!(
+            !text.contains("is_transfer()"),
+            "{name} calls is_transfer()"
+        );
+    }
+    // (`orient.rs` keeps its per-kind proxy constants: 67.10.5 A6, a known
+    // limitation that decides no direction.)
+    for (name, text) in [
+        ("flow.rs", flow.as_str()),
+        ("solve.rs `iterate`", iterate_text),
+    ] {
+        assert!(!text.contains("AirflowMode::Calculated"), "{name}");
+    }
+    assert!(flow.contains("is_pass_through()"));
+    assert!(iterate_text.contains("sets_outlet_state()"));
+    assert!(src("system.rs").contains("is_pass_through()"));
+    // The stage-4 loops hold no reverse-flow decision of their own.
+    for name in ["lib.rs", "system.rs"] {
+        let text = src(name);
+        assert!(!text.contains("is_free_pipe"), "{name}");
+        assert!(!text.contains("source_stream_sources"), "{name}");
+        assert!(!text.contains("fn name_sources"), "{name}");
+        assert!(text.contains("orient(&coil_flow, "), "{name}");
+    }
     // The governor, follower and lead-in code is in flow.rs and solve.rs only.
     for needle in [
         "fn series_governors(",
@@ -1110,30 +1150,20 @@ fn the_order_of_the_records_changes_neither_the_numbers_nor_the_issues() {
         "rc-v1-series-pair.json",
         "rc-v10-transfer-lead-in.json",
         "rc-v13-transfer-return-main.json",
+        "rc-v16-transfer-branch-forward.json",
     ] {
         let base = valid(name);
         let want = solved(&base);
         for how in 0..3 {
-            let got = solved(&shuffled(&base, how));
-            assert_eq!(got.warnings, want.warnings, "{name}");
-            for (id, a) in &want.results {
-                match (a, &got.results[id]) {
-                    (ObjectResult::Room(x), ObjectResult::Room(y)) => {
-                        near(x.mass_flow_lb_hr, y.mass_flow_lb_hr, 1e-12);
-                        near(x.return_temp_f, y.return_temp_f, 1e-12);
-                        assert_eq!(x.airflow_mode, y.airflow_mode);
-                    }
-                    (ObjectResult::Duct(x), ObjectResult::Duct(y)) => {
-                        near(x.mass_flow_lb_hr, y.mass_flow_lb_hr, 1e-12);
-                        near(x.temp_f, y.temp_f, 1e-12);
-                    }
-                    (ObjectResult::DuctJunction(x), ObjectResult::DuctJunction(y)) => {
-                        near(x.mass_flow_lb_hr, y.mass_flow_lb_hr, 1e-12);
-                    }
-                    other => panic!("{name} {id}: {other:?}"),
-                }
-            }
+            same_solution(name, &want, &solved(&shuffled(&base, how)));
         }
+    }
+    // RC-V18: the warning on a Calculated follower.
+    let base = rc_v18(220.0);
+    let want = solved(&base);
+    assert_eq!(want.warnings.len(), 1);
+    for how in 0..3 {
+        same_solution("rc-v18", &want, &solved(&shuffled(&base, how)));
     }
     for name in [
         "rc-v2-series-calculated-mismatch.json",
@@ -1141,6 +1171,7 @@ fn the_order_of_the_records_changes_neither_the_numbers_nor_the_issues() {
         "rc-v12-all-transfer-ring.json",
         "rc-v14-transfer-branch.json",
         "rc-v11-transfer-lead-in-wrong-side.json",
+        "rc-v17-room-pulls-air-backwards.json",
     ] {
         let base = engine_invalid(name);
         let want = errors_of(&base);
@@ -1150,9 +1181,435 @@ fn the_order_of_the_records_changes_neither_the_numbers_nor_the_issues() {
     }
 }
 
+/// The two solutions agree on every room, duct, duct junction and coil air
+/// field (1e-12 relative) and on the warnings (exactly).
+#[track_caller]
+fn same_solution(name: &str, want: &AirSolution, got: &AirSolution) {
+    assert_eq!(got.warnings, want.warnings, "{name}");
+    assert_eq!(
+        got.results.keys().collect::<Vec<_>>(),
+        want.results.keys().collect::<Vec<_>>(),
+        "{name}"
+    );
+    for (id, a) in &want.results {
+        match (a, &got.results[id]) {
+            (ObjectResult::Room(x), ObjectResult::Room(y)) => {
+                near(x.mass_flow_lb_hr, y.mass_flow_lb_hr, 1e-12);
+                near(x.cfm, y.cfm, 1e-12);
+                near(x.supply_temp_f, y.supply_temp_f, 1e-12);
+                near(x.return_temp_f, y.return_temp_f, 1e-12);
+                near(x.load_btu_hr, y.load_btu_hr, 1e-12);
+                assert_eq!(x.airflow_mode, y.airflow_mode);
+            }
+            (ObjectResult::Duct(x), ObjectResult::Duct(y)) => {
+                assert_eq!(x.direction, y.direction, "{name} {id}");
+                near(x.mass_flow_lb_hr, y.mass_flow_lb_hr, 1e-12);
+                near(x.cfm, y.cfm, 1e-12);
+                near(x.temp_f, y.temp_f, 1e-12);
+            }
+            (ObjectResult::DuctJunction(x), ObjectResult::DuctJunction(y)) => {
+                near(x.mass_flow_lb_hr, y.mass_flow_lb_hr, 1e-12);
+                near(x.temp_f, y.temp_f, 1e-12);
+            }
+            other => panic!("{name} {id}: {other:?}"),
+        }
+    }
+    assert_eq!(
+        got.coils.keys().collect::<Vec<_>>(),
+        want.coils.keys().collect::<Vec<_>>(),
+        "{name}"
+    );
+    for (id, a) in &want.coils {
+        let b = &got.coils[id];
+        near(a.air_mass_flow_lb_hr, b.air_mass_flow_lb_hr, 1e-12);
+        near(a.air_cfm, b.air_cfm, 1e-12);
+        near(a.entering_air_temp_f, b.entering_air_temp_f, 1e-12);
+        near(a.leaving_air_temp_f, b.leaving_air_temp_f, 1e-12);
+        near(a.load_btu_hr, b.load_btu_hr, 1e-12);
+    }
+}
+
 #[test]
 fn serializing_a_room_result_writes_the_mode_last() {
     let s = solved(&valid("rc-v9-series-transfer.json"));
     let v = serde_json::to_string(&s.results["R2"]).unwrap();
     assert!(v.ends_with("\"airflow_mode\":\"transfer\"}"), "{v}");
+}
+
+// ---------------------------------------------------------------------------
+// T15 round 1 (docs/PLAN.md 67.10): general flow logic and reverse flow
+// ---------------------------------------------------------------------------
+
+/// RC-V18: the ring of RC-V8 with R1 Calculated cooling 180 @ 72 and R2
+/// Calculated cooling `r2_load` @ 92.
+fn rc_v18(r2_load: f64) -> Value {
+    let mut v = valid("rc-v8-series-calculated-match.json");
+    set_param(&mut v, "R1", "load_btu_hr", json!(180));
+    set_param(&mut v, "R1", "setpoint_f", json!(72));
+    set_param(&mut v, "R2", "load_btu_hr", json!(r2_load));
+    set_param(&mut v, "R2", "setpoint_f", json!(92));
+    v
+}
+
+const REVERSE_FLOW_D6: &str = "Duct D6: the real flows need 1248.549 lb/hr to run backwards \
+    through Room R3 (out port to in port). At duct junction DJ2, where this duct's stream \
+    starts, the other ducts take 6242.744 lb/hr out but bring only 4994.195 lb/hr in, and the \
+    difference can only come back through this stream. Reverse flow through a component is not \
+    allowed: lower the flow taken out at DJ2, or give DJ2 another supply.";
+
+#[test]
+fn rc_v16_a_transfer_branch_the_junction_balance_sets_is_forward_and_ok() {
+    // The proxies (Q/20 F) give R3 -200 and are not judged; the real flows
+    // are forward (67.10.2). The PR #83 reviewer's case.
+    let s = solved(&valid("rc-v16-transfer-branch-forward.json"));
+    assert!(s.warnings.is_empty(), "{:?}", s.warnings);
+    let (r1, r2, r3) = (room(&s, "R1"), room(&s, "R2"), room(&s, "R3"));
+    near(r1.mass_flow_lb_hr, 4994.194831, 1e-6);
+    near(r2.mass_flow_lb_hr, 3329.463221, 1e-6);
+    near(r2.supply_temp_f, 65.0, 1e-6);
+    near(r3.mass_flow_lb_hr, 1664.73161, 1e-6);
+    near(r3.supply_temp_f, 65.0, 1e-6);
+    near(r3.cfm, 367.0052971, 1e-6);
+    // 0.5 F under the setpoint, which is not over the 0.5 + 1e-9 threshold.
+    near(r3.return_temp_f, 67.5, 1e-6);
+    assert_eq!(r3.airflow_mode, AirflowMode::Transfer);
+    let c = &s.coils["C1"];
+    near(c.entering_air_temp_f, 79.16666667, 1e-6);
+    near(c.load_btu_hr, 29000.0, 1e-6);
+    near(c.air_cfm, 1130.744531, 1e-6);
+    match &s.results["DJ1"] {
+        ObjectResult::DuctJunction(j) => near(j.temp_f, 79.16666667, 1e-6),
+        other => panic!("{other:?}"),
+    }
+    // R3's two ducts carry its flow forward (DJ2 to R3 to DJ1).
+    for d in ["D6", "D7"] {
+        near(duct(&s, d).0, 1664.73161, 1e-6);
+    }
+}
+
+#[test]
+fn rc_v17_a_room_that_asks_for_more_air_than_reaches_it_is_one_reverse_flow_text() {
+    let errors = errors_of(&engine_invalid("rc-v17-room-pulls-air-backwards.json"));
+    assert_eq!(errors.len(), 2, "{errors:#?}");
+    assert_issue(
+        &errors[0],
+        IssueCode::ReverseFlow,
+        "D6",
+        None,
+        &["R3"],
+        REVERSE_FLOW_D6,
+    );
+    assert_issue(
+        &errors[1],
+        IssueCode::ReverseFlow,
+        "D7",
+        None,
+        &["R3"],
+        &REVERSE_FLOW_D6.replace("Duct D6", "Duct D7"),
+    );
+}
+
+#[test]
+fn a_reverse_flow_is_reported_on_the_real_flows_in_every_record_order() {
+    // The same two errors whatever the order of the records and whichever way
+    // each duct is drawn (criterion 7).
+    let base = engine_invalid("rc-v17-room-pulls-air-backwards.json");
+    let want = errors_of(&base);
+    for how in 0..4 {
+        assert_eq!(errors_of(&shuffled(&base, how)), want, "order {how}");
+    }
+    let mut flipped = base.clone();
+    for d in flipped["ducts"].as_array_mut().unwrap() {
+        if d["id"] == "D6" || d["id"] == "D7" {
+            let (a, b) = (d["a"].clone(), d["b"].clone());
+            d["a"] = b;
+            d["b"] = a;
+        }
+    }
+    assert_eq!(errors_of(&flipped), want, "ends swapped");
+}
+
+#[test]
+fn rc_v18_a_follower_that_matches_but_misses_its_setpoint_gets_the_warning() {
+    let s = solved(&rc_v18(220.0));
+    near(room(&s, "R1").mass_flow_lb_hr, 44.06642498, 1e-6);
+    let r2 = room(&s, "R2");
+    near(r2.cfm, 9.844458852, 1e-6);
+    near(r2.return_temp_f, 92.77777778, 1e-6);
+    near(s.coils["C1"].load_btu_hr, 400.0, 1e-6);
+    assert_eq!(s.warnings.len(), 1, "{:?}", s.warnings);
+    assert_issue(
+        &s.warnings[0],
+        IssueCode::RoomSetpointMissed,
+        "R2",
+        Some("parameters.airflow_mode"),
+        &["R1"],
+        "Room R2: it carries 9.8 CFM, the flow Room R1 sets, and reaches 92.8 F, not its \
+         92.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream or \
+         lower the supply air temperature.",
+    );
+}
+
+#[test]
+fn rc_v18_at_215_the_follower_misses_by_less_than_half_a_degree() {
+    let s = solved(&rc_v18(215.0));
+    assert!(s.warnings.is_empty(), "{:?}", s.warnings);
+    near(room(&s, "R2").return_temp_f, 92.30555556, 1e-6);
+}
+
+#[test]
+fn the_setpoint_warning_is_silent_on_every_other_reference_room() {
+    let mut cases: Vec<(&str, Value)> = ["rc-v1-series-pair.json"]
+        .into_iter()
+        .chain([
+            "rc-v8-series-calculated-match.json",
+            "rc-v10-transfer-lead-in.json",
+            "rc-v13-transfer-return-main.json",
+            "rc-v16-transfer-branch-forward.json",
+        ])
+        .map(|n| (n, valid(n)))
+        .collect();
+    // RC-V15: a Transfer room before a User airflow governor.
+    let mut v15 = valid("rc-v10-transfer-lead-in.json");
+    set_param(&mut v15, "R2", "airflow_mode", json!("user"));
+    set_param(&mut v15, "R2", "airflow_cfm", json!(1300));
+    cases.push(("rc-v15", v15));
+    for (name, v) in cases {
+        let s = solved(&v);
+        assert!(s.warnings.is_empty(), "{name}: {:?}", s.warnings);
+    }
+}
+
+/// The ring of RC-V9 as a heating system: coil leaving air 100 F, R1 Calculated
+/// heating 24000 @ 72, R2 a Transfer room (heating) with this load and
+/// setpoint. R1's return, the supply of R2, is 72 F.
+fn heating_transfer(r2_load: f64, r2_setpoint: f64) -> Value {
+    let mut v = valid("rc-v9-series-transfer.json");
+    let coil = v["components"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|c| c["id"] == "C1")
+        .unwrap();
+    coil["parameters"]["mode"] = json!("heating");
+    coil["parameters"]["leaving_air_temp_f"] = json!(100);
+    coil["parameters"]["nominal"]["entering_water_temp_f"] = json!(180);
+    coil["parameters"]["nominal"]["entering_air_temp_f"] = json!(60);
+    for id in ["R1", "R2"] {
+        set_param(&mut v, id, "mode", json!("heating"));
+    }
+    set_param(&mut v, "R1", "setpoint_f", json!(72));
+    set_param(&mut v, "R2", "load_btu_hr", json!(r2_load));
+    set_param(&mut v, "R2", "setpoint_f", json!(r2_setpoint));
+    v
+}
+
+/// The warning of R2 in a heating ring, and the room's result.
+fn heating_warning(r2_load: f64, r2_setpoint: f64) -> (Issue, RoomResult) {
+    let s = solved(&heating_transfer(r2_load, r2_setpoint));
+    assert_eq!(s.warnings.len(), 1, "{:?}", s.warnings);
+    assert_eq!(s.warnings[0].code, IssueCode::RoomSetpointMissed);
+    assert_eq!(s.warnings[0].object_id.as_deref(), Some("R2"));
+    (s.warnings[0].clone(), room(&s, "R2"))
+}
+
+#[test]
+fn the_heating_advice_below_the_setpoint_with_a_warmer_supply_raises_the_airflow() {
+    // Heating, T_ret below T_set, T_in (72.0) above T_set (70.0).
+    let (w, r2) = heating_warning(3000.0, 70.0);
+    near(r2.supply_temp_f, 72.0, 1e-6);
+    assert!(r2.return_temp_f < 69.5, "{}", r2.return_temp_f);
+    assert_eq!(
+        w.message,
+        format!(
+            "Room R2: in Transfer mode it takes {:.1} CFM from its duct stream and reaches \
+             {:.1} F, not its 70.0 F setpoint. To reach the setpoint, raise the airflow of its \
+             duct stream or raise the supply air temperature.",
+            r2.cfm, r2.return_temp_f
+        )
+    );
+}
+
+#[test]
+fn the_heating_advice_below_the_setpoint_with_a_cooler_supply_raises_the_supply_air() {
+    // Heating, T_ret below T_set, T_in (72.0) not above T_set (74.0).
+    let (w, r2) = heating_warning(3000.0, 74.0);
+    assert!(r2.return_temp_f < 73.5, "{}", r2.return_temp_f);
+    assert_eq!(
+        w.message,
+        format!(
+            "Room R2: in Transfer mode it takes {:.1} CFM from its duct stream and reaches \
+             {:.1} F, not its 74.0 F setpoint. The supply air reaching it is already 72.0 F, \
+             so raise the supply air temperature above the setpoint.",
+            r2.cfm, r2.return_temp_f
+        )
+    );
+}
+
+#[test]
+fn the_heating_advice_above_the_setpoint_lowers_the_airflow() {
+    // Heating, T_ret above T_set.
+    let (w, r2) = heating_warning(500.0, 70.0);
+    assert!(r2.return_temp_f > 70.5, "{}", r2.return_temp_f);
+    assert_eq!(
+        w.message,
+        format!(
+            "Room R2: in Transfer mode it takes {:.1} CFM from its duct stream and reaches \
+             {:.1} F, not its 70.0 F setpoint. To reach the setpoint, lower the airflow of its \
+             duct stream or lower the supply air temperature.",
+            r2.cfm, r2.return_temp_f
+        )
+    );
+}
+
+// --- water: the same orientation rule and the same text ---------------------
+
+fn water_boiler(id: &str, t: f64) -> Value {
+    json!({"id": id, "type": "boiler", "position": {"x": 0, "y": 0},
+           "parameters": {"supply_temp_f": t}})
+}
+
+fn water_coil(id: &str, load: f64, dt: f64) -> Value {
+    json!({"id": id, "type": "coil", "position": {"x": 0, "y": 0},
+           "parameters": {"load_btu_hr": load, "dt_f": dt, "mode": "heating"}})
+}
+
+fn water_node(id: &str) -> Value {
+    json!({"id": id, "position": {"x": 0, "y": 0}})
+}
+
+fn water_pipe(id: &str, a: &str, b: &str) -> Value {
+    let end = |spec: &str| match spec.split_once('.') {
+        Some((id, port)) => json!({"id": id, "port": port}),
+        None => json!({"id": spec}),
+    };
+    json!({"id": id, "a": end(a), "b": end(b),
+           "route": [{"x": 0, "y": 0}, {"x": 1, "y": 0}]})
+}
+
+fn water_doc(components: Vec<Value>, nodes: Vec<Value>, pipes: Vec<Value>) -> Value {
+    json!({"version": 2, "components": components, "nodes": nodes, "pipes": pipes})
+}
+
+fn water_h(t: f64) -> f64 {
+    fluid_engine::water::enthalpy_btu_lb(t).unwrap()
+}
+
+#[test]
+fn a_water_source_stream_with_a_negative_proxy_and_a_positive_real_flow_solves() {
+    // `direction.rs`'s near-balanced cross-connection with X replaced by a
+    // second boiler B2 drawn Ja -> B2 -> Jb, whose supply (160 F) is the water
+    // at Jb. The proxies (Q / 20 F) say C3 takes less than C2, so the balance at
+    // Jb would send water Jb -> Ja through B2's `in` port (a negative proxy
+    // flow). The real flows say C3 takes slightly more (the water at Jb is
+    // colder, so each BTU needs more of it), so B2's flow is positive.
+    let (r180, r160) = (
+        water_h(180.0) - water_h(160.0),
+        water_h(160.0) - water_h(140.0),
+    );
+    let q2 = 40_000.0;
+    let q3 = q2 * (1.0 + r160 / r180) / 2.0;
+    assert!(q3 / 20.0 < q2 / 20.0, "the proxy sign is negative");
+    assert!(q3 / r160 > q2 / r180, "the real flow is positive");
+    let d = water_doc(
+        vec![
+            water_boiler("B1", 180.0),
+            water_boiler("B2", 160.0),
+            water_coil("C1", 60_000.0, 20.0),
+            water_coil("C2", q2, 20.0),
+            water_coil("C3", q3, 20.0),
+        ],
+        vec![
+            water_node("J1"),
+            water_node("J2"),
+            water_node("Ja"),
+            water_node("Jb"),
+        ],
+        vec![
+            water_pipe("P1", "B1.out", "J1"),
+            water_pipe("P2", "J1", "C1.in"),
+            water_pipe("P3", "C1.out", "Ja"),
+            water_pipe("P4", "J1", "C2.in"),
+            water_pipe("P5", "C2.out", "Jb"),
+            water_pipe("P6", "Ja", "J2"),
+            water_pipe("P7", "Jb", "C3.in"),
+            water_pipe("P8", "C3.out", "J2"),
+            water_pipe("P9", "J2", "B1.in"),
+            water_pipe("XA", "Ja", "B2.in"),
+            water_pipe("XB", "B2.out", "Jb"),
+        ],
+    );
+    let r = calculate_json(&d.to_string());
+    assert_eq!(r.status, Status::Ok, "{:#?}", r.errors);
+    for p in ["XA", "XB"] {
+        match &r.results[p] {
+            ObjectResult::Pipe(pipe) => {
+                assert_eq!(pipe.direction, fluid_engine::result::Direction::AToB, "{p}");
+                assert!(pipe.mass_flow_lb_hr > 0.0, "{p}: {}", pipe.mass_flow_lb_hr);
+            }
+            other => panic!("{p}: {other:?}"),
+        }
+    }
+}
+
+/// The numbers in a message, in order of appearance.
+fn numbers_in(text: &str) -> Vec<f64> {
+    text.split(|c: char| !(c.is_ascii_digit() || c == '.'))
+        .filter(|w| w.contains('.') && w.chars().any(|c| c.is_ascii_digit()))
+        .filter_map(|w| w.trim_end_matches('.').parse().ok())
+        .collect()
+}
+
+#[test]
+fn a_reversed_water_source_stream_gets_the_one_reverse_flow_text() {
+    // C1 takes about 1000 lb/hr and C2 recirculates about 3000, so the boiler
+    // would have to carry about -2000 (the drawing of `orient.rs`'s
+    // `reverse_flow_names_the_source_stream_and_its_sources`).
+    let d = water_doc(
+        vec![
+            water_boiler("B1", 180.0),
+            water_coil("C1", 20_000.0, 20.0),
+            water_coil("C2", 30_000.0, 10.0),
+        ],
+        vec![water_node("J1"), water_node("J2")],
+        vec![
+            water_pipe("P1", "B1.out", "J1"),
+            water_pipe("P2", "J1", "C1.in"),
+            water_pipe("P3", "C1.out", "J2"),
+            water_pipe("P4", "J2", "B1.in"),
+            water_pipe("P5", "J2", "C2.in"),
+            water_pipe("P6", "C2.out", "J1"),
+        ],
+    );
+    let r = calculate_json(&d.to_string());
+    assert_eq!(r.status, Status::Invalid, "{r:#?}");
+    assert!(r.results.is_empty());
+    assert_eq!(r.errors.len(), 2, "{:#?}", r.errors);
+    for (e, pipe) in r.errors.iter().zip(["P1", "P4"]) {
+        assert_eq!(e.code, IssueCode::ReverseFlow);
+        assert_eq!(e.object_id.as_deref(), Some(pipe));
+        assert_eq!(e.field, None);
+        assert_eq!(e.related_ids, ["B1"]);
+        let m = &e.message;
+        assert!(
+            m.starts_with(&format!("Pipe {pipe}: the real flows need ")),
+            "{m}"
+        );
+        assert!(
+            m.contains(" lb/hr to run backwards through Boiler B1 (out port to in port). At junction J2, where this pipe's stream starts, the other pipes take "),
+            "{m}"
+        );
+        assert!(
+            m.ends_with(
+                "Reverse flow through a component is not allowed: lower the flow taken out at \
+                 J2, or give J2 another supply."
+            ),
+            "{m}"
+        );
+        // need, out, in: out - in equals the quoted backwards flow.
+        let n = numbers_in(m);
+        assert_eq!(n.len(), 3, "{m}: {n:?}");
+        near_abs(n[1] - n[2], n[0], 0.002);
+        assert!(n[0] > 1000.0 && n[0] < 3000.0, "{}", n[0]);
+    }
 }

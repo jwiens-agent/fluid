@@ -60,14 +60,17 @@ fn field_name(end: usize) -> &'static str {
     if end == A { "a" } else { "b" }
 }
 
-/// What a stream is, which decides what is known about its flow.
+/// What a stream is, which decides what is known about its flow. Defined by the
+/// roles its components declare, never by their kind (`docs/PLAN.md` L48).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    /// At least one coil: sense and flow are fixed.
+    /// Fixed flow: at least one component fixes a flow (`is_load()`). Sense and
+    /// flow are fixed.
     Coil,
-    /// Sources but no coil: sense fixed, flow unknown and must be positive.
+    /// Sensed: no such component, but at least one with an in → out sense.
+    /// Sense fixed, flow unknown; judged on real flows only (67.10.2).
     Source,
-    /// No component: sense unknown, flow unknown and may take either sign.
+    /// Open: no component. Sense unknown, flow unknown, either sign.
     Free,
 }
 
@@ -834,30 +837,6 @@ impl Topology {
         Some((links, stream.comps.iter().map(|&(_, c, _)| c).collect()))
     }
 
-    /// Whether the pipe with this id is in a stream with no component (a free
-    /// stream, whose flow sense is unknown until the water balance is solved).
-    pub(crate) fn is_free_pipe(&self, id: &str) -> bool {
-        self.net
-            .links
-            .iter()
-            .position(|p| p.id == id)
-            .is_some_and(|p| self.streams[self.stream_of[p]].kind == Kind::Free)
-    }
-
-    /// The boilers and chillers on the stream of the pipe with this id, when
-    /// it is a source stream (sources but no coil).
-    pub(crate) fn source_stream_sources(&self, id: &str) -> Option<Vec<String>> {
-        let p = self.net.links.iter().position(|p| p.id == id)?;
-        let stream = &self.streams[self.stream_of[p]];
-        (stream.kind == Kind::Source).then(|| {
-            stream
-                .comps
-                .iter()
-                .map(|&(_, c, _)| self.net.components[c].id.to_owned())
-                .collect()
-        })
-    }
-
     /// The pipes of a stream in id order, so reports do not depend on the walk.
     fn pipes_by_id(&self, stream: &Stream) -> Vec<PipeIdx> {
         let mut pipes: Vec<PipeIdx> = stream.walk.iter().map(|&(p, _)| p).collect();
@@ -954,10 +933,18 @@ impl Topology {
             .collect()
     }
 
-    /// Solves the junction balance over the streams with the given coil flows
-    /// and returns, for every pipe, the end the water enters at (`0` = `a`,
+    /// Solves the junction balance over the streams with the given load flows
+    /// and returns, for every pipe, the end the fluid enters at (`0` = `a`,
     /// `1` = `b`).
-    pub(crate) fn orient(&self, coil_flow: &[f64]) -> Result<Vec<usize>, Vec<Issue>> {
+    ///
+    /// `judge` is the one policy point on the direction of a sensed stream
+    /// (`docs/PLAN.md` 67.10.2, 67.10.8). With `judge = false` (the first
+    /// orientation, on proxy flows) a sensed stream enters stage 4 in its drawn
+    /// sense whatever its proxy flow, because proxies are a guess. With
+    /// `judge = true` (every later orientation, on the real flows of a stage-4
+    /// pass) a sensed stream whose flow runs against its sense is
+    /// `reverse_flow` (R19.5), with the one text of 67.10.3.
+    pub(crate) fn orient(&self, coil_flow: &[f64], judge: bool) -> Result<Vec<usize>, Vec<Issue>> {
         let net = &self.net;
         let streams = &self.streams;
         let ns = streams.len();
@@ -1117,8 +1104,9 @@ impl Topology {
             (None, Some(col)) => elim.x[col],
             (None, None) => 0.0,
         };
+        let flows: Vec<f64> = (0..ns).map(flow_of).collect();
         for (s, stream) in streams.iter().enumerate() {
-            let f = flow_of(s);
+            let f = flows[s];
             if f.abs() <= eps {
                 for p in self.pipes_by_id(stream) {
                     issues.push(Issue::on_object(
@@ -1132,52 +1120,8 @@ impl Topology {
                         None,
                     ));
                 }
-            } else if f < 0.0 && stream.kind == Kind::Source {
-                let sources: Vec<String> = stream
-                    .comps
-                    .iter()
-                    .map(|&(_, c, _)| net.components[c].id.clone())
-                    .collect();
-                // A source stream whose members are all Transfer rooms (no
-                // coil air outlet) gets the Transfer wording (67.3).
-                let transfer_only = stream
-                    .comps
-                    .iter()
-                    .all(|&(_, c, _)| net.components[c].data.is_transfer());
-                let mut transfer_rooms: Vec<String> = stream
-                    .comps
-                    .iter()
-                    .map(|&(_, c, _)| net.components[c].id.clone())
-                    .collect();
-                transfer_rooms.sort_unstable();
-                for p in self.pipes_by_id(stream) {
-                    let message = match medium {
-                        Medium::Water => format!(
-                            "Pipe {}: the flow balance needs {:.3} lb/hr to run backwards \
-                             through a boiler or chiller. Reconnect the source so the \
-                             coils are fed from its `out` port.",
-                            net.links[p].id, -f
-                        ),
-                        Medium::Air if transfer_only && !transfer_rooms.is_empty() => format!(
-                            "Duct {}: the flow balance needs {:.3} lb/hr to run backwards \
-                             through {} in Transfer mode. Reconnect the ducts so the air \
-                             enters each room at its `in` port.",
-                            net.links[p].id,
-                            -f,
-                            crate::flow::names_phrase(&transfer_rooms)
-                        ),
-                        Medium::Air => format!(
-                            "Duct {}: the flow balance needs {:.3} lb/hr to run backwards \
-                             through an Air side coil. Reconnect the coil so the \
-                             rooms are fed from its `out` port.",
-                            net.links[p].id, -f
-                        ),
-                    };
-                    issues.push(
-                        Issue::on_object(IssueCode::ReverseFlow, message, &net.links[p].id, None)
-                            .with_related(sources.clone()),
-                    );
-                }
+            } else if judge && f < 0.0 && stream.kind == Kind::Source {
+                issues.extend(self.reverse_flow_issues(s, &flows));
             }
         }
         if !issues.is_empty() {
@@ -1189,12 +1133,111 @@ impl Topology {
             // +1: the water runs along the walk.
             let along = match stream.sense {
                 Some(sense) => sense == 1,
-                None => flow_of(s) > 0.0,
+                None => flows[s] > 0.0,
             };
             for &(p, e) in &stream.walk {
                 upstream[p] = if along { e } else { 1 - e };
             }
         }
         Ok(upstream)
+    }
+
+    /// One `reverse_flow` per link of the sensed stream `s`, whose real flow
+    /// is negative (`docs/PLAN.md` 67.10.3, R19.5). `flows` holds the real flow
+    /// of every stream along its reference sense. The text is the same for
+    /// every kind of component: it names the components of the stream and the
+    /// junction balance that forces the flow backwards.
+    fn reverse_flow_issues(&self, s: usize, flows: &[f64]) -> Vec<Issue> {
+        let net = &self.net;
+        let stream = &self.streams[s];
+        let medium = net.medium;
+        let (link, junction) = (link_word(medium), junction_word(medium).to_lowercase());
+        let link_lc = link.to_lowercase();
+        let sense = stream.sense.unwrap_or(1);
+
+        // Components in flow order (the drawn sense), and by id.
+        let mut in_flow_order: Vec<ComponentIdx> =
+            stream.comps.iter().map(|&(_, c, _)| c).collect();
+        if sense == -1 {
+            in_flow_order.reverse();
+        }
+        let labels: Vec<String> = in_flow_order
+            .iter()
+            .map(|&c| net.component_label(c))
+            .collect();
+        let elements = match labels.as_slice() {
+            [] => String::new(),
+            [one] => one.clone(),
+            [init @ .., last] => format!("{} and {last}", init.join(", ")),
+        };
+        let mut related: Vec<String> = in_flow_order
+            .iter()
+            .map(|&c| net.components[c].id.clone())
+            .collect();
+        related.sort_unstable();
+
+        // The junction where the stream's flow should come from, and what the
+        // other streams there take out and bring in.
+        let upstream = if sense == 1 { stream.start } else { stream.end };
+        let balance = upstream.map(|j| {
+            let (mut out, mut inn) = (0.0_f64, 0.0_f64);
+            for (t, other) in self.streams.iter().enumerate() {
+                let (Some(start), Some(end)) = (other.start, other.end) else {
+                    continue;
+                };
+                if t == s || start == end {
+                    continue;
+                }
+                let (tail, head) = if other.sense.unwrap_or(1) == 1 {
+                    (start, end)
+                } else {
+                    (end, start)
+                };
+                let f = flows[t];
+                if tail == j {
+                    if f > 0.0 {
+                        out += f;
+                    } else {
+                        inn -= f;
+                    }
+                }
+                if head == j {
+                    if f > 0.0 {
+                        inn += f;
+                    } else {
+                        out -= f;
+                    }
+                }
+            }
+            (net.junctions[j].id.as_str(), out, inn)
+        });
+
+        self.pipes_by_id(stream)
+            .into_iter()
+            .map(|p| {
+                let id = &net.links[p].id;
+                let because = match balance {
+                    Some((j, out, inn)) => format!(
+                        " At {junction} {j}, where this {link_lc}'s stream starts, the other \
+                         {link_lc}s take {out:.3} lb/hr out but bring only {inn:.3} lb/hr in, \
+                         and the difference can only come back through this stream. Reverse \
+                         flow through a component is not allowed: lower the flow taken out at \
+                         {j}, or give {j} another supply."
+                    ),
+                    None => " Reverse flow through a component is not allowed.".to_owned(),
+                };
+                Issue::on_object(
+                    IssueCode::ReverseFlow,
+                    format!(
+                        "{link} {id}: the real flows need {:.3} lb/hr to run backwards through \
+                         {elements} (out port to in port).{because}",
+                        -flows[s]
+                    ),
+                    id,
+                    None,
+                )
+                .with_related(related.clone())
+            })
+            .collect()
     }
 }

@@ -180,8 +180,13 @@ Since V2.1-T15 a room has an **airflow mode** (`parameters.airflow_mode`:
 may sit in series on one duct stream (transfer air). The first Calculated or
 User airflow room of a stream sets its flow; later ones must match it within
 0.5 CFM (`flow_conflict` otherwise), and a Transfer room takes the stream's
-flow. A User airflow or Transfer room that misses its setpoint by more than
-0.5 F gets the `room_setpoint_missed` warning. The rules are in
-`docs/SCHEMA.md` 8.3.1 and `docs/PLAN.md` section 67, and the reference cases
-RC-V1 … RC-V15 are tested in `engine/tests/series_rooms.rs`. The app UI does
-not show the modes yet (V2.1-T11).
+flow. Any room that misses its setpoint by more than 0.5 F (in practice a User
+airflow room, a Transfer room or a Calculated follower) gets the
+`room_setpoint_missed` warning. A stream whose flow no component fixes (a
+boiler, chiller, coil air outlet or Transfer room on it) must carry its flow in
+the drawn sense; if the real flows need it to run backwards, the one
+`reverse_flow` error says which components and which junction balance force it
+(judged on the real flows, never on a first guess). The rules are in
+`docs/SCHEMA.md` 8.3.1 and `docs/PLAN.md` sections 67 and 67.10, and the
+reference cases RC-V1 … RC-V18 are tested in `engine/tests/series_rooms.rs`.
+The app UI does not show the modes yet (V2.1-T11).

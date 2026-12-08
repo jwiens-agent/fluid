@@ -645,15 +645,7 @@ impl SeriesPlan {
             }
         }
         for c in graph.loads() {
-            if plan.deferred[c].is_none()
-                && matches!(
-                    graph.components[c].data,
-                    ComponentData::Room {
-                        airflow_mode: AirflowMode::Calculated,
-                        ..
-                    }
-                )
-            {
+            if plan.deferred[c].is_none() && graph.components[c].data.sets_outlet_state() {
                 let l = flow::lead_in(graph, c);
                 if !l.rooms.is_empty() {
                     plan.lead[c] = Some(l);
