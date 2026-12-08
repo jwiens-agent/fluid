@@ -122,7 +122,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: 298 Rust tests pass.
+Expected: 361 Rust tests pass.
 
 ```
 cd ui
@@ -150,3 +150,5 @@ Phase 2 (pipe tool, selection, undo, copy and paste, segment dragging, themes
 and colours, files, engine-computed flow direction; tasks P2-T1 to P2-T17 in
 `docs/PLAN.md` section 20) is complete. Known limits are in section 12 of the
 owner guide; the P2-1 to P2-12 traceability table is section 14.
+
+Third-party licence notices (the Modelica Buildings Library and Modelica Standard Library equations ported into the engine): [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

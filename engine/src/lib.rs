@@ -8,6 +8,7 @@
 
 pub mod air;
 pub mod drawing;
+pub mod drycoil;
 pub mod flow;
 pub mod graph;
 pub mod linalg;
