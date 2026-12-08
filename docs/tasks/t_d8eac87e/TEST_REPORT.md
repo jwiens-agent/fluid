@@ -1,0 +1,37 @@
+# TEST_REPORT: V2.1-T17 The general orientation proxy (card t_d8eac87e)
+
+Developer commit tested: fdbfdfa (PR #87). Tester adds only `api/tests/t17_live_binary_tester.rs` and this report.
+
+## Commands and results
+
+| Command | Result |
+|---|---|
+| `cargo fmt --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 533 passed, 0 failed over 46 test binaries (before my 3 new tests; 536 with them) |
+| `git diff origin/main --stat -- engine/tests/golden engine/tests/golden.rs` | empty: goldens byte-identical |
+| `git diff origin/main -- engine/tests/direction.rs engine/tests/series_rooms.rs`, non-comment +/- lines | none: comment-only edits |
+| `cargo test -p fluid-api --test t17_live_binary_tester -- --nocapture` | 3 passed, 0 failed |
+
+## Developer cases (handoff cases 1-15)
+Cases 1-13 are the developer's tests in `engine/tests/proxy_rule.rs` and `system::proxy_tests`; all pass in the full suite (proxy_rule 12, proxy_tests 2). Cases 14-15 (golden, existing tests) pass. The handoff's setup, counts and expectations matched what I saw.
+
+## Tester API cases (real `fluid-api` binary, built from this branch)
+| Case | Result |
+|---|---|
+| `example_r_v1_and_v2_both_drawings_solve_over_http`: R, v1 and v2, X Ja->Jb and Jb->Ja | PASS. `ok`; X 4.640771319312989 lb/hr, gpm 0.00954969988686809, direction a_to_b / b_to_a as drawn, in all four |
+| `example_r0_is_zero_flow_on_x_only_over_http`: R0 (C3 40000/20), v1 and v2 | PASS. `invalid`, exactly one error: `zero_flow` on X |
+| `rc_v20_over_http_is_not_refused_by_orientation` | PASS. `invalid`, version 3, one `invalid_parameter` on C1 `parameters.coil_type` (the interim Airside error), so orientation did not refuse it |
+
+R0 response, recorded: `{"errors":[{"code":"zero_flow","object_id":"X","message":"Pipe X: the solved flow is -0.000 lb/hr, so it carries no flow. ..."}],"status":"invalid","version":2}`.
+
+## Acceptance criteria coverage
+AC1 (R solves as in v1): proxy_rule case 1 and API case 1. AC2 (R0 zero_flow, B2 variants): cases 2-4 and API case 2. AC3 (RC-V20): cases 5-7 and API case 3. AC4 (T15 cases): existing `series_rooms.rs`. AC5 (rule-failure precedence): cases 8-9. AC6 (proxy equals seed step bit for bit): case 10-11. AC7 (no per-kind formula): case 12. AC8 (goldens, order independence): cases 13-14. AC10 (live API): API cases. No uncovered criterion.
+
+## Unclear / notes
+- The R0 message prints "-0.000 lb/hr" (negative zero). Cosmetic only; no criterion covers it.
+- The handoff's reference to "the live API check, criterion 10" matches the card's tester list, not a numbered AC in the body; fine.
+- The full RC-V20 airside values can only be checked at engine level (the API refuses Air coils with the interim error), which the developer's case 5 does.
+
+## CI
+See the verdict note on the card; the final run is on the pushed head.
