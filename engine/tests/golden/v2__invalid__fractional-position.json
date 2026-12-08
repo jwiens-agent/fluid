@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "schema_violation",
+      "message": "The system description is not valid at `components[0]`: invalid value: floating point `7.5`, expected an integer that fits in a signed 64-bit value at line 16 column 4. Fix that field and try again.",
+      "object_id": null,
+      "field": null,
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "invalid_parameter",
+      "message": "Coil C1: load must be a number greater than 0 BTU/hr (got -5000). Enter a positive load.",
+      "object_id": "C1",
+      "field": "parameters.load_btu_hr",
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}

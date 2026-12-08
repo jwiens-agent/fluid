@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "schema_violation",
+      "message": "The system description is not valid at `pipes[0].connectors`: unknown field `connectors`, expected one of `id`, `name`, `color`, `a`, `b`, `route` at line 78 column 18. Fix that field and try again.",
+      "object_id": null,
+      "field": null,
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}

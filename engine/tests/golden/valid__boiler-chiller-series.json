@@ -1,0 +1,53 @@
+{
+  "version": 2,
+  "status": "ok",
+  "results": {
+    "B1": {
+      "kind": "boiler",
+      "mass_flow_lb_hr": 5987.482907048232,
+      "gpm": 12.09490477196741,
+      "inlet_temp_f": 54.00000000000017,
+      "outlet_temp_f": 119.9999999999998,
+      "load_btu_hr": 394633.17193491565
+    },
+    "C1": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 5987.482907048232,
+      "gpm": 11.95720128946857,
+      "inlet_temp_f": 44.00000000000001,
+      "outlet_temp_f": 54.00000000000017,
+      "load_btu_hr": 60000.0
+    },
+    "CH1": {
+      "kind": "chiller",
+      "mass_flow_lb_hr": 5987.482907048232,
+      "gpm": 11.95720128946857,
+      "inlet_temp_f": 119.9999999999998,
+      "outlet_temp_f": 44.00000000000001,
+      "load_btu_hr": 454633.17193491565
+    },
+    "P1": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5987.482907048232,
+      "gpm": 12.09490477196741,
+      "temp_f": 119.9999999999998
+    },
+    "P2": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5987.482907048232,
+      "gpm": 11.95720128946857,
+      "temp_f": 44.00000000000001
+    },
+    "P3": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5987.482907048232,
+      "gpm": 11.962568865077971,
+      "temp_f": 54.00000000000017
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

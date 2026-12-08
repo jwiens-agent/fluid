@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "no_source",
+      "message": "Coil C1: no boiler or chiller is connected to it. Connect its pipes, through pipes and junctions, to a boiler or chiller.",
+      "object_id": "C1",
+      "field": null,
+      "related_ids": []
+    },
+    {
+      "code": "no_source",
+      "message": "Coil C2: no boiler or chiller is connected to it. Connect its pipes, through pipes and junctions, to a boiler or chiller.",
+      "object_id": "C2",
+      "field": null,
+      "related_ids": []
+    },
+    {
+      "code": "no_source",
+      "message": "Pipe P1: it is not connected to any boiler or chiller. Connect it, through pipes and junctions, to a boiler or chiller.",
+      "object_id": "P1",
+      "field": null,
+      "related_ids": []
+    },
+    {
+      "code": "no_source",
+      "message": "Pipe P2: it is not connected to any boiler or chiller. Connect it, through pipes and junctions, to a boiler or chiller.",
+      "object_id": "P2",
+      "field": null,
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}
