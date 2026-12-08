@@ -1,0 +1,8 @@
+17.6.1 dialogs after open: ["confirm: Replace the current drawing with ac5-parallel-coils.json?"]
+17.6.1 status: ["Calculated"]
+17.6.1 result texts: ["Show results","8,154 lb/hr16.78 GPM164.7 → 180.0 F","2,996 lb/hr6.17 GPM180.0 → 160.0 F","2,662 lb/hr5.48 GPM180.0 → 165.0 F","2,495 lb/hr5.13 GPM180.0 → 170.0 F","8,154 lb/hr180.0 F","8,154 lb/hr164.7 F","8,154 lb/hr · 16.78 GPM · 180.0 F","2,996 lb/hr · 6.17 GPM · 180.0 F","2,662 lb/hr · 5.48 GPM · 180.0 F","2,495 lb/hr · 5.13 GPM · 180.0 F","2,996 lb/hr · 6.12 GPM · 160.0 F"]
+17.6.2 dialog opens: true title/groups: Preferences / Display / Result text size / 8 pt / 9 pt / 10 pt / 11 pt / 12 pt / 13 pt / 14 pt / 15 pt / 16 pt / Show results / Values on result cards / Mass flow / Flow / Temperature / Decimal places / Standard / 0 / 1 / 2 / 3 / Component label 
+17.6.2 Esc closes: true gear focused: true
+17.6.2 Ctrl+, opens: true
+17.6.2 outside click closes: true gear focused: true
+17.6.3 controls: ["SELECT::select-one:10:undefined","INPUT::checkbox:on:true","INPUT::checkbox:on:true","INPUT::checkbox:on:true","INPUT::checkbox:on:true","SELECT::select-one:standard:undefined","SELECT::select-one:8:undefined","INPUT::checkbox:on:true","INPUT::checkbox:on:false","SELECT::select-one:5:undefined","INPUT::checkbox:on:false","SELECT::select-one:5:undefined","INPUT:prefs-units:radio:on:true","INPUT:prefs-units:radio:on:false"]

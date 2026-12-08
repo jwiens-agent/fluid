@@ -56,3 +56,8 @@ pub fn psia_to_mpa(p: f64) -> f64 {
 pub fn gpm_from_mass_flow(m_lb_hr: f64, rho_lb_ft3: f64) -> f64 {
     m_lb_hr / rho_lb_ft3 * GAL_PER_FT3 / 60.0
 }
+
+/// Volumetric flow in CFM from mass flow (lb/hr) and density (lb/ft³).
+pub fn cfm_from_mass_flow(m_lb_hr: f64, rho_lb_ft3: f64) -> f64 {
+    m_lb_hr / rho_lb_ft3 / 60.0
+}

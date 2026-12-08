@@ -1,0 +1,13 @@
+10 ghost in/out in:4,0 -4,5 -4,-5 ; out:-4,40 4,35 4,45
+10 placed boiler in:4,0 -4,5 -4,-5 ; out:-4,40 4,35 4,45 ghost==placed true differs from existing B1 true
+10 existing B1 unchanged: true count 5
+10 after Ctrl+Z count 4
+11 C1 x 512 -> 612 (delta px; grid square px?)
+11 after Ctrl+Z x 512
+12 dialog text ["confirm: Delete 3 objects? You can undo this with Ctrl+Z."] counts after cancel [4,9] before [4,9]
+12 after accept counts [3,7]
+12 after one Ctrl+Z [4,9]
+13 after reload size 12
+13 after reset size 10 dialog still open true stored {"resultTextPt":10,"showResults":true,"cardValues":{"massFlow":true,"flow":true,"temperature":true},"decimals":"standard","labelTextPt":8,"showGrid":true,"defaultLayout":{"sides":"left-right","switched":false},"nudgeStep":5,"confirmDeletes":false,"confirmDeleteOver":5,"units":"ip"}
+17.5 removeItem+reload default size 10
+errors []

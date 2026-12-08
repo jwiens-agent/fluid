@@ -1,0 +1,71 @@
+IP initial field 180
+PASS IP initial stored 180 
+PASS IP typing 300: stored unchanged while focused stored=180 field=300
+PASS IP blur invalid: message shows Must be between 32 and 250 F.
+PASS IP blur invalid: draft kept 300
+PASS IP blur invalid: stored kept 180 
+PASS IP blur invalid: Calculate disabled 
+PASS IP backspace 80->8 : draft 8, stored unchanged 8
+PASS IP Esc reverts draft 180
+PASS IP Esc clears message 
+PASS IP Esc keeps B1 selected (no canvas Esc) 
+PASS IP Esc: Calculate enabled 
+PASS IP Esc: nothing stored 
+PASS IP typing 150: not stored yet 
+PASS IP Enter commits 150 stored=150
+PASS IP Enter keeps focus 
+PASS IP one Ctrl+Z restores 180 stored=180
+PASS IP canvas click commits stored=150
+PASS IP one Ctrl+Z restores 180 (canvas) 
+PASS IP select C1 commits to B1 B1=150
+PASS IP C1 unchanged 
+PASS IP C1 now shown 
+PASS IP one Ctrl+Z restores B1 180 
+PASS IP Calculate commits draft first: request holds 150 
+PASS IP stored after Calculate 
+ result line → 150.0 F
+PASS IP results use new value → 150.0 F
+PASS IP commit 150 for no-history test 
+PASS IP unchanged value added no undo step (one Ctrl+Z reaches 180) stored=180
+ multi fields ['inspector-multi:C1,C2.load_btu_hr=', 'inspector-multi:C1,C2.dt_f=']
+ dt field ['inspector-multi:C1,C2.dt_f']
+ dt key dt_f 20 15
+PASS IP multi: typing stores nothing 
+PASS IP multi: blur stores both (30) 30 30
+PASS IP multi: one Ctrl+Z restores both 20 15
+SI initial field 82.2222
+PASS SI initial stored 180 
+PASS SI typing 130: stored unchanged while focused stored=180 field=130
+PASS SI blur invalid: message shows Must be between 0 and 121.1 °C.
+PASS SI blur invalid: draft kept 130
+PASS SI blur invalid: stored kept 180 
+PASS SI blur invalid: Calculate disabled 
+PASS SI backspace 80->8 : draft 8, stored unchanged 8
+PASS SI Esc reverts draft 82.2222
+PASS SI Esc clears message 
+PASS SI Esc keeps B1 selected (no canvas Esc) 
+PASS SI Esc: Calculate enabled 
+PASS SI Esc: nothing stored 
+PASS SI typing 65: not stored yet 
+PASS SI Enter commits 65 stored=149
+PASS SI Enter keeps focus 
+PASS SI one Ctrl+Z restores 180 stored=180
+PASS SI canvas click commits stored=149
+PASS SI one Ctrl+Z restores 180 (canvas) 
+PASS SI select C1 commits to B1 B1=149
+PASS SI C1 unchanged 
+PASS SI C1 now shown 
+PASS SI one Ctrl+Z restores B1 180 
+PASS SI Calculate commits draft first: request holds 149 
+PASS SI stored after Calculate 
+ result line → 65.0 °C
+PASS SI results use new value → 65.0 °C
+PASS SI commit 65 for no-history test 
+PASS SI unchanged value added no undo step (one Ctrl+Z reaches 180) stored=180
+ multi fields ['inspector-multi:C1,C2.load_btu_hr=', 'inspector-multi:C1,C2.dt_f=']
+ dt field ['inspector-multi:C1,C2.dt_f']
+ dt key dt_f 20 15
+PASS SI multi: typing stores nothing 
+PASS SI multi: blur stores both (27.0) 27 27
+PASS SI multi: one Ctrl+Z restores both 20 15
+FAILS []

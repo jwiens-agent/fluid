@@ -1,0 +1,139 @@
+17.1 confirms: ["confirm: Start a new drawing? The current drawing will be cleared."] dialog open: false components 0
+17.6.1 confirms: ["confirm: Replace the current drawing with ac5-parallel-coils.json?"] status ["Calculated"] .node-result count 6
+17.6.1 texts ["8,154 lb/hr16.78 GPM164.7 → 180.0 F","2,996 lb/hr6.17 GPM180.0 → 160.0 F","2,662 lb/hr5.48 GPM180.0 → 165.0 F","2,495 lb/hr5.13 GPM180.0 → 170.0 F","8,154 lb/hr180.0 F","8,154 lb/hr164.7 F","8,154 lb/hr · 16.78 GPM · 180.0 F","2,996 lb/hr · 6.17 GPM · 180.0 F","2,662 lb/hr · 5.48 GPM · 180.0 F","2,495 lb/hr · 5.13 GPM · 180.0 F","2,996 lb/hr · 6.12 GPM · 160.0 F","2,662 lb/hr · 5.45 GPM · 165.0 F","2,495 lb/hr · 5.12 GPM · 170.0 F","8,154 lb/hr · 16.69 GPM · 164.7 F"]
+17.6.2 gear opens: Preferences / Display / Result text size / 8 pt / 9 pt / 10 pt / 11 pt / 12 pt / 13 pt / 14 pt / 15 pt / 16 pt / Show re
+17.6.2 Esc: open false gear focused true
+17.6.2 Ctrl+, open true
+17.6.2 click outside: open false gear focused true
+17.6.3 font 13.3333px -> 21.3333px ; card box [179,79] -> [179,79] component box 80 -> 46
+17.6.4 after toolbar Show results: .node-result 0
+17.6.4 dialog Show results checked false
+17.6.4 after tick: .node-result 6 toolbar pressed true
+17.6.5 Flow unticked: GPM on canvas? false .node-result 6
+17.6.5 Inspector header Coil | Results has GPM: true
+17.6.5 insp: Inspector | JSON | Issues | Coil | ID | C1 | Name | Colour | Default | Load (BTU/hr) | Design dT (F) | Mode | heating | cooling | Connectors | Switch in/out | Results | Mass flow | 2,996 lb/hr | Flow | 6.17 GPM | Inlet temperature | 180.0 F | Outlet temperature | 160.0 F | Load | 60,000 BTU/hr | Delete
+17.6.5 Flow re-ticked: GPM on canvas true
+17.6.6 contains 6.165 GPM: true insp: Inspector | JSON | Issues | Coil | ID | C1 | Name | Colour | Default | Load (BTU/hr) | Design dT (F) | Mode | heating | cooling | Connectors | Switch in/out | Results | Mass flow | 2,996.004 lb/hr | Flow | 6.165 GPM | Inlet temperature | 180.000 F | Outlet temperature | 160.000 F | Load | 60,000.000 BTU/hr | Delete
+17.6.7 .node-label px 21.3333px
+17.6.8 data-theme dark
+17.6.8 back theme light
+17.6.9 grid on/off/on 1 0 1
+17.6.10 ghost==placed true differs from existing B1 true B1 unchanged true count 5
+17.6.10 Ctrl+Z count 4
+17.6.11 header Coil
+17.6.11 C1 x 512 -> 612 delta 100 ; after Ctrl+Z 512
+17.6.12 header Boiler
+17.6.12 confirm text ["confirm: Delete 3 objects? You can undo this with Ctrl+Z."] cancel: counts [4,9] before [4,9]
+17.6.12 accept counts [3,7]
+17.6.12 one Ctrl+Z [4,9]
+17.6.13 after reload: comps 4 Same side html <button type="button" role="radio" class="connector-choice" aria-checked="true" aria-label="Same side" title="Same side"><svg class="connector-picture" width="48" height="28" viewBox="-10 -10 100 60" 
+17.6.13 reset: open true stored {"resultTextPt":10,"showResults":true,"cardValues":{"massFlow":true,"flow":true,"temperature":true},"decimals":"standard","labelTextPt":8,"showGrid":true,"defaultLayout":{"sides":"left-right","switched":false},"nudgeStep":5,"confirmDeletes":false,"confirmDeleteOver":5,"units":"ip"}
+17.6.14 header Coil
+17.6.14 C1 x 512 -> 532 ; JSON same after decimals 2: true
+17.6.14 after Ctrl+Z C1 x 512 decimals still 2
+17.6.14 dialog open false comps 4
+17.7 before Calculate: status null .node-result 0
+17.7 after Calculate: status ["Calculated"] .node-result 6
+17.7 tabs ["Inspector:tab:false","JSON:tab active:true","Issues:tab:false"]
+17.7 JSON view showing before lead-in tab click? true
+17.7.1 SI texts ["1.027 kg/s1.059 L/s73.7 → 82.2 °C","0.377 kg/s0.389 L/s82.2 → 71.1 °C","0.335 kg/s0.346 L/s82.2 → 73.9 °C","0.314 kg/s0.324 L/s82.2 → 76.7 °C","1.027 kg/s82.2 °C","1.027 kg/s73.7 °C","1.027 kg/s · 1.059 L/s · 82.2 °C","0.377 kg/s · 0.389 L/s · 82.2 °C","0.335 kg/s · 0.346 L/s · 82.2 °C","0.314 kg/s · 0.324 L/s · 82.2 °C"] IP units: false
+17.7.2 header Boiler
+17.7.2 value 82.2222
+17.7.2 field now 80
+17.7.2 JSON supply_temp_f ["\"supply_temp_f\": 176"]
+17.7.3 header Coil
+17.7.3 load 17.5843 dT 11.1111
+17.7.3 JSON dt_f ["\"dt_f\": 18","\"dt_f\": 15","\"dt_f\": 10"]
+17.7.4 header Boiler
+17.7.4 message Must be between 0 and 121.1 °C. Calculate disabled true
+17.7.5 B1 insp (still selected, no click) Inspector | JSON | Issues | Boiler | ID | B1 | Name | Colour | Default | Supply temperature (F) | Connectors | Switch in/out | Delete
+17.7.5 B1 inputs Boiler 1,176,on Calculate disabled false
+17.7.5 C1 insp Inspector | JSON | Issues | Coil | ID | C1 | Name | Colour | Default | Load (BTU/hr) | Design dT (F) | Mode | heating | cooling | Connectors | Switch in/out | Delete inputs Coil 1,60000,18,on Calculate disabled false
+page errors []
+ACTIONS
+17.1	open http://localhost:5173 in fresh context
+17.1	click gear
+17.1	click Reset to defaults
+17.1	click Close
+17.1	click New drawing, accept confirm
+17.6.1	Open file…: choose ac5-parallel-coils.json via file input, accept confirm
+17.6.1	click Calculate
+17.6.2	click gear
+17.6.2	press Esc
+17.6.2	press Ctrl+,
+17.6.2	click dark area outside dialog
+17.6.3	click gear
+17.6.3	set "Result text size" to 16 (select option)
+17.6.3	click Close
+17.6.3	move mouse over canvas, wheel out then in
+17.6.4	click toolbar Show results
+17.6.4	click gear
+17.6.4	tick Show results
+17.6.5	untick Flow
+17.6.5	click Close
+17.6.5	click upper part of box C1
+17.6.5	click gear
+17.6.5	tick Flow
+17.6.6	set "Decimal places" to 3 (select option)
+17.6.6	set "Decimal places" to standard (select option)
+17.6.7	set "Component label size" to 16 (select option)
+17.6.7	set "Component label size" to 8 (select option)
+17.6.8	click Dark
+17.6.8	click System
+17.6.9	untick Show grid
+17.6.9	tick Show grid
+17.6.10	choose connector layout "Same side"
+17.6.10	click Close
+17.6.10	click Boiler in palette
+17.6.10	move over canvas
+17.6.10	click to place
+17.6.10	press Ctrl+Z
+17.6.11	click upper part of box C1
+17.6.11	press Shift+Right
+17.6.11	press Ctrl+Z
+17.6.12	click gear
+17.6.12	tick Confirm large deletes
+17.6.12	set "Ask when deleting more than" to 2 (select option)
+17.6.12	click Close
+17.6.12	click upper part of box B1
+17.6.12	press Delete, click Cancel in confirm
+17.6.12	press Delete, accept confirm
+17.6.12	press Ctrl+Z once
+17.6.12	click gear
+17.6.12	untick Confirm large deletes
+17.6.12	click Close
+17.6.13	reload page
+17.6.13	click gear
+17.6.13	click Reset to defaults
+17.6.14	click Close
+17.6.14	click upper part of box C1
+17.6.14	press Right
+17.6.14	click JSON tab
+17.6.14	click gear
+17.6.14	set "Decimal places" to 2 (select option)
+17.6.14	click Close
+17.6.14	click JSON tab
+17.6.14	click upper part of box C1
+17.6.14	press Ctrl+Z
+17.6.14	click gear
+17.6.14	set "Decimal places" to standard (select option)
+17.6.14	click Close
+17.7 lead-in	click Calculate
+17.7 lead-in	click Inspector tab
+17.7.1	click gear
+17.7.1	choose SI under Unit system
+17.7.1	click Close
+17.7.2	click upper part of box B1
+17.7.2	focus field, select-all, type "80" key by key (keyboard.type, no fill, no Tab/Enter)
+17.7.2	click JSON tab
+17.7.2	click Inspector tab
+17.7.3	click upper part of box C1
+17.7.3	focus field, select-all, type "10" key by key (keyboard.type, no fill, no Tab/Enter)
+17.7.3	click JSON tab
+17.7.3	click Inspector tab
+17.7.4	click upper part of box B1
+17.7.4	focus field, select-all, type "-5" key by key (keyboard.type, no fill, no Tab/Enter)
+17.7.5	click gear
+17.7.5	choose IP under Unit system
+17.7.5	click Close
+17.7.5	click upper part of box C1

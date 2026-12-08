@@ -55,6 +55,7 @@ describe('tester: typing SI into single edit (cases 1-4)', () => {
     expect(input.value).toBe('82.2222')
     await user.clear(input)
     await user.type(input, '80')
+    await user.tab()
     expect(savedParam('B1', 'supply_temp_f')).toBe(176) // 80*9/5+32
     expect(input.value).toBe('80') // draft kept as typed
   })
@@ -68,10 +69,12 @@ describe('tester: typing SI into single edit (cases 1-4)', () => {
     const dt = screen.getByLabelText('Design dT (K)')
     await user.clear(dt)
     await user.type(dt, '10')
+    await user.tab()
     expect(savedParam('C1', 'dt_f')).toBe(18) // delta: 10*9/5, no +32
     const load = screen.getByLabelText('Load (kW)')
     await user.clear(load)
     await user.type(load, '3')
+    await user.tab()
     // 3 kW / 0.000293071... kW per BTU/hr = 10236.4 BTU/hr
     expect(savedParam('C1', 'load_btu_hr')).toBeGreaterThan(10236.3)
     expect(savedParam('C1', 'load_btu_hr')).toBeLessThan(10236.5)
@@ -90,6 +93,7 @@ describe('tester: multi edit (case 6)', () => {
     expect(screen.getByLabelText('Design dT (K)')).toHaveAttribute('placeholder', 'mixed')
     await user.type(screen.getByLabelText('Design dT (K)'), '10')
     await user.type(screen.getByLabelText('Load (kW)'), '3')
+    await user.tab()
     for (const id of ['C1', 'C2']) {
       expect(savedParam(id, 'dt_f')).toBe(18)
       expect(savedParam(id, 'load_btu_hr')).toBeCloseTo(10236.4, 1)
@@ -118,9 +122,11 @@ describe('tester: limits (cases 7-10)', () => {
     const input = screen.getByLabelText('Supply temperature (°C)')
     await user.clear(input)
     await user.type(input, '0')
+    await user.tab()
     expect(savedParam('B1', 'supply_temp_f')).toBe(32)
     await user.clear(input)
     await user.type(input, '121.1')
+    await user.tab()
     expect(savedParam('B1', 'supply_temp_f')).toBeCloseTo(249.98, 6)
     expect(screen.queryByRole('alert')).toBeNull()
     for (const bad of ['-0.01', '121.12', '130']) {
@@ -208,6 +214,7 @@ describe('tester: request body (case 13)', () => {
     const input = screen.getByLabelText('Supply temperature (°C)')
     await user.clear(input)
     await user.type(input, '80')
+    await user.tab()
     await runCalculation()
     setUnits('ip')
     await runCalculation()
