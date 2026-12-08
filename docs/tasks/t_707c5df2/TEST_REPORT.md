@@ -23,3 +23,10 @@ Verdict: **CHANGES REQUESTED** (one acceptance item not met; see "Failures").
 
 ## Handoff notes
 Handoff was clear and followable; the 35 edited existing tests are disclosed.
+
+## Round 2 (head e066233, fixtures D7/D8 bent)
+- The two former `it.fails` cases are now plain `it` and pass. Every `schema/examples/v3/valid` file opens and round-trips (migrate.v3.test.ts and fileio.v3.tester.test.ts).
+- `cd ui && npm ci && npm run lint && npm run typecheck && npm test && npm run build`: lint, typecheck and build clean; 98 files, 2018 of 2018 tests pass.
+- `cargo test --workspace`: all results ok, 0 failed (the schema-validating v3 contract tests cover the edited fixtures). The change since main in `schema/` is 7 fixture files, 84 added lines (corner points only). No engine, api or SCHEMA.md changes.
+- Not done: a real fresh-browser run (headless sandbox); the jsdom tests cover the same code paths.
+- No unclear handoff items this round.
