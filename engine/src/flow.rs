@@ -33,7 +33,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::graph::{ComponentData, ComponentIdx, Graph, JunctionIdx, PipeIdx, Vertex};
+use crate::graph::{ComponentIdx, Graph, JunctionIdx, PipeIdx, Vertex};
 use crate::linalg;
 use crate::result::{Issue, IssueCode};
 
@@ -100,12 +100,8 @@ struct Stream {
 }
 
 fn comp_label(graph: &Graph, c: ComponentIdx) -> String {
-    let id = &graph.components[c].id;
-    match graph.components[c].data {
-        ComponentData::Boiler { .. } => format!("Boiler {id}"),
-        ComponentData::Chiller { .. } => format!("Chiller {id}"),
-        ComponentData::Coil { .. } => format!("Coil {id}"),
-    }
+    let comp = &graph.components[c];
+    format!("{} {}", comp.data.kind().name(), comp.id)
 }
 
 /// Builds the streams and the pipe → stream map.

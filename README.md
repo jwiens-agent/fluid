@@ -152,3 +152,12 @@ and colours, files, engine-computed flow direction; tasks P2-T1 to P2-T17 in
 owner guide; the P2-1 to P2-12 traceability table is section 14.
 
 Third-party licence notices (the Modelica Buildings Library and Modelica Standard Library equations ported into the engine): [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Engine layout (V2.1-T5)
+
+The engine solves one medium-neutral network, `engine/src/net.rs`, with the
+working fluid (`Medium::Water` today, `Medium::Air` from V2.1-T6) carried on
+the validated `Graph`. `validate`, `orient`, `flow`, `thermal` and `solve` work
+on that network; water property formulas live only in `medium.rs`, `water.rs`
+and `air.rs`. Behaviour for version 1 and 2 documents is unchanged and guarded
+by the golden files in `engine/tests/golden/`.

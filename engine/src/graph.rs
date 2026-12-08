@@ -12,11 +12,16 @@
 //! - every junction has at least one inlet pipe and one outlet pipe;
 //! - every object is reachable downstream of a source.
 //!
+//! A graph carries the [`Medium`] of its network and may be built from any
+//! [`crate::net::Network`].
+//!
 //! All cross references are indices into the three vectors, in document order.
 
 use std::collections::HashMap;
 
+use crate::medium::Medium;
 use crate::model::CoilMode;
+use crate::net::ComponentKind;
 
 /// Index into [`Graph::components`].
 pub type ComponentIdx = usize;
@@ -24,6 +29,8 @@ pub type ComponentIdx = usize;
 pub type JunctionIdx = usize;
 /// Index into [`Graph::pipes`].
 pub type PipeIdx = usize;
+/// Index of a rated coil's parameters (V2.1-T6/T7).
+pub type CoilIdx = usize;
 
 /// One end of a pipe, resolved to an index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -68,6 +75,114 @@ pub enum ComponentData {
         /// Heating or cooling.
         mode: CoilMode,
     },
+    /// Water side of an Air side coil: a load whose flow comes from the
+    /// dry-coil model (V2.1-T7). No builder creates it yet.
+    RatedCoil {
+        /// The coil's rated parameters.
+        coil: CoilIdx,
+        /// Heating or cooling.
+        mode: CoilMode,
+    },
+    /// Air side of an Air side coil: a source whose outlet is the leaving-air
+    /// setpoint (V2.1-T6). No builder creates it yet.
+    CoilAirOutlet {
+        /// Leaving-air setpoint, F.
+        setpoint_f: f64,
+    },
+    /// A room: an air load (V2.1-T6). No builder creates it yet.
+    Room {
+        /// Load, BTU/hr (> 0).
+        load_btu_hr: f64,
+        /// Room temperature setpoint, F.
+        setpoint_f: f64,
+        /// Heating or cooling.
+        mode: CoilMode,
+    },
+}
+
+impl ComponentData {
+    /// A rated (Air side) coil's water side.
+    pub fn rated_coil(coil: CoilIdx, mode: CoilMode) -> Self {
+        ComponentData::RatedCoil { coil, mode }
+    }
+
+    /// A coil's air side, a source at the leaving-air setpoint.
+    pub fn coil_air_outlet(setpoint_f: f64) -> Self {
+        ComponentData::CoilAirOutlet { setpoint_f }
+    }
+
+    /// A room.
+    pub fn room(load_btu_hr: f64, setpoint_f: f64, mode: CoilMode) -> Self {
+        ComponentData::Room {
+            load_btu_hr,
+            setpoint_f,
+            mode,
+        }
+    }
+
+    /// The word used in messages for this component.
+    pub fn kind(&self) -> ComponentKind {
+        match self {
+            ComponentData::Boiler { .. } => ComponentKind::Boiler,
+            ComponentData::Chiller { .. } => ComponentKind::Chiller,
+            ComponentData::Coil { .. }
+            | ComponentData::RatedCoil { .. }
+            | ComponentData::CoilAirOutlet { .. } => ComponentKind::Coil,
+            ComponentData::Room { .. } => ComponentKind::Room,
+        }
+    }
+
+    /// Role: fixes its outlet temperature (boiler, chiller, coil air outlet).
+    pub fn is_source(&self) -> bool {
+        matches!(
+            self,
+            ComponentData::Boiler { .. }
+                | ComponentData::Chiller { .. }
+                | ComponentData::CoilAirOutlet { .. }
+        )
+    }
+
+    /// Role: takes a flow set by its own rule (coil, rated coil, room).
+    pub fn is_load(&self) -> bool {
+        matches!(
+            self,
+            ComponentData::Coil { .. }
+                | ComponentData::RatedCoil { .. }
+                | ComponentData::Room { .. }
+        )
+    }
+
+    /// The load of a load whose size is an input (`None` for a rated coil,
+    /// whose load comes from its model, and for every source).
+    pub fn load_btu_hr(&self) -> Option<f64> {
+        match *self {
+            ComponentData::Coil { load_btu_hr, .. } | ComponentData::Room { load_btu_hr, .. } => {
+                Some(load_btu_hr)
+            }
+            _ => None,
+        }
+    }
+
+    /// The outlet temperature a source fixes, F.
+    pub fn source_temp_f(&self) -> Option<f64> {
+        match *self {
+            ComponentData::Boiler { supply_temp_f } | ComponentData::Chiller { supply_temp_f } => {
+                Some(supply_temp_f)
+            }
+            ComponentData::CoilAirOutlet { setpoint_f } => Some(setpoint_f),
+            _ => None,
+        }
+    }
+
+    /// Heating or cooling, for a load.
+    pub fn mode(&self) -> Option<CoilMode> {
+        match *self {
+            ComponentData::Coil { mode, .. }
+            | ComponentData::RatedCoil { mode, .. }
+            | ComponentData::Room { mode, .. } => Some(mode),
+            _ => None,
+        }
+    }
 }
 
 /// A validated component with its two connections.
@@ -93,17 +208,22 @@ pub struct GraphComponent {
 }
 
 impl GraphComponent {
-    /// True for a boiler or chiller.
+    /// True for a source (boiler, chiller, coil air outlet).
     pub fn is_source(&self) -> bool {
-        matches!(
-            self.data,
-            ComponentData::Boiler { .. } | ComponentData::Chiller { .. }
-        )
+        self.data.is_source()
     }
 
-    /// True for a coil.
+    /// True for a load (coil, rated coil, room).
+    pub fn is_load(&self) -> bool {
+        self.data.is_load()
+    }
+
+    /// True for a coil (a load that is not a room).
     pub fn is_coil(&self) -> bool {
-        matches!(self.data, ComponentData::Coil { .. })
+        matches!(
+            self.data,
+            ComponentData::Coil { .. } | ComponentData::RatedCoil { .. }
+        )
     }
 }
 
@@ -133,6 +253,8 @@ pub struct GraphPipe {
 /// junctions; edges are pipes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Graph {
+    /// The working fluid of every component, junction and pipe.
+    pub medium: Medium,
     /// Components in document order.
     pub components: Vec<GraphComponent>,
     /// Junctions in document order.
@@ -146,6 +268,7 @@ impl Graph {
     /// Builds a graph from parts that [`crate::validate::validate`] has
     /// already checked. Not public: a `Graph` is proof of validation.
     pub(crate) fn new(
+        medium: Medium,
         components: Vec<GraphComponent>,
         junctions: Vec<GraphJunction>,
         pipes: Vec<GraphPipe>,
@@ -161,6 +284,7 @@ impl Graph {
             index.insert(p.id.clone(), ObjectRef::Pipe(i));
         }
         Graph {
+            medium,
             components,
             junctions,
             pipes,
@@ -205,7 +329,7 @@ impl Graph {
         }
     }
 
-    /// Indices of all boilers and chillers, ascending.
+    /// Indices of all sources (boilers, chillers, coil air outlets), ascending.
     pub fn sources(&self) -> impl Iterator<Item = ComponentIdx> + '_ {
         self.components
             .iter()
@@ -220,6 +344,15 @@ impl Graph {
             .iter()
             .enumerate()
             .filter(|(_, c)| c.is_coil())
+            .map(|(i, _)| i)
+    }
+
+    /// Indices of all loads (coils and rooms), ascending.
+    pub fn loads(&self) -> impl Iterator<Item = ComponentIdx> + '_ {
+        self.components
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.is_load())
             .map(|(i, _)| i)
     }
 

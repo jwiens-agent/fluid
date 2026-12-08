@@ -27,13 +27,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::graph::{
-    ComponentData, Graph, GraphComponent, GraphJunction, GraphPipe, ObjectRef, PipeIdx, Vertex,
-};
+use crate::graph::{Graph, GraphComponent, GraphJunction, GraphPipe, ObjectRef, PipeIdx, Vertex};
+use crate::medium::Medium;
 use crate::model::Port;
-use crate::model::v1::{Component, Endpoint, Pipe, SCHEMA_VERSION, SystemDescription};
+use crate::model::v1::{SCHEMA_VERSION, SystemDescription};
+use crate::net::{NetEnd, NetLink, Network, port_name};
 use crate::result::{Issue, IssueCode};
-use crate::water::{T_MAX_F, T_MIN_F};
 
 /// Which end of a pipe an endpoint is.
 #[derive(Clone, Copy)]
@@ -59,29 +58,6 @@ impl End {
     }
 }
 
-fn port_name(p: Port) -> &'static str {
-    match p {
-        Port::In => "in",
-        Port::Out => "out",
-    }
-}
-
-fn component_label(c: &Component) -> String {
-    match c {
-        Component::Boiler(s) => format!("Boiler {}", s.id),
-        Component::Chiller(s) => format!("Chiller {}", s.id),
-        Component::Coil(s) => format!("Coil {}", s.id),
-    }
-}
-
-fn object_label(desc: &SystemDescription, r: ObjectRef) -> String {
-    match r {
-        ObjectRef::Component(i) => component_label(&desc.components[i]),
-        ObjectRef::Junction(i) => format!("Junction {}", desc.nodes[i].id),
-        ObjectRef::Pipe(i) => format!("Pipe {}", desc.pipes[i].id),
-    }
-}
-
 /// Validates a parsed system description.
 ///
 /// Returns the [`Graph`] when there are no errors, otherwise every error
@@ -100,21 +76,35 @@ pub fn validate(desc: &SystemDescription) -> Result<Graph, Vec<Issue>> {
             ),
         ));
     }
-    if desc.components.is_empty() {
+    check_network(&Network::water_from_v1(desc), issues)
+}
+
+/// Validates a medium-neutral network (the core of [`validate`]).
+///
+/// Returns the [`Graph`] when there are no errors, otherwise every error
+/// found, with the same checks and order as [`validate`] (minus the version
+/// check, which belongs to a document, not to a network).
+pub fn validate_network(net: &Network) -> Result<Graph, Vec<Issue>> {
+    check_network(net, Vec::new())
+}
+
+/// The checks of section 4.1, after any document-level `issues`.
+fn check_network(net: &Network, mut issues: Vec<Issue>) -> Result<Graph, Vec<Issue>> {
+    if net.components.is_empty() {
         issues.push(Issue::system(
             IssueCode::EmptySystem,
             "The system has no components. Add at least one boiler or chiller and one coil.",
         ));
     }
 
-    let index = check_ids(desc, &mut issues);
-    check_parameters(desc, &mut issues);
+    let index = net.check_ids(&mut issues);
+    net.check_parameters(&mut issues);
 
-    let mut conn = Connections::new(desc);
-    for (i, pipe) in desc.pipes.iter().enumerate() {
-        check_pipe(&index, i, pipe, &mut conn, &mut issues);
+    let mut conn = Connections::new(net);
+    for (i, link) in net.links.iter().enumerate() {
+        check_pipe(net, &index, i, link, &mut conn, &mut issues);
     }
-    check_ports(desc, &conn, &mut issues);
+    check_ports(net, &conn, &mut issues);
 
     // Stage 2 only needs a trustworthy topology. Bad parameter values or an
     // unsupported version do not change connectivity, so they must not hide
@@ -123,12 +113,12 @@ pub fn validate(desc: &SystemDescription) -> Result<Graph, Vec<Issue>> {
         return Err(issues);
     }
 
-    let mut graph = build_graph(desc, &conn);
+    let mut graph = build_graph(net, &conn);
     check_reachability(&graph, &mut issues);
     if !issues.is_empty() {
         return Err(issues);
     }
-    for c in graph.coils().collect::<Vec<_>>() {
+    for c in graph.loads().collect::<Vec<_>>() {
         graph.components[c].upstream_sources = upstream_sources(&graph, c);
     }
     Ok(graph)
@@ -143,6 +133,7 @@ fn is_topology_issue(code: IssueCode) -> bool {
         IssueCode::EmptySystem
             | IssueCode::DuplicateId
             | IssueCode::UnknownReference
+            | IssueCode::PipeOpenEnd
             | IssueCode::InvalidPort
             | IssueCode::InvalidPipe
             | IssueCode::PortUnconnected
@@ -150,101 +141,6 @@ fn is_topology_issue(code: IssueCode) -> bool {
             | IssueCode::NodeNoInlet
             | IssueCode::NodeNoOutlet
     )
-}
-
-/// Ids must be unique across components, junctions and pipes together.
-/// Returns the id lookup (first occurrence wins). Each later object that
-/// reuses an id gets one `duplicate_id`.
-fn check_ids<'a>(
-    desc: &'a SystemDescription,
-    issues: &mut Vec<Issue>,
-) -> HashMap<&'a str, ObjectRef> {
-    let mut index: HashMap<&str, ObjectRef> = HashMap::new();
-    let all = desc
-        .components
-        .iter()
-        .enumerate()
-        .map(|(i, c)| (c.id(), ObjectRef::Component(i)))
-        .chain(
-            desc.nodes
-                .iter()
-                .enumerate()
-                .map(|(i, n)| (n.id.as_str(), ObjectRef::Junction(i))),
-        )
-        .chain(
-            desc.pipes
-                .iter()
-                .enumerate()
-                .map(|(i, p)| (p.id.as_str(), ObjectRef::Pipe(i))),
-        );
-    for (id, r) in all {
-        match index.get(id) {
-            None => {
-                index.insert(id, r);
-            }
-            Some(&first) => issues.push(Issue::on_object(
-                IssueCode::DuplicateId,
-                format!(
-                    "{} uses the id `{id}`, which already belongs to {}. \
-                     Give every component, junction and pipe its own id.",
-                    object_label(desc, r),
-                    object_label(desc, first)
-                ),
-                id,
-                Some("id"),
-            )),
-        }
-    }
-    index
-}
-
-fn check_parameters(desc: &SystemDescription, issues: &mut Vec<Issue>) {
-    for c in &desc.components {
-        let label = component_label(c);
-        match c {
-            Component::Boiler(s) | Component::Chiller(s) => {
-                let t = s.parameters.supply_temp_f;
-                if !(t.is_finite() && (T_MIN_F..=T_MAX_F).contains(&t)) {
-                    issues.push(Issue::on_object(
-                        IssueCode::InvalidParameter,
-                        format!(
-                            "{label}: supply temperature must be a number from {T_MIN_F} to \
-                             {T_MAX_F} F (got {t}). Set a temperature in that range."
-                        ),
-                        &s.id,
-                        Some("parameters.supply_temp_f"),
-                    ));
-                }
-            }
-            Component::Coil(s) => {
-                let p = &s.parameters;
-                if !(p.load_btu_hr.is_finite() && p.load_btu_hr > 0.0) {
-                    issues.push(Issue::on_object(
-                        IssueCode::InvalidParameter,
-                        format!(
-                            "{label}: load must be a number greater than 0 BTU/hr (got {}). \
-                             Enter a positive load.",
-                            p.load_btu_hr
-                        ),
-                        &s.id,
-                        Some("parameters.load_btu_hr"),
-                    ));
-                }
-                if !(p.dt_f.is_finite() && p.dt_f > 0.0) {
-                    issues.push(Issue::on_object(
-                        IssueCode::InvalidParameter,
-                        format!(
-                            "{label}: design dT must be a number greater than 0 F (got {}). \
-                             Enter a positive dT.",
-                            p.dt_f
-                        ),
-                        &s.id,
-                        Some("parameters.dt_f"),
-                    ));
-                }
-            }
-        }
-    }
 }
 
 /// Pipes attached to each component port and junction side, collected while
@@ -263,41 +159,44 @@ struct Connections {
 }
 
 impl Connections {
-    fn new(desc: &SystemDescription) -> Self {
+    fn new(net: &Network) -> Self {
         Connections {
-            comp_in: vec![Vec::new(); desc.components.len()],
-            comp_out: vec![Vec::new(); desc.components.len()],
-            node_in: vec![Vec::new(); desc.nodes.len()],
-            node_out: vec![Vec::new(); desc.nodes.len()],
-            ends: vec![(None, None); desc.pipes.len()],
+            comp_in: vec![Vec::new(); net.components.len()],
+            comp_out: vec![Vec::new(); net.components.len()],
+            node_in: vec![Vec::new(); net.junctions.len()],
+            node_out: vec![Vec::new(); net.junctions.len()],
+            ends: vec![(None, None); net.links.len()],
         }
     }
 }
 
 fn check_pipe(
+    net: &Network,
     index: &HashMap<&str, ObjectRef>,
     i: PipeIdx,
-    pipe: &Pipe,
+    pipe: &NetLink,
     conn: &mut Connections,
     issues: &mut Vec<Issue>,
 ) {
-    let from = resolve_end(index, pipe, End::From, issues);
-    let to = resolve_end(index, pipe, End::To, issues);
+    let word = net.link_word();
+    let from = resolve_end(index, word, pipe, End::From, issues);
+    let to = resolve_end(index, word, pipe, End::To, issues);
     if let (Some(a), Some(b)) = (from, to)
         && a == b
     {
+        let id = pipe.a.as_ref().map_or("", |e| e.id.as_str());
         issues.push(
             Issue::on_object(
                 IssueCode::InvalidPipe,
                 format!(
-                    "Pipe {}: it starts and ends at `{}`. Connect the pipe to two different \
+                    "{word} {}: it starts and ends at `{id}`. Connect the pipe to two different \
                      objects.",
-                    pipe.id, pipe.from.id
+                    pipe.id
                 ),
                 &pipe.id,
                 None,
             )
-            .with_related([pipe.from.id.clone()]),
+            .with_related([id.to_owned()]),
         );
         return;
     }
@@ -318,16 +217,32 @@ fn check_pipe(
 /// port rules hold; otherwise reports one issue and returns `None`.
 fn resolve_end(
     index: &HashMap<&str, ObjectRef>,
-    pipe: &Pipe,
+    word: &str,
+    pipe: &NetLink,
     end: End,
     issues: &mut Vec<Issue>,
 ) -> Option<Vertex> {
-    let ep: &Endpoint = match end {
-        End::From => &pipe.from,
-        End::To => &pipe.to,
-    };
     let field = end.field();
-    let label = format!("Pipe {}", pipe.id);
+    let label = format!("{word} {}", pipe.id);
+    let ep: &NetEnd = match match end {
+        End::From => &pipe.a,
+        End::To => &pipe.b,
+    } {
+        Some(ep) => ep,
+        None => {
+            issues.push(Issue::on_object(
+                IssueCode::PipeOpenEnd,
+                format!(
+                    "{label} has an open end; connect it to a connector, a junction or \
+                     another {}, or delete it.",
+                    word.to_lowercase()
+                ),
+                &pipe.id,
+                Some(field),
+            ));
+            return None;
+        }
+    };
     let mut report = |code: IssueCode, msg: String| {
         issues.push(Issue::on_object(code, msg, &pipe.id, Some(field)));
     };
@@ -409,13 +324,13 @@ fn resolve_end(
 }
 
 /// One pipe per component port; every junction has an inlet and an outlet.
-fn check_ports(desc: &SystemDescription, conn: &Connections, issues: &mut Vec<Issue>) {
+fn check_ports(net: &Network, conn: &Connections, issues: &mut Vec<Issue>) {
     let pipe_ids =
-        |ps: &[PipeIdx]| -> Vec<String> { ps.iter().map(|&p| desc.pipes[p].id.clone()).collect() };
-    for (c, comp) in desc.components.iter().enumerate() {
-        let label = component_label(comp);
-        let id = comp.id();
-        let is_source = !matches!(comp, Component::Coil(_));
+        |ps: &[PipeIdx]| -> Vec<String> { ps.iter().map(|&p| net.links[p].id.clone()).collect() };
+    for (c, comp) in net.components.iter().enumerate() {
+        let label = net.component_label(c);
+        let id = comp.id.as_str();
+        let is_source = comp.data.is_source();
         for (port, pipes) in [(Port::In, &conn.comp_in[c]), (Port::Out, &conn.comp_out[c])] {
             let name = port_name(port);
             let field = format!("ports.{name}");
@@ -450,7 +365,7 @@ fn check_ports(desc: &SystemDescription, conn: &Connections, issues: &mut Vec<Is
             }
         }
     }
-    for (j, node) in desc.nodes.iter().enumerate() {
+    for (j, node) in net.junctions.iter().enumerate() {
         if conn.node_in[j].is_empty() {
             issues.push(Issue::on_object(
                 IssueCode::NodeNoInlet,
@@ -480,36 +395,21 @@ fn check_ports(desc: &SystemDescription, conn: &Connections, issues: &mut Vec<Is
 
 /// Builds the graph from a document that passed stage 1. Every pipe has two
 /// resolved ends and every port exactly one pipe.
-fn build_graph(desc: &SystemDescription, conn: &Connections) -> Graph {
-    let components = desc
+fn build_graph(net: &Network, conn: &Connections) -> Graph {
+    let components = net
         .components
         .iter()
         .enumerate()
-        .map(|(c, comp)| {
-            let data = match comp {
-                Component::Boiler(s) => ComponentData::Boiler {
-                    supply_temp_f: s.parameters.supply_temp_f,
-                },
-                Component::Chiller(s) => ComponentData::Chiller {
-                    supply_temp_f: s.parameters.supply_temp_f,
-                },
-                Component::Coil(s) => ComponentData::Coil {
-                    load_btu_hr: s.parameters.load_btu_hr,
-                    dt_f: s.parameters.dt_f,
-                    mode: s.parameters.mode,
-                },
-            };
-            GraphComponent {
-                id: comp.id().to_owned(),
-                data,
-                in_pipe: conn.comp_in[c][0],
-                out_pipe: conn.comp_out[c][0],
-                upstream_sources: Vec::new(),
-            }
+        .map(|(c, comp)| GraphComponent {
+            id: comp.id.clone(),
+            data: comp.data,
+            in_pipe: conn.comp_in[c][0],
+            out_pipe: conn.comp_out[c][0],
+            upstream_sources: Vec::new(),
         })
         .collect();
-    let junctions = desc
-        .nodes
+    let junctions = net
+        .junctions
         .iter()
         .enumerate()
         .map(|(j, n)| GraphJunction {
@@ -518,8 +418,8 @@ fn build_graph(desc: &SystemDescription, conn: &Connections) -> Graph {
             outlets: conn.node_out[j].clone(),
         })
         .collect();
-    let pipes = desc
-        .pipes
+    let pipes = net
+        .links
         .iter()
         .zip(&conn.ends)
         .map(|(p, &(from, to))| GraphPipe {
@@ -529,7 +429,7 @@ fn build_graph(desc: &SystemDescription, conn: &Connections) -> Graph {
             to: to.expect("validated pipe has a to end"),
         })
         .collect();
-    Graph::new(components, junctions, pipes)
+    Graph::new(net.medium, components, junctions, pipes)
 }
 
 /// Forward search from every source `out` port, passing through components
@@ -558,14 +458,21 @@ fn check_reachability(g: &Graph, issues: &mut Vec<Issue>) {
             }
         }
     }
+    let (src, fluid) = match g.medium {
+        Medium::Water => ("boiler or chiller", "water"),
+        Medium::Air => ("coil air outlet", "air"),
+    };
     for (c, reached) in comp.iter().enumerate() {
         if !reached {
+            let kind = g.components[c].data.kind();
             issues.push(Issue::on_object(
                 IssueCode::NoSource,
                 format!(
-                    "Coil {}: no boiler or chiller feeds this coil. Connect its `in` port, \
-                     through pipes and junctions, to the `out` port of a boiler or chiller.",
-                    g.components[c].id
+                    "{} {}: no {src} feeds this {}. Connect its `in` port, \
+                     through pipes and junctions, to the `out` port of a {src}.",
+                    kind.name(),
+                    g.components[c].id,
+                    kind.name().to_lowercase()
                 ),
                 &g.components[c].id,
                 None,
@@ -577,8 +484,8 @@ fn check_reachability(g: &Graph, issues: &mut Vec<Issue>) {
             issues.push(Issue::on_object(
                 IssueCode::NoSource,
                 format!(
-                    "Junction {}: no boiler or chiller feeds this junction. Connect it, \
-                     through pipes, to the `out` port of a boiler or chiller.",
+                    "Junction {}: no {src} feeds this junction. Connect it, \
+                     through pipes, to the `out` port of a {src}.",
                     g.junctions[j].id
                 ),
                 &g.junctions[j].id,
@@ -591,8 +498,8 @@ fn check_reachability(g: &Graph, issues: &mut Vec<Issue>) {
             issues.push(Issue::on_object(
                 IssueCode::NoSource,
                 format!(
-                    "Pipe {}: it carries no water from a boiler or chiller. Connect it, \
-                     through pipes and junctions, to the `out` port of a boiler or chiller.",
+                    "Pipe {}: it carries no {fluid} from a {src}. Connect it, \
+                     through pipes and junctions, to the `out` port of a {src}.",
                     g.pipes[p].id
                 ),
                 &g.pipes[p].id,
