@@ -3498,9 +3498,9 @@ Legend:
 
 # Part 6: v2 Phase 1, air side (sensible only)
 
-Source: SPEC.md section "v2 Phase 1: air side (sensible only)" (R19–R24, owner decisions D1–D6, acceptance criteria V2.1-1…V2.1-9, open questions 1–4). Phase 3.2 is complete on main except P3.2-T9, which runs in parallel and edits only `docs/OWNER_GUIDE.md`. No Part 6 card touches that file except V2.1-T13, and V2.1-T13 starts only after P3.2-T9 is merged.
+Source: SPEC.md section "v2 Phase 1: air side (sensible only)" (R19–R24, owner decisions D1–D6, acceptance criteria V2.1-1…V2.1-9, open questions 1–4; R19.3, R21.2–R21.6 and V2.1-10 as amended by PR #77 and PR #82, section 67). Phase 3.2 is complete on main except P3.2-T9, which runs in parallel and edits only `docs/OWNER_GUIDE.md`. No Part 6 card touches that file except V2.1-T13, and V2.1-T13 starts only after P3.2-T9 is merged.
 
-Section 53 gives the picture, section 54 the decisions, sections 55–58 the engine design, section 59 the schema and compatibility, section 60 the UI, section 61 attribution, section 62 the files, waves, CI gate and test strategy, section 63 the risks and open questions (including the owner's answers to the SPEC open questions, the two deferred Part 5 amendments and the amendments made after the owner's review), section 64 the tasks, section 65 traceability, and section 66 the engine id pattern check (an amendment after the owner's review, task V2.1-T14). Everything in Parts 1–5 still applies unless this part changes it.
+Section 53 gives the picture, section 54 the decisions, sections 55–58 the engine design, section 59 the schema and compatibility, section 60 the UI, section 61 attribution, section 62 the files, waves, CI gate and test strategy, section 63 the risks and open questions (including the owner's answers to the SPEC open questions, the two deferred Part 5 amendments and the amendments made after the owner's review), section 64 the tasks, section 65 traceability, section 66 the engine id pattern check (an amendment after the owner's review, task V2.1-T14), and section 67 rooms in series (transfer air) and the room airflow mode (owner decision of 2026-12-08, task V2.1-T15). Everything in Parts 1–5 still applies unless this part changes it.
 
 **Owner review, 2026-12-07:** "For v2 all approved except 2. For which a coil should have a setable maximum flow, it can default to 2x design for now." Open question 2 is therefore answered by a new optional Air side coil input, the maximum water flow (L14, 57.5). Every other proposal of this part stands as approved. 63.5 lists the amendments made after the review.
 
@@ -3567,6 +3567,8 @@ Units in this part are IP unless stated. "lb/hr" is mass flow, "BTU/hr" is heat 
 | L27 | No new runtime or dev dependency (Rust or npm). | Earlier parts' rule. The port is plain arithmetic, and the UI work reuses React Flow and zustand. |
 | L28 | **A room needs |T_room − T_supply| ≥ 0.1 F** (`ROOM_MIN_DT_F`). Below that it gets `room_dt_too_small`. | R21.4 asks for a guard against an unbounded flow. 0.1 F is a numerical guard, not a design rule: it already means about 200 times the flow of a 20 F design. |
 | L29 | **SI limit text is rounded inward** (lower limit up, upper limit down, 1 decimal). | −99.67 F is −73.15 °C, and the Part 5 rule would print `-73.2`, which is outside the range. Rounded inward it prints `-73.1`. Every existing limit text stays the same (0 and 121.1 °C). |
+
+L30–L34 (the engine id check) are in 66.1. L35–L47 (rooms in series and the three room airflow modes) are in 67.1.
 
 ---
 
@@ -3653,6 +3655,7 @@ Reference values (`docs/reference/airside_ref.out.txt`): cp = 0.240278972 BTU/(l
 - **Sign convention.** A heating room takes heat out of the air and a cooling room adds heat to it. These are the same signs as a heating and a cooling coil on the water side, so the existing `CoilMode` branches serve rooms unchanged.
 - **Consistency.** At convergence the room's thermal row gives h_out = h_in ± Q/m = h_a(T_room) to round-off. The return air therefore leaves at the setpoint (R21.3), and a test checks this within 1e-9 F.
 - **Shared helpers.** `ComponentData::is_source()`, `is_load()` and `load_btu_hr()` replace the matches on concrete variants inside flow, orient, thermal and `seed_temperature`. The only place that knows each load's flow rule is `required_flow` in `solve.rs`.
+- **Amended by 67 (V2.1-T15).** A room has an airflow mode. The table's room row is the Calculated mode. A User airflow room needs m = airflow × ρ_a(T_in) × 60 and has the same thermal row. A Transfer room is not a load (`is_load()` is false): it fixes no flow, and only its thermal row applies its load (L44). `ComponentData::series_rule()` gives flow-setting rooms the must-match series rule, while water loads keep the v1 rule (67.2).
 - **Errors in the right words.** Each component carries a `kind` (`Boiler`, `Chiller`, `Coil`, `Room`), and pipes and junctions carry `Pipe`/`Junction` or `Duct`/`Duct junction`. Messages are built from the kind and from `Medium::range_text`, so water messages stay byte-identical and air messages name rooms and ducts.
 
 ### 55.5 What stays byte-identical, and the only text that changes
@@ -3687,6 +3690,8 @@ The Modelica reference is `Buildings.Fluid.MixingVolumes.MixingVolume` in steady
   - **No coil.** A room with no path to a coil gets `no_source` with air wording (58.2).
 
 Results (`kind: "room"`): `mass_flow_lb_hr`; `cfm`, at the **supply** temperature (R21.5); `supply_temp_f` (the room's inlet duct temperature after mixing); `return_temp_f` (its outlet, equal to the setpoint); and `load_btu_hr` (the input).
+
+**Amended by 67 (V2.1-T15).** Everything above is the **Calculated** airflow mode, the default. A room also has the optional inputs `parameters.airflow_mode` (`calculated`, `user` or `transfer`) and `parameters.airflow_cfm` (> 0, CFM at its supply temperature, used only in user mode). In **User airflow** mode, the room's flow is its airflow, and its return air is its resulting room temperature. In **Transfer** mode, the room fixes no flow: it carries the flow of its duct stream, and its return air is its resulting room temperature. Neither mode gets the wrong-side or too-close errors. When the result misses its setpoint by more than 0.5 F (0.28 K), the room gets the `room_setpoint_missed` warning. Rooms in series (transfer air), a Calculated room after Transfer rooms, and a stream whose rooms are all Transfer follow 67.2. The room result gains `airflow_mode`.
 
 ---
 
@@ -3874,7 +3879,7 @@ Air first (R23.2), then water (R23.3). Steady state only (R23.1). Structural che
 
 - **Contents.** It is built from rooms, Air side coils (one `CoilAirOutlet` each: air `in` and `out` ports), duct junctions and ducts. Direct load coils are not part of it. A duct end on a Direct load coil, a boiler or a chiller is `invalid_port`, with the message "Duct D3 ends at coil C2, which is a Direct load coil and has no air ports."
 - **When it is skipped.** A v3 drawing with no rooms, no ducts, no duct junctions and no Air side coil has no air network, and the air stage is skipped.
-- **The solve.** It is the same orient → validate → iterate code as water, with `Medium::Air`. Seeds come from the nearest upstream source, which is a coil's setpoint. Rooms are loads.
+- **The solve.** It is the same orient → validate → iterate code as water, with `Medium::Air`. Seeds come from the nearest upstream source, which is a coil's setpoint. Rooms are loads. **Amended by 67.2 (V2.1-T15):** a flow-setting room after the first one of its stream (rooms in series) is not seeded and not compared during the iteration. It carries the stream's flow, and its own demand is checked once, at convergence, at its real supply temperature. Transfer rooms are not loads; a Calculated governor with Transfer rooms just upstream uses the lead-in rule (67.2.8), and a stream whose flow nothing sets gives `flow_undetermined` on its Transfer rooms (67.2.9, in `map_air_flow_issues`).
 - **Error mapping on the air network.** The tests check each of these:
   - `no_source` → "Room R1 is not connected to any Air side coil. Connect it with ducts to a coil's air ports." (and "Duct D2 is in a part of the Airside drawing with no Air side coil …" for ducts and duct junctions);
   - an Air side coil with **neither** air port connected → one `coil_no_air_flow` (not two `port_unconnected`);
@@ -3947,7 +3952,7 @@ After the water network's streams are built (orient), any stream that contains t
 - **Coil.**
   - `airside: { position: GridPoint, connectors?: Connectors }` is **required** on every coil. It holds the coil's Airside placement and its air-port connector layout, with the Phase 3 rules.
   - `parameters` is one of two closed shapes, selected by `coil_type`. `direct_load` takes `load_btu_hr`, `dt_f` and `mode`, the v2 fields and rules. `air_side` takes the fields of 57.2. Every field is required, with **one exception**: `max_water_gpm` is optional (`"type": "number", "exclusiveMinimum": 0`, not in `required`; `null` is invalid). Its absence is the documented default, 2 × `nominal.water_gpm` (57.5), not a hidden one. The UI never writes the default value into the file, so a drawing that has never set the field keeps following its nominal flow. The engine checks `max_water_gpm ≥ nominal.water_gpm` (57.2), which JSON Schema cannot express.
-- **Room.** `id`, optional `name`, `color` and `connectors`, `position`, and `parameters { mode, load_btu_hr, setpoint_f }`. It has no `type` field: the array says what it is. Ports: `in` = supply air, `out` = return air.
+- **Room.** `id`, optional `name`, `color` and `connectors`, `position`, and `parameters { mode, load_btu_hr, setpoint_f }`. It has no `type` field: the array says what it is. Ports: `in` = supply air, `out` = return air. **Amended by 67.4.1 (V2.1-T15):** `parameters` also takes the optional `airflow_mode` and `airflow_cfm`.
 - **Duct junction.** The v2 junction shape (`id`, optional `name`, `position`).
 - **Duct.** The v2 pipe shape (`id`, optional `name` and `color`, optional `a`/`b` ends, `route`), with the same route invariants G1–G3.
 - **Ids.** Unique across all six arrays (`duplicate_id`). The prefixes of L22 are a UI convention, not a schema rule. The id pattern (`$defs/id`) is a schema rule, and from V2.1-T14 the engine checks it at parse time for every version (66).
@@ -3960,13 +3965,15 @@ After the water network's streams are built (orient), any stream that contains t
 | `kind` | Fields |
 |---|---|
 | `coil` | the v2 fields, plus `air_side` (58.5), present if and only if it is an Air side coil |
-| `room` | `mass_flow_lb_hr`, `cfm` (at supply temperature), `supply_temp_f`, `return_temp_f`, `load_btu_hr` |
+| `room` | `mass_flow_lb_hr`, `cfm` (at supply temperature), `supply_temp_f`, `return_temp_f`, `load_btu_hr`, and from V2.1-T15 `airflow_mode` (67.4.2) |
 | `duct_junction` | `mass_flow_lb_hr`, `temp_f` |
 | `duct` | `direction` (`a_to_b`/`b_to_a`, as for pipes), `mass_flow_lb_hr`, `cfm` (at the duct temperature), `temp_f` |
 
 Every number is a raw `f64` in IP (lb/hr, CFM, F, BTU/hr, BTU/hr·F, ε dimensionless).
 
 ### 59.3 Issue codes (v3 adds six errors: 29 errors and 3 warnings, 32 in all)
+
+**Amended by 67.4.3 (V2.1-T15):** v3 adds a seventh code, the warning `room_setpoint_missed`, for 29 errors and 4 warnings, 33 in all. `V3_ONLY` has 7 codes. `flow_conflict` is also raised on rooms in series that need different flows, and `flow_undetermined` on Transfer rooms whose flow nothing sets (67.2.9); neither adds a code. The table and counts below are the state after V2.1-T4.
 
 | Code | Severity | Attached to | Raised when |
 |---|---|---|---|
@@ -4013,6 +4020,8 @@ The engine test **V2.1-2** checks, for every v1 and v2 request fixture that pars
 Not affected (checked): `engine/tests/validation.rs:140` (a v1-shaped document through the v1 validator), and `ui/src/model/schema.v2.test.ts:225` (it validates against the v2 schema, which is unchanged). `docs/SCHEMA.md` keeps every existing heading (`schema.v2.test.ts:528` looks for `## 7. Version 1` and `26`). Version 3 is added as a new `## 8. Version 3` at the end.
 
 Any other existing test that needs an edit is a defect in the card. The developer flags it on the card instead of editing the test.
+
+The test edits of V2.1-T15 (the seventh v3 code and the room changes) are listed in 67.4.6.
 
 ---
 
@@ -4073,7 +4082,7 @@ Store (`ui/src/store.ts`):
 
 ### 60.3 Inspector (V2.1-T11)
 
-- **Room.** Name, Mode (Heating/Cooling), Sensible load (BTU/hr | kW) and Room setpoint (F | °C).
+- **Room.** Name, Mode (Heating/Cooling), Sensible load (BTU/hr | kW) and Room setpoint (F | °C). **Amended by 67.5:** Airflow mode (a three-way select: Calculated, User airflow, Transfer) and Airflow (CFM | L/s, shown in User airflow mode only, empty after a switch), through `ops.setRoomAirflowMode`.
 - **Coil, either view (the same fields in both, R20.3):**
   - Name;
   - Coil type (`<select>`: Direct load, Air side);
@@ -4127,7 +4136,8 @@ The existing quantities are unchanged. Air mass flow uses `massFlow`, and the no
 `resultLines`, `pipeLabel` and `resultRows` gain a `view` parameter (default `'water'`, which keeps today's output). `units/messages.ts` adds:
 - `CFM` → L/s;
 - `BTU/hr·F` → W/K;
-- the ΔT prefix `within ` (the `room_dt_too_small` template).
+- the ΔT prefix `within ` (the `room_dt_too_small` template);
+- **amended by 67.5:** the ΔT suffix ` apart` (the same template's "at least 0.1 F apart", and 67.2.5 and 67.2.8). The room's Inspector Results gain an "Airflow mode" row, and in User airflow and Transfer modes "Return temperature" reads "Room temperature".
 
 It is tested on one sample of every new engine template (59.3 and 58.2).
 
@@ -4195,6 +4205,10 @@ V2.1-T12  results/format.ts, results/ObjectResults.tsx, canvas/nodes/ComponentNo
 V2.1-T13  docs/OWNER_GUIDE.md
 V2.1-T14  engine/src/model.rs (ID_PATTERN, is_valid_id, de_id, id attributes), engine/src/drawing.rs (two id
           attributes only), docs/SCHEMA.md (66.4), engine/tests/id_pattern.rs (NEW), api/tests/id_pattern_http.rs (NEW)
+V2.1-T15  engine/src/graph.rs, net.rs, orient.rs, flow.rs, solve.rs, thermal.rs (one string), system.rs, drawing.rs,
+          result.rs, units.rs (one function), schema/system-description.v3.schema.json,
+          schema/calculation-result.v3.schema.json, schema/examples/v3/** (67.4.4), docs/SCHEMA.md (§8),
+          engine/tests/series_rooms.rs (NEW), the 67.4.6 test lines, ui/src/model/schema.ts (67.5)
 ```
 
 ### 62.2 Waves (at most two cards at once; the two cards of a wave share no file, except as noted)
@@ -4209,6 +4223,8 @@ V2.1-T14  engine/src/model.rs (ID_PATTERN, is_valid_id, de_id, id attributes), e
 | 6 | V2.1-T11 ‖ V2.1-T12 | The Inspector needs T9 and T10 (port rule for type change), the Enter/blur commit fix (48.7), and T7 for its tester's live check of the maximum water flow. Results need T7 and T10 (node files, in order). Files are disjoint (`inspector/*` versus `results/*`, `units/messages.ts` and the node and PipeLayer result call sites). |
 | 7 | V2.1-T13 | The guide describes the finished behaviour. P3.2-T9 must be merged. |
 
+**Amended by 67.7:** the engine lane runs V2.1-T6 → V2.1-T14 → **V2.1-T15** → V2.1-T7, beside the UI lane V2.1-T8 → T9 → T10. Wave 6 (T11 ‖ T12) also needs T15.
+
 Hotspots, sequenced by the waves:
 - `engine/src/solve.rs` and `orient.rs`: T5 → T6 → T7;
 - `ComponentNode.tsx` and `PipeLayer.tsx`: T10 → T12;
@@ -4216,6 +4232,7 @@ Hotspots, sequenced by the waves:
 - `ops.ts`: T8 → T9 → T11, one function each;
 - `docs/SCHEMA.md`: T4 → T14 → T7;
 - `engine/src/drawing.rs`: T4 → T14 → T6/T7.
+- From 67.7: `solve.rs`, `orient.rs`, `flow.rs` and `system.rs`: T6 → T15 → T7; `drawing.rs` and `docs/SCHEMA.md`: T14 → T15 → T7; `engine/tests/contract_v3.rs`: T4 → T6 → T15 → T7; `ui/src/model/schema.ts`: T8 → T15.
 
 A card that finds it needs a file outside its list flags it on its card and does not edit it.
 
@@ -4242,6 +4259,7 @@ Each code task can merge only with green **`ci`** and **`portability (windows)`*
 | RC-K | Capacity: coil C, boiler 170 F, heating room 96,000 at 65 F, coil setpoint 120 F, `max_water_gpm` absent | `coil_capacity_exceeded`; Q(2×) 89268.7724; max leaving air 116.1435675 F; the limit is 20 GPM on the nominal basis (the message says "20.00 GPM (2 × nominal)"; the same mass flow is 19.9292119 GPM at the 170 F inlet). With setpoint 110 F it solves: ratio 1.485318567, 14.80061423 GPM at the inlet (14.85318567 GPM on the nominal basis) |
 | RC-K-max | RC-K at the 110 F setpoint with `max_water_gpm` set (owner decision, 57.5) | 14.5 GPM (ratio 1.45 < 1.485318567): `coil_capacity_exceeded`, the message says "14.50 GPM (set on the coil)", and its leaving air temperature equals `operate` at m_w,max to the printed decimal and is below 110 F. 15 GPM: it solves with ratio 1.485318567, as in RC-K. 20 GPM: results bit-identical to the field being absent. 9.99 GPM: `invalid_parameter` on `parameters.max_water_gpm` (below the 10 GPM nominal); 10 GPM is accepted |
 | RC-B | Nominal bound: coil C as parallel flow at 200,000 BTU/hr | `invalid_parameter`, "at most 181,910 BTU/hr" (181909.8928) |
+| RC-V1…RC-V15 | Rooms in series and the three room airflow modes (V2.1-10) | 67.6 (`docs/reference/series_rooms_ref.out.txt`) |
 
 **By layer:**
 
@@ -4257,6 +4275,7 @@ Each code task can merge only with green **`ci`** and **`portability (windows)`*
   - return air at the setpoint (1e-9 F);
   - every air error case of 56 and 58.2.
   - The V2.1-4 "same solver code" check is a test that runs the air network through the same `flow::solve_flows` and `thermal::solve_thermal` functions (no air-specific copy exists to call), plus the reviewer's reading of the diff.
+- **Series rooms (T15):** RC-V1…RC-V15 with exact messages, the RC-V3, RC-V4 and RC-V9 boundaries, the lead-in (RC-V10, RC-V11), the all-Transfer error (RC-V12, RC-V14), three rooms in one stream, defaults and inputs, and order independence (V2.1-T15 criteria).
 - **Coupled (T7):** RC-S (every room setpoint, every coil setpoint, the water mass and energy balance), RC-K, RC-K-max, `airside_coils_in_series`, `coil_water_temp_unusable` (chiller 58 F, setpoint 55 F), `setpoint_wrong_side` on a coil, and `not_converged` with an Air side coil (`calculate_with_max_iter(…, 1)` on a mixing loop).
 - **Contract (T4, T7):** every v3 fixture validates against its schema; every `results/*.result.json` validates against the result schema; v2 → v3 migration gives identical numbers (V2.1-2).
 - **UI (T8–T12):** jsdom tests per card (criteria below). Real-browser checks by the tester on Chromium, with screenshots and a `TEST_REPORT.md` under `docs/tasks/<card>/`.
@@ -4325,6 +4344,7 @@ The owner approved every proposal except number 2, which became an input (L14).
 3. **Click priority (PR #67, merged).** Parts 2 and 3 now say that a press anywhere inside a component box selects the component, even where a pipe crosses it, while ports, open-end grips and junctions keep their priority (16.3, 25.2).
 4. **Inspector typed fields commit on Enter or blur** (owner decision, card t_67a784a1). Part 5 gains 48.7, with pointers in E17 and 48.3. V2.1-T11's new fields follow the same rule (60.3).
 5. **The engine checks ids against the schema pattern** (owner: "Yes I think the id check in the engine would be wise", 2026-12-07). New section 66 and task V2.1-T14 (owner approval before merge); pointers in 59.1, 62.1, 62.2, the 64 legend and table, V2.1-T6, V2.1-T13 and 65. Q-V2.1-8 and Q-V2.1-9 are in 66.6.
+6. **Rooms in series (transfer air) and the room airflow modes** (owner decisions 2026-12-08, SPEC PR #77 and PR #82: R19.3, R21.2–R21.6, V2.1-10). New section 67 and task V2.1-T15 (owner approval before merge); pointers in 54, 55.4, 56, 58.2, 59.1–59.3, 59.6, 60.3, 60.5, 62.1, 62.2, 62.4, the 64 legend and table, V2.1-T6, T7, T11, T12 and T13, and 65. The owner answered Q-V2.1-10…Q-V2.1-13 ("Recommendations approved for 1-4"); the answers, including the third airflow mode, Transfer, are in 67 and 67.8.
 
 ---
 
@@ -4335,7 +4355,8 @@ Legend:
   - V2.1-T3: third-party licensed port and the notice;
   - V2.1-T4: contract change, a new schema version and new issue codes;
   - V2.1-T8: stored-data migration of the autosave key and the file format;
-  - V2.1-T14: contract behaviour change: a pattern-breaking id that used to calculate now gets HTTP 422 `schema_violation` (66).
+  - V2.1-T14: contract behaviour change: a pattern-breaking id that used to calculate now gets HTTP 422 `schema_violation` (66);
+  - V2.1-T15: contract change within v3 (two room inputs with three airflow modes, one result field, the new warning code) and a behaviour change for rooms in series (67). Covered by the owner's blanket approval of 2026-12-08.
   These merge only after the owner approves on the PR. The others merge on green CI and an ACCEPT.
 - "Files" lists the only files a task may create or edit, plus new test files beside them. Tester evidence goes under `docs/tasks/<card>/`. Tester test files follow 39.3.
 - Every code task must be green on `ci` and `portability (windows)` on its exact head (62.3). Engine cards pass `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test --workspace` in the sandbox or CI. UI cards pass `npm run lint && npm run typecheck && npm test && npm run build`.
@@ -4352,11 +4373,12 @@ Legend:
 | 3 | V2.1-T8 UI contract v3, migration and storage (**owner approval**) | T4 |
 | 4 | V2.1-T6 Air network: rooms and coil air outlets | T5, T14 |
 | 4 | V2.1-T9 Water and Airside views | T8 |
-| 5 | V2.1-T7 Coupled solve and Air side coil results | T3, T6 |
+| 4–5 | V2.1-T15 Rooms in series and the room airflow modes (**owner approval**; engine lane, after T14, before T7) | T6, T8, T14 |
+| 5 | V2.1-T7 Coupled solve and Air side coil results | T3, T6, T15 |
 | 5 | V2.1-T10 Airside canvas: rooms, coil air ports, ducts | T9 |
-| 6 | V2.1-T11 Inspector: rooms, coil type, Air side fields | T7, T9, T10, Enter/blur fix (t_67a784a1) |
-| 6 | V2.1-T12 Results: rooms, ducts, Air side coils, SI | T7, T10 |
-| 7 | V2.1-T13 Owner guide and traceability (docs only) | T1–T12, T14, P3.2-T9 |
+| 6 | V2.1-T11 Inspector: rooms, coil type, Air side fields | T7, T9, T10, T15, Enter/blur fix (t_67a784a1) |
+| 6 | V2.1-T12 Results: rooms, ducts, Air side coils, SI | T7, T10, T15 |
+| 7 | V2.1-T13 Owner guide and traceability (docs only) | T1–T12, T14, T15, P3.2-T9 |
 
 ---
 
@@ -4482,6 +4504,7 @@ Legend:
   - the coil `setpoint_wrong_side` check after the air solve;
   - room, duct and duct junction results.
   Air side coils still end in the interim error at the water stage (59.4), now only for the coil.
+  **Rooms in series (67):** T6's rule for them (the first room governs, later rooms within 0.5 %) is an interim behaviour. V2.1-T15 replaces it, and T6 merges without series changes.
 - **Files:** as in 62.1 for V2.1-T6.
 - **Acceptance criteria:**
   1. **RC-R1 (V2.1-3):** mass flow and CFM within 1e-6 relative. Return air = setpoint within 1e-9 F.
@@ -4501,7 +4524,7 @@ Legend:
 
 ### V2.1-T7: Coupled solve and Air side coil results
 
-- **Depends on:** V2.1-T3, V2.1-T6
+- **Depends on:** V2.1-T3, V2.1-T6, V2.1-T15 (67.7)
 - **Build:**
   - 58.3–58.5: `RatedCoil` built from the coil parameters, with the 57.2 field checks and the cross-field checks (`invalid_parameter` with fields), including `max_water_gpm` (converted at the nominal EWT density into `Nominal::max_water_lb_hr`, None when absent, and the ≥ nominal rule);
   - the rated flow rule in `required_flow`, the clamp and the post-convergence errors, with both forms of the `coil_capacity_exceeded` limit text (58.3);
@@ -4523,6 +4546,14 @@ Legend:
   5. **Result shape:** an Air side coil result has its v2 fields plus `air_side`, `operate(m_w)` agrees with the load within 1e-9, and `water_dt_f` = |in − out|. A Direct load coil has no `air_side`. All v3 result fixtures validate.
   6. The golden files are unchanged, and existing tests pass unedited. `ci` and `portability (windows)` are green on the exact head.
   7. **Tester:** POST the RC-S, RC-K, RC-K-max (14.5 GPM) and series fixtures to the live binary and compare against the reference table by hand in `TEST_REPORT.md` (three values each; for RC-K and RC-K-max, the quoted limit in the message).
+  8. **Rooms in series end to end (67, V2.1-10).**
+     - The v3 result's `warnings` are `AirSolution.warnings` (room-id order) followed by the water warnings.
+     - Through `calculate_json`:
+       - T15's `rc-v1-series-pair.json`, `rc-v4-setpoint-miss.json`, `rc-v5-parallel-user.json`, `rc-v8-series-calculated-match.json`, `rc-v9-series-transfer.json`, `rc-v10-transfer-lead-in.json` and `rc-v13-transfer-return-main.json` give `status: ok` with the 67.6 room values (1e-6), and with RC-V4's warning in the envelope;
+       - T15's five series engine-invalid fixtures (`rc-v2…`, `rc-v3…`, `rc-v11…`, `rc-v12…`, `rc-v14…`) give exactly their 67.6 errors;
+       - the coupled water side of each `ok` case satisfies the RC-S checks (coil leaving air at its setpoint, water mass and energy balance).
+     - New result fixtures `results/rc-v1-series-pair.result.json`, `results/rc-v4-setpoint-miss.result.json` and `results/rc-v9-series-transfer.result.json` validate against the v3 result schema.
+     - The tester also POSTs RC-V1, RC-V4, RC-V9 and RC-V12 to the live binary.
 - **Tests required:** `coupled.rs`.
 
 ### V2.1-T8: UI contract v3, migration and storage (owner approval before merge)
@@ -4614,7 +4645,8 @@ Legend:
 
 ### V2.1-T11: Inspector: rooms, coil type, Air side fields
 
-- **Depends on:** V2.1-T7 (for the tester's live calculation only), V2.1-T9, V2.1-T10, and the Enter/blur commit fix of card t_67a784a1 merged (48.7)
+- **Depends on:** V2.1-T7 (for the tester's live calculation only), V2.1-T9, V2.1-T10, V2.1-T15 (the room fields' types), and the Enter/blur commit fix of card t_67a784a1 merged (48.7)
+- **Amended by 67.5:** the room fields Airflow mode (a three-way select: Calculated, User airflow, Transfer) and Airflow (User airflow only), `ops.setRoomAirflowMode`, criterion 10 and the last tester bullet.
 - **Build:** 60.3 and 60.6:
   - room fields;
   - the coil type select and `ops.setCoilType`;
@@ -4649,12 +4681,31 @@ Legend:
      - repeat one coil in SI;
      - check the Advanced section and the type change with ducts attached;
      - set Maximum water flow to 14.5 GPM on the RC-K coil at the 110 F setpoint, Calculate and screenshot the `coil_capacity_exceeded` message quoting "14.50 GPM (set on the coil)"; clear it and Calculate again (it solves);
-     - type key by key (never `fill()`), and check that nothing is stored before Enter or blur, and that Esc reverts.
-- **Tests required:** `inspector/airside.test.tsx`, `inspector/room.test.tsx`, `inspector/validation.air.test.ts`, `inspector/maxWaterFlow.test.tsx`.
+     - type key by key (never `fill()`), and check that nothing is stored before Enter or blur, and that Esc reverts;
+     - **rooms in series (V2.1-10):**
+       - build RC-V1 (67.6) through the Inspector, Calculate, and check R2's room temperature 74.8 F and the coil load;
+       - change R2's airflow to 1250 and screenshot both `flow_conflict` messages;
+       - set R2's load to 6,100 and screenshot the `room_setpoint_missed` warning with the numbers still shown;
+       - set R2 back to 4,000 and to Transfer (RC-V9): the Airflow field disappears, Calculate gives no issue, and R2's room temperature is 74.8 F;
+       - set R1 to Transfer too (RC-V12): Calculate gives the `flow_undetermined` message on R1 and on R2, and screenshot it;
+       - repeat one step in SI (L/s).
+  10. **Airflow mode (67.5):**
+      - a new room has neither field and shows the Airflow mode select at "Calculated", with the three options Calculated, User airflow and Transfer, and no Airflow field;
+      - switching to User airflow is one undo step that writes `airflow_mode: 'user'` and shows the empty Airflow field with its hint;
+      - committing `1313` stores `airflow_cfm: 1313`, and `500` L/s in SI stores `500 / L_S_PER_CFM`;
+      - `0` and `-1` show "Must be greater than 0." and are not stored;
+      - switching to Transfer is one undo step that writes `airflow_mode: 'transfer'`, removes `airflow_cfm` and shows no Airflow field and the Transfer hint;
+      - switching back to Calculated is one undo step that removes `airflow_mode` and `airflow_cfm`; switching to User airflow again shows an empty Airflow field (R21.2, no pre-fill, also when the room has a result);
+      - undo of a switch restores the earlier mode and airflow (deep-equal);
+      - choosing the mode a room already has stores nothing and adds no undo step;
+      - two rooms edit their airflow mode together; Airflow shows in the multi-edit only when both are in User airflow mode, and then edits both;
+      - the field follows 48.7 (criterion 6).
+- **Tests required:** `inspector/airside.test.tsx`, `inspector/room.test.tsx`, `inspector/validation.air.test.ts`, `inspector/maxWaterFlow.test.tsx`, `inspector/roomAirflow.test.tsx`.
 
 ### V2.1-T12: Results: rooms, ducts, Air side coils, SI
 
-- **Depends on:** V2.1-T7, V2.1-T10
+- **Depends on:** V2.1-T7, V2.1-T10, V2.1-T15
+- **Amended by 67.5:** the room's "Airflow mode" row (Calculated, User airflow, Transfer) and "Room temperature" label, the ` apart` ΔT rule, SI samples of every 67 template, and criterion 7.
 - **Build:** 60.5: `format.ts` (`resultLines`, `pipeLabel` and `resultRows` with `view` and the new kinds); `ObjectResults.tsx` (Air side coil groups); node cards and duct labels per view; and `messages.ts` (CFM, BTU/hr·F, the `within` ΔT prefix), tested on every new engine template.
 - **Files:** as in 62.1 for V2.1-T12, plus new tests.
 - **Acceptance criteria:**
@@ -4673,6 +4724,11 @@ Legend:
      - build RC-S in the app and Calculate. Check three room CFMs, both coil GPMs and the chiller return temperature against 62.4 by hand in `TEST_REPORT.md`;
      - produce each V2.1-7 error in the app and screenshot its message in the Issues panel and the tooltip, in IP and SI;
      - check Show results, decimals and SI in both views.
+  7. **Rooms in series and airflow mode (67, V2.1-10):**
+     - with the RC-V4 result (from T7's fixture), R2's Inspector Results show "Airflow mode: User airflow" and "Room temperature" 76.3 F (IP, standard decimals), the warning is in the Issues panel and R2 is outlined as a warning;
+     - with the RC-V9 result, R2 shows "Airflow mode: Transfer" and "Room temperature" 74.8 F; a Calculated room shows "Return temperature";
+     - in SI, each of these converts every quantity and keeps the words: one sample of the follower and governor `flow_conflict` messages (67.2.4), the series wording (67.2.5), the User airflow and Transfer warnings (67.2.6), both lead-in messages (67.2.8, including "a net 6000 BTU/hr"), the all-Transfer message (67.2.9), the Transfer `reverse_flow` text (67.3, `orient.rs`) and both 67.3 input messages;
+     - `room_dt_too_small`, in T6's form and in the 67.2.8 lead-in form, converts "within 0.1 F" and "at least 0.1 F apart" as ΔT (0.1 F → `0.1 K` at standard decimals, never an absolute temperature such as `-17.7 °C`), and the absolute temperatures in it as °C.
 - **Tests required:** `results/airsideFormat.test.ts`, `results/airsideCards.test.tsx`, `units/messages.air.test.ts`.
 
 ### V2.1-T13: Owner guide and traceability (docs only)
@@ -4694,10 +4750,11 @@ Legend:
   - the 63.1 owner answers (review of 2026-12-07);
   - that every Inspector field commits on Enter or blur, and Esc reverts it (48.7);
   - Limitations: sensible only, no outside air, Air side coils not in series, and undo of the hidden view's edits (63.4);
+  - rooms in series (transfer air) and the three airflow modes (Calculated, User airflow, Transfer), as in 67.5, with the owner answers to Q-V2.1-10…13 (0.5 CFM match, 0.5 °F warning, the Transfer mode, no pre-fill);
   - one sentence on ids (66.4): the app always writes valid ids; a hand-edited file whose id breaks the pattern is refused on open, and the engine refuses it too (`schema_violation`).
 - **Files:** `docs/OWNER_GUIDE.md` only.
 - **Acceptance criteria:**
-  1. Every R19–R24 item and V2.1-1…V2.1-9 is described or traced, with the real test file names from the merged tasks, and the 66 id rule is traced to V2.1-T14's tests.
+  1. Every R19–R24 item and V2.1-1…V2.1-10 is described or traced, with the real test file names from the merged tasks. The 66 id rule is traced to V2.1-T14's tests, and R21.2, R21.3, R21.4 (the all-Transfer error), R21.6 and V2.1-10 are traced to V2.1-T15's `series_rooms.rs` and T7's end-to-end tests.
   2. Every instruction can be followed literally on a fresh clone. The tester follows the new section in a real browser and records each step.
   3. The diff touches only `docs/OWNER_GUIDE.md` (plus tester evidence). The `check_docs_vs_workflow.sh` helper passes as in P3-T10.
 - **Tests required:** none (docs only).
@@ -4759,6 +4816,67 @@ Legend:
   - Re-run the 66.3 count: the number of v1/v2 request fixtures with any id failing the pattern is 0.
   - Open `single-loop.json` with `"1B1"` in the app (Open file…) and screenshot the unchanged refusal notice (no UI change is expected).
 
+### V2.1-T15: Rooms in series and the room airflow modes (owner approval before merge)
+
+- **Depends on:** V2.1-T6 (air solve), V2.1-T14 (`drawing.rs`, SCHEMA §8) and V2.1-T8 (`ui/src/model/schema.ts`, the UI contract tests), all merged. Engine lane, before V2.1-T7 (67.7).
+- **Owner approval:** required before merge (contract change within v3, 67.4.5). The owner's blanket approval of 2026-12-08 covers it; Maxwell merges it after an ACCEPT and green CI.
+- **Build:** section 67:
+  - the three airflow modes and the airflow on rooms (67.4.1): `drawing.rs`, the `net.rs` builder and input checks, and the room fields and roles in `graph.rs` (`is_load()` false for a Transfer room, `is_transfer()`, `series_rule()`);
+  - the User airflow flow rule (`user_room_flow`, `units::mass_flow_from_cfm`), the User airflow and Transfer proxies, and the Transfer `reverse_flow` text in `orient.rs`;
+  - the series rule by role (`series_rule()`, `flow::series_governors`), the deferred followers in `iterate`, and `check_followers` with the 67.2.4 and 67.2.5 messages;
+  - the lead-in of a Calculated governor (`flow::lead_in`, `lead_in_room_flow`) with its two messages (67.2.8);
+  - the all-Transfer rule in `system::map_air_flow_issues` (67.2.9);
+  - the `room_setpoint_missed` warning for User airflow and Transfer rooms in `AirSolution.warnings`, and `airflow_mode` in the room result;
+  - `IssueCode::RoomSetpointMissed` (the only new code; the Transfer error reuses `flow_undetermined`, L46);
+  - the v3 request and result schema changes, the SCHEMA §8 text, the fixtures (67.4.4) and the 67.4.6 test edits;
+  - the `ui/src/model/schema.ts` types and code list (67.5).
+  Exactly the per-file changes of 67.3. No other engine module and no `api/` file changes.
+- **Files:**
+  - `engine/src/graph.rs`, `net.rs`, `orient.rs`, `flow.rs`, `solve.rs`, `thermal.rs` (one string), `system.rs`, `drawing.rs`, `result.rs`, `units.rs` (one function);
+  - `schema/system-description.v3.schema.json`, `schema/calculation-result.v3.schema.json`;
+  - `schema/examples/v3/{valid,engine-invalid,invalid}/` (the new files of 67.4.4) and `schema/examples/v3/results/air-kinds-shape.result.json` (one field);
+  - `docs/SCHEMA.md` (§8);
+  - `engine/tests/series_rooms.rs` (new);
+  - the existing tests of 67.4.6 (those lines only);
+  - `ui/src/model/schema.ts`.
+- **Acceptance criteria:**
+  1. **V2.1-10 (through `system::solve_air`, because the 59.4 interim still applies until T7):**
+     - RC-V1, RC-V4, RC-V5, RC-V8, RC-V9, RC-V10, RC-V13 and RC-V15: every room, duct, duct junction and coil air value of 67.6 within 1e-6 relative, and every room's `airflow_mode`; RC-V1, RC-V8, RC-V10, RC-V13 and RC-V15 with no warning; RC-V4, RC-V5 at 600 CFM and RC-V9 at 6,100 BTU/hr with exactly the 67.6 warning (code, object, field and message);
+     - RC-V2, RC-V3, RC-V6, RC-V7, RC-V11, RC-V12 and RC-V14: exactly the 67.6 errors (code, `object_id`, `field`, `related_ids`, message and order), and no other issue (RC-V12: no duct and no coil issue; RC-V14: nothing on D1, D6 or C1).
+  2. **Boundaries:**
+     - RC-V3 at 1312.10 and 1313.08 CFM is `ok`, and at 1312.08 and 1313.10 CFM gives the two `flow_conflict`s;
+     - RC-V4 and RC-V9 at loads 4,927 (no warning) and 4,955 (warning);
+     - a User airflow room's result `cfm` equals its `airflow_cfm` within 1e-9 relative when it is a governor (RC-V5, RC-V15);
+     - a Transfer room's result `cfm` is its stream's flow at its supply temperature (RC-V9: 1312.594514; RC-V13: 1778.29807).
+  3. **Seeds, lead-ins and Transfer rooms:**
+     - RC-V8 calculates `ok`, although R2's demand at the coil setpoint (624.27 lb/hr) is far from the stream flow;
+     - RC-V10 is `ok` with `solve_air_with_max_iter(…, 2)` (the lead-in is solved in closed form, 67.2.8), and RC-V15 is `ok` with the default limit;
+     - three rooms in one stream (R1 Calculated, R2 User airflow matching, R3 User airflow not matching) give errors on R1 (naming only R3) and R3, and none on R2; with R3 set to Transfer the same drawing is `ok`, and with R2 set to Transfer the errors stay on R1 and R3 only (a Transfer room never conflicts);
+     - a lead-in whose net load is zero (ring; R1 Transfer heating 4,000 @ 70; R2 Calculated cooling 4,000 @ 75) gives one `setpoint_wrong_side` on R2: `Room R2: it is set to cooling at 75.0 F, but no airflow can bring it there. The air is 55.0 F before Room R1 (Transfer, upstream of it), and together with this room they neither warm nor cool the air. Set this room to User airflow, or change the loads or setpoints.`;
+     - a lead-in within 0.1 F (RC-V10 with R2's setpoint 55.05) gives one `room_dt_too_small` on R2, field `parameters.setpoint_f`, related [R1]: `Room R2: its setpoint of 55.05 F is within 0.1 F of the 55.00 F air before Room R1 (Transfer, upstream of it), so it would need an enormous air flow. Move the room setpoint or that air temperature at least 0.1 F apart, or set this room to User airflow.`
+  4. **Defaults and inputs:**
+     - absent means Calculated: every existing v3 fixture still parses, and T6's RC-R1, RC-R2 and RC-N tests pass unedited. `solve_air` on `rc-r1`, `rc-r2`, `rc-n` and `rc-s` gives bit-identical results when `airflow_mode: "calculated"` is added to every room, and again when an `airflow_cfm` is added to a Calculated room (it is ignored);
+     - an `airflow_cfm` on a Transfer room is ignored: RC-V9 with `airflow_cfm: 500` on R2 gives bit-identical results;
+     - user mode without `airflow_cfm`, and `airflow_cfm` 0 or negative given to the engine directly (in any mode), give the 67.3 `invalid_parameter`s with field `parameters.airflow_cfm`;
+     - the four new `v3/invalid` files fail the schema and the Rust model (the T4 "accepts exactly the schema-valid set" test covers them), and `"transfer"` is accepted by both;
+     - a serde round trip of every new valid fixture is lossless.
+  5. **Contract:**
+     - `IssueCode::ALL` has 33 codes (29 errors and 4 warnings), the v3 result enums equal it, and the v2 result schema is unchanged and equals `ALL` minus the seven `V3_ONLY` codes;
+     - the request and result schemas' `airflow_mode` enums are `["calculated", "user", "transfer"]`, and equal the Rust `AirflowMode` and the TS `AirflowMode`;
+     - a v3 result built from the RC-V4 `AirSolution` (`CalculationResult::ok(results, warnings).with_version(3)`) validates against the v3 result schema, including `airflow_mode` on every room, and so does one built from RC-V9;
+     - SCHEMA.md contains every code (the UI tester check) and the 67.4.4 text;
+     - the UI lists equal the v3 enums (the edited `schema.v2` tests).
+  6. **Same code, water untouched:**
+     - the golden files are byte-identical (no re-record);
+     - every existing engine and api test passes, edited only as in 67.4.6;
+     - T6's `there_is_no_air_specific_copy_of_the_solver` passes unedited;
+     - the reviewer confirms that the governor, follower and lead-in logic exists once (`flow.rs`/`solve.rs`) and is chosen by `is_load()` and `series_rule()`, not by medium;
+     - a test shows that a water series pair still gives the v1 `flow_conflict` text and `series_dt_adjusted`, unchanged (existing tests suffice if they cover both).
+  7. **Order independence:** shuffling the order of rooms, ducts and duct junctions in RC-V1, RC-V2, RC-V3, RC-V10, RC-V12 and RC-V14 gives the same issues in the same order and the same numbers (T6's pattern).
+  8. Engine checks (`cargo fmt --check`, `clippy -D warnings`, `cargo test --workspace`) and UI checks (`npm run lint && npm run typecheck && npm test && npm run build`) pass. `ci` and `portability (windows)` are green on the exact head.
+  9. **Tester:** build the API binary, POST each new fixture and record the response. Expect the interim error for the valid ones and the documented errors for the engine-invalid ones. Then run `cargo test --test series_rooms` and hand-check three RC-V1, three RC-V5 and three RC-V10 values against `series_rooms_ref.out.txt` in `TEST_REPORT.md`, plus the RC-V12 message text.
+- **Tests required:** `engine/tests/series_rooms.rs` (criteria 1–4 and 7), the edited contract tests (criterion 5).
+
 ---
 
 ## 65. Traceability: v2 Phase 1 criteria → tasks
@@ -4767,12 +4885,15 @@ Legend:
 |---|---|---|
 | R19.1 one core, medium supplies properties only | T2 (`air.rs`), T5 (`net_core.rs`, golden, review gate), T6 (same-code test) | – |
 | R19.2 air properties, constants, range, source | T2 (55.3, RC-P) | – |
-| R19.3 role mapping (coil outlet = source, room = load, duct junctions mix) | T5, T6 | – |
+| R19.3 role mapping (coil outlet = source, room = load, duct junctions mix; Calculated and User airflow rooms fix a flow, Transfer rooms take the stream's) | T5, T6, T15 | – |
 | R20.1 two views, switch, own pan/zoom, one history | T9 | T9 |
 | R20.2–R20.4 view contents, coil in both views, air ports | T9, T10 | T9, T10 |
 | R20.5 ducts like pipes, distinct style, port rule | T9 (editing), T10 (style, port rule) | T9, T10 |
 | R20.6 preferences in both views | T10, T12 | T10, T12 |
 | R21 room inputs, calculation, errors, results | T6 (engine), T11 (Inspector), T12 (results) | T11, T12 |
+| R21.2–R21.3 three airflow modes, User airflow (empty after a switch), Transfer, setpoint warning 0.5 °F (67) | T15 (`series_rooms.rs`), T7 (end to end), T11 (`roomAirflow.test.tsx`), T12 | T11, T12 |
+| R21.4 all-Transfer stream error (67.2.9) | T15 (RC-V12, RC-V14) | T11 |
+| R21.6 rooms in series (transfer air), 0.5 CFM match rule, per-room errors (67) | T15 (`series_rooms.rs`), T7 | T11 |
 | R22.1 coil type, Direct load unchanged | T4, T8, T11 | T8, T11 |
 | R22.2–R22.3 Air side inputs, port, water flow solve | T3, T4 (schema), T7, T8 (types), T11 | T11, T12 |
 | R22.4 coil errors (wrong side, capacity, no air flow, water temperature) | T3 (limit), T6, T7 | T7 (live), T11, T12 |
@@ -4793,6 +4914,7 @@ Legend:
 | V2.1-7 readable per-object errors | T6, T7 (exact messages), T12 (SI) | T12 |
 | V2.1-8 Inspector, cards, Show results, decimals, SI | T11, T12 | T11, T12 |
 | V2.1-9 tests, browser checks, CI, guide, attribution | all; 62.3 gate; T3; T13 | T13 |
+| V2.1-10 rooms in series, User airflow and Transfer vs hand calculation (0.5 %) | T15 (RC-V1…V15, 1e-6), T7 (end to end), T12 (SI messages) | T11 (browser), T7 (live) |
 | Part 5 amendments §45.2, §48.4 (Q-P3.2-11, Option A confirmed by the owner 2026-12-07) | this PR (docs) | – |
 | Part 2/3 amendment: a press inside a component box selects the component (16.3, 25.2) | PR #67 (`canvas/componentHitPriority.test.tsx`), merged | PR #67 (`docs/tasks/t_ab29f549/`) |
 | Part 5 amendment 48.7: typed Inspector fields commit on Enter or blur | card t_67a784a1 (`inspector/commitOnEnterBlur.test.tsx`); T11 criterion 6 for the new fields | card t_67a784a1; T11 |
@@ -4936,3 +5058,406 @@ Every existing test is therefore expected to pass unedited, `contract.rs`'s `ENG
 - **Q-V2.1-8: report only the first bad id, or all of them?** Default: **only the first** (L34), the rule for every structural error. Listing all would need a separate pass over the raw JSON, which is more code for a case the app cannot produce. The owner can ask for it later without a contract change, because the code and the status stay the same.
 - **Q-V2.1-9: should the other UI-only pattern checks (colour `^#[0-9a-f]{6}$`, name length 64) also move into the engine?** Default: **no.** They never key a result, so the engine's output stays schema-valid without them, and they stay UI-only checks (SCHEMA 1.8).
 - **Regex semantics.** The schema's pattern is ECMA-262 (Ajv in the UI). `is_valid_id` is hand-written to that meaning: ASCII only, and `$` is the end of input, so `"B1\n"` is refused, as Ajv refuses it. The test checks a fixed table against both the engine and the `jsonschema` dev-dependency. If that crate disagrees with the table on any string, the developer flags it on the card and does not change the table.
+
+---
+
+## 67. Amendment: rooms in series (transfer air) and the room airflow mode (owner decisions, 2026-12-08)
+
+**Owner, 2026-12-08** (answering the architect's question on PR #76, issuecomment-7507975258, option B "full support"):
+
+> "Series rooms should be fully supported and it represents transfer air. This is more common than series coils, but as I've said before, the solver should specifically be robust in the sense that it shouldn't care where a heat source or sink appears in a loop, it should just apply the heat gain or loss to the fluid flowing through it. That said, I see how the conflicts with the room calculating its airflow requirement so there need to be user settings to choose calculated vs user input airflow requirements. And if a user set input results in a mismatch in flow it should throw an error"
+
+Follow-up answers from the owner:
+- A User airflow room keeps its setpoint as a target. A miss gives a warning, and the numbers are still shown.
+- When two Calculated rooms in series need different flows, each gets an error that names the conflict and tells the user what to change.
+- "Flows should match. Any non matching flow must be dealt with using some other path such as bypassing and going to the relief."
+- User airflow is entered as CFM (L/s in SI) at the room's supply-air temperature.
+
+**Owner answers to this plan's four questions (2026-12-08, "Recommendations approved for 1-4"):**
+1. **Series match tolerance (Q-V2.1-10):** 0.5 CFM, measured at the downstream room's supply-air temperature. The error message quotes the airflow that would match (L38).
+2. **Setpoint-miss warning (Q-V2.1-11):** 0.5 °F (0.28 K) (L40).
+3. **A third airflow mode, Transfer (Q-V2.1-12):** the room fixes no flow and takes the flow of its duct stream, which the Calculated or User airflow rooms set. It applies its load exactly as in User airflow mode, reports the resulting room temperature and gets the same 0.5 °F warning. It has no airflow input and never causes a mismatch. A duct stream whose rooms are all Transfer is an error on each of those rooms. The Calculated-vs-Calculated conflict message tells the user to set the downstream rooms to Transfer, or to User airflow with a matching value (L44–L46, 67.2.4).
+4. **No pre-fill (Q-V2.1-13):** the User airflow field starts empty when a room is switched to that mode (L42, L47).
+
+SPEC.md was amended in PR #77 (R19.3, R21.2–R21.6 and the new acceptance criterion V2.1-10) and in PR #82 (the four answers above, in R19.3 and R21.2–R21.6). Both are merged.
+
+**What this replaces.** V2.1-T6 (PR #76, merged) treats rooms in series like Direct load coils in series. The first room fixes the stream's flow, and every later room must agree within 0.5 % on every pass, including the first pass, whose demands are seeded at the coil setpoint. That has two faults:
+- it gives false `flow_conflict` errors, because a downstream room's real supply air is the upstream room's return air, not the coil setpoint (RC-V8: a pair that matches exactly is refused when compared at the seed);
+- the 0.5 % tolerance lets a room's return air miss its setpoint.
+
+The architect's option A (refuse rooms in series) is withdrawn. T6's 0.5 % room series rule is an interim behaviour on main, and the new task **V2.1-T15** replaces it (67.7).
+
+This section adds one task, V2.1-T15, and changes V2.1-T7, T11, T12 and T13 (V2.1-T6 gets a note only). 54, 55.4, 56, 58.2, 59.1–59.3, 60.3, 60.5, 62.1, 62.2, 62.4, 63.5, 64 and 65 carry pointers to it; 59.6 points to the test-edit list (67.4.6). The reference values come from `docs/reference/series_rooms_ref.py` (standard library only, independent of the engine), with its output in `series_rooms_ref.out.txt`.
+
+### 67.1 Decisions (one-line reasons)
+
+| # | Decision | Reason |
+|---|---|---|
+| L35 | **Every room has an airflow mode: Calculated (the default), User airflow or Transfer.** A Calculated room needs m = Q / (cp·\|T_set − T_in\|). A User airflow room needs m = its airflow × ρ_a(T_in) × 60, where T_in is its supply air temperature. A Transfer room needs no flow of its own (L44). All three apply their load to the air flowing through them with the same thermal row. | R19.3 and R21.3. Only `required_flow` and the `is_load()` role know the mode. |
+| L36 | **The series rule belongs to the load's role.** `SeriesRule::WithinTolerance` covers Direct load coils and Air side coils on the water side, with today's v1 rule (0.5 %, `series_dt_adjusted`). `SeriesRule::MustMatch` covers Calculated and User airflow rooms (67.2). A Transfer room is not a load, so no series rule applies to it. | R19.1: one implementation of the stream logic. The core asks the component's role, as it already does with `is_load()`. Water keeps the v1 rule byte for byte. |
+| L37 | **A flow-setting room after the first one of its stream is not evaluated during the iteration.** The stream's first flow-setting room, its **governor**, fixes the flow. Every later flow-setting room, a **follower**, carries that flow and applies its load to it. At convergence, each follower's own demand is evaluated once, at its converged supply temperature, and compared with the stream flow. | A follower's supply air is the return air of the object before it, which is known only once the iteration has settled. Comparing seeded or intermediate demands gives false conflicts (the T6 behaviour). This is the L16 pattern: judge the converged state. |
+| L38 | **Match tolerance: 0.5 CFM** (owner, R21.6). A follower matches when its own flow and the stream flow, both as volumetric flow at the follower's supply temperature, differ by at most 0.5 CFM (`SERIES_MATCH_VOLUME`, plus a 1e-9 round-off allowance). | Owner decision (Q-V2.1-10). A typed airflow can only match to the precision it is typed in. 0.5 CFM is half the IP display step. It accepts a value copied from the SI display (0.1 L/s = 0.21 CFM) or from the error message, which quotes the matching flow to 0.1 CFM. |
+| L39 | **A mismatch is `flow_conflict`, reused.** The governor and every follower that does not match each get one, and each names the other rooms involved. The field is `parameters.airflow_mode` on a Calculated room and `parameters.airflow_cfm` on a User airflow room. The messages offer Transfer first (67.2.4). | It has the same meaning as the v1 series `flow_conflict`: loads in one stream need different flows. The UI already handles the code, and L18 says to add codes only for new meanings. Transfer is the owner's preferred fix, because it needs no number. |
+| L40 | **A new warning, `room_setpoint_missed`** (v3 only), on a User airflow or Transfer room whose resulting room temperature misses its setpoint by more than 0.5 F (`ROOM_SETPOINT_WARNING_F`, 0.28 K). | Owner decision (Q-V2.1-11, R21.3). It is a new meaning: no existing warning says that a room does not reach its setpoint. |
+| L41 | **Schema: two optional room parameters,** `airflow_mode` (`"calculated"`, `"user"` or `"transfer"`, absent means calculated) and `airflow_cfm` (> 0, used only in user mode). The room result gains a required `airflow_mode`. This is an **additive change within v3**, with no version bump (67.4.5). | Every existing v3 file stays valid and calculates the same, and no released build writes rooms yet. |
+| L42 | **"User airflow without an airflow" is an engine `invalid_parameter`,** not a schema rule. | The owner chose no pre-fill (Q-V2.1-13, R21.2), so a room switched to User airflow has no airflow until the user types one. The message sits on the field the user must fill, and the UI's R-VALID gate (Ajv) must accept the drawing in that moment. This is the same split as `max_water_gpm ≥ nominal` (59.1). |
+| L43 | **The governor is the first flow-setting room in flow order** (today's `flow.rs` rule, which already skips everything that is not a load). When the rooms of a stream match, the stream carries the governor's flow, and every room of the stream reports that flow. | One stream carries one mass flow, so mass balance needs one value. The rule is deterministic and needs no new concept. |
+| L44 | **A Transfer room is a pass-through load: it is not a load for the flow solve.** `ComponentData::is_load()` is false for it (it fixes no flow, has no orientation proxy, no series rule and no place in the iteration), and the thermal row applies its load with the stream's flow as for any room. Its flow comes from its stream: from the governor, or from the junction balance when the stream has no flow-setting room. | R19.3 ("fixes no flow and takes the flow of the stream it sits in"). The flow and orientation code already treat a stream with no load as one whose flow the junction balance sets, so the role needs no new code path there. |
+| L45 | **A Calculated governor with Transfer rooms just upstream of it (its lead-in) gets its flow from one energy balance over the lead-in and itself:** m = (q_g + Σ q_t) / (h_a(T_set) − h_a(T_e)), where q is the heat each room adds to the air (+Q cooling, −Q heating) and T_e is the air temperature before the lead-in (67.2.8). With no lead-in this is exactly T6's rule. | It is the same fixed point as evaluating the governor at its own inlet, but it does not iterate on the lead-in. Plain substitution there converges only while the lead-in's load is smaller than the governor's: RC-V10 has a factor of 6 and would diverge. The owner asked for a solver that does not care where a load sits in the loop. |
+| L46 | **"Nothing sets the flow" is `flow_undetermined`, reused, on each Transfer room of the stream** (field `parameters.airflow_mode`, `related_ids` the ducts of the stream). It replaces the duct-level `flow_undetermined` of that stream, and while it is reported the other `flow_undetermined` issues of the same calculation (the coil or bypass streams the same open split touches) are dropped (67.2.9). A Transfer room whose stream flow the junction balance does fix (for example on a common return, RC-V13) is not an error. | The code already means exactly this ("the flow here is not set by any load, so it cannot be determined"), it is in the v2 and v3 enums, and the UI lists and outlines it on any object. A new code would change both enums and the TS list for no new client behaviour (L18). The dropped issues are the same undetermined split seen from the other side; they would tell the user to "put a room in this branch" when the fix is to change the Transfer room. |
+| L47 | **In the app, every airflow mode change removes `airflow_cfm`.** | R21.2 (owner, Q-V2.1-13): the User airflow field starts empty when a room is switched to that mode. A value kept from an earlier visit to User airflow would be a pre-fill. Undo restores it. |
+
+### 67.2 The air solve with several rooms in one stream
+
+**Terms.**
+- A **stream** is today's `flow.rs` stream: the ducts joined through components and through pass-through duct junctions (one inlet, one outlet). It carries one mass flow.
+- A **flow-setting room** is a room in Calculated or User airflow mode. A **Transfer room** is a room in Transfer mode. In the air network only flow-setting rooms are loads (`is_load()`); coil air outlets are sources, and Transfer rooms are neither (L44).
+- The **governor** of a stream is its first flow-setting room in flow order. Every later flow-setting room is a **follower** (a room in series, transfer air). A Transfer room is never a governor or a follower; it carries the stream's flow wherever it sits.
+- A stream can also pass through a coil between two rooms. The second room is still a follower, and its supply air is that coil's setpoint.
+- The **lead-in** of a governor is the run of Transfer rooms just upstream of it on its stream (67.2.8).
+
+#### 67.2.1 Flow fixing: one rule per load (`required_flow` in `solve.rs`)
+
+| Load | Mass flow m (lb/hr) | Errors the rule can raise |
+|---|---|---|
+| Direct load coil | unchanged | unchanged |
+| Room, Calculated, no lead-in (every follower, and a governor with no Transfer room just upstream) | Q / \|h_a(T_set) − h_a(T_in)\| = Q / (cp·\|T_set − T_in\|) (T6) | `room_dt_too_small`, `setpoint_wrong_side`, `temperature_out_of_range` for the supply air (T6 messages) |
+| Room, Calculated governor with a lead-in | (q_g + Σ q_t) / (h_a(T_set) − h_a(T_e)) (67.2.8) | `temperature_out_of_range` (T6 message, quoting T_e), and the lead-in forms of `room_dt_too_small` and `setpoint_wrong_side` (67.2.8) |
+| Room, User airflow | `units::mass_flow_from_cfm(airflow_cfm, ρ_a(T_in))` = airflow_cfm × ρ_a(T_in) × 60 | `temperature_out_of_range` for the supply air (T6 message). Never the two Calculated errors: a User airflow room has no flow to calculate, so a supply on the "wrong side" or close to the setpoint only moves its room temperature (warning, 67.2.6). |
+| Room, Transfer | none: not a load (L44). `required_flow` treats a call for it as `internal_error`. | none from a flow rule. An out-of-range return air is the thermal solve's `temperature_out_of_range` (67.3, `thermal.rs`); "nothing sets the flow" is 67.2.9. |
+
+The thermal row (`thermal.rs`) is the same for every room, in every mode: h_out = h_in − Q/m for heating and h_in + Q/m for cooling, with m the flow of its stream. The return air of a User airflow or Transfer room, its resulting room temperature, is therefore T_in ∓ Q/(m·cp).
+
+#### 67.2.2 The iteration (`solve::iterate`)
+
+When the graph has no `MustMatch` load and no Transfer room, `iterate` runs exactly today's code. That covers every water graph, so the water side is not touched (67.2.7). Otherwise:
+
+1. **Followers and lead-ins, once.** `flow::series_governors(graph)` gives, for every follower, its governor. Only `MustMatch` followers are deferred. A `WithinTolerance` follower (water) keeps today's treatment. `flow::lead_in(graph, g)` gives each Calculated governor's lead-in (67.2.8).
+2. **Seed.** Every load that is not a deferred follower gets `required_flow` at its seed temperature, as today. For a Calculated governor with a lead-in, the seed is T_e's seed: `seed_temperature` of the first room of the lead-in (the source setpoint when a coil air outlet feeds the lead-in directly). Each deferred follower then takes its governor's flow (`m[f] = m[g]`). Its own rule is not evaluated, so no seed temperature is ever used for it. Transfer rooms get no entry: they are not loads.
+3. **Each pass.** Run the flow solve and the thermal solve. Then call `required_flow` for every load that is not a deferred follower, at the pass's inlet temperature (for a Calculated governor with a lead-in: at the pass's T_e, the temperature of the lead-in's entry duct), and give each deferred follower its governor's new flow. Convergence (relative change < 1e-10), the `not_converged` object and its `related_ids` use only the loads that are not deferred followers.
+4. **Temperatures in stream order.** The thermal solve is unchanged. Each room's row takes the outlet of the object before it at the stream's flow. A room downstream of another room therefore gets that room's return air, and a room after a coil on the same stream gets the coil's setpoint. Only the governor's inlet depends on the iteration from outside its own rule: through mixing upstream of the stream (as today) or through its lead-in, which 67.2.8 solves in closed form.
+5. **At convergence: the follower check** (67.2.3). If it finds any issue, the calculation fails (`status: invalid`, no numbers, as for every error).
+
+`flow::solve_flows` no longer compares a `MustMatch` follower's flow with its governor's on any pass. It still checks, as today, that every load's entry is finite and positive. A deferred follower's entry is its governor's flow, so that check passes. A stream with Transfer rooms and no flow-setting room is a free stream: the junction balance gives its flow, exactly as for a duct with no room today.
+
+#### 67.2.3 The follower check (at convergence)
+
+Streams are taken in order of their governor's id, and the followers of each stream in flow order. Transfer rooms take no part. For each follower f of a stream whose governor is g:
+- m_s is the stream flow, the governor's converged flow (`flows.component_flow[g]`), and T_f is f's converged supply temperature (`temps.pipe_temp[f.in_pipe]`).
+- **Its own rule.** f's rule (67.2.1, the "no lead-in" row for a Calculated follower) is evaluated at T_f. If it fails, the error is reported on f, with the series wording of 67.2.5 when the nearest component upstream of f on the stream is a room (of any mode). A follower with such an error takes no part in the comparison below.
+- **The comparison.** With V(m) = `medium.volumetric_flow(m, ρ(T_f))` (CFM), f **does not match** when |V(m_f) − V(m_s)| > `SERIES_MATCH_VOLUME` + 1e-9, where `SERIES_MATCH_VOLUME` = 0.5.
+- **The errors.** If one or more followers of the stream do not match:
+  - the governor gets one `flow_conflict` that names every follower that does not match;
+  - each of those followers gets one `flow_conflict` that names the governor;
+  - a follower that matches gets nothing.
+- **Order.** For each stream, the governor's error comes first, then the followers' issues (own-rule errors and mismatches) in flow order.
+- **Within tolerance.** The stream carries m_s, and every room of the stream, Transfer rooms included, reports m_s. A User airflow follower may therefore report a CFM up to 0.5 CFM away from what was typed. Its resulting temperature is computed with m_s, so the energy balance holds exactly.
+
+#### 67.2.4 Mismatch messages (exact)
+
+`{x:.1}` is Rust's one-decimal format. `m_s` and `m_f` are in lb/hr, `v_s` is V(m_s) at T_f, `cfm_f` is f's `airflow_cfm`, and `sp_f` is f's setpoint. Each message uses only absolute temperatures, CFM and lb/hr, so the SI rewrite (48.5 with T12's `CFM` token) converts every number. It contains no ΔT token.
+
+**Follower f.** The message is *lead* + *need* + *fix*, with `related_ids: [g]`.
+- *lead:* `Room {f}: it is in series with Room {g} (transfer air), so both carry the same air. Room {g} sets {m_s:.1} lb/hr, which is {v_s:.1} CFM at this room's {T_f:.1} F supply air, `
+- *need*, by f's mode:
+  - Calculated (field `parameters.airflow_mode`): `but this room needs {m_f:.1} lb/hr to hold its {sp_f:.1} F setpoint.`
+  - User airflow (field `parameters.airflow_cfm`): `but this room's airflow of {cfm_f:.1} CFM is {m_f:.1} lb/hr.`
+- *fix*:
+  - f and g both Calculated: ` Flows in series must match: set this room to Transfer, or to User airflow at {v_s:.1} CFM, or give the difference another path, such as a bypass duct.`
+  - f Calculated, g User airflow: ` Flows in series must match: set this room to Transfer, or to User airflow at {v_s:.1} CFM, change the airflow of Room {g}, or give the difference another path, such as a bypass duct.`
+  - f User airflow: ` Flows in series must match: set this room's airflow to {v_s:.1} CFM, set it to Transfer, or give the difference another path, such as a bypass duct.`
+
+**Governor g.** The `related_ids` are the followers that do not match, in flow order. The field is `parameters.airflow_mode` if g is Calculated, else `parameters.airflow_cfm`.
+
+`Room {g}: it sets the air of its duct stream to {m_s:.1} lb/hr, but {names} in series with it {need} a different flow (transfer air). Flows in series must match: {fix} or give the difference another path, such as a bypass duct.`
+
+- `{names}` is `Room R2`, `Rooms R2 and R3`, or `Rooms R2, R3 and R4` (flow order).
+- `{need}` is `needs` for one room and `need` for several.
+- `{those}` is `that room` for one room and `those rooms` for several.
+- `{fix}` is `set {those} to Transfer, or to User airflow with the flow this room sets,` when g is Calculated, and `change this room's airflow, set {those} to Transfer,` when g is User airflow.
+
+The followers are always downstream of their governor, so the Calculated-vs-Calculated pair tells the user to set the downstream room to Transfer, or to User airflow with a matching value, as the owner asked, and the follower's message quotes that value.
+
+#### 67.2.5 A follower's own errors, in series wording
+
+When the nearest component upstream of a follower on its stream is a room U (of any mode), so that pass-through duct junctions are skipped and a coil stops the search, the follower's Calculated-mode errors keep their code, field and first sentences (T6). Only the last sentence, which today points at "the coil that feeds it", changes:
+- `setpoint_wrong_side`: ` Its supply air is the return air of Room {U} (rooms in series), so set this room to Transfer or User airflow, or change the setpoints.`
+- `room_dt_too_small`: ` Its supply air is the return air of Room {U} (rooms in series), so set this room to Transfer or User airflow, or move the two room setpoints at least 0.1 F apart.`
+
+Example (RC-V7, T6's own series drawing): `Room R2: it is set to cooling at 72.0 F, but the supply air reaching it is 75.0 F, which is warmer than the room. Its supply air is the return air of Room R1 (rooms in series), so set this room to Transfer or User airflow, or change the setpoints.`
+
+#### 67.2.6 The setpoint warning (`room_setpoint_missed`)
+
+After a successful air solve (`system.rs`), every **User airflow** or **Transfer** room whose resulting temperature T_ret (its outlet duct) satisfies |T_ret − T_set| > `ROOM_SETPOINT_WARNING_F` + 1e-9, with `ROOM_SETPOINT_WARNING_F` = 0.5 F (0.28 K), gets one warning:
+- code `room_setpoint_missed`, severity warning;
+- `object_id` the room, `related_ids: []`, field `parameters.airflow_cfm` (User airflow) or `parameters.airflow_mode` (Transfer);
+- warnings in room-id order;
+- message: *lead* + `not its {T_set:.1} F setpoint. {fix}`, where *lead* is
+  - User airflow: `Room {id}: with its airflow of {cfm:.1} CFM it reaches {T_ret:.1} F, ` (`cfm` is the room's `airflow_cfm`);
+  - Transfer: `Room {id}: in Transfer mode it takes {cfm:.1} CFM from its duct stream and reaches {T_ret:.1} F, ` (`cfm` is the room's result `cfm`, the stream flow at its supply temperature);
+
+  and `{fix}` is, with *its airflow* reading `its airflow` (User airflow) or `the airflow of its duct stream` (Transfer), joined by single spaces:
+
+| Mode | T_ret against T_set | Supply T_in | `{fix}` |
+|---|---|---|---|
+| cooling | above | T_in < T_set | `To reach the setpoint, raise` *its airflow* `or lower the supply air temperature.` |
+| cooling | above | T_in ≥ T_set | `The supply air reaching it is already {T_in:.1} F, so lower the supply air temperature below the setpoint.` |
+| cooling | below | any | `To reach the setpoint, lower` *its airflow* `or raise the supply air temperature.` |
+| heating | below | T_in > T_set | `To reach the setpoint, raise` *its airflow* `or raise the supply air temperature.` |
+| heating | below | T_in ≤ T_set | `The supply air reaching it is already {T_in:.1} F, so raise the supply air temperature above the setpoint.` |
+| heating | above | any | `To reach the setpoint, lower` *its airflow* `or lower the supply air temperature.` |
+
+Calculated rooms never get this warning. A governor's return air is at its setpoint to round-off (with or without a lead-in), and a follower that matches is within the 0.5 CFM rule. Warnings never block results (R21.3: "the numbers are still shown").
+
+#### 67.2.7 One implementation, and the water side
+
+- **No second copy (R19.1).** The governor and follower rule, the deferral, the lead-in, the comparison and the messages live once, in the shared `flow.rs` and `solve.rs`, and are selected by the load's role (`is_load()`, `series_rule()`), not by the medium. The air solve still calls the same `solve_flows`, `solve_thermal` and `iterate`, and T6's same-code test (`there_is_no_air_specific_copy_of_the_solver`) stays as it is.
+- **The water side is not touched in behaviour.** Every water load (Direct load coil, and T7's rated coil) is `WithinTolerance`, and no water component is a Transfer room, so every lead-in is empty. A graph with no `MustMatch` load and no Transfer room runs today's `iterate` and `solve_flows` code path unchanged: the same `required_flow` calls in the same order, the same series comparison and the same messages. The v1 and v2 golden files stay **byte-identical** (L3, no re-record), and every existing water test passes unedited.
+- **Rooms in parallel** are unchanged. Each flow-setting room is the governor of its own branch stream, so a User airflow room in a branch fixes that branch's flow (R21.6, RC-V5).
+
+#### 67.2.8 Transfer rooms and the lead-in of a Calculated governor
+
+**Where a Transfer room's flow comes from.** A Transfer room carries the flow of its stream:
+- after the governor (or anywhere on a stream with a governor): the governor's flow (RC-V9);
+- on a stream with no flow-setting room: the junction balance, exactly as for a duct with no room. That flow is set when the stream joins branches whose flows the rooms in them set, for example a common return main (RC-V13). When the balance leaves it open, 67.2.9 applies.
+
+**The lead-in.** Walking upstream from a Calculated governor g along its stream, through Transfer rooms and pass-through duct junctions, the walk stops at a coil air outlet (a source) or at the stream's entry duct (the duct leaving a branching duct junction). The Transfer rooms passed, in flow order, are g's **lead-in**; the duct where the walk stopped is the **entry duct**, and T_e, h_e are its temperature and enthalpy. `flow::lead_in(graph, g)` returns both; for every water load and every governor with no Transfer room just upstream it returns an empty lead-in and g's own inlet duct.
+
+**The rule (L45).** With an empty lead-in, g follows T6's rule unchanged (the "no lead-in" row of 67.2.1, the same code). Otherwise, with q = +Q for a cooling room and −Q for a heating room (the heat it adds to the air), q_net = q_g + Σ q_t over the lead-in, and tol = 1e-9 × (Q_g + Σ Q_t), the checks run in this order:
+1. h_a(T_set) and h_a(T_e): out of range gives T6's supply `temperature_out_of_range` message with `{t_in}` = T_e.
+2. |T_set − T_e| < `ROOM_MIN_DT_F` − `ROOM_MIN_DT_TOLERANCE_F` gives `room_dt_too_small` (field `parameters.setpoint_f`, `related_ids` the lead-in rooms in flow order):
+   `Room {g}: its setpoint of {sp:.2} F is within 0.1 F of the {T_e:.2} F air before {lead}, so it would need an enormous air flow. Move the room setpoint or that air temperature at least 0.1 F apart, or set this room to User airflow.`
+3. |q_net| ≤ tol, or q_net and h_a(T_set) − h_e of opposite signs, gives `setpoint_wrong_side` (field `parameters.setpoint_f`, `related_ids` the lead-in rooms in flow order), because no positive flow brings the air leaving g to its setpoint:
+   `Room {g}: it is set to {mode} at {sp:.1} F, but no airflow can bring it there. The air is {T_e:.1} F before {lead}, and together with this room they {effect}. Set this room to User airflow, or change the loads or setpoints.`
+4. m = q_net / (h_a(T_set) − h_e); not finite or not > 0 gives T6's `invalid_parameter` message.
+
+- `{lead}` is `Room R1 (Transfer, upstream of it)` or `Rooms R1 and R3 (Transfer, upstream of it)` (flow order; three or more as in 67.2.4's `{names}`).
+- `{effect}` is `warm the air by a net {q_net:.0} BTU/hr` (q_net > tol), `cool the air by a net {−q_net:.0} BTU/hr` (q_net < −tol), or `neither warm nor cool the air`.
+- `{mode}` is `cooling` or `heating`.
+
+When the rule passes, the governor's actual supply air is h_e + Σ q_t / m, which is always on the right side of its setpoint, and its return air is at the setpoint. The rule gives the same answer as evaluating g at its own inlet (it is the same energy balance), but in one step: with T_e fixed by a coil, the first pass is already converged (RC-V10).
+
+**User airflow governors** need no lead-in rule. Their flow depends on the lead-in only through ρ_a(T_in), and the iteration converges with a factor of about (T_in − T_e) / T_in in absolute degrees (RC-V15: 0.032). They use the 67.2.1 User airflow row at their own inlet.
+
+#### 67.2.9 A stream whose flow nothing sets (`flow_undetermined` on Transfer rooms)
+
+The orientation solve (stage 3) or the flow solve reports `flow_undetermined` on every duct of a stream whose flow the junction balance cannot fix. For a stream with Transfer rooms that happens exactly when nothing sets its flow: a closed duct loop whose rooms are all Transfer (RC-V12), or a branch whose rooms are all Transfer beside branches whose flows are set (RC-V14). `system::map_air_flow_issues`, which already turns such issues into `coil_no_air_flow` (58.2), applies these rules first:
+1. A `flow_undetermined` on a duct whose stream has at least one Transfer room is replaced by one `flow_undetermined` on each Transfer room of that stream (once per room; rooms in id order within the stream, streams in the order their first issue arrives), with field `parameters.airflow_mode` and `related_ids` the ducts of the stream in id order:
+   `Room {id}: it is in Transfer mode, so it takes the air of its duct stream, but no room in Calculated or User airflow mode sets the flow of that stream. Set this room, or another room in series with it, to Calculated or User airflow.`
+2. If rule 1 replaced at least one issue, every other `flow_undetermined` of the same list is dropped, including those 58.2 would turn into `coil_no_air_flow`. They are the same open split seen from the other side (RC-V14: the coil stream D1/D6 is undetermined only because R2's branch is), and once a room sets that flow they resolve or show on the next Calculate.
+3. Otherwise the 58.2 mapping is unchanged.
+
+Other codes are unchanged: a `zero_flow` or `reverse_flow` on a stream with Transfer rooms stays on its ducts with today's text, except the stage 3 `reverse_flow` text for a stream with Transfer rooms and no coil (67.3, `orient.rs`).
+
+### 67.3 What changes in each engine file (V2.1-T15)
+
+| File | Change |
+|---|---|
+| `graph.rs` | `ComponentData::Room` gains `airflow_mode: AirflowMode` (from `drawing.rs`: Calculated, User, Transfer) and `airflow_cfm: Option<f64>`, both carried as entered, so the input check sees a bad value in any mode. A User airflow room with no `airflow_cfm` reaches `required_flow` only after the input check has stopped the calculation, so `required_flow` treats it as `internal_error`. `is_load()` is false for a Transfer room and its doc comment says "fixes the flow of its stream"; a new `is_transfer()` is true only for it. `load_btu_hr()` and `mode()` still return a Transfer room's values, so the thermal row applies its load. `ComponentData::room(load, setpoint, mode)` keeps its signature and builds Calculated with no airflow, so T5's and T6's tests compile unedited. New: `ComponentData::room_user(load, setpoint, mode, cfm)`, `ComponentData::room_transfer(load, setpoint, mode)` and `ComponentData::series_rule() -> SeriesRule` (`WithinTolerance` for every non-room load, `MustMatch` for a flow-setting room). |
+| `net.rs` | The air builder copies `parameters.airflow_mode()` (absent means Calculated) and `airflow_cfm` into the room. `Network::check_parameters` (the room arm, beside load and setpoint; it runs in stage 2, so its issues stop the calculation before orientation) gains two `invalid_parameter`s, field `parameters.airflow_cfm`, with the `Room {id}: ` prefix of the existing `bad` helper: `airflow must be a number greater than 0 CFM (got {cfm}). Enter a positive airflow.` (whenever the field is present, in any mode), and `it is set to User airflow but has no airflow. Enter its airflow, or set it to Calculated or Transfer.` (user mode, field absent). |
+| `orient.rs` | `proxy_flows`: a User airflow room's proxy is `USER_AIRFLOW_PROXY × airflow_cfm`, with `USER_AIRFLOW_PROXY = 1.08` (BTU/hr per CFM·F: 60 min/hr × 0.075 lb/ft³ × 0.24 BTU/lb·F). That puts it on the same Q/ΔT scale as a Calculated room's proxy `Q / ROOM_PROXY_DT_F`, which is unchanged. A Transfer room's proxy is 0 (not a load). Only the sign and rough size matter (stage 4 re-orients with real flows). Because `is_load()` is false for a Transfer room, a stream with Transfer rooms and no flow-setting room is `Kind::Source` (its sense is fixed by the room's ports and its flow must be positive) with no other change. The stage 3 `reverse_flow` text for an air source stream that has Transfer rooms and no coil air outlet becomes `Duct {id}: the flow balance needs {f:.3} lb/hr to run backwards through {rooms} in Transfer mode. Reconnect the ducts so the air enters each room at its `in` port.` (`{rooms}`: `Room R5`, `Rooms R5 and R6`, as in 67.2.4). The water text and the Air side coil text are unchanged. |
+| `flow.rs` | (1) A new `pub(crate) fn series_governors(graph) -> Result<Vec<Option<ComponentIdx>>, Vec<Issue>>`: for every stream, every load after the first maps to the first (built with the existing `build_streams`, whose `coils` list already holds loads only, so Transfer rooms are skipped). (2) A new `pub(crate) fn lead_in(graph, g) -> LeadIn { entry_pipe, rooms }` (67.2.8), with a visited guard. (3) In step 2, a `MustMatch` follower gets `series_governor[c] = Some(governor)` and **no comparison**. The `WithinTolerance` branch is unchanged byte for byte. (4) The `Medium::Air` arm of the series message's fix text is removed, because it is now unreachable. The water text is unchanged. (5) The doc comments say that `series_governor` is always set for a `MustMatch` follower and that a Transfer room is not a load. |
+| `solve.rs` | (1) New constants: `SERIES_MATCH_VOLUME = 0.5` (in the medium's volumetric unit, CFM for air), `ROOM_SETPOINT_WARNING_F = 0.5` (pub, used by `system.rs`) and `ROOM_AIRFLOW_ROUND_OFF = 1e-9`. (2) `required_flow`: the Room arm dispatches on `airflow_mode`. Calculated calls the existing `room_flow`, or the new `lead_in_room_flow` (67.2.8) when the governor's lead-in is not empty; User calls the new `user_room_flow` (snap T_in, ρ_a(T_in) with the existing supply `temperature_out_of_range` message, then `units::mass_flow_from_cfm`, finite and > 0); Transfer is `internal_error`. (3) `room_flow` takes `series_up: Option<&str>` for the 67.2.5 wording (`None` gives today's text). (4) `iterate`, as in 67.2.2. (5) A new private `check_followers`, as in 67.2.3 and 67.2.4, called at convergence; its issues fail the iteration (`Iterated::Failed`). (6) A new private `upstream_room(graph, c)`. (7) The water `build` is unchanged. |
+| `thermal.rs` | One string. The `Medium::Air` advice becomes `Change a leaving air temperature, or a room's load, setpoint or airflow`, because the return air of a User airflow or Transfer room depends on the airflow. The logic and the water text are unchanged. |
+| `system.rs` | The room result gains `airflow_mode`. `AirSolution` gains `pub warnings: Vec<Issue>` with the 67.2.6 warnings, built in `build_solution`. `map_air_flow_issues` gains rules 1 and 2 of 67.2.9 before its existing coil rule. |
+| `drawing.rs` | `AirflowMode` (`calculated`, `user`, `transfer`) is declared with `string_enum_deserialize!`, so `null` or an object is refused. `RoomParameters` gains `airflow_mode: Option<AirflowMode>` and `airflow_cfm: Option<f64>`, both `default`, `skip_serializing_if = "Option::is_none"` and `de_present` (absent gives `None`, an explicit `null` is refused). An absent field stays absent on a round trip. A helper `RoomParameters::airflow_mode()` returns the effective mode. |
+| `result.rs` | `IssueCode::RoomSetpointMissed` (warning, `"room_setpoint_missed"`) is appended at the end of `ALL` (33 codes), and `V3_ONLY` becomes `[IssueCode; 7]`. `RoomResult` gains `airflow_mode: AirflowMode`, serialized last. No other code is added: the Transfer error reuses `flow_undetermined` (L46). |
+| `units.rs` | `mass_flow_from_cfm(cfm, rho_lb_ft3) = cfm × rho × 60`, beside `cfm_from_mass_flow`. |
+
+Unchanged: `validate.rs`, `linalg.rs`, `medium.rs`, `air.rs`, `water.rs`, `drycoil.rs`, `model.rs`, `lib.rs` and `api/`.
+
+### 67.4 Contract
+
+#### 67.4.1 Request (`schema/system-description.v3.schema.json`, room `parameters`)
+
+| Field | Schema | Default and meaning |
+|---|---|---|
+| `airflow_mode` | optional, `"enum": ["calculated", "user", "transfer"]`; `null` is invalid | Absent means `"calculated"`. |
+| `airflow_cfm` | optional, `"type": "number", "exclusiveMinimum": 0`; `null` is invalid | CFM at the room's supply-air temperature (R21.2). It is used only when `airflow_mode` is `"user"`. On a Calculated or Transfer room the engine checks it (> 0) and otherwise ignores it. The app never leaves one there: it removes the field on every mode change (L47). |
+
+The room `parameters` object stays closed (`additionalProperties: false`). The schema has no `if`/`then`: "user without `airflow_cfm`" is the engine's `invalid_parameter` (L42). Every v3 file written so far has neither field, so it stays valid and calculates bit for bit as before.
+
+#### 67.4.2 Result (`schema/calculation-result.v3.schema.json`)
+
+- The room result gains **required** `airflow_mode` (`"calculated"`, `"user"` or `"transfer"`), the effective mode. `return_temp_f` is the resulting room temperature in User airflow and Transfer modes (R21.5). `cfm` stays at the supply temperature and is the stream flow (67.2.3).
+- The warning enum gains `room_setpoint_missed`.
+- The v2 result schema is **unchanged**, because a v1 or v2 request has no rooms.
+
+#### 67.4.3 Codes (59.3 becomes: v3 adds seven codes, six errors and one warning; 29 errors and 4 warnings, 33 in all)
+
+| Code | Severity | Attached to | Raised when |
+|---|---|---|---|
+| `flow_conflict` (existing, new use) | error | every room involved in a series mismatch (67.2.3), field `parameters.airflow_mode` or `parameters.airflow_cfm` | flow-setting rooms in one duct stream need flows more than 0.5 CFM apart |
+| `flow_undetermined` (existing, new use) | error | each Transfer room of a stream whose flow nothing sets (67.2.9), field `parameters.airflow_mode`, `related_ids` the stream's ducts | a closed duct loop or a branch whose rooms are all Transfer |
+| `setpoint_wrong_side`, `room_dt_too_small` (existing, new form) | error | a Calculated governor with a lead-in (67.2.8), field `parameters.setpoint_f`, `related_ids` the lead-in rooms | no positive airflow brings its return air to the setpoint, or T_e is within 0.1 F of it |
+| `room_setpoint_missed` (new) | warning | User airflow room (field `parameters.airflow_cfm`) or Transfer room (field `parameters.airflow_mode`) | the resulting room temperature misses the setpoint by more than 0.5 F |
+| `invalid_parameter` (existing) | error | room, field `parameters.airflow_cfm` | `airflow_cfm` ≤ 0 or not finite; user mode without `airflow_cfm` |
+
+Why `flow_conflict` is reused for the mismatch:
+1. It already means "loads in one stream need different flows" (the v1 series rule), which is exactly this case.
+2. The UI lists it, outlines the object, and shows its `related_ids` with no code change.
+3. A new code would change both enums and the TS list for no new behaviour in any client.
+
+Why `flow_undetermined` is reused for "nothing sets the flow" (the owner asked the architect to choose):
+1. Its meaning is exactly the SPEC's reason: "the flow here is not set by any load, so it cannot be determined". It is what the engine already detects in that situation; 67.2.9 only moves it from the ducts to the rooms the user must change.
+2. It is in the v2 and v3 result enums and in the UI's list, and the UI outlines any object it names.
+3. The precedent for a new code, `coil_no_air_flow` (59.3), had a different meaning (no air through a coil at all, with no room on its loop). Here the rooms exist and air would flow; only its amount is open. L18: no new code without a new meaning.
+
+`field` and the message tell the flavours of each reused code apart.
+
+Why `room_setpoint_missed` is new: no existing warning means "a room does not reach its setpoint". `series_dt_adjusted` concerns a water coil's dT, and `mode_conflict` concerns a missing source type.
+
+#### 67.4.4 `docs/SCHEMA.md` and the examples (V2.1-T15)
+
+- **SCHEMA §8:**
+  - the room parameters table: the two fields, the three modes, their default, the CFM basis, "used only in user mode" and "the app removes it on a mode change";
+  - the room result row: `airflow_mode`;
+  - 8.3: the code table counts (seven v3-only codes: six errors and one warning), the `room_setpoint_missed` row with its message, the `flow_conflict` row extended with rooms in series, the `flow_undetermined` row extended with Transfer rooms, and the `setpoint_wrong_side` and `room_dt_too_small` rows extended with the lead-in form;
+  - a new subsection "Rooms in series (transfer air) and airflow mode", with the three modes, the governor, follower and lead-in rule, the 0.5 CFM match, the bypass advice, the 0.5 F warning, the all-Transfer rule and one example message of each kind;
+  - the fixture list;
+  - one sentence on the version: "These fields were added to version 3 before v2 Phase 1 shipped. Files without them are unchanged (PLAN 67.4.5)."
+- **New fixtures** (inputs exactly as in 67.6, built on `v3/valid/rc-r1.json` for the ring cases and on `v3/valid/rc-n.json` for the RC-N layout cases, both of which already have a chiller and the RC-S coil C1):
+  - `v3/valid/`: `rc-v1-series-pair.json`, `rc-v4-setpoint-miss.json`, `rc-v5-parallel-user.json`, `rc-v8-series-calculated-match.json`, `rc-v9-series-transfer.json`, `rc-v10-transfer-lead-in.json`, `rc-v13-transfer-return-main.json`;
+  - `v3/engine-invalid/`: `rc-v2-series-calculated-mismatch.json`, `rc-v3-series-user-mismatch.json`, `room-user-airflow-missing.json`, `rc-v11-transfer-lead-in-wrong-side.json`, `rc-v12-all-transfer-ring.json`, `rc-v14-transfer-branch.json`;
+  - `v3/invalid/`: `room-airflow-cfm-zero.json`, `room-airflow-cfm-null.json`, `room-airflow-mode-null.json`, `room-airflow-mode-unknown.json` (`"auto"`).
+- **One existing fixture edit:** `v3/results/air-kinds-shape.result.json` gains `"airflow_mode": "calculated"` on R1.
+- Result fixtures that calculate end to end (`results/rc-v1…`, `rc-v4…`, `rc-v9…`) come with V2.1-T7, because until T7 every drawing with an Air side coil ends in the 59.4 interim error.
+
+#### 67.4.5 v3 is already merged (V2.1-T4): an additive change within v3
+
+V2.1-T4 merged the v3 schemas, and V2.1-T8 writes v3 files. This amendment **adds to v3 and does not bump the version**:
+- **Backward compatible:** every existing v3 document, fixture and autosave is valid under the new schema, and absent means Calculated. It calculates bit for bit as before, except that rooms in series now follow 67.2 instead of T6's interim rule. Every v1, v2 and water-only v3 path is untouched (golden files, `contract_v3` V2.1-2 tests).
+- **Not forward compatible, and acceptable:** a v3 file that uses the new fields is refused by a build from before V2.1-T15. Ajv sees a closed object, and the engine's `deny_unknown_fields` gives a `schema_violation`. No released build can be affected. Rooms can be drawn from V2.1-T9 on, but the two fields can be set in the app only from V2.1-T11 on, which comes after T15. Until v2 Phase 1 ships, v3 is a format under construction. Moving files between builds is by file, as the T8 note says.
+- **A v4 would cost more than it gives.** It would need a fourth request schema, a v3 → v4 migration on both sides and a second autosave key, all for two optional fields.
+- **Owner approval.** V2.1-T15 changes the contract (two request fields, one result field, one code), so it merges only after the owner approves on its PR, like V2.1-T4 and V2.1-T14. The owner's blanket approval of 2026-12-08 covers it; Maxwell merges it.
+
+#### 67.4.6 Existing tests that change in V2.1-T15 (and only these)
+
+| File | Change |
+|---|---|
+| `engine/tests/airside_network.rs`, `temperature_out_of_range_uses_the_air_range_and_words` | the advice text of 67.3 (`thermal.rs`). The rest of the expected message is unchanged. |
+| `engine/tests/airside_network.rs`, `rooms_in_series_that_need_different_flows_are_a_flow_conflict_in_air_words` | replaced by the RC-V7 expectation (`setpoint_wrong_side` on R2 with the series wording). The test may be renamed. |
+| `engine/tests/contract.rs`, `issue_codes_match_the_result_schema_enums_and_severity` | 4 warnings, 33 codes, `V3_ONLY` 7. The v2 warnings equal the Rust warnings minus `V3_ONLY`. |
+| `engine/tests/contract_v3.rs`, `the_six_new_codes_are_v3_only_errors_at_the_end_of_all` | 33 codes. `V3_ONLY` is the six errors plus `room_setpoint_missed` (a warning). (29, 4). The test may be renamed. |
+| `engine/tests/contract_v3.rs`, `the_v3_result_schema_accepts_each_new_code_and_the_v2_schema_refuses_it` | only if needed to place the new warning in `warnings` rather than `errors` |
+| `engine/tests/contract_v3.rs`, `result_schema_accepts_a_built_result_of_every_new_kind_and_v2_rejects_them` | the `RoomResult` literal gains `airflow_mode` |
+| `engine/tests/contract_v3.rs`, `the_engine_invalid_fixtures_report_the_documented_issues` | six new arms for the six new engine-invalid fixtures |
+| `ui/src/model/schema.v2.test.ts` (the v3 code tests, ~46–53 and 488–506) | the v3 warnings equal the v2 warnings plus `room_setpoint_missed`; 29 errors, 4 warnings, 33 codes |
+| `ui/src/model/schema.v2.tester.test.ts` (115–132) | 4 warnings, 33 codes |
+
+Any other existing test that needs an edit is a defect in the card. The developer flags it on the card instead of editing the test. The golden files are never edited or re-recorded.
+
+### 67.5 UI and guide (V2.1-T15 contract part, T11, T12, T13)
+
+- **Types, in V2.1-T15** (the only UI file it touches besides the two tests above). `ui/src/model/schema.ts` gains:
+  - `AirflowMode = 'calculated' | 'user' | 'transfer'`;
+  - `RoomParameters.airflow_mode?` and `airflow_cfm?`;
+  - `RoomResult.airflow_mode`;
+  - `'room_setpoint_missed'` in `WARNING_CODES`.
+
+  This must land in the same PR as the schema change, or the UI contract tests (which compare the TS lists with the v3 schema enums) fail on main. `checkDrawing` reads the schema file, so it accepts the new fields with no code change. Defaults (`defaults.ts`) do not change: a new room is Calculated, and neither field is written.
+- **Inspector (V2.1-T11, 60.3):**
+  - room fields: **Airflow mode**, a three-way `<select>` (Calculated, User airflow, Transfer), and **Airflow** (CFM | L/s, `airFlow` quantity, > 0, "Must be greater than 0."), shown only in User airflow mode, with the hint "At the room's supply-air temperature. Rooms in series must carry the same flow.";
+  - in Transfer mode there is no Airflow field; a hint under the select reads "Takes the airflow of its duct stream, set by the other rooms in it.";
+  - an empty Airflow field in User airflow mode is not a draft error, because the engine reports it on Calculate (L42);
+  - the mode change is one undo step through `ops.setRoomAirflowMode(doc, ids, mode)`, for every selected room whose mode differs: to User airflow it writes `airflow_mode: 'user'`, to Transfer it writes `airflow_mode: 'transfer'`, and to Calculated it removes `airflow_mode` (absent is Calculated, as `max_water_gpm` follows its default). In every case it removes `airflow_cfm` (L47), so the Airflow field starts empty after a switch to User airflow (R21.2). A room already in the chosen mode is left untouched, and a selection in which no room changes is a no-op (no undo step);
+  - Airflow commits on Enter or blur (48.7);
+  - multi-edit (SameTypeView) of rooms adds Airflow mode (a mixed selection shows the select with no value until one is chosen) and Airflow (only when every selected room is in User airflow mode).
+- **Results (V2.1-T12, 60.5):**
+  - the room's Inspector Results gain an "Airflow mode" row (Calculated / User airflow / Transfer);
+  - in User airflow and Transfer modes the "Return temperature" row is labelled "Room temperature" (R21.5);
+  - card lines are unchanged;
+  - `units/messages.ts` adds a ΔT suffix rule: an `F` token followed by ` apart` is a ΔT. This fixes a gap in 60.5 that T6's own `room_dt_too_small` template already has ("at least 0.1 F apart"), and it is needed by 67.2.5 and 67.2.8;
+  - every new template of 67.2.4–67.2.9 and 67.3 (net.rs, orient.rs) gets one SI sample test (CFM, lb/hr, BTU/hr and absolute F convert; IP is verbatim);
+  - `room_setpoint_missed` shows in the Issues panel and outlines the room as a warning, as every warning does; a `flow_undetermined` on a Transfer room outlines the room, as every error does.
+- **Guide (V2.1-T13):** a subsection "Rooms in series (transfer air)" covers:
+  - the three airflow modes, and when to use each: Calculated for a room that sets its own flow, User airflow for a known airflow, Transfer for a room that takes the air another room sends it;
+  - that User airflow is CFM at the room's own supply-air temperature, so the same CFM typed on two rooms at different temperatures is not the same flow, and the message quotes the number that matches;
+  - the 0.5 CFM match;
+  - what to do about a mismatch (Transfer, User airflow at the quoted value, or a bypass duct);
+  - that a stream needs at least one Calculated or User airflow room unless the junction balance sets its flow, and the error otherwise;
+  - the 0.5 °F warning;
+  - that switching a room to User airflow starts with an empty Airflow field.
+
+  The traceability table adds R21.2, R21.3, R21.4 (the all-Transfer error), R21.6 and V2.1-10, mapped to the V2.1-T15 tests.
+
+### 67.6 Reference cases (V2.1-10; `docs/reference/series_rooms_ref.out.txt`)
+
+All cases use the coil C1 of `v3/valid/rc-r1.json` (cooling, leaving air 55 F). **Ring** means D1 C1.out → R1.in, D2 R1.out → R2.in, D3 R2.out → C1.in, so R1 and R2 share one duct stream whose entry is D1. **RC-N layout** is `v3/valid/rc-n.json`: D1 C1.out → DJ1, D2 DJ1 → R1.in, D3 DJ1 → R2.in, D4 R1.out → DJ2, D5 R2.out → DJ2, D6 DJ2 → C1.in. cp_a = 0.240278972 BTU/(lb·F). Engine tests compare at 1e-6 relative (the SPEC floor is 0.5 %), and messages exactly.
+
+| Id | Case | Inputs | Expected |
+|---|---|---|---|
+| RC-V1 | **Matching series pair** (V2.1-10) | ring; R1 Calculated cooling 24,000 @ 72 F; R2 User airflow cooling 4,000 @ 75 F, `airflow_cfm` 1313 | `ok`, no warning. Stream m = 5875.523331 lb/hr (R1, R2, C1 and every duct). R1 cfm 1270.62467 (55 F); R2 cfm 1312.594514 (72 F, the stream flow; the entry 1313 is 0.405 CFM away, a match); R2 supply 72.0, return (room temperature) **74.83333333** = 72 + 4000/(m·cp); C1 entering air 74.83333333, load 28,000 = 24,000 + 4,000; D3 cfm 1319.589488 |
+| RC-V2 | **Two Calculated rooms, different flows** (V2.1-10) | ring; R1 Calculated 24,000 @ 72; R2 Calculated 4,000 @ 75 | `invalid`. R2 needs 5549.105368 against 5875.523331 (72.92 CFM apart). Two `flow_conflict`s, R1 first: R1 (field `parameters.airflow_mode`, related [R2]): `Room R1: it sets the air of its duct stream to 5875.5 lb/hr, but Room R2 in series with it needs a different flow (transfer air). Flows in series must match: set that room to Transfer, or to User airflow with the flow this room sets, or give the difference another path, such as a bypass duct.` R2 (field `parameters.airflow_mode`, related [R1]): `Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 5875.5 lb/hr, which is 1312.6 CFM at this room's 72.0 F supply air, but this room needs 5549.1 lb/hr to hold its 75.0 F setpoint. Flows in series must match: set this room to Transfer, or to User airflow at 1312.6 CFM, or give the difference another path, such as a bypass duct.` |
+| RC-V3 | **User airflow mismatch** (V2.1-10) | ring; R1 Calculated 24,000 @ 72; R2 User airflow 4,000 @ 75, `airflow_cfm` 1250 | `invalid`. R1's error as in RC-V2. R2 (field `parameters.airflow_cfm`, related [R1]): `Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 5875.5 lb/hr, which is 1312.6 CFM at this room's 72.0 F supply air, but this room's airflow of 1250.0 CFM is 5595.3 lb/hr. Flows in series must match: set this room's airflow to 1312.6 CFM, set it to Transfer, or give the difference another path, such as a bypass duct.` **Boundary** (V_s = 1312.594514): 1312.10 and 1313.08 match (`ok`); 1312.08 and 1313.10 do not (`flow_conflict`) |
+| RC-V4 | **User airflow setpoint miss** (V2.1-10, warning) | RC-V1 with R2's load 6,100 | `ok` with numbers. R2 return 76.32083333 (= 72 + 6100·17/24000), C1 load 30,100. One warning `room_setpoint_missed` on R2, field `parameters.airflow_cfm`: `Room R2: with its airflow of 1313.0 CFM it reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise its airflow or lower the supply air temperature.` **Threshold controls:** load 4,927 gives return 75.48995833 (miss 0.490), no warning; 4,955 gives 75.50979167 (miss 0.510), warning |
+| RC-V5 | **Parallel User airflow room** (V2.1-10) | RC-N layout; R1 Calculated 24,000 @ 75; R2 User airflow cooling 12,000 @ 72, `airflow_cfm` 650 | `ok`, no warning. R1 4994.194831 (unchanged from RC-N); R2 3005.679218 = 650 CFM at 55 F (its result cfm is 650 within 1e-9); R2 return 71.61586107 (miss 0.384); total 7999.874049; mixed return 73.72852548; C1 load 36,000; C1 cfm 1792.985735. Control at 600 CFM: return 73.00051616 and the warning `Room R2: with its airflow of 600.0 CFM it reaches 73.0 F, not its 72.0 F setpoint. To reach the setpoint, raise its airflow or lower the supply air temperature.` |
+| RC-V6 | User airflow governor, Calculated follower | ring; R1 User airflow 24,000 @ 72, `airflow_cfm` 1300; R2 Calculated 4,000 @ 75 | `invalid`. m_s 6011.358436; R2 supply 71.61586107; R2 needs 4919.217693. R1 (field `parameters.airflow_cfm`): `Room R1: it sets the air of its duct stream to 6011.4 lb/hr, but Room R2 in series with it needs a different flow (transfer air). Flows in series must match: change this room's airflow, set that room to Transfer, or give the difference another path, such as a bypass duct.` R2 (field `parameters.airflow_mode`): `Room R2: it is in series with Room R1 (transfer air), so both carry the same air. Room R1 sets 6011.4 lb/hr, which is 1342.0 CFM at this room's 71.6 F supply air, but this room needs 4919.2 lb/hr to hold its 75.0 F setpoint. Flows in series must match: set this room to Transfer, or to User airflow at 1342.0 CFM, change the airflow of Room R1, or give the difference another path, such as a bypass duct.` |
+| RC-V7 | Calculated follower on the wrong side | ring; R1 Calculated 24,000 @ 75; R2 Calculated 12,000 @ 72 (T6's series test) | `invalid`, one error: `setpoint_wrong_side` on R2 with the 67.2.5 text (the example there). R1 gets nothing (R2 has no demand to compare). |
+| RC-V8 | Two Calculated rooms that match at their real inlets | ring; R1 Calculated 17,000 @ 72; R2 Calculated 3,000 @ 75 | `ok`. Both need 4161.829026 lb/hr (m·cp = 1000). R2 return 75.0 (1e-9 F), C1 load 20,000. At the 55 F seed, R2's demand would be 624.2743539, and T6's rule refuses this drawing. |
+| RC-V9 | **Transfer room after the governor** (V2.1-10, R21.3) | ring; R1 Calculated cooling 24,000 @ 72; R2 **Transfer** cooling 4,000 @ 75 (no `airflow_cfm`) | `ok`, no warning, the RC-V1 numbers: stream m = 5875.523331; R2 cfm 1312.594514, `airflow_mode` `transfer`, return (room temperature) 74.83333333 (miss 0.167); C1 load 28,000. **Warning controls:** load 6,100 gives return 76.32083333 and the warning on R2, field `parameters.airflow_mode`: `Room R2: in Transfer mode it takes 1312.6 CFM from its duct stream and reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream or lower the supply air temperature.`; 4,927 gives no warning and 4,955 gives the warning (as RC-V4) |
+| RC-V10 | **Transfer room before a Calculated governor** (lead-in, L45) | ring; R1 **Transfer** cooling 24,000 @ 72; R2 Calculated cooling 4,000 @ 75 | `ok`, no warning. q_net 28,000; m = 28000/(cp·20) = 5826.560636 (R1, R2, C1, every duct). R1 cfm 1260.036131 (55 F), return 72.14285714 (miss 0.143); R2 supply 72.14285714, cfm 1302.005975, return 75.0 (1e-9 F); C1 load 28,000; D3 cfm 1309.000949. It is `ok` with `solve_air_with_max_iter(…, 2)` (plain substitution would have a factor of 6 here and diverge) |
+| RC-V11 | **Lead-in that cannot reach the setpoint** | ring; R1 **Transfer** heating 10,000 @ 70; R2 Calculated cooling 4,000 @ 75 | `invalid`, one error: `setpoint_wrong_side` on R2, field `parameters.setpoint_f`, related [R1] (q_net −6,000): `Room R2: it is set to cooling at 75.0 F, but no airflow can bring it there. The air is 55.0 F before Room R1 (Transfer, upstream of it), and together with this room they cool the air by a net 6000 BTU/hr. Set this room to User airflow, or change the loads or setpoints.` |
+| RC-V12 | **Every room of the stream in Transfer mode** (R21.4) | ring; R1 **Transfer** cooling 24,000 @ 72; R2 **Transfer** cooling 4,000 @ 75 | `invalid`, exactly two errors, R1 then R2: `flow_undetermined`, field `parameters.airflow_mode`, related [D1, D2, D3], each `Room {id}: it is in Transfer mode, so it takes the air of its duct stream, but no room in Calculated or User airflow mode sets the flow of that stream. Set this room, or another room in series with it, to Calculated or User airflow.` No duct and no coil issue. |
+| RC-V13 | Transfer room on the common return (its flow set by the junction balance) | RC-N layout with D6 replaced by D6 DJ2 → R3.in and D7 R3.out → C1.in; R1 Calculated 24,000 @ 75; R2 Calculated 12,000 @ 72; R3 **Transfer** cooling 6,000 @ 77 | `ok`, no warning. R1 4994.194831, R2 2937.761665 (RC-N); R3 7931.956496, supply 73.88888889 (the DJ2 mix), cfm 1778.29807, return 77.03703704 (miss 0.037); C1 entering air 77.03703704, load 42,000, cfm 1788.790531 |
+| RC-V14 | Transfer room alone in a parallel branch (R21.4) | RC-N layout; R1 Calculated 24,000 @ 75; R2 **Transfer** cooling 12,000 @ 72 | `invalid`, exactly one error: `flow_undetermined` on R2, field `parameters.airflow_mode`, related [D3, D5], with the RC-V12 text. The coil stream (D1, D6), undetermined with it, is not reported (67.2.9 rule 2). |
+| RC-V15 | Transfer room before a User airflow governor | ring; R1 **Transfer** cooling 24,000 @ 72; R2 User airflow cooling 4,000 @ 75, `airflow_cfm` 1300 | `ok`, no warning. m = 5817.284765 (the fixed point m = 1300 × ρ_a(T_R2,in) × 60); R2 supply 72.17019205, cfm 1300 (1e-9), return 75.03189072 (miss 0.032); R1 return 72.17019205 (miss 0.170); C1 load 28,000 |
+
+### 67.7 Tasks and waves
+
+**Which tasks change:**
+
+| Task | Change |
+|---|---|
+| V2.1-T6 (PR #76, merged) | **None.** It publishes no air numbers (the 59.4 interim), and its 0.5 % room series rule is an interim behaviour that V2.1-T15 replaces. |
+| V2.1-T14 (PR #78, merged) | None. It ran before V2.1-T15, because both edit `drawing.rs` and `docs/SCHEMA.md`. |
+| **V2.1-T15 (new)** | Rooms in series and the three room airflow modes: engine, contract and UI types (card in 64). **Owner approval before merge** (covered by the owner's blanket approval of 2026-12-08; Maxwell merges). |
+| V2.1-T7 | Depends on V2.1-T15 as well. The v3 result's `warnings` are the air warnings (`AirSolution.warnings`, room-id order) followed by today's water warnings. It adds `results/rc-v1-series-pair.result.json`, `results/rc-v4-setpoint-miss.result.json` and `results/rc-v9-series-transfer.result.json`, and criterion 8 (V2.1-10 end to end). Optional hint: the L16 clamp check can use the same "check at convergence" place in `iterate` as T15's follower check. |
+| V2.1-T8 (PR #75, merged) | None. T15 adds the new types to `schema.ts` afterwards. |
+| V2.1-T9, V2.1-T10 (merged) | None. |
+| V2.1-T11 | Depends on V2.1-T15 as well. Adds the 67.5 room fields (the three-way Airflow mode select, Airflow in User airflow mode only), `ops.setRoomAirflowMode`, criterion 10 and the tester steps. |
+| V2.1-T12 | Depends on V2.1-T15 as well. Adds the 67.5 result rows, the ` apart` ΔT rule, the new message samples and criterion 7. |
+| V2.1-T13 | Adds the 67.5 guide subsection and the traceability rows. |
+
+**Lanes and waves** (this updates 62.2 from wave 4 on; at most two cards at once, one per lane):
+
+| Engine lane | UI lane | Why |
+|---|---|---|
+| V2.1-T6, V2.1-T14 (merged) | V2.1-T8, V2.1-T9, V2.1-T10 (merged) | as planned |
+| **V2.1-T15** | – | T15 needs T6 (air solve), T14 (`drawing.rs`, SCHEMA §8) and T8 (`schema.ts`, the UI contract tests), all merged. Its UI files (`model/schema.ts`, `schema.v2.test.ts`, `schema.v2.tester.test.ts`) belong to no in-flight UI card. |
+| V2.1-T7 | – | T7 builds the coupled result on T15's air semantics (its `solve.rs`, `system.rs` and `SCHEMA.md` edits come after T15's). |
+| – | V2.1-T11 ‖ V2.1-T12 | Both need T7 and T15 (wave 6 as before). |
+| – | V2.1-T13 | as before |
+
+**Hotspots, added to 62.2:**
+- `engine/src/solve.rs`, `orient.rs`, `flow.rs` and `system.rs`: T6 → T15 → T7;
+- `engine/src/drawing.rs`, `docs/SCHEMA.md`: T4 → T14 → T15 → T7;
+- `engine/tests/contract_v3.rs`: T4 → T6 → T15 → T7;
+- `ui/src/model/schema.ts`: T8 → T15.
+
+### 67.8 Risks and open questions for the owner
+
+**Answered (owner, 2026-12-08; SPEC PR #82):**
+- **Q-V2.1-10: how close must two flows in series be?** 0.5 CFM at the downstream room's supply-air temperature, with the matching airflow quoted in the message (L38).
+- **Q-V2.1-11: the setpoint warning threshold.** 0.5 °F (0.28 K) (L40).
+- **Q-V2.1-12: a room that just takes the flow it is given.** Yes: the Transfer mode (L44–L46, 67.2.8, 67.2.9).
+- **Q-V2.1-13: pre-fill the airflow when switching to User airflow?** No: the field starts empty (L42, L47).
+
+No question is open. One reading of the SPEC is recorded in 67.9 and can be reversed at the T15 approval with a one-rule change.
+
+**Risks:**
+- **The same CFM is not the same flow.** User airflow is at each room's own supply temperature, as the owner decided. For example, 1,313 CFM entered on R2 at 72 F is the same air as 1,270.6 CFM at the coil's 55 F. A user who types one CFM number on every room of a stream will often get the mismatch error. The message offers Transfer and gives the matching number, and the guide explains it (67.5).
+- **Convergence with a lead-in.** A Calculated governor's lead-in is solved in closed form (L45), so it adds no iteration. A User airflow governor's lead-in converges with a factor of about ΔT/T_abs (RC-V15: 0.03). A Calculated governor fed by a branching junction whose mix depends on its own flow converges as today's water and air mixing loops do, and `not_converged` names it otherwise.
+- **Dropped cascade issues (67.2.9 rule 2).** When a Transfer room gets `flow_undetermined`, other undetermined splits of the same calculation are not reported until it is fixed. A drawing with two independent open splits therefore shows the second one only on the next Calculate. This is the price of not telling the user to "put a room in this branch" when the fix is the Transfer room.
+- **Proxy flows.** A User airflow room's orientation proxy (1.08 × CFM) sits on the same scale as a Calculated room's (Q/20 F), and a Transfer room has none. A drawing whose proxies cancel exactly on a free duct gets `zero_flow`, by the owner's proxy-zero ruling (15.1). That is the same accepted edge case as today, now also reachable with User airflow values and Transfer branches.
+- **Interim on main until T15.** Rooms in series give T6's 0.5 % `flow_conflict`. Nothing user-facing shows air numbers before T7, and T15 merges before T7.
+- **Contract within v3** (67.4.5). Files with the new fields do not open in pre-T15 builds. No released build is affected.
+
+### 67.9 Notes on the SPEC text (no SPEC change made)
+
+- **R21.4, "a duct stream whose rooms are all in Transfer mode, so nothing sets its flow".** The plan raises the error when nothing sets the flow of such a stream (L46, 67.2.9): always for a closed duct loop or a branch whose rooms are all Transfer (RC-V12, RC-V14). It does not raise it when the junction balance sets the stream's flow from the rooms in other branches, for example a Transfer room on a common return main (RC-V13), because that flow is set "by the other rooms" (R21.3) and the stated reason ("nothing sets its flow") does not hold. If the owner prefers the literal reading (every all-Transfer `flow.rs` stream is an error, whatever the balance gives), only the trigger of rule 1 changes.
+- **R21.6, "the only allowed difference is numerical rounding".** The owner fixed it at 0.5 CFM (L38). A Calculated follower that matches within 0.5 CFM returns at its setpoint to within that tolerance, not exactly (R21.3 "the return air leaves at the setpoint"). RC-V8 shows the exact case.
+- **R21.5, "volumetric flow at the supply temperature".** For a User airflow follower, this is the stream's flow, which may differ from the typed airflow by up to 0.5 CFM. The plan shows the flow the room actually carries.
+- **R21.4 and User airflow.** The SPEC limits "wrong side" and "too close" to Calculated mode, but does not say what a User airflow or Transfer room with its supply on the wrong side gets. The plan gives it the setpoint warning with a dedicated fix text (67.2.6), not an error.
+- **R21.4 and a Calculated room after Transfer rooms.** The SPEC's "wrong side" and "too close" are about the supply air. For a Calculated governor with a lead-in, the plan judges them on the air before the lead-in and the net load (67.2.8), because the room's own supply depends on its flow. With no lead-in this is exactly the SPEC's rule.
+- **R21.2, "the field starts empty".** The app removes `airflow_cfm` on every mode change (L47), so the field is empty after any switch to User airflow, not only after a switch from a room with results.
