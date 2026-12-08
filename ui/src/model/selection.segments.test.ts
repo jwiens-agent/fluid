@@ -8,7 +8,7 @@ const seg = (pipeId: string, index: number): SegmentRef => ({ pipeId, index })
 
 const doc = (): SystemDescription =>
   ({
-    version: 2,
+    version: 3, rooms: [], duct_nodes: [], ducts: [],
     components: [],
     nodes: [{ id: 'J1', position: P(0, 0) }],
     pipes: [

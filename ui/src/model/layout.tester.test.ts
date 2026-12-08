@@ -17,7 +17,7 @@ const coil = (id: string, x: number, y: number, extra: object = {}) =>
     id,
     type: "coil",
     position: { x, y },
-    parameters: { load_btu_hr: 10000, dt_f: 20, mode: "heating" },
+    parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: "heating" },
     ...extra,
   });
 const boiler = (id: string, x: number, y: number, t = 180) =>
@@ -31,7 +31,7 @@ const doc = (
   components: SystemDescription["components"],
   pipes: SystemDescription["pipes"],
   nodes: SystemDescription["nodes"] = [],
-): SystemDescription => ({ version: 2, components, nodes, pipes });
+): SystemDescription => ({ version: 3, rooms: [], duct_nodes: [], ducts: [], components, nodes, pipes });
 const valid = (d: SystemDescription) =>
   expect(parseDrawing(JSON.parse(JSON.stringify(d))).ok).toBe(true);
 
@@ -216,6 +216,7 @@ describe("tester: multi-edit", () => {
   it("one value for all; other fields untouched", () => {
     const o = updateParametersMany(d, ["C1", "C2"], { dt_f: 15 });
     expect(par(o.components[0])).toEqual({
+      coil_type: "direct_load",
       load_btu_hr: 10000,
       dt_f: 15,
       mode: "heating",

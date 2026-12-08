@@ -244,7 +244,7 @@ describe('Issues panel Drawing group (P2-8)', () => {
   it("does not list the engine's pipe_open_end twice for the same pipe", () => {
     st().resetDocument(openDoc())
     st().setResult({
-      version: 2,
+      version: 3,
       status: 'invalid',
       results: {},
       errors: [
@@ -262,7 +262,7 @@ describe('Issues panel Drawing group (P2-8)', () => {
   it('keeps the engine pipe_open_end when the document has no open end for that pipe', () => {
     st().resetDocument(docOf([pipe('P1', [pt(1, 1), pt(5, 1)], { a: 'J1', b: 'J2' })]))
     st().setResult({
-      version: 2,
+      version: 3,
       status: 'invalid',
       results: {},
       errors: [{ code: 'pipe_open_end', message: 'Pipe P1: end b is not connected.', object_id: 'P1', field: null, related_ids: [] }],
@@ -283,7 +283,7 @@ describe('Issues panel Drawing group (P2-8)', () => {
 
 describe('crossing cue survives overlays, arrows and tooltips (round 1)', () => {
   const issueResult = (code: 'pipe_open_end' | 'not_converged', id: string, message: string): CalculationResult => ({
-    version: 2,
+    version: 3,
     status: 'invalid',
     results: {},
     errors: [{ code, message, object_id: id, field: null, related_ids: [] }],

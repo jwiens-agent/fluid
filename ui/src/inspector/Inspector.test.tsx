@@ -4,14 +4,14 @@ import userEvent from '@testing-library/user-event'
 import { Inspector } from './Inspector'
 import { EMPTY_DOC, useFluidStore } from '../store'
 import { parseDrawing } from '../model/checkDrawing'
-import type { CoilComponent } from '../model/schema'
+import type { CoilComponent, DirectLoadParameters } from '../model/schema'
 
 const st = () => useFluidStore.getState()
 
-function coil(id: string): CoilComponent {
+function coil(id: string): CoilComponent & { parameters: DirectLoadParameters } {
   const c = st().doc.components.find((x) => x.id === id)
   if (!c || c.type !== 'coil') throw new Error('no coil')
-  return c
+  return c as CoilComponent & { parameters: DirectLoadParameters }
 }
 
 let coilId = ''
@@ -72,10 +72,13 @@ describe('Inspector', () => {
   it('shows a pipe, a junction and their kind in the title', () => {
     act(() => {
       st().resetDocument({
-        version: 2,
+        version: 3,
         components: [],
         nodes: [{ id: 'J1', position: { x: 0, y: 0 } }],
         pipes: [{ id: 'P1', route: [{ x: 0, y: 0 }, { x: 3, y: 0 }] }],
+        rooms: [],
+        duct_nodes: [],
+        ducts: [],
       })
       st().select('J1')
     })

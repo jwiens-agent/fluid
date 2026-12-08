@@ -1,13 +1,16 @@
 /**
- * v1 → v2 document migration (PLAN 14.5, E6). Pure. v1 positions are pixels
+ * v1 → v2 (PLAN 14.5, E6) and v2 → v3 (PLAN 59.5) document migration. Pure. v1 positions are pixels
  * (component = top-left, junction = centre); v2 is grid units with component
  * positions at the box centre, and every pipe gets a stored orthogonal route.
  */
 import { anchorOf, defaultRoute } from './geometry'
-import type { Component, Junction, Pipe, PipeEnd, SystemDescription } from './schema'
+import type { Component as ComponentV3, Junction, Pipe, PipeEnd, SystemDescription as SystemDescriptionV3 } from './schema'
 import type { SystemDescription as SystemDescriptionV1 } from './schemaV1'
+import type { Component, SystemDescription } from './schemaV2'
 
 const PX = 20
+
+type AnchorDoc = Parameters<typeof anchorOf>[0]
 
 /** Thrown when a pipe end refers to an id that is not in the document. */
 export class MigrationError extends Error {
@@ -45,8 +48,8 @@ export function migrateV1(v1: SystemDescriptionV1): SystemDescription {
   const pipes = v1.pipes.map((p): Pipe => {
     const a: PipeEnd = { id: p.from.id, ...(p.from.port ? { port: p.from.port } : {}) }
     const b: PipeEnd = { id: p.to.id, ...(p.to.port ? { port: p.to.port } : {}) }
-    const pa = anchorOf(partial, a)
-    const pb = anchorOf(partial, b)
+    const pa = anchorOf(partial as unknown as AnchorDoc, a)
+    const pb = anchorOf(partial as unknown as AnchorDoc, b)
     if (!pa) throw new MigrationError(`Pipe ${p.id}'s start ${p.from.id} cannot be placed: no such connector or junction.`)
     if (!pb) throw new MigrationError(`Pipe ${p.id}'s end ${p.to.id} cannot be placed: no such connector or junction.`)
     return {
@@ -58,4 +61,38 @@ export function migrateV1(v1: SystemDescriptionV1): SystemDescription {
     }
   })
   return { version: 2, components, nodes, pipes }
+}
+
+/**
+ * Migrate a v2 document to v3 (PLAN 59.5, the same rule as the engine's
+ * `Drawing::from_v2`):
+ *   1. `version: 3`;
+ *   2. every coil gets `parameters.coil_type: "direct_load"` and
+ *      `airside: { position: <its water position> }` (no air connectors);
+ *   3. `rooms`, `duct_nodes` and `ducts` are added as `[]`;
+ *   4. nothing else changes: same ids, order, names, colours, connectors, routes.
+ * Key order is the model's (`ops.makeComponent`), so the saved text is stable.
+ */
+export function migrateV2(v2: SystemDescription): SystemDescriptionV3 {
+  const components = v2.components.map((c): ComponentV3 => {
+    if (c.type !== 'coil') return c as unknown as ComponentV3
+    const out: Record<string, unknown> = { id: c.id, type: c.type }
+    if (c.name !== undefined) out.name = c.name
+    if (c.color !== undefined) out.color = c.color
+    if (c.connectors !== undefined) out.connectors = c.connectors
+    out.position = c.position
+    out.airside = { position: { x: c.position.x, y: c.position.y } }
+    out.parameters = { coil_type: 'direct_load', ...c.parameters }
+    return out as unknown as ComponentV3
+  })
+  return { version: 3, components, nodes: v2.nodes, pipes: v2.pipes, rooms: [], duct_nodes: [], ducts: [] }
+}
+
+/** Any supported document version to v3. A v3 document is returned unchanged (same reference). */
+export function migrateToV3(
+  doc: SystemDescriptionV1 | SystemDescription | SystemDescriptionV3,
+): SystemDescriptionV3 {
+  if (doc.version === 3) return doc
+  if (doc.version === 1) return migrateV2(migrateV1(doc))
+  return migrateV2(doc)
 }

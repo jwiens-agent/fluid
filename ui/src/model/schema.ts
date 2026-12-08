@@ -8,8 +8,8 @@
  */
 
 /** The current schema version of both documents. */
-export type SchemaVersion = 2
-export const SCHEMA_VERSION: SchemaVersion = 2
+export type SchemaVersion = 3
+export const SCHEMA_VERSION: SchemaVersion = 3
 
 // ---------------------------------------------------------------- request
 
@@ -35,12 +35,61 @@ export interface SourceParameters {
   supply_temp_f: number
 }
 
-export interface CoilParameters {
+export type CoilType = 'direct_load' | 'air_side'
+
+/** A Direct load coil: the v2 coil (PLAN 59.1). */
+export interface DirectLoadParameters {
+  coil_type: 'direct_load'
   /** Coil load, BTU/hr. Greater than 0. */
   load_btu_hr: number
   /** Design temperature difference, F. Greater than 0. */
   dt_f: number
   mode: CoilMode
+}
+
+export type CoilConfiguration =
+  | 'parallel_flow'
+  | 'counter_flow'
+  | 'cross_flow_unmixed'
+  | 'cross_flow_water_mixed_air_unmixed'
+  | 'cross_flow_water_unmixed_air_mixed'
+
+/** The rating point of an Air side coil (PLAN 57.2). */
+export interface NominalCondition {
+  capacity_btu_hr: number
+  water_gpm: number
+  air_cfm: number
+  entering_water_temp_f: number
+  entering_air_temp_f: number
+}
+
+/** An Air side coil (PLAN 57.2). Every field is required except `max_water_gpm`. */
+export interface AirSideParameters {
+  coil_type: 'air_side'
+  mode: CoilMode
+  /** Air temperature, F, −99.67…302. */
+  leaving_air_temp_f: number
+  nominal: NominalCondition
+  configuration: CoilConfiguration
+  r_nominal: number
+  n_w: number
+  n_a: number
+  /**
+   * Optional maximum water flow, GPM, greater than 0. Absent means
+   * 2 × `nominal.water_gpm` (57.5). Never written with the default value.
+   */
+  max_water_gpm?: number
+}
+
+export type CoilParameters = DirectLoadParameters | AirSideParameters
+
+/** A room's parameters (PLAN 59.1). */
+export interface RoomParameters {
+  mode: CoilMode
+  /** BTU/hr, greater than 0. */
+  load_btu_hr: number
+  /** Air temperature, F, −99.67…302. */
+  setpoint_f: number
 }
 
 interface ObjectBase {
@@ -79,9 +128,21 @@ export interface ChillerComponent extends ComponentBase {
   parameters: SourceParameters
 }
 
+/** A coil's Airside placement and air-port layout. Required on every coil. */
+export interface AirsidePlacement {
+  position: GridPoint
+  connectors?: Connectors
+}
+
 export interface CoilComponent extends ComponentBase {
   type: 'coil'
+  airside: AirsidePlacement
   parameters: CoilParameters
+}
+
+/** A room: the Airside load. It has no `type`; the `rooms` array says what it is. */
+export interface Room extends ComponentBase {
+  parameters: RoomParameters
 }
 
 export type Component = BoilerComponent | ChillerComponent | CoilComponent
@@ -109,17 +170,20 @@ export interface Pipe {
   route: GridPoint[]
 }
 
-/** The v2 request document sent to the engine. */
+/** The v3 request document sent to the engine. */
 export interface SystemDescription {
   version: SchemaVersion
   components: Component[]
   nodes: Junction[]
   pipes: Pipe[]
+  rooms: Room[]
+  duct_nodes: Junction[]
+  ducts: Pipe[]
 }
 
 // ---------------------------------------------------------------- result
 
-/** The 23 v2 error codes, in schema order. */
+/** The 29 v3 error codes, in schema order (the 23 of v2, then the six of PLAN 59.3). */
 export const ERROR_CODES = [
   'schema_violation',
   'unsupported_version',
@@ -144,6 +208,12 @@ export const ERROR_CODES = [
   'temperature_out_of_range',
   'not_converged',
   'internal_error',
+  'setpoint_wrong_side',
+  'room_dt_too_small',
+  'coil_capacity_exceeded',
+  'coil_water_temp_unusable',
+  'coil_no_air_flow',
+  'airside_coils_in_series',
 ] as const
 
 export const WARNING_CODES = ['mode_conflict', 'source_load_reversed', 'series_dt_adjusted'] as const
@@ -163,6 +233,17 @@ export interface Issue<C extends IssueCode = IssueCode> {
   related_ids: string[]
 }
 
+/** The Air side block of an Air side coil result (PLAN 58.5). */
+export interface AirSideResult {
+  air_mass_flow_lb_hr: number
+  air_cfm: number
+  entering_air_temp_f: number
+  leaving_air_temp_f: number
+  water_dt_f: number
+  effectiveness: number
+  ua_btu_hr_f: number
+}
+
 export interface ComponentResult {
   kind: ComponentType
   mass_flow_lb_hr: number
@@ -171,6 +252,31 @@ export interface ComponentResult {
   inlet_temp_f: number
   outlet_temp_f: number
   load_btu_hr: number
+  /** Present if and only if the coil is an Air side coil. */
+  air_side?: AirSideResult
+}
+
+export interface RoomResult {
+  kind: 'room'
+  mass_flow_lb_hr: number
+  cfm: number
+  supply_temp_f: number
+  return_temp_f: number
+  load_btu_hr: number
+}
+
+export interface DuctJunctionResult {
+  kind: 'duct_junction'
+  mass_flow_lb_hr: number
+  temp_f: number
+}
+
+export interface DuctResult {
+  kind: 'duct'
+  direction: PipeDirection
+  mass_flow_lb_hr: number
+  cfm: number
+  temp_f: number
 }
 
 export interface JunctionResult {
@@ -190,7 +296,17 @@ export interface PipeResult {
   temp_f: number
 }
 
+/**
+ * What the Water view reads. The Airside kinds (`room`, `duct_junction`,
+ * `duct`) are in `AirObjectResult`; V2.1-T12 widens `CalculationResult.results`
+ * to `AnyObjectResult` together with the result text code.
+ */
 export type ObjectResult = ComponentResult | JunctionResult | PipeResult
+
+export type AirObjectResult = RoomResult | DuctJunctionResult | DuctResult
+
+/** Every result kind of the v3 result schema. */
+export type AnyObjectResult = ObjectResult | AirObjectResult
 
 /** The response document. The body of every API response has this shape. */
 export interface CalculationResult {

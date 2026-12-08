@@ -12,6 +12,9 @@ const load = (p: string) => JSON.parse(readFileSync(`${root}/${p}`, 'utf8'))
 const v2validate = new Ajv2020({ strict: true, allErrors: true }).compile(
   load('schema/system-description.v2.schema.json'),
 )
+const v3validate = new Ajv2020({ strict: true, allErrors: true }).compile(
+  load('schema/system-description.v3.schema.json'),
+)
 const files = (dir: string) =>
   readdirSync(`${root}/schema/examples/${dir}`)
     .filter((f) => f.endsWith('.json'))
@@ -48,7 +51,7 @@ describe('P2-T5 round 1: reviewer reproductions are refused', () => {
       pipes: [{ id: 'P1', route: [{ x: 0, y: 0 }, { x: 3, y: 0 }, { x: 0, y: 0 }] }],
     }
     const r: any = parseDrawing(doc)
-    if (r.ok) expect(v2validate(r.doc)).toBe(true)
+    if (r.ok) expect(v3validate(r.doc)).toBe(true)
   })
 
   it('(2a) schema-valid v1 junction at (20000020,0) migrates to x=1000001 and is refused', () => {
@@ -82,24 +85,24 @@ describe('P2-T5 round 1: reviewer reproductions are refused', () => {
 })
 
 describe('P2-T5 round 1: corpus behaviour preserved', () => {
-  it.each(files('valid'))('v1 fixture %s parses, migrated, and result passes the v2 schema', (_n, d) => {
+  it.each(files('valid'))('v1 fixture %s parses, migrated, and result passes the v3 schema', (_n, d) => {
     const r: any = parseDrawing(d)
     expect(r.ok).toBe(true)
     expect(r.migrated).toBe(true)
-    expect(v2validate(r.doc)).toBe(true)
+    expect(v3validate(r.doc)).toBe(true)
   })
 
-  it.each(files('v2/valid'))('v2 valid fixture %s parses unchanged and passes the schema', (_n, d) => {
+  it.each(files('v2/valid'))('v2 valid fixture %s parses (migrated to v3) and passes the v3 schema', (_n, d) => {
     const r: any = parseDrawing(d)
     expect(r.ok).toBe(true)
-    expect(r.migrated).toBe(false)
-    expect(v2validate(r.doc)).toBe(true)
+    expect(r.migrated).toBe(true)
+    expect(v3validate(r.doc)).toBe(true)
   })
 
   it.each(files('v2/engine-invalid'))('v2 engine-invalid fixture %s still loads', (_n, d) => {
     const r: any = parseDrawing(d)
     expect(r.ok).toBe(true)
-    expect(v2validate(r.doc)).toBe(true)
+    expect(v3validate(r.doc)).toBe(true)
   })
 
   it.each(files('v2/invalid'))('v2 invalid fixture %s is refused', (_n, d) => {

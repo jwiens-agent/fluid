@@ -12,10 +12,13 @@ const BOILER = { id: 'B1', type: 'boiler', position: P(4, 5), parameters: { supp
 type PipeSpec = [string, { id: string; port?: string } | undefined, { id: string; port?: string } | undefined, GridPoint[]]
 function doc(nodes: Record<string, GridPoint>, pipes: PipeSpec[], components: unknown[] = []): SystemDescription {
   return {
-    version: 2,
+    version: 3,
     components,
     nodes: Object.entries(nodes).map(([id, position]) => ({ id, position })),
     pipes: pipes.map(([id, a, b, r]) => ({ id, ...(a ? { a } : {}), ...(b ? { b } : {}), route: r })),
+    rooms: [],
+    duct_nodes: [],
+    ducts: [],
   } as unknown as SystemDescription
 }
 /** Open pipe with five segments: H y0, V x4, H y3, V x8, H y6. */

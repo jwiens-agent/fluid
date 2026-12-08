@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { MigrationError, migrateV1 } from './migrate'
-import type { SystemDescription } from './schema'
+import type { SystemDescription } from './schemaV2'
 import type { SystemDescription as V1 } from './schemaV1'
 
 const examples = `${process.cwd()}/../schema/examples`
@@ -28,7 +28,7 @@ describe('migrateV1: rules', () => {
     version: 1,
     components: [
       { id: 'B1', type: 'boiler', name: 'Boil', position: { x: 100, y: 200 }, parameters: { supply_temp_f: 180 } },
-      { id: 'C1', type: 'coil', position: { x: 400, y: 300 }, parameters: { load_btu_hr: 1, dt_f: 1, mode: 'heating' } },
+      { id: 'C1', type: 'coil', position: { x: 400, y: 300 }, parameters: { load_btu_hr: 1, dt_f: 1, mode: 'heating' } as never },
     ],
     nodes: [{ id: 'J1', name: 'Tee', position: { x: 250, y: 210 } }],
     pipes: [

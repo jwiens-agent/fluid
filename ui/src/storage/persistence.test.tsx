@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { migrateV2 } from '../model/migrate'
 import { EMPTY_DOC, useFluidStore } from '../store'
 import { DrawingMenu, NEW_DRAWING_CONFIRM } from './DrawingMenu'
 import { AUTOSAVE_DEBOUNCE_MS, STORAGE_KEY, usePersistence } from './persistence'
@@ -12,7 +13,7 @@ function Harness() {
 }
 
 const GOOD = {
-  version: 2,
+  version: 3,
   components: [
     {
       id: 'B1',
@@ -26,7 +27,8 @@ const GOOD = {
       name: 'AHU',
       color: '#0090ff',
       position: { x: 20, y: 5 },
-      parameters: { load_btu_hr: 100000, dt_f: 20, mode: 'heating' },
+      airside: { position: { x: 20, y: 5 } },
+      parameters: { coil_type: 'direct_load', load_btu_hr: 100000, dt_f: 20, mode: 'heating' },
     },
   ],
   nodes: [],
@@ -41,6 +43,9 @@ const GOOD = {
       ],
     },
   ],
+  rooms: [],
+  duct_nodes: [],
+  ducts: [],
 }
 
 const st = () => useFluidStore.getState()
@@ -56,8 +61,8 @@ afterEach(() => {
 })
 
 describe('storage key', () => {
-  it('is fluid.drawing.v2, with the v1 key as a read-only fallback', () => {
-    expect(STORAGE_KEY).toBe('fluid.drawing.v2')
+  it('is fluid.drawing.v3, with the v2 and v1 keys as read-only fallbacks', () => {
+    expect(STORAGE_KEY).toBe('fluid.drawing.v3')
     window.localStorage.setItem(
       'fluid.drawing.v1',
       '{"version":1,"components":[],"nodes":[],"pipes":[]}',
@@ -103,9 +108,9 @@ describe('corrupted data', () => {
     ['unparseable JSON', '{not json'],
     [
       'schema-invalid document',
-      JSON.stringify({ version: 2, components: 'x', nodes: [], pipes: [] }),
+      JSON.stringify({ version: 3, components: 'x', nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [] }),
     ],
-    ['unsupported version', JSON.stringify({ ...GOOD, version: 3 })],
+    ['unsupported version', JSON.stringify({ ...GOOD, version: 4 })],
     [
       'a route that does not start at its connector',
       JSON.stringify({
@@ -206,7 +211,7 @@ describe('autosave', () => {
     })
     expect(stored()).toBe(JSON.stringify(st().doc))
     expect(JSON.parse(stored()!).nodes).toHaveLength(1)
-    expect(JSON.parse(stored()!).version).toBe(2)
+    expect(JSON.parse(stored()!).version).toBe(3)
   })
 
   it('does not save for selection-only changes', () => {
@@ -284,7 +289,7 @@ describe('autosave', () => {
 describe('P2-8c: byte-identical reload (browser storage part)', () => {
   const dir = `${process.cwd()}/../schema/examples/v2/valid`
   it('ac5-bent: stored string → load → JSON.stringify(doc) is the identical string', () => {
-    const raw = JSON.stringify(JSON.parse(readFileSync(`${dir}/ac5-bent.json`, 'utf8')))
+    const raw = JSON.stringify(migrateV2(JSON.parse(readFileSync(`${dir}/ac5-bent.json`, 'utf8'))))
     window.localStorage.setItem(STORAGE_KEY, raw)
     render(<Harness />)
     expect(JSON.stringify(st().doc)).toBe(raw)
@@ -293,7 +298,7 @@ describe('P2-8c: byte-identical reload (browser storage part)', () => {
 
   it('ac5-bent: a stored drawing survives edit → autosave → reload byte for byte', () => {
     vi.useFakeTimers()
-    const raw = JSON.stringify(JSON.parse(readFileSync(`${dir}/ac5-bent.json`, 'utf8')))
+    const raw = JSON.stringify(migrateV2(JSON.parse(readFileSync(`${dir}/ac5-bent.json`, 'utf8'))))
     window.localStorage.setItem(STORAGE_KEY, raw)
     const first = render(<Harness />)
     act(() => {
@@ -332,10 +337,13 @@ describe('New drawing', () => {
     await user.click(screen.getByRole('button', { name: 'New drawing' }))
     expect(st().doc.components).toEqual([])
     expect(JSON.parse(stored()!)).toEqual({
-      version: 2,
+      version: 3,
       components: [],
       nodes: [],
       pipes: [],
+      rooms: [],
+      duct_nodes: [],
+      ducts: [],
     })
     act(() => st().undo())
     expect(st().doc.components).toHaveLength(2)

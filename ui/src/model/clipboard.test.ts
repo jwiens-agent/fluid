@@ -19,11 +19,11 @@ const mustParse = (d: SystemDescription): void => {
 /** B1 (10,5) named+coloured, C1 (20,5), C2 (20,11), junction J1, one pipe B1→J1. */
 function base(): SystemDescription {
   return {
-    version: 2,
+    version: 3, rooms: [], duct_nodes: [], ducts: [],
     components: [
       { id: 'B1', type: 'boiler', name: 'Main', color: '#e5484d', position: { x: 10, y: 5 }, parameters: { supply_temp_f: 170 } },
-      { id: 'C1', type: 'coil', position: { x: 20, y: 5 }, parameters: { load_btu_hr: 5000, dt_f: 15, mode: 'cooling' } },
-      { id: 'C2', type: 'coil', name: 'Second', position: { x: 20, y: 11 }, parameters: { load_btu_hr: 7000, dt_f: 25, mode: 'heating' } },
+      { id: 'C1', type: 'coil', position: { x: 20, y: 5 }, airside: { position: { x: 20, y: 5 } }, parameters: { coil_type: 'direct_load', load_btu_hr: 5000, dt_f: 15, mode: 'cooling' } },
+      { id: 'C2', type: 'coil', name: 'Second', position: { x: 20, y: 11 }, airside: { position: { x: 20, y: 11 } }, parameters: { coil_type: 'direct_load', load_btu_hr: 7000, dt_f: 25, mode: 'heating' } },
     ],
     nodes: [{ id: 'J1', position: { x: 14, y: 5 } }],
     pipes: [
@@ -97,7 +97,7 @@ describe('pasteComponents', () => {
     expect(added[0].name).toBe('Main')
     expect(added[0].color).toBe('#e5484d')
     expect(added[0].parameters).toEqual({ supply_temp_f: 170 })
-    expect(added[1].parameters).toEqual({ load_btu_hr: 5000, dt_f: 15, mode: 'cooling' })
+    expect(added[1].parameters).toEqual({ coil_type: 'direct_load', load_btu_hr: 5000, dt_f: 15, mode: 'cooling' })
     expect('name' in added[1]).toBe(false)
     expect(added[2].name).toBe('Second')
     expect(r.doc.components.slice(0, 3)).toEqual(doc.components)
@@ -106,7 +106,7 @@ describe('pasteComponents', () => {
 
   it('ids skip numbers used by any object kind and are not shared with the clipboard objects', () => {
     const doc = base()
-    doc.components.push({ id: 'C9', type: 'coil', position: { x: 0, y: 0 }, parameters: { load_btu_hr: 1, dt_f: 1, mode: 'heating' } })
+    doc.components.push({ id: 'C9', type: 'coil', position: { x: 0, y: 0 }, airside: { position: { x: 0, y: 0 } }, parameters: { coil_type: 'direct_load', load_btu_hr: 1, dt_f: 1, mode: 'heating' } })
     const r = pasteComponents(doc, copyComponents(doc, ['C1'])!, { x: 0, y: 20 })!
     expect(r.ids).toEqual(['C10'])
   })
@@ -194,10 +194,10 @@ describe('pasteComponents', () => {
 describe('pasteComponents R-VALID boundary (refused as a whole, never clamped)', () => {
   const pair = (): { doc: SystemDescription; clip: Component[] } => {
     const doc: SystemDescription = {
-      version: 2,
+      version: 3, rooms: [], duct_nodes: [], ducts: [],
       components: [
-        { id: 'C1', type: 'coil', position: { x: 0, y: 0 }, parameters: { load_btu_hr: 5000, dt_f: 15, mode: 'cooling' } },
-        { id: 'C2', type: 'coil', position: { x: 20, y: 20 }, parameters: { load_btu_hr: 5000, dt_f: 15, mode: 'cooling' } },
+        { id: 'C1', type: 'coil', position: { x: 0, y: 0 }, airside: { position: { x: 0, y: 0 } }, parameters: { coil_type: 'direct_load', load_btu_hr: 5000, dt_f: 15, mode: 'cooling' } },
+        { id: 'C2', type: 'coil', position: { x: 20, y: 20 }, airside: { position: { x: 20, y: 20 } }, parameters: { coil_type: 'direct_load', load_btu_hr: 5000, dt_f: 15, mode: 'cooling' } },
       ],
       nodes: [],
       pipes: [],

@@ -8,10 +8,10 @@ import type { SystemDescription } from './schema'
  * P3 open pipe from J1 down to (14,12) then (16,12).
  */
 const doc: SystemDescription = {
-  version: 2,
+  version: 3, rooms: [], duct_nodes: [], ducts: [],
   components: [
     { id: 'B1', type: 'boiler', position: { x: 10, y: 5 }, parameters: { supply_temp_f: 180 } },
-    { id: 'C1', type: 'coil', position: { x: 20, y: 5 }, parameters: { load_btu_hr: 1000, dt_f: 20, mode: 'heating' } },
+    { id: 'C1', type: 'coil', position: { x: 20, y: 5 }, airside: { position: { x: 20, y: 5 } }, parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' } },
   ],
   nodes: [{ id: 'J1', position: { x: 14, y: 5 } }],
   pipes: [
@@ -108,9 +108,9 @@ describe('box select: fully inside (E11)', () => {
   })
 
   it('works on an empty document and at negative coordinates', () => {
-    expect(objectsInBox({ version: 2, components: [], nodes: [], pipes: [] }, { x: 0, y: 0 }, { x: 9, y: 9 })).toEqual([])
+    expect(objectsInBox({ version: 3, rooms: [], duct_nodes: [], ducts: [], components: [], nodes: [], pipes: [] }, { x: 0, y: 0 }, { x: 9, y: 9 })).toEqual([])
     const neg: SystemDescription = {
-      version: 2,
+      version: 3, rooms: [], duct_nodes: [], ducts: [],
       components: [],
       nodes: [{ id: 'J1', position: { x: -5, y: -3 } }],
       pipes: [],

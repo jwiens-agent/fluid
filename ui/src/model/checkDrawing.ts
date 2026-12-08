@@ -1,20 +1,24 @@
 /**
  * `parseDrawing`: the single entry point for turning untrusted JSON (localStorage
- * or an opened file) into a v2 document (PLAN 16.15, 14.5). It migrates v1,
- * validates the v2 JSON Schema with ajv, checks referential integrity and the
- * geometry invariants G1 and G3, and normalizes G2 (SCHEMA.md 1.7).
+ * or an opened file) into a v3 document (PLAN 16.15, 14.5, 59.5). It migrates
+ * v1 (through v2) and v2 to v3, validates the v3 JSON Schema with ajv, checks
+ * referential integrity and the geometry invariants G1 and G3, and normalizes
+ * G2 (SCHEMA.md 1.7).
  *
- * Engine-level problems (unconnected ports, open ends, two pipes on a port)
- * are not refusals: those drawings load and show as errors.
+ * Engine-level problems (unconnected ports, open ends, two pipes on a port, a
+ * pipe end on a room, a duct end on a chiller) are not refusals: those
+ * drawings load and show as errors.
  */
 import Ajv2020 from 'ajv/dist/2020'
 import type { ErrorObject } from 'ajv/dist/2020'
 import v1Schema from '../../../schema/system-description.v1.schema.json'
 import v2Schema from '../../../schema/system-description.v2.schema.json'
-import { anchorOf, normalizeRoute } from './geometry'
-import { MigrationError, migrateV1 } from './migrate'
-import type { GridPoint, PipeEnd, SystemDescription } from './schema'
+import v3Schema from '../../../schema/system-description.v3.schema.json'
+import { anchorOf, normalizeRoute, portAnchor } from './geometry'
+import { MigrationError, migrateV1, migrateV2 } from './migrate'
+import type { GridPoint, Pipe, PipeEnd, SystemDescription } from './schema'
 import type { SystemDescription as SystemDescriptionV1 } from './schemaV1'
+import type { SystemDescription as SystemDescriptionV2 } from './schemaV2'
 
 export type ParseResult =
   | { ok: true; doc: SystemDescription; migrated: boolean }
@@ -23,6 +27,7 @@ export type ParseResult =
 const ajv = new Ajv2020({ strict: true, allErrors: true })
 const validateV1 = ajv.compile(v1Schema as object)
 const validateV2 = ajv.compile(v2Schema as object)
+const validateV3 = ajv.compile(v3Schema as object)
 
 function schemaMessage(errors: ErrorObject[] | null | undefined): string {
   const e = errors?.[0]
@@ -35,17 +40,43 @@ function fmtPoint(p: GridPoint): string {
   return `(${p.x}, ${p.y})`
 }
 
-function endLabel(doc: SystemDescription, end: PipeEnd): string {
-  return doc.components.some((c) => c.id === end.id)
-    ? `${end.id} ${end.port ?? ''}`.trim()
-    : end.id
+/** The id's owner, for messages and port rules. */
+type Kind = 'component' | 'junction' | 'pipe' | 'room' | 'duct junction' | 'duct'
+
+function kindMap(doc: SystemDescription): Map<string, Kind> {
+  const m = new Map<string, Kind>()
+  for (const c of doc.components) if (!m.has(c.id)) m.set(c.id, 'component')
+  for (const n of doc.nodes) if (!m.has(n.id)) m.set(n.id, 'junction')
+  for (const p of doc.pipes) if (!m.has(p.id)) m.set(p.id, 'pipe')
+  for (const r of doc.rooms) if (!m.has(r.id)) m.set(r.id, 'room')
+  for (const n of doc.duct_nodes) if (!m.has(n.id)) m.set(n.id, 'duct junction')
+  for (const d of doc.ducts) if (!m.has(d.id)) m.set(d.id, 'duct')
+  return m
+}
+
+/** Anchor of a duct end: a room or a coil's air port, or a duct junction's position. */
+function airAnchorOf(doc: SystemDescription, end: PipeEnd): GridPoint | null {
+  const room = doc.rooms.find((r) => r.id === end.id)
+  if (room) return end.port ? portAnchor(room, end.port) : null
+  const coil = doc.components.find((c) => c.id === end.id)
+  if (coil) {
+    if (coil.type !== 'coil' || !end.port) return null
+    return portAnchor({ position: coil.airside.position, connectors: coil.airside.connectors }, end.port)
+  }
+  const node = doc.duct_nodes.find((n) => n.id === end.id)
+  return node ? { x: node.position.x + 0, y: node.position.y + 0 } : null
+}
+
+function endLabel(kinds: Map<string, Kind>, end: PipeEnd): string {
+  const k = kinds.get(end.id)
+  return k === 'component' || k === 'room' ? `${end.id} ${end.port ?? ''}`.trim() : end.id
 }
 
 /** Referential integrity, G1, G3, then G2 normalization. Returns a message or the checked doc. */
-function checkV2(input: SystemDescription): { ok: true; doc: SystemDescription } | { ok: false; message: string } {
+function checkV3(input: SystemDescription): { ok: true; doc: SystemDescription } | { ok: false; message: string } {
   const doc: SystemDescription = structuredClone(input)
 
-  // Unique ids across components, junctions and pipes.
+  // Unique ids across all six arrays.
   const seen = new Map<string, string>()
   const claim = (id: string, what: string): string | null => {
     const prev = seen.get(id)
@@ -53,76 +84,86 @@ function checkV2(input: SystemDescription): { ok: true; doc: SystemDescription }
     seen.set(id, what)
     return null
   }
-  for (const c of doc.components) {
-    const m = claim(c.id, `component ${c.id}`)
-    if (m) return { ok: false, message: m }
+  const groups: [{ id: string }[], string][] = [
+    [doc.components, 'component'],
+    [doc.nodes, 'junction'],
+    [doc.pipes, 'pipe'],
+    [doc.rooms, 'room'],
+    [doc.duct_nodes, 'duct junction'],
+    [doc.ducts, 'duct'],
+  ]
+  for (const [items, what] of groups) {
+    for (const o of items) {
+      const m = claim(o.id, `${what} ${o.id}`)
+      if (m) return { ok: false, message: m }
+    }
   }
-  for (const n of doc.nodes) {
-    const m = claim(n.id, `junction ${n.id}`)
-    if (m) return { ok: false, message: m }
-  }
-  for (const p of doc.pipes) {
-    const m = claim(p.id, `pipe ${p.id}`)
-    if (m) return { ok: false, message: m }
-  }
 
-  for (const pipe of doc.pipes) {
-    for (const [name, end] of [['a', pipe.a], ['b', pipe.b]] as const) {
-      if (!end) continue
-      const isComp = doc.components.some((c) => c.id === end.id)
-      const isNode = doc.nodes.some((n) => n.id === end.id)
-      if (!isComp && !isNode) {
-        return { ok: false, message: `Pipe ${pipe.id}'s end ${name} refers to ${end.id}, which is not in the drawing.` }
-      }
-      if (isNode && end.port !== undefined) {
-        return { ok: false, message: `Pipe ${pipe.id}'s end ${name} is junction ${end.id}, which has no ports, but a port "${end.port}" is given.` }
-      }
-      if (isComp && end.port === undefined) {
-        return { ok: false, message: `Pipe ${pipe.id}'s end ${name} is component ${end.id}, so it must name a port (in or out).` }
-      }
-    }
-
-    // G1: every segment non-zero and horizontal or vertical.
-    const r = pipe.route
-    for (let i = 1; i < r.length; i++) {
-      if (r[i].x === r[i - 1].x && r[i].y === r[i - 1].y) {
-        return {
-          ok: false,
-          message: `Pipe ${pipe.id}'s route repeats the point ${fmtPoint(r[i])}. Every segment must have non-zero length.`,
+  const kinds = kindMap(doc)
+  const lines: [Pipe[], string, (e: PipeEnd) => GridPoint | null][] = [
+    [doc.pipes, 'Pipe', (e) => anchorOf(doc, e)],
+    [doc.ducts, 'Duct', (e) => airAnchorOf(doc, e)],
+  ]
+  for (const [list, label, anchor] of lines) {
+    for (const pipe of list) {
+      for (const [name, end] of [['a', pipe.a], ['b', pipe.b]] as const) {
+        if (!end) continue
+        const k = kinds.get(end.id)
+        if (k === undefined || k === 'pipe' || k === 'duct') {
+          return { ok: false, message: `${label} ${pipe.id}'s end ${name} refers to ${end.id}, which is not in the drawing.` }
+        }
+        const isNode = k === 'junction' || k === 'duct junction'
+        if (isNode && end.port !== undefined) {
+          return { ok: false, message: `${label} ${pipe.id}'s end ${name} is ${k} ${end.id}, which has no ports, but a port "${end.port}" is given.` }
+        }
+        if (!isNode && end.port === undefined) {
+          return { ok: false, message: `${label} ${pipe.id}'s end ${name} is ${k} ${end.id}, so it must name a port (in or out).` }
         }
       }
-      if (r[i].x !== r[i - 1].x && r[i].y !== r[i - 1].y) {
-        return {
-          ok: false,
-          message: `Pipe ${pipe.id}'s route has a diagonal segment from ${fmtPoint(r[i - 1])} to ${fmtPoint(r[i])}. Segments must be horizontal or vertical.`,
-        }
-      }
-    }
 
-    // G3: the route starts and ends on the anchors of its connected ends.
-    const first = r[0]
-    const last = r[r.length - 1]
-    if (pipe.a) {
-      const anchor = anchorOf(doc, pipe.a)
-      if (anchor && (anchor.x !== first.x || anchor.y !== first.y)) {
-        return {
-          ok: false,
-          message: `Pipe ${pipe.id}'s route does not start at its connector ${endLabel(doc, pipe.a)} (expected ${fmtPoint(anchor)}, found ${fmtPoint(first)}).`,
+      // G1: every segment non-zero and horizontal or vertical.
+      const r = pipe.route
+      for (let i = 1; i < r.length; i++) {
+        if (r[i].x === r[i - 1].x && r[i].y === r[i - 1].y) {
+          return {
+            ok: false,
+            message: `${label} ${pipe.id}'s route repeats the point ${fmtPoint(r[i])}. Every segment must have non-zero length.`,
+          }
+        }
+        if (r[i].x !== r[i - 1].x && r[i].y !== r[i - 1].y) {
+          return {
+            ok: false,
+            message: `${label} ${pipe.id}'s route has a diagonal segment from ${fmtPoint(r[i - 1])} to ${fmtPoint(r[i])}. Segments must be horizontal or vertical.`,
+          }
         }
       }
-    }
-    if (pipe.b) {
-      const anchor = anchorOf(doc, pipe.b)
-      if (anchor && (anchor.x !== last.x || anchor.y !== last.y)) {
-        return {
-          ok: false,
-          message: `Pipe ${pipe.id}'s route does not end at its connector ${endLabel(doc, pipe.b)} (expected ${fmtPoint(anchor)}, found ${fmtPoint(last)}).`,
-        }
-      }
-    }
 
-    // G2: normalize. Ends are kept, so G3 still holds.
-    pipe.route = normalizeRoute(r)
+      // G3: the route starts and ends on the anchors of its connected ends.
+      // An end on the other network has no anchor here: the engine reports it.
+      const first = r[0]
+      const last = r[r.length - 1]
+      if (pipe.a) {
+        const a = anchor(pipe.a)
+        if (a && (a.x !== first.x || a.y !== first.y)) {
+          return {
+            ok: false,
+            message: `${label} ${pipe.id}'s route does not start at its connector ${endLabel(kinds, pipe.a)} (expected ${fmtPoint(a)}, found ${fmtPoint(first)}).`,
+          }
+        }
+      }
+      if (pipe.b) {
+        const a = anchor(pipe.b)
+        if (a && (a.x !== last.x || a.y !== last.y)) {
+          return {
+            ok: false,
+            message: `${label} ${pipe.id}'s route does not end at its connector ${endLabel(kinds, pipe.b)} (expected ${fmtPoint(a)}, found ${fmtPoint(last)}).`,
+          }
+        }
+      }
+
+      // G2: normalize. Ends are kept, so G3 still holds.
+      pipe.route = normalizeRoute(r)
+    }
   }
   return finalCheck(doc)
 }
@@ -131,19 +172,21 @@ const RANGE = 'grid coordinates must be within -1,000,000 to 1,000,000'
 
 /** Name the object an ajv error points at, or null when it does not identify one. */
 function describeError(doc: SystemDescription, e: ErrorObject): string | null {
-  const m = /^\/(components|nodes|pipes)\/(\d+)(\/.*)?$/.exec(e.instancePath)
+  const m = /^\/(components|nodes|pipes|rooms|duct_nodes|ducts)\/(\d+)(\/.*)?$/.exec(e.instancePath)
   if (!m) return null
-  const obj = doc[m[1] as 'components' | 'nodes' | 'pipes'][Number(m[2])]
+  const arr = m[1] as 'components' | 'nodes' | 'pipes' | 'rooms' | 'duct_nodes' | 'ducts'
+  const obj = doc[arr][Number(m[2])]
   if (!obj) return null
-  if (m[1] === 'pipes') return `Pipe ${obj.id}'s route goes outside the drawing area (${RANGE}). Nothing was moved or clamped.`
-  const what = m[1] === 'nodes' ? 'Junction' : 'Component'
+  if (arr === 'pipes') return `Pipe ${obj.id}'s route goes outside the drawing area (${RANGE}). Nothing was moved or clamped.`
+  if (arr === 'ducts') return `Duct ${obj.id}'s route goes outside the drawing area (${RANGE}). Nothing was moved or clamped.`
+  const what = { components: 'Component', nodes: 'Junction', rooms: 'Room', duct_nodes: 'Duct junction' }[arr]
   return `${what} ${obj.id} is outside the drawing area (${RANGE}).`
 }
 
-/** The final document must satisfy the v2 schema, or it could not be reopened (PLAN 16.15). */
+/** The final document must satisfy the v3 schema, or it could not be reopened (PLAN 16.15). */
 function finalCheck(doc: SystemDescription): { ok: true; doc: SystemDescription } | { ok: false; message: string } {
-  if (validateV2(doc)) return { ok: true, doc }
-  const errors = validateV2.errors ?? []
+  if (validateV3(doc)) return { ok: true, doc }
+  const errors = validateV3.errors ?? []
   for (const e of errors) {
     const m = describeError(doc, e)
     if (m) return { ok: false, message: m }
@@ -151,30 +194,33 @@ function finalCheck(doc: SystemDescription): { ok: true; doc: SystemDescription 
   return { ok: false, message: schemaMessage(errors) }
 }
 
-/** Validate and load a drawing. v1 documents are migrated (`migrated: true`). */
+/** Validate and load a drawing. v1 and v2 documents are migrated to v3 (`migrated: true`). */
 export function parseDrawing(json: unknown): ParseResult {
   if (typeof json !== 'object' || json === null || Array.isArray(json)) {
     return { ok: false, message: 'The drawing must be a JSON object.' }
   }
   const version = (json as { version?: unknown }).version
+  let v3: SystemDescription
+  let migrated = true
   if (version === 1) {
     if (!validateV1(json)) return { ok: false, message: schemaMessage(validateV1.errors) }
-    let migrated: SystemDescription
     try {
-      migrated = migrateV1(json as unknown as SystemDescriptionV1)
+      v3 = migrateV2(migrateV1(json as unknown as SystemDescriptionV1))
     } catch (e) {
       if (e instanceof MigrationError) return { ok: false, message: e.message }
       throw e
     }
-    const checked = checkV2(migrated)
-    if ('message' in checked) return { ok: false, message: checked.message }
-    return { ok: true, doc: checked.doc, migrated: true }
+  } else if (version === 2) {
+    if (!validateV2(json)) return { ok: false, message: schemaMessage(validateV2.errors) }
+    v3 = migrateV2(json as unknown as SystemDescriptionV2)
+  } else if (version === 3) {
+    if (!validateV3(json)) return { ok: false, message: schemaMessage(validateV3.errors) }
+    v3 = json as unknown as SystemDescription
+    migrated = false
+  } else {
+    return { ok: false, message: `Unsupported drawing version ${JSON.stringify(version)}. Expected 1, 2 or 3.` }
   }
-  if (version !== 2) {
-    return { ok: false, message: `Unsupported drawing version ${JSON.stringify(version)}. Expected 1 or 2.` }
-  }
-  if (!validateV2(json)) return { ok: false, message: schemaMessage(validateV2.errors) }
-  const checked = checkV2(json as unknown as SystemDescription)
+  const checked = checkV3(v3)
   if ('message' in checked) return { ok: false, message: checked.message }
-  return { ok: true, doc: checked.doc, migrated: false }
+  return { ok: true, doc: checked.doc, migrated }
 }
