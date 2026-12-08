@@ -108,13 +108,12 @@ type Coupled = (BTreeMap<String, ObjectResult>, Vec<Issue>);
 
 /// The air solve and then the water solve, in that order (R23.2, R23.3).
 fn solve_coupled(d: &Drawing, max_iter: usize) -> Result<Coupled, Vec<Issue>> {
-    let air = solve_air_with_max_iter(d, max_iter)?;
-    // The rating of each Air side coil (57.3): a nominal capacity the coil
-    // cannot give is an input error, found once the air side has solved.
+    // The rating of each Air side coil (57.3, 58.1): a nominal capacity the
+    // coil cannot give is an input error that needs only the coil's own
+    // parameters, so it is reported with the structural errors of both
+    // networks, before any solve.
     let (models, model_issues) = coil_models(d);
-    if !model_issues.is_empty() {
-        return Err(model_issues);
-    }
+    let air = air_stages(d, max_iter, model_issues)?;
     let net = water_network(d, &models, &air)?;
     // The structure was checked in stage 2; with the rated table in place the
     // orientation can compute the stage-3 proxies from the flow rules.
@@ -149,9 +148,16 @@ pub fn solve_air(d: &Drawing) -> Result<AirSolution, Vec<Issue>> {
 /// [`solve_air`] with the outer-iteration limit exposed.
 #[doc(hidden)]
 pub fn solve_air_with_max_iter(d: &Drawing, max_iter: usize) -> Result<AirSolution, Vec<Issue>> {
+    air_stages(d, max_iter, Vec::new())
+}
+
+/// Stages 1 to 3, with `extra` input issues of the caller reported together
+/// with the issues of stages 1 and 2 (and stopping the solve like them).
+fn air_stages(d: &Drawing, max_iter: usize, extra: Vec<Issue>) -> Result<AirSolution, Vec<Issue>> {
     // Stage 1: across the drawings.
-    let across = drawing::cross_network_issues(d);
+    let mut across = drawing::cross_network_issues(d);
     if !across.is_empty() {
+        across.extend(extra);
         return Err(across);
     }
 
@@ -165,6 +171,15 @@ pub fn solve_air_with_max_iter(d: &Drawing, max_iter: usize) -> Result<AirSoluti
     }
     let AirNetwork { net, unfed_coils } = Network::air_from_drawing(d);
     issues.extend(unfed_coils.iter().map(|id| no_air_flow_unfed(id)));
+    // An input error of the stage-2 coil check already names the field.
+    let extra: Vec<Issue> = extra
+        .into_iter()
+        .filter(|e| {
+            !issues
+                .iter()
+                .any(|i| i.object_id == e.object_id && i.field == e.field)
+        })
+        .collect();
     let topo = if net.components.is_empty() && net.junctions.is_empty() && net.links.is_empty() {
         None
     } else {
@@ -177,9 +192,14 @@ pub fn solve_air_with_max_iter(d: &Drawing, max_iter: usize) -> Result<AirSoluti
         }
     };
     if !issues.is_empty() {
+        // The structural errors, with the caller's input errors beside them.
+        issues.extend(extra);
         return Err(issues);
     }
     let Some(topo) = topo else {
+        if !extra.is_empty() {
+            return Err(extra);
+        }
         return Ok(AirSolution {
             results: BTreeMap::new(),
             coils: BTreeMap::new(),
@@ -187,11 +207,16 @@ pub fn solve_air_with_max_iter(d: &Drawing, max_iter: usize) -> Result<AirSoluti
         });
     };
 
-    // Stage 3: the air solve.
+    // Stage 3: the air solve. The air errors keep precedence over the
+    // caller's input errors, as `solve_air` alone reports them, so a drawing
+    // with only input errors goes no further than this.
     let solved =
         solve_network(&topo, max_iter).map_err(|issues| map_air_flow_issues(&topo, issues))?;
     let solution = build_solution(&solved)?;
     check_coil_setpoints(d, &solution)?;
+    if !extra.is_empty() {
+        return Err(extra);
+    }
     Ok(solution)
 }
 

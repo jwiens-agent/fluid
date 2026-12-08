@@ -1405,3 +1405,198 @@ fn the_rule_finds_the_flow_that_gives_the_load() {
         1e-6,
     );
 }
+
+// ---------------------------------------------------------------------------
+// Fix round 1: the rated coil governs its stream, a saturated coil keeps its
+// own error, and the coil rating is part of the preflight
+// ---------------------------------------------------------------------------
+
+fn heating_direct_coil(id: &str, load: f64, dt: f64) -> Value {
+    let mut c = direct_coil(id, load, dt);
+    c["parameters"]["mode"] = json!("heating");
+    c
+}
+
+/// `rc-k-110` with a Direct load heating coil C0 in series with the Air side
+/// coil C1, C0 before C1 or after it, and an optional maximum water flow.
+fn shared_stream(c0_first: bool, load: f64, dt: f64, max_gpm: Option<f64>) -> Value {
+    let mut v = valid("rc-k-110.json");
+    v["components"]
+        .as_array_mut()
+        .unwrap()
+        .push(heating_direct_coil("C0", load, dt));
+    if let Some(g) = max_gpm {
+        set(&mut v, "C1", &["max_water_gpm"], json!(g));
+    }
+    v["pipes"] = if c0_first {
+        json!([
+            pipe("P1", "B1", "out", "C0", "in"),
+            pipe("P2", "C0", "out", "C1", "in"),
+            pipe("P3", "C1", "out", "B1", "in"),
+        ])
+    } else {
+        json!([
+            pipe("P1", "B1", "out", "C1", "in"),
+            pipe("P2", "C1", "out", "C0", "in"),
+            pipe("P3", "C0", "out", "B1", "in"),
+        ])
+    };
+    v
+}
+
+/// The Direct load coil of the reviewer's reproduction asks for about 7253
+/// lb/hr with C0 before C1 and a little more with C0 after, against C1's own
+/// 7218 to 7221 lb/hr. 72.4 BTU/hr at 0.01 F asks for about 7234 lb/hr, inside
+/// the 0.5 % of the v1 rule; 73.5 BTU/hr asks for about 1.2 % more than C1.
+const C0_WITHIN_TOLERANCE_BTU_HR: f64 = 72.4;
+const C0_BEYOND_TOLERANCE_BTU_HR: f64 = 73.5;
+/// The reviewer's own value.
+const C0_REVIEWER_BTU_HR: f64 = 72.61361121605006;
+
+#[test]
+fn the_reviewers_shared_stream_reproduction_never_exceeds_the_cap() {
+    // `rc-k-110`, `max_water_gpm` 14.86, C0 72.61361121605006 BTU/hr at 0.01 F
+    // on either side of C1: whatever the v1 rule decides for C0, C1 never
+    // runs over the cap, and when the drawing solves every coil balances.
+    for c0_first in [true, false] {
+        let v = shared_stream(c0_first, C0_REVIEWER_BTU_HR, 0.01, Some(14.86));
+        let r = run(&v);
+        match r.status {
+            Status::Ok => {
+                let cap = rated(&v["components"][1]["parameters"]).max_water_lb_hr();
+                assert!(coil(&r, "C1").water.mass_flow_lb_hr <= cap);
+                assert_coupled_balances(&v, &r);
+            }
+            _ => {
+                assert_eq!(r.errors.len(), 1, "{:#?}", r.errors);
+                assert_eq!(r.errors[0].code, IssueCode::FlowConflict);
+                assert_eq!(r.errors[0].object_id.as_deref(), Some("C0"));
+                assert_eq!(r.errors[0].related_ids, ["C1"]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_rated_coil_governs_a_shared_stream_so_the_maximum_flow_is_a_limit() {
+    // Reviewer finding 1: the rated coil must run at the flow that gives its
+    // load, never at the flow of a Direct load coil up to 0.5 % away, so the
+    // maximum water flow holds on the actual flow, on either side of C1.
+    for c0_first in [true, false] {
+        let v = shared_stream(c0_first, C0_WITHIN_TOLERANCE_BTU_HR, 0.01, Some(14.86));
+        let r = solved(&v);
+        let c1 = coil(&r, "C1");
+        let cap = rated(&v["components"][1]["parameters"]).max_water_lb_hr();
+        assert!(c1.water.mass_flow_lb_hr <= cap, "{c0_first}: over the cap");
+        assert!(c1.water.gpm <= 14.86, "{c0_first}: {} GPM", c1.water.gpm);
+        // C1 runs at its own flow: the reference value of RC-K-110.
+        near(c1.water.mass_flow_lb_hr, 7218.052805, 1e-3);
+        near(c1.water.load_btu_hr, 96000.0, 1e-9);
+        // `operate` at the reported flow gives the load (also checks C0).
+        assert_coupled_balances(&v, &r);
+        // The Direct load coil follows C1's flow.
+        near(
+            source(&r, "C0").mass_flow_lb_hr,
+            c1.water.mass_flow_lb_hr,
+            1e-12,
+        );
+    }
+}
+
+#[test]
+fn a_direct_load_coil_beyond_the_tolerance_of_the_rated_coil_is_the_flow_conflict() {
+    // The control: past 0.5 % the Direct load coil is the one in conflict,
+    // with C1 as the related object, whichever side of C1 it sits on, with or
+    // without a maximum flow.
+    for c0_first in [true, false] {
+        for max in [None, Some(14.86)] {
+            let v = shared_stream(c0_first, C0_BEYOND_TOLERANCE_BTU_HR, 0.01, max);
+            let r = run(&v);
+            assert_eq!(
+                r.status,
+                Status::Invalid,
+                "{c0_first} {max:?}: {:#?}",
+                r.results.get("C0")
+            );
+            let errors = r.errors;
+            assert_eq!(errors.len(), 1, "{c0_first} {max:?}: {errors:#?}");
+            assert_eq!(errors[0].code, IssueCode::FlowConflict, "{errors:#?}");
+            assert_eq!(errors[0].object_id.as_deref(), Some("C0"));
+            assert_eq!(errors[0].related_ids, ["C1"]);
+        }
+    }
+}
+
+#[test]
+fn a_saturated_coil_gives_its_own_error_and_never_a_range_error() {
+    // Reviewer finding 2, first case: 0.5 GPM / 15,000 BTU/hr nominal means a
+    // maximum of 1.00 GPM, far below what RC-K needs.
+    let mut v = engine_invalid("rc-k-capacity-exceeded.json");
+    set(&mut v, "C1", &["nominal", "water_gpm"], json!(0.5));
+    set(&mut v, "C1", &["nominal", "capacity_btu_hr"], json!(15000));
+    let errors = errors_of(&v);
+    assert_eq!(errors.len(), 1, "{errors:#?}");
+    assert_eq!(errors[0].code, IssueCode::CoilCapacityExceeded);
+    assert_eq!(errors[0].object_id.as_deref(), Some("C1"));
+    assert_eq!(
+        errors[0].field.as_deref(),
+        Some("parameters.leaving_air_temp_f")
+    );
+    assert!(
+        errors[0].message.contains("1.00 GPM (2 × nominal)"),
+        "{}",
+        errors[0].message
+    );
+
+    // Second case: the chilled water at 58, 200 and 249 F is on the wrong
+    // side of the setpoint every time, and never a range error.
+    for t in [58, 200, 249] {
+        let mut v = engine_invalid("coil-water-temp-unusable.json");
+        set(&mut v, "CH1", &["supply_temp_f"], json!(t));
+        let errors = errors_of(&v);
+        assert_eq!(errors.len(), 1, "{t}: {errors:#?}");
+        assert_eq!(errors[0].code, IssueCode::CoilWaterTempUnusable, "{t}");
+        assert_eq!(errors[0].object_id.as_deref(), Some("C1"));
+        assert_eq!(errors[0].related_ids, ["CH1"]);
+    }
+}
+
+#[test]
+fn a_genuine_range_error_of_a_direct_load_coil_is_kept_next_to_an_air_side_coil() {
+    // The Direct load coil's own dT of 150 F takes 170 F water to 20 F.
+    let v = shared_stream(true, 7218.0 * 150.0, 150.0, None);
+    let errors = errors_of(&v);
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.code == IssueCode::TemperatureOutOfRange),
+        "{errors:#?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .all(|e| e.code != IssueCode::CoilCapacityExceeded
+                && e.code != IssueCode::CoilWaterTempUnusable),
+        "{errors:#?}"
+    );
+}
+
+#[test]
+fn a_coil_rating_error_is_reported_with_the_structural_errors_of_the_air_side() {
+    // RC-B (a nominal capacity parallel flow cannot give) in a drawing whose
+    // room has no ducts: both are reported together, and no solve runs.
+    let mut v = valid("rc-k-110.json");
+    set(&mut v, "C1", &["configuration"], json!("parallel_flow"));
+    set(&mut v, "C1", &["nominal", "capacity_btu_hr"], json!(200000));
+    v["ducts"] = json!([]);
+    let errors = errors_of(&v);
+    assert!(
+        errors.iter().any(|e| e.code == IssueCode::InvalidParameter
+            && e.field.as_deref() == Some("parameters.nominal.capacity_btu_hr")),
+        "{errors:#?}"
+    );
+    assert!(
+        errors.iter().any(|e| e.code != IssueCode::InvalidParameter),
+        "the structural error is missing: {errors:#?}"
+    );
+}

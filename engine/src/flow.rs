@@ -16,7 +16,8 @@
 //!    with no source on it, the pipe whose id sorts first, so the result does
 //!    not depend on the order of the records.
 //! 2. **Fixed streams.** A stream with loads is fixed. Walking in flow
-//!    direction, the first load governs. A later load follows the governor's
+//!    direction, the first load governs, unless a load with the `Exclusive`
+//!    series rule (a rated coil) is on the stream: it governs wherever it sits. A later load follows the governor's
 //!    series rule (`ComponentData::series_rule`): a `WithinTolerance` load
 //!    (a water coil) must agree within [`SERIES_FLOW_TOLERANCE`] or it gets
 //!    `flow_conflict`; a `MustMatch` load (a room in series) carries the
@@ -226,6 +227,29 @@ pub(crate) struct SeriesStream {
     pub followers: Vec<ComponentIdx>,
 }
 
+/// Splits a stream's loads (in flow order) into its governor and its
+/// followers (`docs/PLAN.md` L17, 58.4). A load whose series rule is
+/// `Exclusive` governs its stream wherever it sits; with none, the first
+/// load in flow order governs. Every other load follows, in flow order. The
+/// choice reads the role only, never the kind.
+fn split_governor(
+    graph: &Graph,
+    coils: &[ComponentIdx],
+) -> Option<(ComponentIdx, Vec<ComponentIdx>)> {
+    let at = coils
+        .iter()
+        .position(|&c| graph.components[c].data.series_rule() == SeriesRule::Exclusive)
+        .unwrap_or(0);
+    let governor = *coils.get(at)?;
+    let followers = coils
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| i != at)
+        .map(|(_, &c)| c)
+        .collect();
+    Some((governor, followers))
+}
+
 /// Every stream with more than one load, as governor and followers. Transfer
 /// rooms are not loads and are skipped (`build_streams` lists loads only).
 pub(crate) fn series_streams(graph: &Graph) -> Result<Vec<SeriesStream>, Vec<Issue>> {
@@ -233,9 +257,10 @@ pub(crate) fn series_streams(graph: &Graph) -> Result<Vec<SeriesStream>, Vec<Iss
     Ok(streams
         .into_iter()
         .filter(|s| s.coils.len() > 1)
-        .map(|s| SeriesStream {
-            governor: s.coils[0],
-            followers: s.coils[1..].to_vec(),
+        .filter_map(|s| split_governor(graph, &s.coils))
+        .map(|(governor, followers)| SeriesStream {
+            governor,
+            followers,
         })
         .collect())
 }
@@ -349,12 +374,12 @@ pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec
     // Step 2: fixed streams and the series rule.
     let mut fixed: Vec<Option<f64>> = vec![None; streams.len()];
     for (s, stream) in streams.iter().enumerate() {
-        let Some(&governor) = stream.coils.first() else {
+        let Some((governor, followers)) = split_governor(graph, &stream.coils) else {
             continue;
         };
         let g_flow = coil_flow[governor];
         fixed[s] = Some(g_flow);
-        for &c in &stream.coils[1..] {
+        for c in followers {
             if graph.components[c].data.series_rule() == SeriesRule::MustMatch {
                 // Rooms in series (transfer air): the follower carries the
                 // governor's flow and is checked once, at convergence, by the

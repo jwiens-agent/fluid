@@ -840,6 +840,10 @@ envelope, and the same text as the golden files with `version` changed.
 | `invalid/` | fail the schema: missing `rooms`/`duct_nodes`/`ducts`, a coil without `airside`, an unknown or missing `coil_type`, `max_water_gpm` 0, −1 and `null`, a room with a `type`, a duct with a bad port, and so on. `max-water-gpm-null.json` and similar are structural (`schema_violation`); `max-water-gpm-zero.json` and similar parse and are reported per object |
 | `results/` | pass the result schema: `water-only.result.json` (the real engine result), `rc-s.result.json` (the real result for `rc-s.json`: every object, the Air side coils with their `air_side` block), `rc-v1-series-pair.result.json`, `rc-v4-setpoint-miss.result.json` (with its `room_setpoint_missed` warning) and `rc-v9-series-transfer.result.json` (the real results of the three series cases), `air-kinds-shape.result.json` (shape example for the new kinds; the numbers are illustrative, not engine output) |
 
+| Fixture | What is wrong |
+|---|---|
+| `v3/invalid/duct-route-one-point.json` | A duct `route` has one point (needs at least 2). UI-only data, so the engine may still calculate it (architect ruling on PR #89: the engine never reads a route, as for `v2/invalid/route-one-point.json`) |
+
 The air errors of V2.1-T6 (`setpoint_wrong_side`, `room_dt_too_small`,
 `coil_no_air_flow`) are tested by changing the valid fixtures in memory
 (`engine/tests/airside_network.rs`), so no fixture is added to `engine-invalid/`

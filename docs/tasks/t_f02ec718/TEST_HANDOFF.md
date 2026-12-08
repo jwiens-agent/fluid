@@ -21,7 +21,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: `fmt` and `clippy` print nothing. **576 tests passed, 0 failed** (sum of the `test result` lines). Of these, 31 are in `engine/tests/coupled.rs` and 2 are new in `engine/src/system.rs` (`proxy_tests`). No UI file is touched, so the UI checks are not needed (the UI reads only `schema/examples/v3/valid/rc-s.json`, which is unchanged).
+Expected: `fmt` and `clippy` print nothing. **587 tests passed, 0 failed** (sum of the `test result` lines). Of these, 37 are in `engine/tests/coupled.rs` (31 from the first round, 6 from fix round 1) and 2 are new in `engine/src/system.rs` (`proxy_tests`); the 5 live-binary tests of the tester (`api/tests/v3_live_binary_tester.rs`) are in the sum. No UI file is touched, so the UI checks are not needed (the UI reads only `schema/examples/v3/valid/rc-s.json`, which is unchanged).
 
 ## Goldens and edits to existing tests (confirm both)
 
@@ -40,7 +40,9 @@ Expected: `fmt` and `clippy` print nothing. **576 tests passed, 0 failed** (sum 
 
 One fixture file is deleted: `schema/examples/v3/results/interim-airside-not-available.result.json` (the result of the removed interim; nothing else read it). If any edit above seems wrong, say so in the report; the architect can overrule.
 
-Source files outside the 62.1 list for T7 that changed, for plumbing only: `engine/src/graph.rs`, `net.rs`, `thermal.rs`, `validate.rs`, `drawing.rs`, and `README.md`.
+**Fix round 1 adds no edit to an existing test.** The seven blocks above are the whole list, in both this file and the PR description; the architect accepted the `duct-route-one-point.json` one (ruling on PR #89, finding 3: routes are UI-only data, as `ENGINE_MAY_CALCULATE` does for v2). Round 1 adds only new tests (6 in `coupled.rs`) and a `docs/SCHEMA.md` paragraph for `v3/invalid/duct-route-one-point.json`.
+
+Scope exceptions granted by the architect (PR #89 ruling, finding 5), listed separately from the test edits: `engine/src/graph.rs`, `net.rs`, `thermal.rs`, `validate.rs`, `drawing.rs` (the rated-load table and the removed interim) and the `README.md` paragraph. For fix round 1 the architect also granted `engine/src/flow.rs` and the solve/thermal plumbing (`solve.rs`, `system.rs`, `thermal.rs`).
 
 ## Test cases (live binary unless it says `cargo`)
 
@@ -88,6 +90,18 @@ POST (live) and expect:
 - Envelope warnings order (air warnings in room-id order, then water warnings): `... the_envelope_warnings_are_the_air_warnings_then_the_water_warnings`.
 - New result fixtures `results/rc-v1-series-pair.result.json`, `rc-v4-setpoint-miss.result.json`, `rc-v9-series-transfer.result.json` validate and match the engine: `... the_result_fixtures_of_the_series_cases`.
 - RC-V19 is skipped (the fixture does not exist). Do not add one.
+
+### AC9 Fix round 1 (architect ruling on PR #89)
+
+Live binary, with `B` and `X` as above. Build each drawing by editing `X/valid/rc-k-110.json` (a small Python or `jq` edit is fine, or run the `cargo` test named in each line):
+
+- **Shared stream, rated coil governs** (`cargo test -p fluid-engine --test coupled a_rated_coil_governs_a_shared_stream`): add a heating Direct load coil `C0` (load 72.4 BTU/hr, `dt_f` 0.01, `mode` heating, with an `airside.position`) in series with `C1` on the water loop, B1 → C0 → C1 → B1, and set `C1.max_water_gpm` to 14.86. Expected: `ok`; `C1` `mass_flow_lb_hr` about 7218 to 7221 (never above the cap of 14.86 GPM; `gpm` ≤ 14.86), `C1` `load_btu_hr` 96000, and `C0` `mass_flow_lb_hr` equal to `C1`'s. Repeat with B1 → C1 → C0 → B1: same properties.
+- **Beyond 0.5 %** (`... a_direct_load_coil_beyond_the_tolerance`): the same with C0 load 73.5: `invalid`, one `flow_conflict` on `C0` with `related_ids` `["C1"]`, in both orders, with and without `max_water_gpm`.
+- **The reviewer's own value** (`... the_reviewers_shared_stream_reproduction_never_exceeds_the_cap`): C0 load 72.61361121605006, dt 0.01, `max_water_gpm` 14.86, both orders. The two outcomes the rule allows: `ok` with `C1` under the cap and every coil's `operate` giving its load, or `flow_conflict` on `C0` (related `C1`). Never `ok` with `C1` over the cap. (Note for the tester: with these exact numbers C0's own need is within 0.5 % of C1's flow when C0 is first, so the result is `ok` with C1 at about 14.81 GPM; the old build gave 14.87 GPM, over the cap.)
+- **Saturated coil** (`... a_saturated_coil_gives_its_own_error`): `engine-invalid/rc-k-capacity-exceeded.json` with `nominal.water_gpm` 0.5 and `nominal.capacity_btu_hr` 15000: one error, `coil_capacity_exceeded` on `C1`, field `parameters.leaving_air_temp_f`, message containing "1.00 GPM (2 × nominal)", and no `temperature_out_of_range`. `engine-invalid/coil-water-temp-unusable.json` with `CH1.supply_temp_f` 58, 200 and 249: each gives exactly one `coil_water_temp_unusable` on `C1`, related `["CH1"]`.
+- **A genuine range error is kept** (`... a_genuine_range_error_of_a_direct_load_coil_is_kept`): C0 with `dt_f` 150 ahead of `C1` on the 170 F loop: `temperature_out_of_range` is among the errors; neither `coil_capacity_exceeded` nor `coil_water_temp_unusable` is.
+- **Coil rating in the preflight** (`... a_coil_rating_error_is_reported_with_the_structural_errors`): RC-B (parallel flow, 200,000 BTU/hr) with `ducts` emptied: the `invalid_parameter` on `parameters.nominal.capacity_btu_hr` and the air structure error are reported together. RC-B alone still gives its single error. Note: when only the rating is wrong and the air solve itself fails, the air error is reported (as `solve_air` alone does; `airside_network.rs::setpoint_wrong_side_for_a_coil` pins this and may not be edited).
+- **The one-point duct route** (`cargo test -p fluid-engine --test contract_v3 every_invalid_fixture`): `X/invalid/duct-route-one-point.json` calculates `ok` (the engine never reads routes). The contract test is unchanged from round 0, and `docs/SCHEMA.md` now lists the fixture.
 
 ## R19.4 audit (the reviewer will read this too)
 

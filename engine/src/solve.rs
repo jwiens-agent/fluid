@@ -129,7 +129,7 @@ impl<'a> LoadRef<'a> {
     }
 }
 
-fn load_ref(graph: &Graph, c: ComponentIdx) -> LoadRef<'_> {
+pub(crate) fn load_ref(graph: &Graph, c: ComponentIdx) -> LoadRef<'_> {
     LoadRef::new(
         &graph.components[c].id,
         &graph.components[c].data,
@@ -297,7 +297,11 @@ pub(crate) enum RatedState {
 /// The flow rule of a rated coil (`docs/PLAN.md` 57.5, 58.3): the water flow
 /// that gives the heat its air side needs, at the water inlet temperature
 /// `t_in`, or the reason there is none.
-fn rated_state(medium: Medium, comp: LoadRef<'_>, t_in: f64) -> Result<RatedState, Issue> {
+pub(crate) fn rated_state(
+    medium: Medium,
+    comp: LoadRef<'_>,
+    t_in: f64,
+) -> Result<RatedState, Issue> {
     let Some(rated) = comp.rated else {
         return Err(Issue::system(
             IssueCode::InternalError,
