@@ -1030,7 +1030,8 @@ fn the_series_logic_lives_once_and_is_chosen_by_role_not_by_medium() {
     // Transfer kind or an airflow mode (67.10 L52, SPEC R19.4).
     let orient = src("orient.rs");
     let flow = src("flow.rs");
-    let solve = src("solve.rs");
+    // CRLF checkouts (Windows) must slice the same as LF ones.
+    let solve = src("solve.rs").replace("\r\n", "\n");
     let iterate_text = {
         let start = solve.find("struct SeriesPlan {").unwrap();
         let end = solve.find("\nfn upstream_room(").unwrap();
