@@ -7,6 +7,7 @@
 //! module [`orient`]) and then runs the v1 directed solver.
 
 pub mod air;
+pub mod drycoil;
 pub mod flow;
 pub mod graph;
 pub mod linalg;
