@@ -224,6 +224,20 @@ impl ComponentData {
         )
     }
 
+    /// The outlet temperature a load with [`Self::sets_outlet_state`] brings
+    /// its air to, F: `Some` exactly where that role is true (a Calculated
+    /// room's setpoint).
+    pub fn outlet_setpoint_f(&self) -> Option<f64> {
+        match *self {
+            ComponentData::Room {
+                airflow_mode: AirflowMode::Calculated,
+                setpoint_f,
+                ..
+            } => Some(setpoint_f),
+            _ => None,
+        }
+    }
+
     /// Wording and result fields only: a room in Transfer mode. Flow,
     /// orientation and lead-in decisions use [`Self::is_pass_through`].
     pub fn is_transfer(&self) -> bool {

@@ -98,7 +98,7 @@ pub const ROOM_MIN_DT_TOLERANCE_F: f64 = 1e-9;
 /// owner decision Q-V2.1-10, `docs/PLAN.md` L38).
 pub const SERIES_MATCH_VOLUME: f64 = 0.5;
 
-/// A User airflow or Transfer room whose resulting temperature misses its
+/// Any room whose resulting temperature misses its
 /// setpoint by more than this gets `room_setpoint_missed` (F; 0.28 K; owner
 /// decision Q-V2.1-11, L40).
 pub const ROOM_SETPOINT_WARNING_F: f64 = 0.5;
@@ -380,16 +380,14 @@ fn lead_in_room_flow(
 ) -> Result<f64, Issue> {
     let medium = graph.medium;
     let comp = &graph.components[g];
-    let ComponentData::Room {
-        load_btu_hr,
-        setpoint_f,
-        mode,
-        ..
-    } = comp.data
-    else {
+    let (Some(setpoint_f), Some(load_btu_hr), Some(mode)) = (
+        comp.data.outlet_setpoint_f(),
+        comp.data.load_btu_hr(),
+        comp.data.mode(),
+    ) else {
         return Err(Issue::system(
             IssueCode::InternalError,
-            "Internal error (a lead-in on a component that is not a room). Please report this.",
+            "Internal error (a lead-in on a component with no outlet target). Please report this.",
         ));
     };
     let id = comp.id.as_str();
@@ -625,11 +623,11 @@ impl SeriesPlan {
             lead: vec![None; ncomp],
             streams: Vec::new(),
         };
-        if !graph
-            .components
-            .iter()
-            .any(|c| matches!(c.data, ComponentData::Room { .. }))
-        {
+        if !graph.components.iter().any(|c| {
+            c.data.series_rule() == SeriesRule::MustMatch
+                || c.data.sets_outlet_state()
+                || c.data.is_pass_through()
+        }) {
             return Ok(plan);
         }
         plan.streams = flow::series_streams(graph)?;

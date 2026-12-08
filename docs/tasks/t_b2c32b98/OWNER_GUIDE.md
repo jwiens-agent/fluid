@@ -25,7 +25,7 @@ Until now the engine treated two rooms on the same duct stream like two coils in
 Now, as you decided on 2026-12-08, every room has an **airflow mode**:
 
 - **Calculated** (the default): the room needs the flow that brings its return air to its setpoint. This is what every existing drawing does.
-- **User airflow**: you type the airflow, in CFM at the room's own supply-air temperature. The room's return air is whatever temperature results. If that misses the setpoint by more than 0.5 °F you get the warning `room_setpoint_missed`, and the numbers are still shown. (Round 1: the same warning now applies to *every* room, so a Calculated room that only follows another room's flow gets it too when it misses; a room that sets its own flow never does.)
+- **User airflow**: you type the airflow, in CFM at the room's own supply-air temperature. The room's return air is whatever temperature results. If that misses the setpoint by more than 0.5 °F you get the warning `room_setpoint_missed`, and the numbers are still shown. (Round 1: the same warning now applies to *every* room, so a Calculated room that only follows another room's flow gets it too when it misses; a Calculated room that sets its stream's flow (the first flow-setting room of the stream) never does; a User airflow room can.)
 - **Transfer**: the room fixes no flow. It takes whatever flow the duct stream it sits in carries, set by the other rooms. It applies its load exactly like User airflow, shows the resulting room temperature, and gets the same 0.5 °F warning. It cannot cause a mismatch.
 
 Rules for rooms in series (transfer air):
@@ -44,7 +44,7 @@ cd <your fluid checkout>
 git fetch origin && git checkout feat/v2-1-t15-series-rooms
 cargo test --workspace            # 519 tests pass
 cargo test -p fluid-engine --test series_rooms   # 50 tests (39 from round 0, 11 new in round 1)
-cd ui && npm ci && npm test       # 2153 tests pass (106 files); the UI is untouched in round 1
+cd ui && npm ci && npm test       # 2156 tests pass (106 files, as CI ran on 90b1ee4; round 0 had 2153); the UI is untouched in round 2
 ```
 
 Start the API in one terminal:
@@ -118,7 +118,7 @@ curl -s -X POST -H 'Content-Type: application/json' \
 
 Expected: HTTP 200, `status: invalid`, exactly two `reverse_flow` errors (D6, then D7), each with `related_ids: ["R3"]` and the message quoted in the walkthrough above. Then `valid/rc-v16-transfer-branch-forward.json` (R2's load 16,000 instead of 30,000): only the temporary Airside error, because the engine now solves it (`cargo test -p fluid-engine --test series_rooms rc_v16` checks the numbers: R3 carries 1664.73 lb/hr forward).
 
-**6. Nothing else moved.** `git diff origin/main -- engine/tests/golden api` prints nothing, and any v1 or v2 file calculates exactly as before.
+**6. Nothing else moved.** `git diff origin/main -- engine/tests/golden api` prints nothing, and any v1 or v2 file that solved before calculates exactly as before; the only water changes are the plan-approved ones of PLAN 67.10.2: a source stream whose proxy flow is negative but whose real flow is positive now solves, and a source reversal uses the new reverse-flow text.
 
 ## Files worth reading in the diff, in order
 

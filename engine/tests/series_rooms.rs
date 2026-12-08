@@ -1036,6 +1036,19 @@ fn the_series_logic_lives_once_and_is_chosen_by_role_not_by_medium() {
         let end = solve.find("\nfn upstream_room(").unwrap();
         &solve[start..end]
     };
+    assert!(
+        !iterate_text.contains("ComponentData::Room"),
+        "the series plan and iteration name the Room kind"
+    );
+    let lead_fn = {
+        let start = solve.find("fn lead_in_room_flow(").unwrap();
+        let end = start + solve[start..].find("\n}\n").unwrap();
+        &solve[start..end]
+    };
+    assert!(
+        !lead_fn.contains("ComponentData::Room") && !lead_fn.contains("AirflowMode"),
+        "the lead-in balance names the Room kind or an airflow mode"
+    );
     for (name, text) in [
         ("orient.rs", orient.as_str()),
         ("flow.rs", flow.as_str()),

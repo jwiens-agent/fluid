@@ -30,7 +30,7 @@ cd ui && npm run lint && npm run typecheck && npm test && npm run build && cd ..
 
 Expected: `cargo fmt --check` and clippy print nothing and exit 0. `cargo test --workspace`
 passes **519** tests, 0 failed (sum of every `test result` line; `series_rooms` is 50 of them, `contract_v3` 28).
-UI (unchanged in round 1, so the round-0 figures hold): **106 test files, 2153 tests** pass; lint, typecheck and build exit 0.
+UI (unchanged in round 1, so the round-0 figures hold): **106 test files, 2156 tests** pass (CI on 90b1ee4; the round-0 figure was 2153, before the file-I/O tests picked up the new fixtures); lint, typecheck and build exit 0.
 
 ## AC9: the API binary and every new fixture
 

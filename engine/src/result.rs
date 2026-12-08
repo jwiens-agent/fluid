@@ -86,7 +86,7 @@ pub enum IssueCode {
     CoilNoAirFlow,
     /// (v3) Two or more Air side coils share one water stream.
     AirsideCoilsInSeries,
-    /// (v3, warning) A User airflow or Transfer room's resulting temperature
+    /// (v3, warning) Any room's resulting temperature
     /// misses its setpoint by more than 0.5 F.
     RoomSetpointMissed,
 }
