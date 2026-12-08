@@ -191,7 +191,6 @@ function orthogonal(json: unknown): unknown {
   return doc
 }
 
-const G1 = /^Duct D7's route has a diagonal segment/
 
 describe('parseDrawing on v3 files', () => {
   const valid = names('v3/valid')
@@ -201,8 +200,8 @@ describe('parseDrawing on v3 files', () => {
     it(`round-trips v3/valid/${f}: loads, not migrated, content unchanged`, () => {
       const raw = read(`v3/valid/${f}`)
       const direct = parseDrawing(raw)
-      const json = direct.ok ? raw : orthogonal(raw)
-      if ('message' in direct) expect(direct.message).toMatch(G1) // the known fixture gap, nothing else
+      expect(direct.ok, f).toBe(true) // fixtures are orthogonal (G1 applies to ducts)
+      const json = raw
       const r = parse(json)
       expect(r.migrated).toBe(false)
       expect(r.doc).toEqual(json)
@@ -229,8 +228,7 @@ describe('parseDrawing on v3 files', () => {
         if ('message' in direct) expect(direct.message).toMatch(/used twice/)
         return
       }
-      if ('message' in direct) expect(direct.message).toMatch(G1) // the known fixture gap
-      expect(parseDrawing(direct.ok ? raw : orthogonal(raw)).ok, f).toBe(true)
+      expect(direct.ok, f).toBe(true)
     })
   }
 

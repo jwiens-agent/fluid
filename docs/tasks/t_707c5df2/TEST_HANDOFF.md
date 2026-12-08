@@ -15,7 +15,7 @@ npm run build
 ```
 
 Expected: lint and typecheck print nothing after the script banner; `npm test`
-ends with `Test Files  98 passed (98)` and `Tests  1973 passed (1973)`;
+ends with `Test Files  98 passed (98)` and `Tests  2018 passed (2018)`;
 build prints `✓ built`. (The chunk-size warning is normal.)
 
 For the real browser run: engine `cargo run -p fluid-api` in one terminal and
@@ -60,7 +60,7 @@ window) for every case below.
 2. Edit (nudge a component), wait 1 s: `fluid.drawing.v3` now exists with `"version": 3`; the v2 value is still identical.
 3. Save to file: `"version": 3`, coils have `coil_type` and `airside`, `rooms`, `duct_nodes`, `ducts` are `[]`.
 4. Open a v1 file (`schema/examples/valid/ac5-parallel-coils.json`) and a v2 file (`schema/examples/v2/valid/ac5-parallel-coils.json`): both open, same drawing, same Save text.
-5. Round-trip every file in `schema/examples/v3/valid`: Open, Save, compare the JSON (`diff <(jq -S . a) <(jq -S . b)`). **Known gap:** `rc-s.json` and `rc-s-max-water.json` contain a diagonal duct `D7` and are refused by design (G1, PLAN 59.1). Expected notice: `… was not opened: Duct D7's route has a diagonal segment from (26, 14) to (46, 18). Segments must be horizontal or vertical.` `water-only.json` and `ac5-parallel-coils.json` round-trip exactly. Record the two refusals as a fixture defect (not a T8 defect), unless the orchestrator says the UI must accept them.
+5. Round-trip every file in `schema/examples/v3/valid`: Open, Save, compare the JSON (`diff <(jq -S . a) <(jq -S . b)`). All four files, including `rc-s.json` and `rc-s-max-water.json`, now open and save identically (the diagonal ducts D7/D8 were bent in the fixtures).
 6. Invalid v3 files: open each file in `schema/examples/v3/invalid`: every one is refused with the notice `<name> was not opened: …`, and the drawing and the confirm prompt never change.
 7. Open a `{"version": 4}` file: notice `… Unsupported drawing version 4. Expected 1, 2 or 3.`
 
@@ -75,4 +75,4 @@ Kept intent, changed expectation: `checkDrawing*.test.ts` (a v2/v1 file now load
 
 ## Full suite
 
-`cd ui && npm test` → `Test Files  98 passed (98)`, `Tests  1973 passed (1973)`, zero failures. CI: `ci` and `portability (windows)` must be green on the final head; ignore `portability (macos)`. Windows timeouts: the new Calculate test has `timeout: 30_000`.
+`cd ui && npm test` → `Test Files  98 passed (98)`, `Tests  2018 passed (2018)`, zero failures. CI: `ci` and `portability (windows)` must be green on the final head; ignore `portability (macos)`. Windows timeouts: the new Calculate test has `timeout: 30_000`.

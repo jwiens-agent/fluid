@@ -22,11 +22,8 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('tester: open v3 valid files and save text', () => {
-  // rc-s*.json hold a diagonal duct D7 and are refused by design (G1 on ducts): known fixture
-  // defect, expected-failure until the fixtures are bent. Flip to plain `it` once fixed.
-  const knownRefused = new Set(['rc-s.json', 'rc-s-max-water.json'])
   for (const f of names('v3/valid')) {
-    const t0 = knownRefused.has(f) ? it.fails : it
+    const t0 = it
     t0(`v3/valid/${f} opens and saves identically`, async () => {
       const t = text(`v3/valid/${f}`)
       const r = await openDrawingFile(mk(t, f))
