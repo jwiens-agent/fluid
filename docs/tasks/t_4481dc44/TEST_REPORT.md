@@ -69,3 +69,50 @@ Limits of my browser run (not failures):
 ## CI
 
 See the verdict comment on the card; the final job conclusions are quoted there (`ci`, `portability (windows)`; `portability (macos)` ignored per the owner).
+
+---
+
+# Round 1 (fix round) — tester
+
+Head under test: developer `2ce7047`; this round adds tester files only (no application code changed).
+
+## Commands (in `ui/`)
+
+```
+npm ci && npm run lint && npm run typecheck && npm test && npm run build   -> clean; Test Files 114 passed, Tests 2296 passed
+npx vitest run src/inspector/t11.round1                                      -> 8 passed
+```
+Mutation check: with `Inspector.tsx` temporarily using the old `mixedCoilTypes` predicate, the two "C1+C2 both Air side" tests fail (restored afterwards; nothing of it is committed). Earlier tests are unedited (`git diff db62b9a HEAD` touches only the new tests in `airside.test.tsx`).
+
+## New automated tests (`ui/src/inspector/t11.round1.tester.test.tsx`)
+
+| Case | Result |
+|---|---|
+| Fixture: RC-S C1 and C2 both Air side | pass |
+| C1+C2 both Air side, Water view: "2 objects selected", no Coil type, Load, Design dT, Connectors, no inputs | pass |
+| Same, Airside view | pass |
+| Air side + Direct load pair (either order) -> mixed view | pass |
+| All Direct load pair -> "2 coils selected", Load edit applies to both | pass |
+| Single Air side coil still has the full editor | pass |
+| Type `0` in Maximum water flow, collapse Advanced: summary "Advanced — fix the value below", Calculate disabled; marker gone after clearing the field | pass |
+
+## Real browser (headless Chromium via Playwright, typed key by key, real `fluid-api`; script `round1/pw_round1.py`, `pw_si.py`)
+
+| Check | Result |
+|---|---|
+| RC-S C1 + C2 (both Air side), Water view | pass: "2 objects selected", no fields (`round1/01`) |
+| RC-S C1 + C2, Airside view | pass: same (`02`) |
+| Mixed pair (C1 Air side, C2 Direct load) | pass: "2 objects selected", no fields (`06`) |
+| All Direct load pair, Airside and Water view | pass: "2 coils selected", Load / Design dT / Mode shown (`07`) |
+| Guide step 2: R1 -> User airflow, type 1313 Enter, click Inspector heading, Ctrl+Z | pass: field empty, mode still User airflow; second Ctrl+Z: Calculated, field gone (`03`) |
+| Step 5: click R1, Ctrl-click R2 | pass: "2 rooms selected" (`04`) |
+| Step 7: C1 -> Direct load, heading, Ctrl+Z; then Direct load -> Air side | pass: RC-S values back (60000 / 12 / 2500); then defaults 55 / 24000 / 4.8 / 800 / 44 / 78 |
+| Step 8: placeholder RC-S C1 "2 × nominal = 24 GPM"; after defaults "2 × nominal = 9.6 GPM"; type 0, Enter, collapse | pass: summary "Advanced — fix the value below", Calculate disabled (`05`) |
+| Step 9 (SI) | pass: placeholder "2 × nominal = 0.6057 L/s" (`08`) |
+| Step 10 | pass (covered by the rows above) |
+
+Every other T11 AC (1 to 10) is covered by the unchanged earlier tests (full suite green) and my round 0 browser table above; nothing in this round touched those paths.
+
+## Criteria coverage
+
+Architect required changes 1 (multi-edit rule), 2 (Advanced marker), 3 (guide steps 2, 5, 7, 8, 9, 10) each have a test or a literal browser replay above. No uncovered criterion. Handoff: clear and correct; the sandbox had ports 5173 and 8080 occupied, so I ran vite on 5199 and the API on 8091 (`FLUID_API_URL`, `FLUID_ADDR`).
