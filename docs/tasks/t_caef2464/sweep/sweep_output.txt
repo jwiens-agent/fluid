@@ -1,0 +1,151 @@
+
+running 1 test
+cases: 576
+CAUSE    1 a0 rev=false Rev | a1 rev=true Done
+CAUSE  133 a0 rev=false Rev | a1 rev=true Failed
+q1=6000 t1=60 q2=4000 t2=65 q3=5000 m3=1248.4 => ReverseFlow
+      a0 rev=false Rev[4994.0, 1665.0]
+      a1 rev=true Failed[SetpointWrongSide, SetpointWrongSide]
+q1=6000 t1=60 q2=8000 t2=65 q3=2000 m3=1664.6 => ReverseFlow
+      a0 rev=false Rev[4994.0, 3329.0]
+      a1 rev=true Failed[RoomDtTooSmall, RoomDtTooSmall]
+q1=6000 t1=60 q2=8000 t2=65 q3=5000 m3=2913.0 => ReverseFlow
+      a0 rev=false Rev[4994.0, 3329.0]
+      a1 rev=true Failed[SetpointWrongSide, SetpointWrongSide]
+q1=6000 t1=60 q2=16000 t2=70 q3=2000 m3=1664.6 => ReverseFlow
+      a0 rev=false Rev[4994.0, 4439.0]
+      a1 rev=true Done[7491.0, 6659.0]
+q1=6000 t1=60 q2=16000 t2=70 q3=5000 m3=2496.9 => ReverseFlow
+      a0 rev=false Rev[4994.0, 4439.0]
+      a1 rev=true Failed[SetpointWrongSide]
+q1=6000 t1=60 q2=16000 t2=75 q3=5000 m3=624.2 => ReverseFlow
+      a0 rev=false Rev[4994.0, 3329.0]
+      a1 rev=true Failed[SetpointWrongSide]
+q1=6000 t1=65 q2=4000 t2=65 q3=200 m3=1747.8 => ReverseFlow
+      a0 rev=false Rev[2497.0, 1665.0]
+      a1 rev=true Failed[SetpointWrongSide]
+q1=6000 t1=65 q2=4000 t2=65 q3=1000 m3=2080.7 => ReverseFlow
+      a0 rev=false Rev[2497.0, 1665.0]
+      a1 rev=true Failed[SetpointWrongSide]
+q1=6000 t1=65 q2=4000 t2=65 q3=2000 m3=2496.9 => ReverseFlow
+      a0 rev=false Rev[2497.0, 1665.0]
+      a1 rev=true Failed[RoomDtTooSmall, SetpointWrongSide]
+q1=6000 t1=65 q2=4000 t2=65 q3=5000 m3=3745.3 => ReverseFlow
+      a0 rev=false Rev[2497.0, 1665.0]
+      a1 rev=true Failed[SetpointWrongSide, SetpointWrongSide]
+q1=6000 t1=65 q2=4000 t2=70 q3=200 m3=332.9 => ReverseFlow
+      a0 rev=false Rev[2497.0, 1110.0]
+      a1 rev=true Failed[SetpointWrongSide, SetpointWrongSide]
+q1=6000 t1=65 q2=4000 t2=70 q3=1000 m3=554.9 => ReverseFlow
+      a0 rev=false Rev[2497.0, 1110.0]
+      a1 rev=true Failed[SetpointWrongSide, SetpointWrongSide]
+== 0.25 lim4 (max passes in a warm attempt None)
+      4  fwdBad reoriented=true ReverseFlow
+     40  fwdOK reoriented=false NotConverged
+      3  fwdOK reoriented=false RoomDtTooSmall
+     10  fwdOK reoriented=false SetpointWrongSide
+     28  fwdOK reoriented=false ZeroFlow
+    103  fwdOK reoriented=false ok+w
+     34  fwdOK reoriented=true NotConverged
+    135  fwdOK reoriented=true ReverseFlow
+      2  fwdOK reoriented=true TemperatureOutOfRange
+    217  rev reoriented=true ReverseFlow
+== 0.5 lim4 (max passes in a warm attempt Some(35))
+      4  fwdBad reoriented=true ReverseFlow
+     40  fwdOK reoriented=false NotConverged
+      3  fwdOK reoriented=false RoomDtTooSmall
+     10  fwdOK reoriented=false SetpointWrongSide
+     28  fwdOK reoriented=false ZeroFlow
+    103  fwdOK reoriented=false ok+w
+    134  fwdOK reoriented=true ReverseFlow
+      3  fwdOK reoriented=true ok
+     34  fwdOK reoriented=true ok+w
+    217  rev reoriented=true ReverseFlow
+== 0.75 lim2 (max passes in a warm attempt Some(27))
+      4  fwdBad reoriented=true ReverseFlow
+     40  fwdOK reoriented=false NotConverged
+      3  fwdOK reoriented=false RoomDtTooSmall
+     10  fwdOK reoriented=false SetpointWrongSide
+     28  fwdOK reoriented=false ZeroFlow
+    103  fwdOK reoriented=false ok+w
+    134  fwdOK reoriented=true ReverseFlow
+      3  fwdOK reoriented=true ok
+     34  fwdOK reoriented=true ok+w
+    217  rev reoriented=true ReverseFlow
+== A 1.0 lim2 (max passes in a warm attempt Some(28))
+      4  fwdBad reoriented=true ReverseFlow
+     40  fwdOK reoriented=false NotConverged
+      3  fwdOK reoriented=false RoomDtTooSmall
+     10  fwdOK reoriented=false SetpointWrongSide
+     28  fwdOK reoriented=false ZeroFlow
+    103  fwdOK reoriented=false ok+w
+      7  fwdOK reoriented=true NotConverged
+    159  fwdOK reoriented=true ReverseFlow
+      5  fwdOK reoriented=true ok+w
+    217  rev reoriented=true ReverseFlow
+== ALL 0.5 lim2 (max passes in a warm attempt Some(35))
+      4  fwdBad reoriented=true ReverseFlow
+      3  fwdOK reoriented=false RoomDtTooSmall
+     10  fwdOK reoriented=false SetpointWrongSide
+     28  fwdOK reoriented=false ZeroFlow
+      2  fwdOK reoriented=false ok
+    141  fwdOK reoriented=false ok+w
+    134  fwdOK reoriented=true ReverseFlow
+      3  fwdOK reoriented=true ok
+     34  fwdOK reoriented=true ok+w
+    217  rev reoriented=true ReverseFlow
+== B 0.5 lim2 (max passes in a warm attempt Some(35))
+      4  fwdBad reoriented=true ReverseFlow
+     40  fwdOK reoriented=false NotConverged
+      3  fwdOK reoriented=false RoomDtTooSmall
+     10  fwdOK reoriented=false SetpointWrongSide
+     28  fwdOK reoriented=false ZeroFlow
+    103  fwdOK reoriented=false ok+w
+    134  fwdOK reoriented=true ReverseFlow
+      3  fwdOK reoriented=true ok
+     34  fwdOK reoriented=true ok+w
+    217  rev reoriented=true ReverseFlow
+B misses (forward exists, another variant finds ok, B does not): 40
+  q1=6000 t1=60 q2=16000 t2=65 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=65 q2=8000 t2=65 q3=200: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=65 q2=8000 t2=65 q3=1000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=65 q2=16000 t2=65 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=65 q2=16000 t2=70 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=65 q2=16000 t2=75 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok"]
+  q1=6000 t1=65 q2=16000 t2=80 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=70 q2=8000 t2=65 q3=200: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=70 q2=8000 t2=65 q3=1000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=70 q2=8000 t2=70 q3=200: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=70 q2=8000 t2=70 q3=1000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=70 q2=16000 t2=65 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=70 q2=16000 t2=70 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=70 q2=16000 t2=75 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=6000 t1=70 q2=16000 t2=80 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok"]
+  q1=12000 t1=65 q2=16000 t2=65 q3=200: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=12000 t1=65 q2=16000 t2=65 q3=1000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=12000 t1=65 q2=16000 t2=65 q3=2000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=12000 t1=70 q2=16000 t2=65 q3=200: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=12000 t1=70 q2=16000 t2=65 q3=1000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=12000 t1=70 q2=16000 t2=65 q3=2000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=12000 t1=70 q2=16000 t2=70 q3=200: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=12000 t1=70 q2=16000 t2=70 q3=1000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=12000 t1=70 q2=16000 t2=70 q3=2000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=65 q2=30000 t2=65 q3=200: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=65 q2=30000 t2=65 q3=1000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=65 q2=30000 t2=65 q3=2000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=65 q2=30000 t2=65 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=65 q3=200: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=65 q3=1000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=65 q3=2000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=65 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=70 q3=200: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=70 q3=1000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=70 q3=2000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=70 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=75 q3=200: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=75 q3=1000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=75 q3=2000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+  q1=20000 t1=70 q2=30000 t2=75 q3=5000: ["NotConverged", "NotConverged", "NotConverged", "NotConverged", "NotConverged", "ok+w"]
+.
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.55s
+

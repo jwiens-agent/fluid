@@ -1,0 +1,92 @@
+diff --git a/engine/src/solve.rs b/engine/src/solve.rs
+index e84d083..830b88d 100644
+--- a/engine/src/solve.rs
++++ b/engine/src/solve.rs
+@@ -744,7 +744,7 @@ fn iterate(
+ 
+     // The change of each load's flow in the last pass (for `not_converged`).
+     let mut last_change: Vec<(ComponentIdx, f64)> = Vec::new();
+-    for _ in 0..max_iter {
++    for zz_k in 0..max_iter {
+         let flows = flow::solve_flows(graph, &m).map_err(|issues| Failure {
+             issues,
+             coil_flow: Some(m.clone()),
+@@ -759,8 +759,8 @@ fn iterate(
+                     let rel = (v - m[c]).abs() / m[c];
+                     worst = worst.max(rel);
+                     change.push((c, rel));
+-                    next[c] = if warm_start.is_some() {
+-                        m[c] + 0.5 * (v - m[c])
++                    next[c] = if warm_start.is_some() || std::env::var("ZZ_ALL").is_ok() {
++                        m[c] + std::env::var("ZZ_DAMP").ok().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.5) * (v - m[c])
+                     } else {
+                         v
+                     };
+@@ -772,6 +772,7 @@ fn iterate(
+             return Err(errors.into());
+         }
+         if worst < CONVERGENCE_TOLERANCE {
++            ZZ_PASSES.with(|p| p.borrow_mut().push((warm_start.is_some(), zz_k + 1)));
+             let followers = check_followers(graph, &plan, &flows, &temps);
+             if !followers.is_empty() {
+                 return Err(followers.into());
+@@ -782,6 +783,7 @@ fn iterate(
+         plan.carry(&mut m);
+         last_change = change;
+     }
++    ZZ_PASSES.with(|p| p.borrow_mut().push((warm_start.is_some(), 9999)));
+     if graph.medium == Medium::Air {
+         // The room with the largest change in the last pass is named; the
+         // other rooms still above the tolerance are related to it.
+@@ -1221,3 +1223,16 @@ fn all_finite(results: &BTreeMap<String, ObjectResult>) -> bool {
+         | ObjectResult::Duct(_) => true,
+     })
+ }
++
++thread_local! {
++    pub static ZZ_PASSES: std::cell::RefCell<Vec<(bool, usize)>> = const { std::cell::RefCell::new(Vec::new()) };
++}
++pub fn zz_take() -> Vec<(bool, usize)> {
++    ZZ_PASSES.with(|p| std::mem::take(&mut *p.borrow_mut()))
++}
++thread_local! {
++    pub static ZZ_TRACE: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
++}
++pub fn zz_trace() -> Vec<String> {
++    ZZ_TRACE.with(|p| std::mem::take(&mut *p.borrow_mut()))
++}
+diff --git a/engine/src/stage4.rs b/engine/src/stage4.rs
+index d528e2e..9853760 100644
+--- a/engine/src/stage4.rs
++++ b/engine/src/stage4.rs
+@@ -84,7 +84,8 @@ pub(crate) fn run<T>(
+     let mut kept: Option<Vec<Issue>> = None;
+     // Whether the last orientation used had a sensed stream reversed.
+     let mut reversed_now = false;
+-    for attempt in 0..=MAX_REORIENTATIONS {
++    let zz_lim: usize = std::env::var("ZZ_LIM").ok().and_then(|s| s.parse().ok()).unwrap_or(MAX_REORIENTATIONS);
++    for attempt in 0..=zz_lim {
+         let oriented = if follow {
+             topo.orient_follow(&coil_flow)
+         } else {
+@@ -95,7 +96,10 @@ pub(crate) fn run<T>(
+             Err(issues) => return (Err(fail(issues, reversed_now, &kept)), attempt),
+         };
+         reversed_now = oriented.any_reversed();
+-        let load_flow = match pass(&oriented, warm_start.as_deref()) {
++        let zz_p = pass(&oriented, warm_start.as_deref());
++        let zz_s = match &zz_p { Pass::Done { load_flow, .. } => format!("Done{:?}", load_flow.iter().filter(|x| **x != 0.0).map(|x| x.round()).collect::<Vec<_>>()), Pass::Failed(i) => format!("Failed{:?}", i.iter().map(|x| x.code).collect::<Vec<_>>()), Pass::Fatal(_) => "Fatal".into(), Pass::Reversed { load_flow } => format!("Rev{:?}", load_flow.iter().filter(|x| **x != 0.0).map(|x| x.round()).collect::<Vec<_>>()) };
++        crate::solve::ZZ_TRACE.with(|t| t.borrow_mut().push(format!("a{attempt} rev={reversed_now} {zz_s}")));
++        let load_flow = match zz_p {
+             Pass::Fatal(issues) => return (Err(issues), attempt),
+             Pass::Failed(issues) => return (Err(fail(issues, reversed_now, &kept)), attempt),
+             Pass::Done { value, load_flow } => {
+@@ -126,7 +130,7 @@ pub(crate) fn run<T>(
+                 load_flow
+             }
+         };
+-        if attempt == MAX_REORIENTATIONS {
++        if attempt == zz_lim {
+             // The limit is reached with a pass that still needs a different
+             // orientation.
+             if reversed_now && let Some(issues) = kept {
