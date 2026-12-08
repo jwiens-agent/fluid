@@ -6,9 +6,11 @@
 //! always version 2. `calculate` finds every pipe's flow direction (section 15,
 //! module [`orient`]) and then runs the v1 directed solver.
 
+pub mod air;
 pub mod flow;
 pub mod graph;
 pub mod linalg;
+pub mod medium;
 pub mod model;
 pub mod orient;
 pub mod result;
