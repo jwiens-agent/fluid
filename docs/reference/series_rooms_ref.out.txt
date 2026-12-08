@@ -155,3 +155,61 @@ RC-V15 Transfer room before a User airflow governor (ring): R1 Transfer cooling
   R1 miss |T_ret - 72| F                         0.170192  none
   C1 load, BTU/hr                                28000
   substitution factor (T_in - 55) / T_in absolute 0.03228449505
+
+RC-V16 Transfer room on a branch the junction balance sets, forward (split-return
+      layout): R1 Calculated cooling 12000 @ 65; R2 Calculated cooling 16000 @ 85;
+      R3 Transfer cooling 1000 @ 68 (the PR #83 reviewer's case)
+  orientation proxies Q/20: R1, R2, R3 = R1 - R2 600.0, 800.0, -200.0 (negative)
+  pass 1 at the 55 F seed: R2, R3 = R1 - R2, lb/hr 2219.642147, 2774.552684 (forward)
+  R1 mass flow (= C1), lb/hr                     4994.194831
+  R2 mass flow (supply = R1 return 65 F), lb/hr  3329.463221
+  R3 mass flow = R1 - R2 (forward), lb/hr        1664.73161
+  R3 supply, F                                   65
+  R3 result cfm (at 65 F)                        367.0052971
+  R3 return, F                                   67.5
+  R3 miss |T_ret - 68| F (<= 0.5 + 1e-9: no warning) 0.5
+  DJ1 mix = C1 entering air, F                   79.16666667
+  C1 load, BTU/hr                                29000
+  C1 cfm at its entering air                     1130.744531
+
+RC-V17 a room that asks for more air than reaches it (owner's example, R19.5;
+      split-return layout): RC-V16 with R2 Calculated cooling 30000 @ 85
+  pass 1 at the 55 F seed: R2, R3 = R1 - R2, lb/hr 4161.829026, 832.365805 (forward)
+  pass 2 (R2 supply = R1 return 65 F): R2, lb/hr 6242.743539
+  R3 = R1 - R2 (negative: backwards), lb/hr      -1248.548708
+  issues: reverse_flow on D6 then D7, related [R3], no other issue:
+    Duct D6: the real flows need 1248.549 lb/hr to run backwards through Room R3 (out port to in port). At duct junction DJ2, where this duct's stream starts, the other ducts take 6242.744 lb/hr out but bring only 4994.195 lb/hr in, and the difference can only come back through this stream. Reverse flow through a component is not allowed: lower the flow taken out at DJ2, or give DJ2 another supply.
+    Duct D7: the real flows need 1248.549 lb/hr to run backwards through Room R3 (out port to in port). At duct junction DJ2, where this duct's stream starts, the other ducts take 6242.744 lb/hr out but bring only 4994.195 lb/hr in, and the difference can only come back through this stream. Reverse flow through a component is not allowed: lower the flow taken out at DJ2, or give DJ2 another supply.
+
+RC-V18 a Calculated follower that matches within 0.5 CFM but misses its setpoint
+      (ring; Q2 (b)): R1 Calculated cooling 180 @ 72; R2 Calculated cooling 220 @ 92
+  R2 load 220: need CFM, |V_2 - V_s|, return F   10.227299, 0.382840 (match), 92.77777778  miss 0.777778  WARNING
+  R2 load 215: need CFM, |V_2 - V_s|, return F   9.994860, 0.150401 (match), 92.30555556  miss 0.305556  none
+  stream m_s (R1 = R2 = C1), lb/hr               44.06642498
+  V_s = R2 result cfm (at 72 F)                  9.844458852
+  C1 load with R2 220, BTU/hr                    400
+  warning R2 (room_setpoint_missed, field parameters.airflow_mode, related [R1]):
+    Room R2: it carries 9.8 CFM, the flow Room R1 sets, and reaches 92.8 F, not its 92.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream or lower the supply air temperature.
+
+RC-V19 KNOWN LIMITATION (67.8, V2.1-T16): a forward Transfer branch that the seeded
+      first pass shows backwards. Layout D1 C1.out -> DJ1, D2 DJ1 -> R1.in,
+      D3 R1.out -> DJ2, D4 DJ1 -> R3.in, D5 R3.out -> DJ2, D6 DJ2 -> R2.in,
+      D7 R2.out -> C1.in; R1 Calculated cooling 12000 @ 65; R3 Transfer cooling
+      2000 @ 62; R2 Calculated cooling 16000 @ 75
+  proxies Q/20: R3 = R2 - R1                     200.0 (forward)
+  pass 1 at the 55 F seed: R3 = R2 - R1, lb/hr   -1664.731610 (backwards)
+  converged R2 (= C1), lb/hr                     6242.743539
+  converged R3 = R2 - R1 (forward), lb/hr        1248.548708
+  R3 return, F                                   61.66666667
+  R3 miss |T_ret - 62| F (no warning)            0.3333333333
+  R2 supply (DJ2 mix), F                         64.33333333
+  R2 own rule at that supply, lb/hr (= R2)       6242.743539
+  C1 load, BTU/hr                                30000
+  physically ok. With the T15 round-1 design, pass 1 reports reverse_flow on D4, D5;
+  V2.1-T16 must make it ok.
+
+RC-V20 KNOWN LIMITATION (67.8, Q-V2.1-14): equal room loads cancel the proxies.
+      RC-V16 with R2 Calculated cooling 12000 @ 85
+  proxies Q/20: R3 = R1 - R2                     0.0 (zero_flow, 15.1)
+  real R3 = R1 - R2 (forward), lb/hr             2497.097416
+  R3 return, F                                   66.66666667
