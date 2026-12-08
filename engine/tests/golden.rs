@@ -11,7 +11,13 @@
 //! `engine/tests/golden/**` byte-identical.
 //!
 //! `.gitattributes` marks the golden files `-text` so a Windows checkout does
-//! not turn LF into CRLF; the comparison is exact bytes.
+//! not turn LF into CRLF.
+//!
+//! Comparison rule (L3, architect ruling on PR #69): bytes are compared
+//! exactly on every platform. On Windows only, a fixture whose bytes differ
+//! still passes if `numbers_match` holds: every line is identical except float
+//! tokens, which must be within `TOLERANCE_REL`. The Windows C runtime rounds
+//! some maths functions differently in the last bits.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -21,6 +27,66 @@ use fluid_engine::calculate_json;
 
 /// Number of request fixtures (v1 and v2) under `schema/examples/`.
 const EXPECTED_FIXTURES: usize = 46;
+
+/// Relative tolerance for float values on Windows only (architect ruling on
+/// PR #69, L3). Measured worst case across the 46 fixtures is 1.02e-14, so this
+/// has about 98x headroom and is 1000x below the 1e-9 balance checks.
+const TOLERANCE_REL: f64 = 1e-12;
+
+/// Splits a line into `(prefix, token, suffix)` where the token is a JSON
+/// float (contains `.`, `e` or `E`), the prefix is spaces optionally followed
+/// by `"key": `, and the suffix is empty or `,`.
+fn split_float_line(line: &str) -> Option<(&str, &str, &str)> {
+    let (body, suffix) = match line.strip_suffix(',') {
+        Some(b) => (b, ","),
+        None => (line, ""),
+    };
+    let start = body
+        .rfind(|c: char| !matches!(c, '0'..='9' | '+' | '-' | '.' | 'e' | 'E'))
+        .map_or(0, |i| i + 1);
+    let (prefix, token) = body.split_at(start);
+    let first = token.chars().next()?;
+    if !(first == '-' || first.is_ascii_digit()) || !token.contains(['.', 'e', 'E']) {
+        return None;
+    }
+    let spaces = prefix.trim_start_matches(' ');
+    let prefix_ok = spaces.is_empty() || (spaces.starts_with('"') && spaces.ends_with("\": "));
+    prefix_ok.then_some((prefix, token, suffix))
+}
+
+/// Ok if `golden` and `actual` are identical except for float tokens within
+/// `TOLERANCE_REL` (see module docs); otherwise the first failing line.
+fn numbers_match(golden: &str, actual: &str) -> Result<(), String> {
+    let g: Vec<&str> = golden.split('\n').collect();
+    let a: Vec<&str> = actual.split('\n').collect();
+    if g.len() != a.len() {
+        return Err(format!(
+            "line count differs: golden {} actual {}",
+            g.len(),
+            a.len()
+        ));
+    }
+    for (i, (gl, al)) in g.iter().zip(&a).enumerate() {
+        if gl == al {
+            continue;
+        }
+        let ok = match (split_float_line(gl), split_float_line(al)) {
+            (Some((gp, gt, gs)), Some((ap, at, asx))) if gp == ap && gs == asx => {
+                match (gt.parse::<f64>(), at.parse::<f64>()) {
+                    (Ok(x), Ok(y)) => {
+                        (y - x).abs() <= TOLERANCE_REL * x.abs().max(y.abs()).max(1.0)
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        };
+        if !ok {
+            return Err(format!("line {}: golden `{gl}` actual `{al}`", i + 1));
+        }
+    }
+    Ok(())
+}
 
 fn examples_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/examples")
@@ -129,7 +195,7 @@ fn diagnose(golden: &[u8], actual: &str) -> String {
 }
 
 #[test]
-fn golden_results_match_byte_for_byte() {
+fn golden_results_match() {
     let mut fixtures = Vec::new();
     collect(&examples_dir(), "", &mut fixtures);
     assert_eq!(
@@ -161,10 +227,23 @@ fn golden_results_match_byte_for_byte() {
         }
         match fs::read(&golden_path) {
             Err(_) => failures.push(format!("{rel}: golden file {name} is missing")),
-            Ok(bytes) if bytes != actual.as_bytes() => failures.push(format!(
-                "{rel}: result differs from golden file {name}\n{}",
-                diagnose(&bytes, &actual)
-            )),
+            Ok(bytes) if bytes != actual.as_bytes() => {
+                let detail = if cfg!(windows) {
+                    match numbers_match(&String::from_utf8_lossy(&bytes), &actual) {
+                        Ok(()) => {
+                            println!("golden fallback (numbers within tolerance): {rel}");
+                            continue;
+                        }
+                        Err(e) => format!("  windows rule: {e}\n"),
+                    }
+                } else {
+                    String::new()
+                };
+                failures.push(format!(
+                    "{rel}: result differs from golden file {name}\n{detail}{}",
+                    diagnose(&bytes, &actual)
+                ));
+            }
             Ok(_) => {}
         }
     }
@@ -188,4 +267,55 @@ fn golden_results_match_byte_for_byte() {
         "golden mismatches:\n{}",
         failures.join("\n")
     );
+}
+
+#[cfg(test)]
+mod numbers_match_tests {
+    use super::numbers_match;
+
+    fn m(g: &str, a: &str) -> bool {
+        numbers_match(g, a).is_ok()
+    }
+    fn doc(v: &str) -> String {
+        format!("{{\n  \"x\": {v},\n  \"y\": 1\n}}")
+    }
+
+    #[test]
+    fn accepts_identical() {
+        assert!(m(&doc("12.5"), &doc("12.5")));
+    }
+
+    #[test]
+    fn accepts_within_tolerance() {
+        assert!(m(&doc("159.99999999999977"), &doc("159.9999999999998")));
+        assert!(m(&doc("12.09490477196741"), &doc("12.09490477197741")));
+    }
+
+    #[test]
+    fn rejects_beyond_tolerance() {
+        assert!(!m(&doc("12.09490477196741"), &doc("12.09490477198741")));
+    }
+
+    #[test]
+    fn rejects_structure_changes() {
+        let g = "{\n  \"a\": \"s\",\n  \"b\": 1.5\n}";
+        assert!(!m(g, "{\n  \"a\": \"t\",\n  \"b\": 1.5\n}"));
+        assert!(!m(g, "{\n  \"c\": \"s\",\n  \"b\": 1.5\n}"));
+        assert!(!m(g, "{\n  \"b\": 1.5\n  \"a\": \"s\",\n}"));
+        assert!(!m(g, "{\n  \"a\": \"s\"\n}"));
+        assert!(!m(g, "{\n  \"a\": \"s\",\n  \"b\": 1.5\n}\n"));
+    }
+
+    #[test]
+    fn rejects_integer_and_type_changes() {
+        assert!(!m("  \"version\": 2,", "  \"version\": 3,"));
+        assert!(!m("  \"v\": 2,", "  \"v\": 2.0,"));
+        assert!(!m("  \"v\": 12.5,", "  \"v\": \"12.5\","));
+    }
+
+    #[test]
+    fn array_elements_and_suffix() {
+        assert!(m("    1.5,", "    1.5000000000000002,"));
+        assert!(!m("    1.5,", "    1.5"));
+    }
 }

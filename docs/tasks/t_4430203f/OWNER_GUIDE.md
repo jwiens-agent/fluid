@@ -3,11 +3,11 @@
 Kanban card: t_4430203f
 
 ## What changed and why
-Before any v2 engine work starts, this card records what the engine answers today for every existing request fixture (46 files under `schema/examples/`, not counting the `results/` folders, which are responses). Each answer is saved as a file under `engine/tests/golden/`. A new test recomputes each answer and compares it byte for byte with the saved file. Later cards that touch the engine must not change a single saved byte, which proves the refactor changed no number. There is no change under `engine/src/`.
+Before any v2 engine work starts, this card records what the engine answers today for every existing request fixture (46 files under `schema/examples/`, not counting the `results/` folders, which are responses). Each answer is saved as a file under `engine/tests/golden/`. A new test recomputes each answer and compares it byte for byte with the saved file on Linux and macOS. On Windows only, the C maths library rounds a few numbers differently in the last digits (at most 1e-14 relative), so there a line may differ only in float values within 1e-12 relative (architect ruling on PR #69). Later cards that touch the engine must not change a single saved byte, which proves the refactor changed no number. There is no change under `engine/src/`.
 
 ## Run it (sandbox or CI only)
     cargo test -p fluid-engine --test golden
-Expect `1 passed`.
+Expect `golden_results_match` and 6 `numbers_match_tests` to pass.
 
 ## Manual checks
 1. Open `engine/tests/golden/valid__single-loop.json`: it is the pretty-printed result for `schema/examples/valid/single-loop.json`.
