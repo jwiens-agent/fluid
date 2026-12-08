@@ -142,7 +142,7 @@ function Details({ id }: { id: string }) {
           onCommit={(v) => updateParameters(id, { supply_temp_f: v })}
         />
       )}
-      {comp && comp.type === 'coil' && (
+      {comp && comp.type === 'coil' && comp.parameters.coil_type === 'direct_load' && (
         <>
           <NumberField
             objectId={id}

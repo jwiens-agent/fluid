@@ -96,7 +96,9 @@ export function SameTypeView({ ids }: { ids: string[] }) {
   const colour = colours.size === 1 ? [...colours][0] : null
 
   const supply = comps.flatMap((c) => (c.type === 'coil' ? [] : [c.parameters.supply_temp_f]))
-  const coils = comps.flatMap((c) => (c.type === 'coil' ? [c.parameters] : []))
+  const coils = comps.flatMap((c) =>
+    c.type === 'coil' && c.parameters.coil_type === 'direct_load' ? [c.parameters] : [],
+  )
   const modes = new Set(coils.map((p) => p.mode))
   const sharedMode = modes.size === 1 ? [...modes][0] : 'mixed'
 

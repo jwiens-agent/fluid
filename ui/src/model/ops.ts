@@ -5,8 +5,9 @@
  * `next === doc` as "no history entry".
  *
  * Key order is fixed (PLAN 16.15) so save → open gives the same JSON string:
- *   component `id, type, name, color, connectors, position, parameters`
- *             (`connectors` is `sides, switched`; omitted for the default layout)
+ *   component `id, type, name, color, connectors, position, airside, parameters`
+ *             (`connectors` is `sides, switched`; omitted for the default layout;
+ *             `airside` is on coils only: `position, connectors`)
  *   junction  `id, name, position`
  *   pipe      `id, name, color, a, b, route`
  * Optional keys are omitted, never set to undefined or null.
@@ -16,8 +17,10 @@ import { canonicalConnectors, DEFAULT_LAYOUT, type Layout } from './connectors'
 import { defaultParameters } from './defaults'
 import { nextId } from './ids'
 import type {
-  CoilParameters,
+  AirsidePlacement,
+  DirectLoadParameters,
   Color,
+  CoilParameters,
   Component,
   ComponentType,
   Connectors,
@@ -35,7 +38,7 @@ export const MAX_NAME_LENGTH = 64
 const COLOR_RE = /^#[0-9a-f]{6}$/
 
 /** A partial edit of a component's parameters. */
-export type ParameterPatch = Partial<SourceParameters> & Partial<CoilParameters>
+export type ParameterPatch = Partial<SourceParameters> & Partial<DirectLoadParameters>
 
 /** `+ 0` turns -0 into 0. */
 const nz = (v: number): number => v + 0
@@ -56,6 +59,8 @@ export function makeComponent(src: {
   color?: Color
   connectors?: Connectors
   position: GridPoint
+  /** Coils only. Default: the water position, no air connectors (PLAN L21). */
+  airside?: AirsidePlacement
   parameters: SourceParameters | CoilParameters
 }): Component {
   const out: Record<string, unknown> = { id: src.id, type: src.type }
@@ -68,6 +73,17 @@ export function makeComponent(src: {
     out.connectors = k
   }
   out.position = gridPoint(src.position)
+  // A v3 coil (it has `coil_type`, or an `airside` was given) always carries
+  // `airside`. A coil without `coil_type` is a v2-shaped coil and stays v2.
+  if (src.type === 'coil' && (src.airside !== undefined || 'coil_type' in src.parameters)) {
+    const a: Record<string, unknown> = { position: gridPoint(src.airside?.position ?? src.position) }
+    if (src.airside?.connectors !== undefined) {
+      const k: Record<string, unknown> = { sides: src.airside.connectors.sides }
+      if (src.airside.connectors.switched !== undefined) k.switched = src.airside.connectors.switched
+      a.connectors = k
+    }
+    out.airside = a
+  }
   out.parameters = { ...src.parameters }
   return out as unknown as Component
 }
@@ -98,7 +114,14 @@ export function makePipe(src: {
 }
 
 function usedIds(doc: SystemDescription): string[] {
-  return [...doc.components.map((c) => c.id), ...doc.nodes.map((n) => n.id), ...doc.pipes.map((p) => p.id)]
+  return [
+    ...doc.components.map((c) => c.id),
+    ...doc.nodes.map((n) => n.id),
+    ...doc.pipes.map((p) => p.id),
+    ...(doc.rooms ?? []).map((r) => r.id),
+    ...(doc.duct_nodes ?? []).map((n) => n.id),
+    ...(doc.ducts ?? []).map((d) => d.id),
+  ]
 }
 
 /** Every id in use, for `nextId`. */
@@ -118,7 +141,9 @@ function withDoc(
   doc: SystemDescription,
   parts: Partial<Pick<SystemDescription, 'components' | 'nodes' | 'pipes'>>,
 ): SystemDescription {
+  // `...doc` keeps the Airside arrays (rooms, duct_nodes, ducts) untouched.
   return {
+    ...doc,
     version: doc.version,
     components: parts.components ?? doc.components,
     nodes: parts.nodes ?? doc.nodes,

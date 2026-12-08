@@ -1,9 +1,11 @@
 /**
  * Id generation: `B<n>` (boiler), `CH<n>` (chiller), `C<n>` (coil),
- * `J<n>` (junction), `P<n>` (pipe), with `n` = 1 + the highest number in use
- * for that prefix (section 2.1 of `docs/PLAN.md`).
+ * `J<n>` (junction), `P<n>` (pipe), `R<n>` (room), `DJ<n>` (duct junction),
+ * `D<n>` (duct), with `n` = 1 + the highest number in use for that prefix
+ * (section 2.1 and L22 of `docs/PLAN.md`). The prefixes are a UI convention,
+ * not a schema rule.
  */
-export type IdKind = 'boiler' | 'chiller' | 'coil' | 'junction' | 'pipe'
+export type IdKind = 'boiler' | 'chiller' | 'coil' | 'junction' | 'pipe' | 'room' | 'duct_junction' | 'duct'
 
 /** Schema limit on id length. */
 const MAX_ID_LENGTH = 64
@@ -14,6 +16,9 @@ export const ID_PREFIX: Record<IdKind, string> = {
   coil: 'C',
   junction: 'J',
   pipe: 'P',
+  room: 'R',
+  duct_junction: 'DJ',
+  duct: 'D',
 }
 
 /**
