@@ -87,6 +87,7 @@ impl Component {
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct CoilComponent {
     /// Unique object id.
+    #[serde(deserialize_with = "crate::model::de_id")]
     pub id: String,
     /// Optional display label. Ignored by the engine.
     #[serde(
@@ -253,6 +254,7 @@ pub enum Configuration {
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct Room {
     /// Unique object id.
+    #[serde(deserialize_with = "crate::model::de_id")]
     pub id: String,
     /// Optional display label. Ignored by the engine.
     #[serde(
