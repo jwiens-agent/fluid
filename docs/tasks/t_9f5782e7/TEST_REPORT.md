@@ -72,3 +72,13 @@ AC1 covered (T2, T5). AC2 FAIL at step 24 (T1). AC3 covered (T3, T4). Uncovered:
 ## CI
 
 See the final section of the card summary (filled in after the push).
+
+## Round 2 (head e299c6f): re-walk of the fixed steps, PASS
+
+Fresh `git pull` of the branch in `/root/fc13` (HEAD e299c6f), API and Vite restarted on 18080/15173, health ok. Script `tester/s22-round2.js` (real Chromium) follows steps 19-24 literally, with the new "click R2, press Delete" at the end of step 22.
+
+- Step 22: nodes after adding R2 `[R1,R2,C1]`; after Water + Ctrl+Z `[R1,C1]`; after Ctrl+Shift+Z `[R1,R2,C1]`; after clicking R2 + Delete `[R1,C1]`. PASS.
+- Step 23: Delete C1 removes coil and ducts in both views; Ctrl+Z restores coil, pipes P1/P2 and ducts D1/D2. PASS.
+- Step 24: Save to file (`fluid-drawing.json`), New drawing (empty), Open file, Calculate: R1 `3,329 lb/hr | 776 CFM | 95.0 -> 70.0 F`, C1 `3,329 lb/hr | 741 CFM | 70.0 -> 95.0 F`. Equals the numbers in step 21 (guide lines 1931-1933). No errors. PASS.
+- Step 6 now says "Inspector tab"; step 11 now distinguishes the "Room R1:" and "Room R2:" messages (read in the diff, wording only). PASS.
+- Round-2 diff e299c6f vs b9f61b8 touches only `docs/OWNER_GUIDE.md`; check_docs_vs_workflow.sh passed per developer, and rerun below.
