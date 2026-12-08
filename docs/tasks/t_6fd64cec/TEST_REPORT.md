@@ -96,3 +96,76 @@ Notes (none is a defect):
 3. Live numbers in the guide (`2,996 lb/hr`, `6.17 GPM`, `6.165 GPM`) match the app.
 
 Other checks: `tests/portability/check_docs_vs_workflow.sh` with local `main` = origin/main = eba6d50: all PASS, 0 FAIL, exit 0. Diff `git diff --name-only main...HEAD` touches only `docs/OWNER_GUIDE.md` and `docs/tasks/t_6fd64cec/`. No CI exists on the PR (Markdown only, by design).
+
+---
+
+# Round 4 (fix round 2, card t_26cf9342): literal key-by-key re-walk (change 7)
+
+Reviewed head before my commit: `8d8b7b7` (docs: owner guide 17.6.14 and 17.7 literal-walk fixes). Script: `docs/tasks/t_6fd64cec/tester/r4-walk.js`; log `r4-walk-log.txt`, stdout `r4-walk-stdout.txt`; screenshots `r4-s1.png`, `r4-si.png`, `r4-r5.png`.
+
+## Setup and rules followed
+- API: `cargo run -p fluid-api` from this clone (a stale API from another worktree was killed first); UI: `npm ci` + `npm run dev` from this clone (`ui/`), http://localhost:5173. ONE fresh Chromium context (Playwright 1.65), 1400x850, one run start to finish.
+- Every value the guide says to type (17.7.2 `80`, 17.7.3 `10`, 17.7.4 `-5`) is typed with `locator.focus()`, Ctrl+A, `keyboard.type(text,{delay:60})`. `fill()` is never used. No Tab or Enter is pressed to commit.
+- Result cards are counted with `.node-result`.
+- Commands: `node docs/tasks/t_6fd64cec/tester/r4-walk.js` (exit 0, no page errors); `bash tests/portability/check_docs_vs_workflow.sh` with local main = origin/main = eba6d50: all PASS, 0 FAIL, exit 0.
+
+## Case results
+| Step | Observed | Result |
+|---|---|---|
+| 17.1 | Reset to defaults, Close, New drawing (confirm accepted): dialog closed, 0 components | PASS |
+| 17.6.1 | confirm accepted, Calculate: `Calculated`, `.node-result` = 6 | PASS |
+| 17.6.2 | Esc closes (gear focused), Ctrl+, opens, outside click closes | PASS |
+| 17.6.3 | 16 pt: 13.33 px to 21.33 px; zoom: component box 80 to 46 px, card box 179x79 unchanged | PASS |
+| 17.6.4 | toolbar Show results: 0 cards; dialog unticked; tick: 6 cards, button pressed | PASS |
+| 17.6.5 | Flow unticked: no GPM; C1 header `Coil`, Results still has GPM; Flow ticked again | PASS |
+| 17.6.6 | Decimals 3: `6.165 GPM` on canvas and Inspector | PASS |
+| 17.6.7 | label 16 pt = 21.33 px | PASS |
+| 17.6.8 | theme dark, then back to System (light) | PASS |
+| 17.6.9 | grid 1 / 0 / 1 | PASS |
+| 17.6.10 | ghost ports == placed ports, differ from B1, B1 unchanged, Ctrl+Z 5 to 4 | PASS |
+| 17.6.11 | C1 header `Coil`; Shift+Right x 512 to 612; Ctrl+Z 512 | PASS |
+| 17.6.12 | B1 header `Boiler`; `Delete 3 objects? You can undo this with Ctrl+Z.`; Cancel 4/9; accept 3/7; one Ctrl+Z 4/9 | PASS |
+| 17.6.13 | after reload 4 components and "Same side" `aria-checked=true` (the choice survived); Reset to defaults: dialog stays open, stored JSON = defaults | PASS |
+| 17.6.14 (new ending) | Close; C1 `Coil`; Right: 512 to 532; JSON identical after Decimal places 2 and Close; click C1, Ctrl+Z: 512, Preferences shows Decimal places 2; set Standard, Close. **Dialog is closed afterwards** (`dialog open false`) | PASS |
+| 17.7 lead-in | before Calculate: status empty, 0 cards (results cleared by the reload). Calculate: `Calculated`, 6 cards. JSON tab was still active (the Inspector tab was not showing), so the click on **Inspector** was needed and is stated | PASS |
+| 17.7.1 | SI: C1 `0.377 kg/s`, `0.389 L/s`, `82.2 → 71.1 °C`, no IP units | PASS |
+| 17.7.2 | B1 `Supply temperature (°C)` = `82.2222`; typed `80`; JSON `supply_temp_f: 176`; Inspector tab clicked again | PASS |
+| 17.7.3 | C1 `Load (kW)` 17.5843, `Design dT (K)` 11.1111; typed `10`; JSON C1 `dt_f: 18`; Inspector tab again | PASS |
+| 17.7.4 | B1, typed `-5`: `Must be between 0 and 121.1 °C.`, Calculate disabled (true) | PASS |
+| 17.7.5 | Preferences, IP, Close: B1 (still selected) field shows **176**; Calculate enabled. C1 dT shows **18** (IP values: B1 `176`, C1 dT `18`, Load 60000) | **FAIL (guide gap)**: C1 had to be selected by the script; step 5 does not say so |
+
+## Every script action next to the guide sentence that requires it
+| Guide step | Script action(s) | Guide sentence |
+|---|---|---|
+| 17.1 | open the UI URL; click gear; click Reset to defaults; click Close; click New drawing, accept confirm | "open Preferences, press Reset to defaults, then click Close. Press New drawing in the toolbar and confirm." |
+| 17.6.1 | Open file…, choose the JSON (file input), accept confirm; click Calculate | "Click Open file…, choose ... and click OK. Click Calculate." |
+| 17.6.2 | click gear; Esc; Ctrl+,; click outside | "Click the gear ... Press Esc ... Press Ctrl+, ... Click the dark area outside the dialog" |
+| 17.6.3 | click gear; set Result text size 16; click Close; mouse over canvas, wheel out and in | "Open it again. Set Result text size to 16 pt ... Close the dialog, roll the mouse wheel over the canvas" |
+| 17.6.4 | click toolbar Show results; click gear; tick Show results | "Click Show results in the toolbar ... Open the dialog ... Tick it there" |
+| 17.6.5 | untick Flow; click Close; click upper part of C1; click gear; tick Flow | "Untick Flow ... Click Close, then select coil C1 (upper or lower part of its box) ... Open Preferences again and tick Flow again" |
+| 17.6.6 | set Decimal places 3, then Standard | "Set Decimal places to 3 ... Set it back to Standard." |
+| 17.6.7 | set label size 16, then 8 | "Set Component label size to 16 pt ... Set it back to 8 pt." |
+| 17.6.8 | click Dark; click System | "Pick Dark under Theme ... Pick System again." |
+| 17.6.9 | untick, tick Show grid | "Untick Show grid ... Tick it again." |
+| 17.6.10 | choose Same side; click Close; click Boiler in palette; move over canvas; click to place; Ctrl+Z | "choose a side ..., close the dialog, click Boiler in the palette and move over the canvas ... Click to place ... Press Ctrl/Cmd+Z" |
+| 17.6.11 | click upper part of C1; Shift+Right; Ctrl+Z | "Click the component C1 ... press Shift+Right ... Press Ctrl/Cmd+Z" |
+| 17.6.12 | click gear; tick Confirm large deletes; set N=2; click Close; click upper part of B1; Delete + Cancel; Delete + accept; Ctrl+Z; click gear; untick; click Close | "Open Preferences, tick Confirm large deletes, set Ask when deleting ... to 2, and click Close. Select the boiler B1 ... press Delete ... Click Cancel ... Press Delete again and accept ... one Ctrl/Cmd+Z ... Open Preferences, untick ... and click Close." |
+| 17.6.13 | reload; click gear; click Reset to defaults | "Reload the page. Open Preferences ... Press Reset to defaults" |
+| 17.6.14 | click Close; click upper part of C1; Right; click JSON tab; click gear; set Decimal places 2; click Close; (read JSON); click upper part of C1; Ctrl+Z; click gear (reads the value); set Standard; click Close | "Click Close. ... click C1 ... press Right once. Open the JSON tab ... Open Preferences, set Decimal places to 2 and click Close ... Click C1 again and press Ctrl/Cmd+Z ... Open Preferences ... Set it back to Standard and click Close." (the JSON tab is already open, so "Click C1 again" is the only canvas click and works) |
+| 17.7 lead-in | click Calculate; click Inspector tab (needed: JSON tab was showing) | "click Calculate now and wait for Calculated. Then click the Inspector tab" |
+| 17.7.1 | click gear; choose SI; click Close | "Open Preferences, choose SI ..., close the dialog." |
+| 17.7.2 | click upper part of B1; focus the field, Ctrl+A, type `80`; click JSON tab; click Inspector tab | "Select the boiler B1 ... Replace the value with 80. Open the JSON tab ... Click the Inspector tab again." (focusing the field is implied by "Replace the value") |
+| 17.7.3 | click upper part of C1; focus Design dT, Ctrl+A, type `10`; JSON tab; Inspector tab | "Select coil C1 ... Replace the Design dT value with 10. Open the JSON tab ... Click the Inspector tab again." |
+| 17.7.4 | click upper part of B1; focus, Ctrl+A, type `-5` | "Select B1 and replace the supply temperature with -5." |
+| 17.7.5 | click gear; choose IP; click Close | "Open Preferences, choose IP and click Close." |
+| 17.7.5 | **click upper part of C1 (NOT in the guide)** | "B1 shows 176 and C1's dT shows 18": the sentence does not say to select C1. B1 is still selected after step 4, so B1's 176 needs no action; C1's dT is only visible after C1 is selected |
+
+## Result of the re-walk
+Changes 1-6 are right and the earlier gaps are closed: Preferences is closed after 17.6.14, the Inspector tab clicks are stated, `-5` works key by key (no stored 13 °C), and B1 returns to 176. One action is still extra: **17.7 step 5 needs a select of C1** to see "C1's dT shows `18`". Per the rules of this walk that is a FAIL of the guide, not something to work around.
+
+Suggested wording for 17.7.5 (no other change): "...B1 shows `176` and, after you select coil C1 (upper or lower part of its box), its dT shows `18` ..."
+
+## Other checks
+- Helper `tests/portability/check_docs_vs_workflow.sh` with local main = origin/main (eba6d50): all PASS, 0 FAIL, exit 0.
+- Diff against origin/main touches only `docs/OWNER_GUIDE.md` and `docs/tasks/t_6fd64cec/` (see final check in the card summary). No CI exists on this PR (Markdown only, by design).
+- Unclear/wrong in the handoff: none. The earlier note 2 (the Same side state after reload) is now closed: `aria-checked=true` after reload.
