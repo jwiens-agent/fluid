@@ -10,10 +10,10 @@ The engine now knows dry air as well as water. `engine/src/air.rs` has the air p
 cd /Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_ad3f9de4
 cargo test --workspace
 ```
-Expect all green (313 tests, 7 of them new in `engine/tests/air.rs`).
+Expect all green (8 tests in `engine/tests/air.rs`, plus 5 tester tests in `engine/tests/air_tester.rs`).
 
 ## Manual checks
-1. `cargo test --workspace air`, the air tests: expect 7 passed.
+1. `cargo test -p fluid-engine --test air`, the air tests: expect 8 passed.
 2. `git diff origin/main -- engine/src/water.rs`: expect empty output.
 3. Open `engine/tests/air.rs` and compare the numbers with `docs/reference/airside_ref.out.txt` (cp 0.240278972, ρ(55 F) 0.0770686979, h(55 F) 5.526416356, CFM 1080.03097).
 
@@ -25,6 +25,7 @@ Expect all green (313 tests, 7 of them new in `engine/tests/air.rs`).
 5. `engine/src/lib.rs`: two `pub mod` lines.
 
 ## Known limits
+- `temperature_from_enthalpy_f` clamps its result to the valid range, only to absorb round-off at the bounds; out-of-range enthalpies still return an error.
 - Humidity is ignored (sensible only).
 - The out-of-range error type is water's, so its message mentions water; no caller shows it yet.
 - `THIRD_PARTY_NOTICES.md` is not here: it belongs to V2.1-T3; the `air.rs` header already points to it.

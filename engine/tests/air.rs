@@ -165,3 +165,37 @@ fn cfm_example() {
     assert!((cfm - 1080.03097).abs() < 1e-6, "cfm {cfm}");
     assert_eq!(Medium::Air.volumetric_flow(4994.194831, rho), cfm);
 }
+
+// Round-off at the bounds: T(h) of an end-point enthalpy is the end point
+// itself, the other functions accept it, and h -/+ 1e-9 is still rejected.
+#[test]
+fn inverse_endpoints_round_trip_and_compose() {
+    type Prop = fn(f64) -> Result<f64, OutOfRange>;
+    let props: [Prop; 6] = [
+        air::enthalpy_btu_lb,
+        air::cp_btu_lb_f,
+        air::density_lb_ft3,
+        |t| Medium::Air.enthalpy_btu_lb(t),
+        |t| Medium::Air.cp_btu_lb_f(t),
+        |t| Medium::Air.density_lb_ft3(t),
+    ];
+    let m = Medium::Air;
+    for end in [-99.67, 302.0] {
+        let h = air::enthalpy_btu_lb(end).unwrap();
+        assert_eq!(air::temperature_from_enthalpy_f(h), Ok(end), "air:: {end}");
+        assert_eq!(
+            m.temperature_from_enthalpy_f(m.enthalpy_btu_lb(end).unwrap()),
+            Ok(end),
+            "Medium::Air {end}"
+        );
+        for f in props {
+            assert!(f(air::temperature_from_enthalpy_f(h).unwrap()).is_ok());
+        }
+    }
+    let h_lo = air::enthalpy_btu_lb(-99.67).unwrap();
+    let h_hi = air::enthalpy_btu_lb(302.0).unwrap();
+    for h in [h_lo - 1e-9, h_hi + 1e-9] {
+        assert_eq!(air::temperature_from_enthalpy_f(h), Err(OutOfRange));
+        assert_eq!(m.temperature_from_enthalpy_f(h), Err(OutOfRange));
+    }
+}

@@ -68,7 +68,8 @@ pub fn temperature_from_enthalpy_f(h_btu_lb: f64) -> Result<f64, OutOfRange> {
     if !(h_at(T_MIN_F)..=h_at(T_MAX_F)).contains(&h_btu_lb) {
         return Err(OutOfRange);
     }
-    Ok(units::F_AT_FREEZING + h_btu_lb / CP_BTU_LB_F)
+    // The clamp only absorbs round-off at the bounds.
+    Ok((units::F_AT_FREEZING + h_btu_lb / CP_BTU_LB_F).clamp(T_MIN_F, T_MAX_F))
 }
 
 /// Specific heat in BTU/(lb·F): constant.
@@ -81,7 +82,7 @@ pub fn cp_btu_lb_f(t_f: f64) -> Result<f64, OutOfRange> {
 
 /// Density in lb/ft³: ideal gas at 101,325 Pa, `p / (R · T)`.
 /// Port of `Buildings.Utilities.Psychrometrics.Functions.density_pTX`
-/// (Functions.mo) with X_w = 0, Buildings v14.0.0.
+/// (Functions/density_pTX.mo) with X_w = 0, Buildings v14.0.0.
 pub fn density_lb_ft3(t_f: f64) -> Result<f64, OutOfRange> {
     check_range(t_f)?;
     let rho = P_PA / (R_J_KG_K * units::f_to_k(t_f));
