@@ -20,6 +20,7 @@
 use std::collections::HashMap;
 
 use crate::drawing::AirflowMode;
+use crate::drycoil::RatedCoil;
 use crate::medium::Medium;
 use crate::model::CoilMode;
 use crate::net::ComponentKind;
@@ -77,15 +78,16 @@ pub enum ComponentData {
         mode: CoilMode,
     },
     /// Water side of an Air side coil: a load whose flow comes from the
-    /// dry-coil model (V2.1-T7). No builder creates it yet.
+    /// dry-coil model (V2.1-T7). Its model and its air side live in
+    /// [`Graph::rated`] (and [`crate::net::Network::rated`]), at index `coil`.
     RatedCoil {
-        /// The coil's rated parameters.
+        /// Index of the coil's [`RatedLoad`] in the table of its network.
         coil: CoilIdx,
         /// Heating or cooling.
         mode: CoilMode,
     },
     /// Air side of an Air side coil: a source whose outlet is the leaving-air
-    /// setpoint (V2.1-T6). No builder creates it yet.
+    /// setpoint (V2.1-T6). Built by `Network::air_from_drawing`.
     CoilAirOutlet {
         /// Leaving-air setpoint, F.
         setpoint_f: f64,
@@ -116,6 +118,53 @@ pub enum SeriesRule {
     /// Later loads carry the governor's flow, and their own demand is checked
     /// once at convergence (rooms in series, transfer air).
     MustMatch,
+    /// Two loads with this rule cannot share one stream (Air side coils in
+    /// series are not supported, `docs/PLAN.md` 58.4). Stage 2 refuses it;
+    /// everywhere else it behaves as [`SeriesRule::WithinTolerance`].
+    Exclusive,
+}
+
+/// What a rated coil's flow rule and its result need besides the coil's own
+/// place in the graph: the dry-coil model, and the air side as the air solve
+/// left it (`docs/PLAN.md` 58.3, 58.5). The table of these lives next to the
+/// components, so a [`ComponentData`] stays `Copy`.
+#[derive(Debug, Clone)]
+pub struct RatedLoad {
+    /// The coil's rating, derived once.
+    pub model: RatedCoil,
+    /// Air mass flow through the coil, lb/hr.
+    pub m_a_lb_hr: f64,
+    /// Air volume flow at the entering air temperature, CFM.
+    pub air_cfm: f64,
+    /// Entering air temperature, F.
+    pub t_a_in_f: f64,
+    /// Leaving-air setpoint, F.
+    pub t_set_f: f64,
+    /// The heat the air needs, BTU/hr (positive): `m_a * (h(T_in) - h(T_set))`.
+    pub q_btu_hr: f64,
+    /// The maximum water flow as the designer entered it or as the default
+    /// gives it, GPM on the nominal basis, for the message.
+    pub limit_gpm: f64,
+    /// Whether `limit_gpm` was set on the coil (`true`) or is the default
+    /// 2 x nominal (`false`).
+    pub limit_set_on_coil: bool,
+}
+
+impl PartialEq for RatedLoad {
+    /// The model is derived from the coil's inputs, so two loads are equal
+    /// when the numbers around the model and its flow limits are.
+    fn eq(&self, o: &Self) -> bool {
+        self.m_a_lb_hr == o.m_a_lb_hr
+            && self.air_cfm == o.air_cfm
+            && self.t_a_in_f == o.t_a_in_f
+            && self.t_set_f == o.t_set_f
+            && self.q_btu_hr == o.q_btu_hr
+            && self.limit_gpm == o.limit_gpm
+            && self.limit_set_on_coil == o.limit_set_on_coil
+            && self.model.nominal_water_lb_hr() == o.model.nominal_water_lb_hr()
+            && self.model.max_water_lb_hr() == o.model.max_water_lb_hr()
+            && self.model.ua_nominal_btu_hr_f() == o.model.ua_nominal_btu_hr_f()
+    }
 }
 
 impl ComponentData {
@@ -255,6 +304,8 @@ impl ComponentData {
     pub fn series_rule(&self) -> SeriesRule {
         if matches!(self, ComponentData::Room { .. }) && self.is_load() {
             SeriesRule::MustMatch
+        } else if matches!(self, ComponentData::RatedCoil { .. }) {
+            SeriesRule::Exclusive
         } else {
             SeriesRule::WithinTolerance
         }
@@ -267,6 +318,15 @@ impl ComponentData {
             ComponentData::Coil { load_btu_hr, .. } | ComponentData::Room { load_btu_hr, .. } => {
                 Some(load_btu_hr)
             }
+            _ => None,
+        }
+    }
+
+    /// The index of this load's [`RatedLoad`], for a load whose flow comes
+    /// from a rated model.
+    pub fn rated_index(&self) -> Option<CoilIdx> {
+        match *self {
+            ComponentData::RatedCoil { coil, .. } => Some(coil),
             _ => None,
         }
     }
@@ -369,6 +429,9 @@ pub struct Graph {
     pub junctions: Vec<GraphJunction>,
     /// Pipes in document order.
     pub pipes: Vec<GraphPipe>,
+    /// The rated loads that [`ComponentData::RatedCoil`] components index.
+    /// Empty for every graph without rated coils.
+    pub rated: Vec<RatedLoad>,
     index: HashMap<String, ObjectRef>,
 }
 
@@ -380,6 +443,7 @@ impl Graph {
         components: Vec<GraphComponent>,
         junctions: Vec<GraphJunction>,
         pipes: Vec<GraphPipe>,
+        rated: Vec<RatedLoad>,
     ) -> Self {
         let mut index = HashMap::new();
         for (i, c) in components.iter().enumerate() {
@@ -396,8 +460,20 @@ impl Graph {
             components,
             junctions,
             pipes,
+            rated,
             index,
         }
+    }
+
+    /// The heat a load puts into its stream, BTU/hr: its input load, or for a
+    /// rated coil the load its air side needs.
+    pub fn heat_load_btu_hr(&self, c: ComponentIdx) -> Option<f64> {
+        let data = &self.components[c].data;
+        data.load_btu_hr().or_else(|| {
+            data.rated_index()
+                .and_then(|i| self.rated.get(i))
+                .map(|r| r.q_btu_hr)
+        })
     }
 
     /// Looks up any object by id.

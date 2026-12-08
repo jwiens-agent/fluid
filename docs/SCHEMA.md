@@ -775,38 +775,47 @@ the pattern, whatever its version (a version 4 body then gets the `version: 2`
 envelope). The first kind is, for example, a v1-shaped document (with
 `from`/`to`) labelled 4.
 
-### 8.5 Interim calculation (until V2.1-T7)
-
-The coupled water calculation is not built yet; the air calculation is
-(V2.1-T6).
+### 8.5 Calculation of a version 3 drawing
 
 - A v3 document with **no Airside object** (no room, no duct, no duct junction,
   and every coil `direct_load`) calculates through today's water path. The
   result is the v2 result with `version: 3`: same status, issues and numbers,
   bit for bit.
-- A v3 document with **any room, duct, duct junction or Air side coil** goes
-  through the structure checks of both networks and the air solve
-  (`docs/PLAN.md` 58.1 and 58.2). Every error of those stages is returned as
-  an ordinary issue, `invalid`, with no results:
-  - across the drawings: `duplicate_id` across the six arrays, and
-    `invalid_port` for a wrong-network end, for example "Duct D3 ends at coil
-    C2, which is a Direct load coil and has no air ports." (field `a` or `b`);
-  - the `invalid_parameter` field rules of 8.1 for Air side coils and rooms;
-  - the structure of the water network and of the air network (`port_unconnected`,
-    `port_multiple_pipes`, `no_source`, `direction_conflict`, …, worded for
-    rooms and ducts on the air network);
-  - the air solve: `setpoint_wrong_side` and `room_dt_too_small` on a room,
-    `coil_no_air_flow`, `flow_conflict`, `temperature_out_of_range` (air range
-    -99.67 to 302 F), and `setpoint_wrong_side` on an Air side coil (field
-    `parameters.leaving_air_temp_f`).
-- When all of that passes, the document is still `invalid`, with no results:
-  each **Air side coil** (and only the coil) gets one `invalid_parameter`,
-  field `parameters.coil_type`, whose message ends "the Airside calculation is
-  not available in this build yet. Remove the Airside objects to calculate the
-  water side." ("Coil C1: it is an Air side coil, but …"). Rooms, ducts and
-  duct junctions get no interim error any more: they are calculated (the room,
-  duct junction and duct results of 8.2 exist in the engine and are tested),
-  and V2.1-T7 puts them in the response.
+- A v3 document with **any room, duct, duct junction or Air side coil** is
+  calculated in the stages of `docs/PLAN.md` 58.1, with no interim error
+  (V2.1-T7 removed it):
+  1. across the drawings: `duplicate_id` across the six arrays, and
+     `invalid_port` for a wrong-network end, for example "Duct D3 ends at coil
+     C2, which is a Direct load coil and has no air ports." (field `a` or `b`);
+  2. the structure of both networks, reported together: the `invalid_parameter`
+     field rules of 8.1 for Air side coils and rooms, `port_unconnected`,
+     `port_multiple_pipes`, `no_source`, `direction_conflict`, ... (worded for
+     rooms and ducts on the air network), and `airside_coils_in_series` on each
+     of two or more Air side coils that share one water stream (field `null`,
+     `related_ids` the others);
+  3. the **air solve**: `setpoint_wrong_side` and `room_dt_too_small` on a
+     room, `coil_no_air_flow`, `flow_conflict`, `temperature_out_of_range` (air
+     range -99.67 to 302 F), and `setpoint_wrong_side` on an Air side coil
+     (field `parameters.leaving_air_temp_f`);
+  4. the **coil rating**: a nominal capacity that the coil's configuration
+     cannot give at its nominal flows is an `invalid_parameter` on
+     `parameters.nominal.capacity_btu_hr` ("... at most 181,910 BTU/hr");
+  5. the **water solve**, coupled to the air solve. Each Air side coil is a
+     load whose water flow is the flow that gives the heat its air needs, at
+     the water temperature entering it. At convergence a coil that cannot
+     reach its setpoint is `coil_capacity_exceeded` (field
+     `parameters.leaving_air_temp_f`; the message quotes the limit as "20.00
+     GPM (2 × nominal)" or "15.00 GPM (set on the coil)") or
+     `coil_water_temp_unusable` (`related_ids` the upstream sources). When
+     mixed water feeds back into Air side coils and the flows do not settle in
+     50 iterations, `not_converged` names the Air side coil with the largest
+     change: "Coil C1: its water flow did not settle after 50 iterations. ...".
+- When every stage passes the result is `ok`. `results` holds the water
+  objects (an Air side coil with its `air_side` block, 8.2) and the air objects
+  (rooms, duct junctions, ducts). `warnings` are the air warnings
+  (`room_setpoint_missed`, in room-id order) followed by the water warnings
+  (`mode_conflict`, `source_load_reversed`, ...). Any error gives `invalid` with
+  empty `results`.
 
 ### 8.6 Migration v2 → v3 (`Drawing::from_v2`; the UI uses the same rule)
 
@@ -826,26 +835,26 @@ envelope, and the same text as the golden files with `version` changed.
 
 | Directory | Meaning |
 |---|---|
-| `valid/` | pass the schema. `water-only.json` and `ac5-parallel-coils.json` (migrated v2) calculate to `ok`; `rc-s.json` (two Air side coils, three rooms) and `rc-s-max-water.json` (the same with `max_water_gpm: 20` on C1) return the interim error on their two coils; `rc-r1.json` (one cooling room), `rc-r2.json` (one heating room) and `rc-n.json` (two cooling rooms on one coil, with duct junctions) are the air-network reference cases RC-R1, RC-R2 and RC-N and return the interim error on their one coil |
-| `engine-invalid/` | pass the schema; the engine reports an error: `max_water_gpm` below nominal, water on the wrong side of the air, a duplicate id across networks, a duct end on a chiller, a pipe end on a room, no source |
+| `valid/` | pass the schema. `water-only.json` and `ac5-parallel-coils.json` (migrated v2) calculate to `ok`; `rc-s.json` (RC-S: two Air side coils, three rooms, one chiller; the coupled reference case) and `rc-s-max-water.json` (the same with `max_water_gpm: 20` on C1) calculate to `ok`; `rc-r1.json` (one cooling room), `rc-r2.json` (one heating room) and `rc-n.json` (two cooling rooms on one coil, with duct junctions) are the air-network reference cases RC-R1, RC-R2 and RC-N and calculate to `ok` too; `rc-k-110.json` (RC-K at the 110 F setpoint: coil C on a 170 F boiler, a 96,000 BTU/hr heating room at 65 F, ratio 1.485318567 of the nominal water flow) and `rc-k-max-15.json` (the same with `max_water_gpm: 15`, same numbers) are the maximum-water-flow cases |
+| `engine-invalid/` | pass the schema; the engine reports an error: `max_water_gpm` below nominal, water on the wrong side of the air, a duplicate id across networks, a duct end on a chiller, a pipe end on a room, no source, and (V2.1-T7) `rc-k-capacity-exceeded.json` (RC-K at the 120 F setpoint: `coil_capacity_exceeded`, "20.00 GPM (2 × nominal)", "116.1 F"), `rc-k-max-14-5.json` (the 110 F setpoint with `max_water_gpm: 14.5`: `coil_capacity_exceeded`, "14.50 GPM (set on the coil)"), `rc-k-max-9-99.json` (`max_water_gpm` 9.99 below the 10 GPM nominal: `invalid_parameter`), `coil-water-temp-unusable.json` (a 58 F chiller for a 55 F setpoint: `coil_water_temp_unusable`) and `airside-coils-in-series.json` (RC-S's two coils on one stream: `airside_coils_in_series` on both) |
 | `invalid/` | fail the schema: missing `rooms`/`duct_nodes`/`ducts`, a coil without `airside`, an unknown or missing `coil_type`, `max_water_gpm` 0, −1 and `null`, a room with a `type`, a duct with a bad port, and so on. `max-water-gpm-null.json` and similar are structural (`schema_violation`); `max-water-gpm-zero.json` and similar parse and are reported per object |
-| `results/` | pass the result schema: `water-only.result.json` (the real engine result), `interim-airside-not-available.result.json` (the real interim result for `rc-s.json`: the two Air side coils only), `air-kinds-shape.result.json` (shape example for the new kinds; the numbers are illustrative, not engine output) |
+| `results/` | pass the result schema: `water-only.result.json` (the real engine result), `rc-s.result.json` (the real result for `rc-s.json`: every object, the Air side coils with their `air_side` block), `rc-v1-series-pair.result.json`, `rc-v4-setpoint-miss.result.json` (with its `room_setpoint_missed` warning) and `rc-v9-series-transfer.result.json` (the real results of the three series cases), `air-kinds-shape.result.json` (shape example for the new kinds; the numbers are illustrative, not engine output) |
 
-Engine-invalid fixtures for the six new codes arrive with V2.1-T7. The air
-errors of V2.1-T6 (`setpoint_wrong_side`, `room_dt_too_small`,
+The air errors of V2.1-T6 (`setpoint_wrong_side`, `room_dt_too_small`,
 `coil_no_air_flow`) are tested by changing the valid fixtures in memory
 (`engine/tests/airside_network.rs`), so no fixture is added to `engine-invalid/`
-for them; `coil_capacity_exceeded`, `coil_water_temp_unusable` and
-`airside_coils_in_series` need the water stage.
+for them. The water-stage codes have their own fixtures (above); the other
+field and cross-field rules of 57.2 are tested by changing `rc-s.json` in
+memory (`engine/tests/coupled.rs`).
 
 **Rooms in series and airflow modes (V2.1-T15).** The reference cases of
 PLAN 67.6 (hand-worked values in `docs/reference/series_rooms_ref.out.txt`):
 
 | Directory | Files |
 |---|---|
-| `valid/` | `rc-v1-series-pair.json` (a Calculated room then a matching User airflow room), `rc-v4-setpoint-miss.json` (the `room_setpoint_missed` warning), `rc-v5-parallel-user.json` (a User airflow room in a branch), `rc-v8-series-calculated-match.json` (two Calculated rooms that match at their real inlets), `rc-v9-series-transfer.json` (a Transfer room after the governor), `rc-v10-transfer-lead-in.json` (a Transfer room before a Calculated governor), `rc-v13-transfer-return-main.json` (a Transfer room on the common return), `rc-v16-transfer-branch-forward.json` (a Transfer branch whose flow the junction balance sets, forward and `ok`), `rc-v20-equal-room-loads.json` (two rooms of equal load on a split return: the orientation proxies are the seed flows, so it solves, with one `room_setpoint_missed` warning on R3). Each ends in the interim error on its one coil until V2.1-T7 |
+| `valid/` | `rc-v1-series-pair.json` (a Calculated room then a matching User airflow room), `rc-v4-setpoint-miss.json` (the `room_setpoint_missed` warning), `rc-v5-parallel-user.json` (a User airflow room in a branch), `rc-v8-series-calculated-match.json` (two Calculated rooms that match at their real inlets), `rc-v9-series-transfer.json` (a Transfer room after the governor), `rc-v10-transfer-lead-in.json` (a Transfer room before a Calculated governor), `rc-v13-transfer-return-main.json` (a Transfer room on the common return), `rc-v16-transfer-branch-forward.json` (a Transfer branch whose flow the junction balance sets, forward and `ok`), `rc-v20-equal-room-loads.json` (two rooms of equal load on a split return: the orientation proxies are the seed flows, so it solves, with one `room_setpoint_missed` warning on R3). Each calculates to `ok` (V2.1-T7); `engine/tests/coupled.rs` checks the 67.6 values through `calculate_json` |
 | `engine-invalid/` | `rc-v2-series-calculated-mismatch.json` and `rc-v3-series-user-mismatch.json` (`flow_conflict` on both rooms), `room-user-airflow-missing.json` (`invalid_parameter`), `rc-v11-transfer-lead-in-wrong-side.json` (`setpoint_wrong_side`, lead-in form), `rc-v12-all-transfer-ring.json` and `rc-v14-transfer-branch.json` (`flow_undetermined` on the Transfer rooms), `rc-v17-room-pulls-air-backwards.json` (`reverse_flow` on D6 and D7) |
 | `invalid/` | `room-airflow-cfm-zero.json` (parses; the engine reports it), `room-airflow-cfm-null.json`, `room-airflow-mode-null.json`, `room-airflow-mode-unknown.json` (`"auto"`) (structural) |
 
 `results/air-kinds-shape.result.json` now carries `"airflow_mode": "calculated"` on its room. The end-to-end
-result fixtures for RC-V1, RC-V4 and RC-V9 come with V2.1-T7.
+result fixtures for RC-V1, RC-V4 and RC-V9 are in `results/` (V2.1-T7).

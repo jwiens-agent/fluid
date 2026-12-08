@@ -29,7 +29,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::drawing::{self, AirflowMode, CoilParams, Drawing};
-use crate::graph::{ComponentData, ObjectRef};
+use crate::graph::{ComponentData, ObjectRef, RatedLoad};
 use crate::medium::Medium;
 use crate::model::{self, Port, v1};
 use crate::result::{Issue, IssueCode};
@@ -136,6 +136,9 @@ pub struct Network {
     pub junctions: Vec<NetJunction>,
     /// Pipes or ducts in document order.
     pub links: Vec<NetLink>,
+    /// The rated loads that [`ComponentData::RatedCoil`] components index
+    /// (V2.1-T7). Empty unless the water network is coupled to an air solve.
+    pub rated: Vec<RatedLoad>,
 }
 
 impl Network {
@@ -146,6 +149,7 @@ impl Network {
             components: Vec::new(),
             junctions: Vec::new(),
             links: Vec::new(),
+            rated: Vec::new(),
         }
     }
 
@@ -220,6 +224,7 @@ impl Network {
                     b: Some(end(&p.to)),
                 })
                 .collect(),
+            rated: Vec::new(),
         }
     }
 
@@ -270,6 +275,7 @@ impl Network {
                     b: end(&p.b),
                 })
                 .collect(),
+            rated: Vec::new(),
         }
     }
 
@@ -289,7 +295,7 @@ impl Network {
     /// load coil is a [`ComponentData::Coil`]; an Air side coil is a
     /// [`ComponentData::RatedCoil`] (its index counts Air side coils in
     /// document order). V2.1-T6 uses this network for the structure checks
-    /// only; V2.1-T7 solves it.
+    /// only; the coupled solve (V2.1-T7) fills `rated` after the air solve.
     pub fn water_structure_from_drawing(d: &Drawing) -> Self {
         let mut rated = 0;
         let components = d
@@ -329,6 +335,7 @@ impl Network {
                 .map(|n| NetJunction { id: n.id.clone() })
                 .collect(),
             links: d.pipes.iter().map(link_of).collect(),
+            rated: Vec::new(),
         }
     }
 

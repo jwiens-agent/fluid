@@ -336,11 +336,14 @@ fn the_air_solve_does_not_depend_on_the_order_of_the_records() {
 }
 
 // ---------------------------------------------------------------------------
-// The response of a whole drawing (the interim at the water stage, 59.4)
+// The response of a whole drawing (the coupled solve of V2.1-T7, 58.1)
 // ---------------------------------------------------------------------------
 
 #[test]
-fn a_solved_air_network_still_ends_in_the_interim_error_on_each_air_side_coil() {
+fn a_solved_air_network_gives_the_coupled_result_for_every_fixture() {
+    // V2.1-T7 removed the interim error: the water side of each Air side coil
+    // is solved, so the whole drawing is `ok` with a numbered result per
+    // object (the numbers are checked in `coupled.rs`).
     for (name, coils) in [
         ("rc-r1.json", vec!["C1"]),
         ("rc-r2.json", vec!["C1"]),
@@ -349,24 +352,19 @@ fn a_solved_air_network_still_ends_in_the_interim_error_on_each_air_side_coil() 
     ] {
         let text = fixture(name).to_string();
         let r = calculate_json(&text);
-        assert_eq!((r.status, r.version), (Status::Invalid, 3), "{name}");
-        assert!(r.results.is_empty(), "{name}");
+        assert_eq!((r.status, r.version), (Status::Ok, 3), "{name}");
+        assert!(r.errors.is_empty(), "{name}");
         assert!(r.warnings.is_empty(), "{name}");
-        let ids: Vec<&str> = r
-            .errors
-            .iter()
-            .map(|e| e.object_id.as_deref().unwrap())
-            .collect();
-        assert_eq!(ids, coils, "{name}");
-        for e in &r.errors {
-            assert_eq!(e.code, IssueCode::InvalidParameter);
-            assert_eq!(e.field.as_deref(), Some("parameters.coil_type"));
+        for id in &coils {
             assert!(
-                e.message
-                    .contains("the Airside calculation is not available in this build yet"),
-                "{}",
-                e.message
+                matches!(r.results[*id], ObjectResult::AirSideCoil(_)),
+                "{name}: {id}"
             );
+        }
+        // The air results are the ones the air solve alone gives.
+        let air = system::solve_air(&drawing(&fixture(name))).unwrap();
+        for (id, want) in &air.results {
+            assert_eq!(&r.results[id], want, "{name}: {id}");
         }
     }
 }

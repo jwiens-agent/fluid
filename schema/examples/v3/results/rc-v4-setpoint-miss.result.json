@@ -1,0 +1,94 @@
+{
+  "version": 3,
+  "status": "ok",
+  "results": {
+    "C1": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 2609.3213831072444,
+      "gpm": 5.210901056602636,
+      "inlet_temp_f": 44.00000000000001,
+      "outlet_temp_f": 55.51317441345544,
+      "load_btu_hr": 30099.99999999999,
+      "air_side": {
+        "air_mass_flow_lb_hr": 5875.523330604608,
+        "air_cfm": 1323.2618488379796,
+        "entering_air_temp_f": 76.32083333333333,
+        "leaving_air_temp_f": 55.0,
+        "water_dt_f": 11.513174413455431,
+        "effectiveness": 0.659662240556916,
+        "ua_btu_hr_f": 1955.5112480873615
+      }
+    },
+    "CH1": {
+      "kind": "chiller",
+      "mass_flow_lb_hr": 2609.3213831072444,
+      "gpm": 5.210901056602636,
+      "inlet_temp_f": 55.51317441345544,
+      "outlet_temp_f": 44.00000000000001,
+      "load_btu_hr": 30099.99999999999
+    },
+    "D1": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5875.523330604608,
+      "cfm": 1270.6246700265885,
+      "temp_f": 55.0
+    },
+    "D2": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5875.523330604608,
+      "cfm": 1312.594513597133,
+      "temp_f": 72.0
+    },
+    "D3": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5875.523330604608,
+      "cfm": 1323.2618488379796,
+      "temp_f": 76.32083333333333
+    },
+    "P1": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 2609.3213831072444,
+      "gpm": 5.210901056602636,
+      "temp_f": 44.00000000000001
+    },
+    "P2": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 2609.3213831072444,
+      "gpm": 5.21377838282073,
+      "temp_f": 55.51317441345544
+    },
+    "R1": {
+      "kind": "room",
+      "mass_flow_lb_hr": 5875.523330604608,
+      "cfm": 1270.6246700265885,
+      "supply_temp_f": 55.0,
+      "return_temp_f": 72.0,
+      "load_btu_hr": 24000.0,
+      "airflow_mode": "calculated"
+    },
+    "R2": {
+      "kind": "room",
+      "mass_flow_lb_hr": 5875.523330604608,
+      "cfm": 1312.594513597133,
+      "supply_temp_f": 72.0,
+      "return_temp_f": 76.32083333333333,
+      "load_btu_hr": 6100.0,
+      "airflow_mode": "user"
+    }
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "room_setpoint_missed",
+      "message": "Room R2: with its airflow of 1313.0 CFM it reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise its airflow or lower the supply air temperature.",
+      "object_id": "R2",
+      "field": "parameters.airflow_cfm",
+      "related_ids": []
+    }
+  ]
+}

@@ -21,15 +21,23 @@
 //!    outlet is its leaving-air setpoint. Afterwards each Air side coil's
 //!    setpoint is checked against its entering air.
 //!
-//! The water stage that couples the coils to the air solve (58.3) is
-//! V2.1-T7. Until then [`calculate`] ends a drawing whose air solve succeeded
-//! with the interim `invalid_parameter` on each Air side coil.
+//! 4. **The water solve** (`docs/PLAN.md` 58.3 to 58.5, V2.1-T7). The water
+//!    network is built again, now with each Air side coil as a rated load
+//!    ([`crate::graph::RatedLoad`]) that carries what the air solve found:
+//!    its air flow, its entering air and the heat its air needs. It goes
+//!    through the same orient → validate → iterate code as every other
+//!    network ([`solve_network`]); the rated coil joins it through its own
+//!    flow rule and the roles it declares, with nothing in the loop that is
+//!    specific to a coil kind (R19.4). The result holds the room, duct and
+//!    duct junction results of the air solve and the water results, and the
+//!    `warnings` are the air warnings followed by the water warnings.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::drawing::{self, AirflowMode, CoilParams, Drawing};
+use crate::drawing::{self, AirflowMode, CoilParams, Configuration, Drawing};
+use crate::drycoil::{self, NominalError, RatedCoil};
 use crate::flow::FlowSolution;
-use crate::graph::{ComponentData, ComponentIdx, Graph};
+use crate::graph::{ComponentData, ComponentIdx, Graph, RatedLoad};
 use crate::medium::Medium;
 use crate::model::CoilMode;
 use crate::net::{AirNetwork, NetComponent, NetEnd, NetJunction, NetLink, Network};
@@ -40,13 +48,14 @@ use crate::result::{
 };
 use crate::solve::{self, Iterated};
 use crate::thermal::ThermalSolution;
+use crate::units;
 use crate::validate;
 
 /// Most re-orientations after the first orientation (as in `lib.rs`).
 const MAX_REORIENTATIONS: usize = 2;
 
 /// What the air solve found out about one Air side coil's air side. The
-/// water side and the coil model are V2.1-T7.
+/// water side is solved by the coupled stage that follows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoilAir {
     /// Air mass flow through the coil, lb/hr.
@@ -75,10 +84,10 @@ pub struct AirSolution {
 /// Calculates a version 3 drawing that has Airside objects, with a
 /// `version: 3` envelope.
 ///
-/// Any structural or air error is returned as `invalid`. A drawing whose air
-/// solve succeeds is also `invalid` for now: each Air side coil gets the
-/// interim `invalid_parameter` (V2.1-T7 replaces it with the coupled water
-/// solve), and there are no numbers.
+/// The structure of both networks, the air solve and then the coupled water
+/// solve (`docs/PLAN.md` 58.1). Any error is returned as `invalid`, with no
+/// numbers. Otherwise the result holds every object, and its `warnings` are
+/// the air warnings (room-id order) followed by the water warnings.
 pub fn calculate(d: &Drawing) -> CalculationResult {
     calculate_with_max_iter(d, solve::MAX_ITERATIONS)
 }
@@ -87,11 +96,47 @@ pub fn calculate(d: &Drawing) -> CalculationResult {
 /// `not_converged`.
 #[doc(hidden)]
 pub fn calculate_with_max_iter(d: &Drawing, max_iter: usize) -> CalculationResult {
-    let issues = match solve_air_with_max_iter(d, max_iter) {
-        Ok(_) => drawing::interim_coil_issues(d),
-        Err(issues) => issues,
-    };
-    CalculationResult::invalid(issues, Vec::new()).with_version(3)
+    match solve_coupled(d, max_iter) {
+        Ok((results, warnings)) => CalculationResult::ok(results, warnings),
+        Err(issues) => CalculationResult::invalid(issues, Vec::new()),
+    }
+    .with_version(3)
+}
+
+/// The results of a coupled calculation and its warnings.
+type Coupled = (BTreeMap<String, ObjectResult>, Vec<Issue>);
+
+/// The air solve and then the water solve, in that order (R23.2, R23.3).
+fn solve_coupled(d: &Drawing, max_iter: usize) -> Result<Coupled, Vec<Issue>> {
+    let air = solve_air_with_max_iter(d, max_iter)?;
+    // The rating of each Air side coil (57.3): a nominal capacity the coil
+    // cannot give is an input error, found once the air side has solved.
+    let (models, model_issues) = coil_models(d);
+    if !model_issues.is_empty() {
+        return Err(model_issues);
+    }
+    let net = water_network(d, &models, &air)?;
+    // The structure was checked in stage 2; with the rated table in place the
+    // orientation can compute the stage-3 proxies from the flow rules.
+    let topo = orient::analyze_network(net, Vec::new())?;
+    let solved = solve_network(&topo, max_iter)?;
+    let (mut results, water_warnings) = solve::build(&solved.graph, &solved.flows, &solved.temps)?;
+    // A pipe's direction is relative to the request's `a` and `b` ends.
+    for (id, r) in &mut results {
+        if let ObjectResult::Pipe(p) = r
+            && let Some(&i) = solved.link_index.get(id)
+        {
+            p.direction = if solved.upstream[i] == 0 {
+                Direction::AToB
+            } else {
+                Direction::BToA
+            };
+        }
+    }
+    results.extend(air.results);
+    let mut warnings = air.warnings;
+    warnings.extend(water_warnings);
+    Ok((results, warnings))
 }
 
 /// Stages 1 to 3 on a drawing: the structure of both networks, then the air
@@ -150,6 +195,190 @@ pub fn solve_air_with_max_iter(d: &Drawing, max_iter: usize) -> Result<AirSoluti
     Ok(solution)
 }
 
+/// What the water solve needs to know about one Air side coil's rating.
+struct CoilModel {
+    model: RatedCoil,
+    /// The maximum water flow in GPM on the nominal basis, for the message.
+    limit_gpm: f64,
+    /// Whether the coil set it (`true`) or the default 2 × nominal applies.
+    limit_set_on_coil: bool,
+}
+
+/// US-unit nominal data to the SI-free [`drycoil::Nominal`] (lb/hr, F): both
+/// volume flows turn into mass flows at the density of their own nominal
+/// entering temperature (57.3), and cp comes from the media.
+fn nominal_of(a: &drawing::AirSideParameters) -> Option<drycoil::Nominal> {
+    let n = &a.nominal;
+    let (water, air) = (Medium::Water, Medium::Air);
+    let rho_w = water.density_lb_ft3(n.entering_water_temp_f).ok()?;
+    let rho_a = air.density_lb_ft3(n.entering_air_temp_f).ok()?;
+    let mass_from_gpm = |gpm: f64| gpm * 60.0 / units::GAL_PER_FT3 * rho_w;
+    Some(drycoil::Nominal {
+        capacity_btu_hr: n.capacity_btu_hr,
+        water_lb_hr: mass_from_gpm(n.water_gpm),
+        air_lb_hr: units::mass_flow_from_cfm(n.air_cfm, rho_a),
+        entering_water_f: n.entering_water_temp_f,
+        entering_air_f: n.entering_air_temp_f,
+        cp_water_btu_lb_f: water.cp_btu_lb_f(n.entering_water_temp_f).ok()?,
+        cp_air_btu_lb_f: air.cp_btu_lb_f(n.entering_air_temp_f).ok()?,
+        configuration: match a.configuration {
+            Configuration::ParallelFlow => drycoil::Configuration::ParallelFlow,
+            Configuration::CounterFlow => drycoil::Configuration::CounterFlow,
+            Configuration::CrossFlowUnmixed => drycoil::Configuration::CrossFlowUnmixed,
+            Configuration::CrossFlowWaterMixedAirUnmixed => {
+                drycoil::Configuration::CrossFlowWaterMixedAirUnmixed
+            }
+            Configuration::CrossFlowWaterUnmixedAirMixed => {
+                drycoil::Configuration::CrossFlowWaterUnmixedAirMixed
+            }
+        },
+        heating: a.mode == CoilMode::Heating,
+        r_nominal: a.r_nominal,
+        n_w: a.n_w,
+        n_a: a.n_a,
+        max_water_lb_hr: a.max_water_gpm.map(mass_from_gpm),
+    })
+}
+
+/// The wording of a configuration in messages.
+fn configuration_words(c: Configuration) -> &'static str {
+    match c {
+        Configuration::ParallelFlow => "parallel flow",
+        Configuration::CounterFlow => "counter flow",
+        Configuration::CrossFlowUnmixed => "cross flow (both unmixed)",
+        Configuration::CrossFlowWaterMixedAirUnmixed => "cross flow (water mixed, air unmixed)",
+        Configuration::CrossFlowWaterUnmixedAirMixed => "cross flow (water unmixed, air mixed)",
+    }
+}
+
+/// `181910` → `181,910`.
+fn with_thousands(v: f64) -> String {
+    let digits = format!("{:.0}", v.abs());
+    let mut out = String::new();
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    if v < 0.0 { format!("-{out}") } else { out }
+}
+
+/// Derives the rating of every Air side coil (`RatedCoil::new`), reporting a
+/// nominal capacity the coil cannot give as `invalid_parameter` (57.3). The
+/// field rules were checked in stage 2, so only the cross-field rule of the
+/// nominal effectiveness is left to find here.
+fn coil_models(d: &Drawing) -> (BTreeMap<String, CoilModel>, Vec<Issue>) {
+    let mut models = BTreeMap::new();
+    let mut issues = Vec::new();
+    for c in &d.components {
+        let drawing::Component::Coil(k) = c else {
+            continue;
+        };
+        let CoilParams::AirSide(a) = &k.parameters else {
+            continue;
+        };
+        let Some(nominal) = nominal_of(a) else {
+            continue;
+        };
+        let bad = |field: &str, what: String| {
+            Issue::on_object(
+                IssueCode::InvalidParameter,
+                format!("Coil {}: {what}", k.id),
+                &k.id,
+                Some(field),
+            )
+        };
+        match RatedCoil::new(&nominal) {
+            Ok(model) => {
+                let (limit_gpm, limit_set_on_coil) = match a.max_water_gpm {
+                    Some(g) => (g, true),
+                    None => (
+                        drycoil::DEFAULT_MAX_WATER_FLOW_RATIO * a.nominal.water_gpm,
+                        false,
+                    ),
+                };
+                models.insert(
+                    k.id.clone(),
+                    CoilModel {
+                        model,
+                        limit_gpm,
+                        limit_set_on_coil,
+                    },
+                );
+            }
+            Err(NominalError::EffectivenessTooHigh {
+                max_capacity_btu_hr,
+            }) => issues.push(bad(
+                "parameters.nominal.capacity_btu_hr",
+                format!(
+                    "its nominal capacity of {} BTU/hr is more than a {} coil can give at its \
+                     nominal flows, at most {} BTU/hr. Lower the nominal capacity, raise the \
+                     nominal flows, or change the configuration.",
+                    with_thousands(a.nominal.capacity_btu_hr),
+                    configuration_words(a.configuration),
+                    with_thousands(max_capacity_btu_hr)
+                ),
+            )),
+            Err(NominalError::WrongDirection) => issues.push(bad(
+                "parameters.nominal",
+                "its nominal entering water and air temperatures are on the wrong sides of each \
+                 other for its mode. Heating needs the water warmer than the air, and cooling \
+                 needs it colder."
+                    .to_owned(),
+            )),
+            Err(NominalError::MaxWaterBelowNominal) => issues.push(bad(
+                "parameters.max_water_gpm",
+                "its maximum water flow is below its nominal water flow. Enter at least the \
+                 nominal flow, or clear the field to use 2 × nominal."
+                    .to_owned(),
+            )),
+            Err(NominalError::NotFinite) => issues.push(bad(
+                "parameters.nominal.capacity_btu_hr",
+                "its nominal data cannot be rated: the nominal capacity is too small for its \
+                 nominal flows and temperatures, or a value is not a usable number. Check the \
+                 nominal capacity, flows and temperatures."
+                    .to_owned(),
+            )),
+        }
+    }
+    (models, issues)
+}
+
+/// The water network of the drawing, with every Air side coil as a rated load
+/// that carries its rating and what the air solve found (58.3).
+fn water_network(
+    d: &Drawing,
+    models: &BTreeMap<String, CoilModel>,
+    air: &AirSolution,
+) -> Result<Network, Vec<Issue>> {
+    let mut net = Network::water_structure_from_drawing(d);
+    for c in &d.components {
+        let drawing::Component::Coil(k) = c else {
+            continue;
+        };
+        let CoilParams::AirSide(a) = &k.parameters else {
+            continue;
+        };
+        let (Some(m), Some(ca)) = (models.get(&k.id), air.coils.get(&k.id)) else {
+            return Err(internal("an Air side coil has no rating or no air solve"));
+        };
+        // The index of this load is its place among the Air side coils, in
+        // document order, as `water_structure_from_drawing` numbers them.
+        net.rated.push(RatedLoad {
+            model: m.model.clone(),
+            m_a_lb_hr: ca.air_mass_flow_lb_hr,
+            air_cfm: ca.air_cfm,
+            t_a_in_f: ca.entering_air_temp_f,
+            t_set_f: a.leaving_air_temp_f,
+            q_btu_hr: ca.load_btu_hr,
+            limit_gpm: m.limit_gpm,
+            limit_set_on_coil: m.limit_set_on_coil,
+        });
+    }
+    Ok(net)
+}
+
 // ---------------------------------------------------------------------------
 // Orient, validate and iterate on a network (the same code as the water solve).
 // ---------------------------------------------------------------------------
@@ -166,9 +395,10 @@ struct SolvedNetwork {
     link_index: BTreeMap<String, usize>,
 }
 
-/// Orients every duct, validates the directed network and runs the outer
-/// iteration, re-orienting when a pass needs a duct to run backwards. This is
-/// `lib.rs`'s `calculate_traced` for a network that is not water.
+/// Orients every link, validates the directed network and runs the outer
+/// iteration, re-orienting when a pass needs a link to run backwards. This is
+/// `lib.rs`'s `calculate_traced` for a network that is not a version 2 water
+/// system: the air network, and the water network coupled to Air side coils.
 fn solve_network(topo: &Topology, max_iter: usize) -> Result<SolvedNetwork, Vec<Issue>> {
     let net = topo.network();
     let mut order: Vec<ComponentIdx> = (0..net.components.len()).collect();
@@ -179,8 +409,8 @@ fn solve_network(topo: &Topology, max_iter: usize) -> Result<SolvedNetwork, Vec<
     for attempt in 0..=MAX_REORIENTATIONS {
         let upstream = topo.orient(&coil_flow, judge)?;
         let directed = directed_network(net, &upstream, &order);
-        let graph =
-            validate::validate_network(&directed).map_err(|issues| internal_error(&issues))?;
+        let graph = validate::validate_network(&directed)
+            .map_err(|issues| internal_error(net.medium, &issues))?;
         match solve::iterate_or_reverse(&graph, max_iter, warm_start.as_deref()) {
             Iterated::Done(flows, temps) => {
                 return Ok(SolvedNetwork {
@@ -219,19 +449,29 @@ fn solve_network(topo: &Topology, max_iter: usize) -> Result<SolvedNetwork, Vec<
     }
     Err(vec![Issue::system(
         IssueCode::NotConverged,
-        "The flow directions did not settle: the air balance keeps changing which way some \
-         ducts run. Check cross-connections between duct junctions that carry almost no flow, \
-         and simplify the arrangement.",
+        match net.medium {
+            Medium::Air => {
+                "The flow directions did not settle: the air balance keeps changing which way \
+                 some ducts run. Check cross-connections between duct junctions that carry \
+                 almost no flow, and simplify the arrangement."
+            }
+            Medium::Water => {
+                "The flow directions did not settle: the water balance keeps changing which way \
+                 some pipes run. Check cross-connections between headers that carry almost no \
+                 flow, and simplify the arrangement."
+            }
+        },
     )])
 }
 
-fn internal_error(issues: &[Issue]) -> Vec<Issue> {
+fn internal_error(medium: Medium, issues: &[Issue]) -> Vec<Issue> {
     let first = issues.first().map_or("none", |i| i.message.as_str());
     vec![Issue::system(
         IssueCode::InternalError,
         format!(
-            "Internal error (the oriented air system failed validation: {first}). \
-             Please report this."
+            "Internal error (the oriented {} system failed validation: {first}). \
+             Please report this.",
+            crate::net::fluid_word(medium)
         ),
     )]
 }
@@ -252,6 +492,7 @@ fn directed_network(net: &Network, upstream: &[usize], comp_order: &[ComponentId
     };
     Network {
         medium: net.medium,
+        rated: net.rated.clone(),
         components: comp_order
             .iter()
             .map(|&c| NetComponent {
@@ -830,6 +1071,48 @@ mod proxy_tests {
             );
             assert_eq!(n, r, "{name}");
         }
+    }
+
+    /// The water network of a version 3 fixture with its rated table, as the
+    /// coupled solve builds it after the air solve.
+    fn coupled_water_net(dir: &str, name: &str) -> Network {
+        let d = parse_drawing(&example(dir, name)).unwrap();
+        let air = solve_air(&d).unwrap();
+        let (models, issues) = coil_models(&d);
+        assert!(issues.is_empty(), "{issues:?}");
+        water_network(&d, &models, &air).unwrap()
+    }
+
+    /// V2.1-T7: the rated coil's stage-3 proxy is the seed step's flow bit
+    /// for bit, because both are the one rated flow rule at the seed
+    /// temperature. T7 adds no proxy formula (67.10.10, R19.4).
+    #[test]
+    fn a_rated_coils_proxy_is_the_seed_steps_flow_bit_for_bit() {
+        for (dir, name, coils) in [
+            ("v3/valid", "rc-s.json", 2),
+            ("v3/valid", "rc-k-110.json", 1),
+            ("v3/valid", "rc-r1.json", 1),
+            ("v3/valid", "rc-v1-series-pair.json", 1),
+        ] {
+            let net = coupled_water_net(dir, name);
+            assert_eq!(net.rated.len(), coils, "{name}");
+            let up = upstream_of(&net);
+            assert_eq!(assert_proxies_are_seed_flows(name, &net, &up), coils);
+        }
+    }
+
+    /// A coil that cannot reach its setpoint gets the maximum water flow in the
+    /// seed and in stage 3 alike (the clamp of 58.3), and the error is only
+    /// raised at convergence.
+    #[test]
+    fn a_saturated_coils_proxy_and_seed_are_the_maximum_flow() {
+        let net = coupled_water_net("v3/engine-invalid", "rc-k-capacity-exceeded.json");
+        let topo = orient::analyze_network(net.clone(), Vec::new()).unwrap();
+        let proxy = topo.proxy_flows().unwrap();
+        let max = net.rated[0].model.max_water_lb_hr();
+        let coil = net.components.iter().position(|c| c.id == "C1").unwrap();
+        assert_eq!(proxy[coil].to_bits(), max.to_bits());
+        assert_proxies_are_seed_flows("rc-k-capacity-exceeded", &net, &upstream_of(&net));
     }
 
     #[test]

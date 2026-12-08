@@ -8,7 +8,7 @@
 //! | pipe leaves      | equation                                                |
 //! |------------------|---------------------------------------------------------|
 //! | boiler / chiller | `h_p = h(T_supply)` (the source fixes its outlet)       |
-//! | heating coil     | `h_p = h_in − Q/m`                                      |
+//! | heating coil     | `h_p = h_in − Q/m` (Q: the load, or a rated coil's air side) |
 //! | cooling coil     | `h_p = h_in + Q/m`                                      |
 //! | junction         | `h_p = Σ (m_i / M) · h_i` over its inlet pipes, `M = Σ m_i` |
 //!
@@ -74,7 +74,7 @@ pub fn solve_thermal(graph: &Graph, flow: &FlowSolution) -> Result<ThermalSoluti
                         .enthalpy_btu_lb(t)
                         .map_err(|_| internal("source supply temperature out of range"))?;
                 } else if let (Some(load_btu_hr), Some(mode)) =
-                    (comp.data.load_btu_hr(), comp.data.mode())
+                    (graph.heat_load_btu_hr(c), comp.data.mode())
                 {
                     let m = flow.component_flow[c];
                     if !(m.is_finite() && m > 0.0) {

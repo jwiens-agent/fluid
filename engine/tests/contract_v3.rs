@@ -228,8 +228,15 @@ fn every_invalid_fixture_fails_the_schema_and_the_model_accepts_exactly_the_sche
                 issue.message
             );
         }
-        // Whatever the shape, the engine never calculates it.
+        // Whatever the shape, the engine never calculates it, with one
+        // exception: the engine does not read a route (the drawing's geometry
+        // is the UI's, as in v2), so a drawing whose only fault is a route
+        // calculates. Until V2.1-T7 the interim error hid this.
         let r = calculate_json(&text);
+        if name == "duct-route-one-point.json" {
+            assert_eq!(r.status, Status::Ok, "{name}");
+            continue;
+        }
         assert_eq!(r.status, Status::Invalid, "{name}");
         assert!(r.results.is_empty(), "{name}");
         assert!(!r.errors.is_empty(), "{name}");
@@ -810,32 +817,20 @@ fn a_v3_drawing_with_an_unconnected_room_gets_the_air_port_errors_and_no_numbers
 }
 
 #[test]
-fn rc_s_ends_in_the_interim_error_on_its_two_air_side_coils_only() {
+fn rc_s_calculates_ok_and_matches_its_result_fixture() {
+    // V2.1-T7 removed the interim: the two Air side coils are solved with
+    // their water (59.4, 58.3). `coupled.rs` checks the numbers.
     let (text, _) = fixture("v3/valid/rc-s.json");
     let r = calculate_json(&text);
-    assert_eq!((r.status, r.version), (Status::Invalid, 3));
-    assert!(r.results.is_empty());
-    // The rooms, duct junctions and ducts solve (airside_network.rs checks
-    // their numbers); only the two coils wait for the water stage (V2.1-T7).
-    let ids: BTreeSet<&str> = r
-        .errors
-        .iter()
-        .filter_map(|e| e.object_id.as_deref())
-        .collect();
-    let want: BTreeSet<&str> = ["C1", "C2"].into_iter().collect();
-    assert_eq!(ids, want);
-    assert_eq!(r.errors.len(), want.len(), "one error per coil");
-    for e in &r.errors {
-        assert_eq!(e.code, IssueCode::InvalidParameter);
-        assert_eq!(e.field.as_deref(), Some("parameters.coil_type"));
-        assert!(
-            e.message
-                .contains("the Airside calculation is not available in this build yet")
-        );
-    }
-    // The result matches its fixture and the schema.
-    let (_, expected) = fixture("v3/results/interim-airside-not-available.result.json");
-    assert!(json_eq(&serde_json::to_value(&r).unwrap(), &expected));
+    assert_eq!((r.status, r.version), (Status::Ok, 3));
+    assert!(r.errors.is_empty());
+    let ids: BTreeSet<&str> = r.results.keys().map(String::as_str).collect();
+    assert!(ids.contains("C1") && ids.contains("C2") && ids.contains("R1"));
+    // The result matches its fixture and the schema. Both sides are read as
+    // text, so the same number parser sees both.
+    let (_, expected) = fixture("v3/results/rc-s.result.json");
+    let got: Value = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
+    assert!(json_eq(&got, &expected));
     assert!(result_schema().is_valid(&expected));
 }
 
@@ -915,6 +910,23 @@ fn the_engine_invalid_fixtures_report_the_documented_issues() {
             ),
             "rc-v17-room-pulls-air-backwards.json" => {
                 has(IssueCode::ReverseFlow, "D6", None) && has(IssueCode::ReverseFlow, "D7", None)
+            }
+            // The six fixtures of V2.1-T7 (RC-K, RC-K-max, the series rule and
+            // the unusable water).
+            "rc-k-capacity-exceeded.json" | "rc-k-max-14-5.json" => has(
+                IssueCode::CoilCapacityExceeded,
+                "C1",
+                Some("parameters.leaving_air_temp_f"),
+            ),
+            "rc-k-max-9-99.json" => has(
+                IssueCode::InvalidParameter,
+                "C1",
+                Some("parameters.max_water_gpm"),
+            ),
+            "coil-water-temp-unusable.json" => has(IssueCode::CoilWaterTempUnusable, "C1", None),
+            "airside-coils-in-series.json" => {
+                has(IssueCode::AirsideCoilsInSeries, "C1", None)
+                    && has(IssueCode::AirsideCoilsInSeries, "C2", None)
             }
             "duplicate-id-across-networks.json" => has(IssueCode::DuplicateId, "P1", Some("id")),
             "duct-end-at-chiller.json" => has(IssueCode::InvalidPort, "D1", Some("a")),

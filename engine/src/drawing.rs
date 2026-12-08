@@ -1,7 +1,7 @@
 //! Serde model of the version 3 request document, [`Drawing`]
 //! (`docs/PLAN.md` section 59.1, documented in `docs/SCHEMA.md` section 8),
-//! the migration [`Drawing::from_v2`] (59.5) and the interim calculation
-//! (59.4).
+//! the migration [`Drawing::from_v2`] (59.5) and the calculation dispatch
+//! [`calculate_drawing`].
 //!
 //! A version 3 document is a version 2 document (the water network) plus three
 //! arrays (`rooms`, `duct_nodes`, `ducts`) and two coil fields (`airside` and
@@ -9,11 +9,10 @@
 //! decoding rules as [`crate::model`]: unknown fields, arrays in place of
 //! objects and explicit `null` on an optional field are refused.
 //!
-//! **Interim (V2.1-T4 to V2.1-T7).** [`calculate_drawing`] solves a drawing
-//! with no air objects through today's water path (a v3 envelope). Any other
-//! drawing goes through [`crate::system`] (structure checks and the air solve,
-//! V2.1-T6); the coupled water stage is not built yet (V2.1-T7), so a drawing
-//! with an Air side coil ends in an `invalid_parameter` on that coil.
+//! [`calculate_drawing`] solves a drawing with no Airside objects through
+//! today's water path (a v3 envelope). Any other drawing goes through
+//! [`crate::system`]: the structure of both networks, the air solve and the
+//! coupled water solve (V2.1-T6, V2.1-T7).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -582,17 +581,15 @@ impl Drawing {
 }
 
 // ---------------------------------------------------------------------------
-// Calculation (interim)
+// Calculation
 // ---------------------------------------------------------------------------
 
 /// Calculates a version 3 drawing, with a `version: 3` envelope.
 ///
 /// A drawing with no Airside objects goes through today's water path
 /// unchanged. Any other drawing goes through [`crate::system::calculate`]:
-/// the structure checks of both networks and the air solve (V2.1-T6). Until
-/// V2.1-T7 adds the coupled water solve, a drawing whose air solve succeeds
-/// is still `invalid`, with the interim `invalid_parameter` on each Air side
-/// coil and no numbers (`docs/PLAN.md` 59.4).
+/// the structure checks of both networks, the air solve and the coupled water
+/// solve (`docs/PLAN.md` 58).
 pub fn calculate_drawing(d: &Drawing) -> CalculationResult {
     if d.version != SCHEMA_VERSION {
         return CalculationResult::invalid(vec![crate::unsupported_version(d.version)], Vec::new())
@@ -645,11 +642,6 @@ impl Kind {
         }
     }
 }
-
-/// The interim notice of the water stage (`docs/PLAN.md` 59.4), which V2.1-T7
-/// removes.
-const INTERIM: &str = "the Airside calculation is not available in this build yet. \
-                       Remove the Airside objects to calculate the water side.";
 
 /// The checks across the two drawings (`docs/PLAN.md` 58.2), made before
 /// either network is built:
@@ -758,25 +750,6 @@ pub(crate) fn air_side_input_issues(d: &Drawing) -> Vec<Issue> {
         }
     }
     issues
-}
-
-/// The interim error on each Air side coil: the water stage that couples the
-/// coils to the air solve is V2.1-T7 (`docs/PLAN.md` 59.4).
-pub(crate) fn interim_coil_issues(d: &Drawing) -> Vec<Issue> {
-    d.components
-        .iter()
-        .filter_map(|c| match c {
-            Component::Coil(k) if matches!(k.parameters, CoilParams::AirSide(_)) => {
-                Some(Issue::on_object(
-                    IssueCode::InvalidParameter,
-                    format!("Coil {}: it is an Air side coil, but {INTERIM}", k.id),
-                    &k.id,
-                    Some("parameters.coil_type"),
-                ))
-            }
-            _ => None,
-        })
-        .collect()
 }
 
 fn capitalise(s: &str) -> String {

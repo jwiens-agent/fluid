@@ -359,21 +359,13 @@ fn the_rc_v20_fixture_is_rc_v16_with_equal_loads_and_gives_the_same_result() {
 
 #[test]
 fn the_rc_v20_fixture_is_not_refused_by_orientation() {
-    // It reaches the interim error on its air side coil (59.4), as every
-    // valid v3 fixture does until V2.1-T7.
+    // Orientation does not refuse it, and since V2.1-T7 the whole drawing
+    // calculates (it ended in the 59.4 interim error before).
     let r = run(&example("v3/valid", "rc-v20-equal-room-loads.json"));
-    assert_eq!((r.status, r.version), (Status::Invalid, 3));
-    assert!(r.errors.iter().all(|e| e.code != IssueCode::ZeroFlow
-        && e.code != IssueCode::ReverseFlow
-        && e.code != IssueCode::FlowUndetermined));
-    assert!(
-        r.errors
-            .iter()
-            .all(|e| e.code == IssueCode::InvalidParameter
-                && e.field.as_deref() == Some("parameters.coil_type")),
-        "{:#?}",
-        r.errors
-    );
+    assert_eq!((r.status, r.version), (Status::Ok, 3), "{:#?}", r.errors);
+    assert!(r.errors.is_empty());
+    assert_eq!(r.warnings.len(), 1, "{:#?}", r.warnings);
+    assert_eq!(r.warnings[0].code, IssueCode::RoomSetpointMissed);
 }
 
 // ---------------------------------------------------------------------------
