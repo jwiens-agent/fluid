@@ -11,14 +11,18 @@ const st = () => useFluidStore.getState()
 const past = () => st().history.past.length
 
 /** B1 -P1-> C1 (water at 10,10; Airside at 10,30), no air objects yet. */
-function base(): SystemDescription {
+const AIR_SIDE: CoilComponent['parameters'] = { coil_type: 'air_side', mode: 'heating', leaving_air_temp_f: 100, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 180, entering_air_temp_f: 60 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 }
+const DIRECT_LOAD: CoilComponent['parameters'] = { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' }
+
+/** coilType defaults to the original Direct load coil; the duct tests that need the Airside port rule pass 'air_side'. */
+function base(coilType: 'direct_load' | 'air_side' = 'direct_load'): SystemDescription {
   const b = { id: 'B1', type: 'boiler', position: { x: -10, y: 10 }, parameters: { supply_temp_f: 180 } } as const
   const c: CoilComponent = {
     id: 'C1',
     type: 'coil',
     position: { x: 10, y: 10 },
     airside: { position: { x: 10, y: 30 } },
-    parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
+    parameters: coilType === 'air_side' ? AIR_SIDE : DIRECT_LOAD,
   }
   return {
     ...EMPTY_DOC,
@@ -30,8 +34,8 @@ function base(): SystemDescription {
 }
 
 /** base() plus room R1 at (30,30) and duct D1 from C1 out (airside) to R1 in. */
-function withDuct(): SystemDescription {
-  const d = base()
+function withDuct(coilType: 'direct_load' | 'air_side' = 'direct_load'): SystemDescription {
+  const d = base(coilType)
   const c = d.components[1] as CoilComponent
   const out = portAnchor({ position: c.airside.position }, 'out')
   const room = { id: 'R1', position: { x: 30, y: 30 }, parameters: { mode: 'cooling' as const, load_btu_hr: 12000, setpoint_f: 75 } }
@@ -120,7 +124,7 @@ describe('setView', () => {
   })
 
   it('cancels a pending placement, a pipe draft and a gesture', () => {
-    st().resetDocument(base())
+    st().resetDocument(base('air_side'))
     st().setTool({ kind: 'place', object: 'boiler' })
     st().setView('airside')
     expect(st().tool).toEqual({ kind: 'select' })
@@ -149,7 +153,7 @@ describe('setView', () => {
 
 describe('editing in the Airside view', () => {
   beforeEach(() => {
-    st().resetDocument(base())
+    st().resetDocument(base('air_side'))
     st().setView('airside')
   })
 

@@ -12,7 +12,7 @@ import { componentBox, locateOnRoute, normalize, pointInRect, portAnchor } from 
 import type { RouteLocation } from './geometry'
 import { nextId } from './ids'
 import type { GridPoint, Pipe, PipeEnd, PortName, SystemDescription } from './schema'
-import type { ViewDoc } from './views'
+import type { View, ViewDoc } from './views'
 
 /** What a grid point is, for the purposes of the pipe tool (PLAN 16.6). */
 export type Target =
@@ -45,6 +45,7 @@ export const NOTICE_BODY = 'Click a connector, a junction, a pipe or empty grid'
 export const NOTICE_SELF = 'A pipe cannot connect an object to itself'
 export const NOTICE_LAST_POINT = 'The pipe already ends here. Click somewhere else'
 export const NOTICE_DOUBLE_BACK = 'A pipe cannot double back along itself'
+export const NOTICE_DIRECT_LOAD = 'A Direct load coil has no air connectors'
 export const NOTICE_OUT_OF_RANGE = 'This pipe would go outside the drawing area'
 
 /** Schema limit for a grid coordinate (SCHEMA 1.7). */
@@ -59,6 +60,13 @@ function endMatchesPort(end: PipeEnd | undefined, id: string, port: PortName): b
   return end !== undefined && end.id === id && end.port === port
 }
 
+/** The view the lens is showing (the Airside lens uses duct ids), for callers that are not given one. */
+const lensView = (): View => (idKind('pipe') === 'duct' ? 'airside' : 'water')
+
+/** A Direct load coil has no air ports, so in the Airside view nothing connects to it (PLAN 60.2, R20.5). */
+const isDirectLoadCoil = (c: ViewDoc['components'][number]): boolean =>
+  c.type === 'coil' && (c.parameters as { coil_type?: string }).coil_type !== 'air_side'
+
 /**
  * Classify grid point `g`, first match wins: a free component port, a
  * junction, a point on an existing pipe (interior, bend or open end), empty
@@ -67,11 +75,13 @@ function endMatchesPort(end: PipeEnd | undefined, id: string, port: PortName): b
 export function classify(
   doc: Pick<ViewDoc, 'components' | 'nodes' | 'pipes'>,
   g: GridPoint,
+  view: View = lensView(),
 ): Target | Refused {
   const point = pt(g)
   for (const c of doc.components) {
     for (const port of ['in', 'out'] as const) {
       if (!same(portAnchor(c, port), point)) continue
+      if (view === 'airside' && isDirectLoadCoil(c)) return { kind: 'refused', notice: NOTICE_DIRECT_LOAD }
       const taken = doc.pipes.some((p) => endMatchesPort(p.a, c.id, port) || endMatchesPort(p.b, c.id, port))
       if (taken) return { kind: 'refused', notice: `Connector ${c.id} ${port} already has a pipe` }
       return { kind: 'port', point, id: c.id, port }

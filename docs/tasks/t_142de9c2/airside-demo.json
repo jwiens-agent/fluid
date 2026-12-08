@@ -1,0 +1,188 @@
+{
+  "version": 3,
+  "components": [
+    {
+      "id": "C1",
+      "type": "coil",
+      "name": "Air side coil",
+      "position": {
+        "x": 10,
+        "y": 4
+      },
+      "airside": {
+        "position": {
+          "x": 8,
+          "y": 9
+        }
+      },
+      "parameters": {
+        "coil_type": "air_side",
+        "mode": "cooling",
+        "leaving_air_temp_f": 55,
+        "nominal": {
+          "capacity_btu_hr": 60000,
+          "water_gpm": 12,
+          "air_cfm": 2500,
+          "entering_water_temp_f": 44,
+          "entering_air_temp_f": 78
+        },
+        "configuration": "counter_flow",
+        "r_nominal": 0.6666666666666666,
+        "n_w": 0.85,
+        "n_a": 0.8
+      }
+    },
+    {
+      "id": "C2",
+      "type": "coil",
+      "name": "Direct load coil",
+      "position": {
+        "x": 10,
+        "y": 14
+      },
+      "airside": {
+        "position": {
+          "x": 8,
+          "y": 17
+        }
+      },
+      "parameters": {
+        "coil_type": "direct_load",
+        "load_btu_hr": 40000,
+        "dt_f": 20,
+        "mode": "heating"
+      }
+    }
+  ],
+  "rooms": [
+    {
+      "id": "R1",
+      "name": "Room 1",
+      "position": {
+        "x": 26,
+        "y": 9
+      },
+      "parameters": {
+        "mode": "cooling",
+        "load_btu_hr": 12000,
+        "setpoint_f": 75
+      }
+    },
+    {
+      "id": "R2",
+      "name": "Room 2",
+      "position": {
+        "x": 26,
+        "y": 17
+      },
+      "parameters": {
+        "mode": "cooling",
+        "load_btu_hr": 12000,
+        "setpoint_f": 75
+      }
+    }
+  ],
+  "nodes": [],
+  "pipes": [],
+  "duct_nodes": [
+    {
+      "id": "DJ1",
+      "position": {
+        "x": 14,
+        "y": 9
+      }
+    }
+  ],
+  "ducts": [
+    {
+      "id": "D1",
+      "a": {
+        "id": "C1",
+        "port": "out"
+      },
+      "b": {
+        "id": "DJ1"
+      },
+      "route": [
+        {
+          "x": 10,
+          "y": 9
+        },
+        {
+          "x": 14,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "a": {
+        "id": "DJ1"
+      },
+      "b": {
+        "id": "R1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 14,
+          "y": 9
+        },
+        {
+          "x": 24,
+          "y": 9
+        }
+      ]
+    },
+    {
+      "id": "D3",
+      "a": {
+        "id": "DJ1"
+      },
+      "b": {
+        "id": "R2",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 14,
+          "y": 9
+        },
+        {
+          "x": 14,
+          "y": 17
+        },
+        {
+          "x": 24,
+          "y": 17
+        }
+      ]
+    },
+    {
+      "id": "X1",
+      "route": [
+        {
+          "x": 5,
+          "y": 23
+        },
+        {
+          "x": 17,
+          "y": 23
+        }
+      ]
+    },
+    {
+      "id": "X2",
+      "route": [
+        {
+          "x": 11,
+          "y": 19
+        },
+        {
+          "x": 11,
+          "y": 27
+        }
+      ]
+    }
+  ]
+}
