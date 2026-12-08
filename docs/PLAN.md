@@ -858,7 +858,7 @@ The engine keeps its v1 numerical core (validate → flow → thermal → iterat
 | E14 | The internal clipboard holds deep copies of the selected **components only**. Paste centres the group's bounding-box centre on the pointer's grid point, or on the visible canvas centre. | SPEC R2. Copies are taken at copy time, so later edits do not change the clipboard. |
 | E15 | Theme: a CSS custom property set on `<html data-theme="light|dark">`, a preference `system|light|dark` in localStorage key `fluid.theme`, and React Flow `colorMode` set to the resolved theme. | SPEC R7. No dependency. Every colour lives in one place. |
 | E16 | Colours come from a fixed swatch set: 8 colours plus "Default". There is no free colour picker. Each swatch has at least 3:1 contrast against both canvas backgrounds (unit-tested). | SPEC R7 "readable in both modes" can then be guaranteed by a test, not by hoping. |
-| E17 | Inspector field edits are coalesced into **one undo step per field edit session**: consecutive commits with the same key, ended by blur, another commit, undo or redo. | Keeps v1's live commit-per-keystroke (JSON view and invalid-field logic unchanged) while meeting "one committed field change = one undo step". |
+| E17 | Inspector field edits are coalesced into **one undo step per field edit session**: consecutive commits with the same key, ended by blur, another commit, undo or redo. | Keeps v1's live commit-per-keystroke (JSON view and invalid-field logic unchanged) while meeting "one committed field change = one undo step". *(Amended by Part 6, 63.5: typed fields now commit only on Enter or blur, 48.7.)* |
 | E18 | Files: **Save to file** downloads the current v2 document as pretty JSON. **Open file** parses, migrates v1 if needed, validates, then asks for confirmation and loads it as one undo step. | SPEC R9. Validating before asking means the user is never asked to confirm a file that will be refused. |
 | E19 | **No new runtime or dev dependency** (section 16.17). | SPEC constraint. Everything needed is small, pure TypeScript. |
 | E20 | `store.ts` and the canvas event dispatcher are built once, complete, in P2-T9, with stub modules for every later feature. Wave-5 tasks then each fill their own files. | The same "stubs first" approach that let v1 waves run in parallel without merge conflicts. |
@@ -1163,6 +1163,7 @@ Every action is a thin wrapper around a pure function in `ui/src/model/` (sectio
 
 - Ctrl and Cmd are both accepted on every platform (`ctrlKey || metaKey`).
 - Delete, move, nudge, copy and cut act on the whole selection: copy and cut on its components, move on its components and junctions (plus the pipes per 16.4), delete on all of it.
+- **Component boxes win over pipes (owner decision, 2026-12-07; built by PR #67, amended by Part 6, 63.5).** Pipes are drawn above the node layer (16.1), so a pipe that passes through a component box used to take a press inside that box. With the select tool, a press anywhere inside a component's 80 × 40 box now selects the **component**, even where a pipe segment crosses it. This applies to click, Ctrl/Cmd+click, Shift+click and the drag that follows. When boxes overlap, the topmost box wins. Ports, open-end grips and junctions keep their existing priority: the rule covers component boxes only, and only a press that would otherwise land on a pipe segment. A pipe segment outside every box is pressed as before. Pipes still draw on top and look the same. The pipe and place tools are unchanged. (`canvas/gestures.ts` `componentBoxAt`; tests in `canvas/componentHitPriority.test.tsx`.)
 
 ### 16.4 Moving and the re-routing rule (E12)
 
@@ -1885,6 +1886,7 @@ New directory `schema/examples/v2/connectors/`, so the Phase 2 fixture sets stay
 | empty canvas | – | box selection; non-additive replaces `selection` and clears `segments`; Ctrl/Cmd adds and keeps `segments` | clear both |
 
 - "Select only h": for a node, `selection = [id]` and `segments = []`. For a segment, `selection = []` and `segments = [ref]`.
+- **Which object h is (amended by Part 6, 63.5; PR #67).** A press inside a component's box makes h that component, even where a pipe segment crosses the box, so every row of the table then applies to the component, never to the segment (16.3). Ports, open-end grips and junctions keep their existing priority. A segment is h only where the press is outside every component box.
 - Arrow keys act when `selection` or `segments` is non-empty: `moveSelection(±1, 0 | 0, ±1)`, always with `preventDefault` (16.12). Esc clears both lists. Delete acts on `selectedObjectIds`.
 - During a drag the store holds `gesture: { kind: 'move', delta }`. The `segment` gesture kind is removed: a segment drag is a move of a selection that holds that segment. Release commits `moveSelection(delta)` once.
 
@@ -3082,9 +3084,9 @@ Where SI shows (P3.2-7, "everywhere values appear"):
 
 - `inputText(q, ip, 'ip')` = `String(ip)` (today's draft). `inputText(q, ip, 'si')` = `fromIP` rounded to **4 decimals** with trailing zeros and a trailing point removed, with no grouping. For example 180 F gives `82.2222`, 10,000 BTU/hr gives `2.9307` and dT 20 F gives `11.1111`.
 - `parseInput(q, text, system)`: trim; empty or `Number(text)` not finite → null; else `toIP(q, Number(text), system)`. There is no rounding (K12), so typing `80` °C stores `176`, `10` K stores `18` and `3` kW stores `3 / KW_PER_BTU_HR`.
-- `NumberField` (`Inspector.tsx`) and `MultiNumberField` (`SameTypeView.tsx`) start with `inputText(...)` as the draft, commit `parseInput(...)` through `validateField`, and compare `parseInput(draft) === value` in the "follow external changes" effect. They keep the draft text as typed while the object stays selected ("inputs keep the precision the user typed").
+- `NumberField` (`Inspector.tsx`) and `MultiNumberField` (`SameTypeView.tsx`) start with `inputText(...)` as the draft, commit `parseInput(...)` through `validateField`, and compare `parseInput(draft) === value` in the "follow external changes" effect. They keep the draft text as typed while the object stays selected ("inputs keep the precision the user typed"). *(Amended by Part 6, 63.5: the commit now happens on Enter or blur only, never per keystroke; see 48.7.)*
 - The Inspector keys `Details` and `SameTypeView` on `units` as well (`${id}:${revision}:${units}`). A unit switch therefore re-syncs every draft to the new units, drops any invalid draft and clears its `invalidFields` entry (the existing unmount cleanup).
-- Viewing a value in SI never commits anything. A commit happens only from an `onChange`, as today.
+- Viewing a value in SI never commits anything. A commit happens only from an `onChange`, as today. *(Amended by Part 6, 63.5: a commit happens only on Enter or blur, 48.7.)*
 
 ### 48.4 Validation limits in each unit system (P3.2-T4)
 
@@ -3097,7 +3099,7 @@ Where SI shows (P3.2-7, "everywhere values appear"):
 | `supply_temp_f` | 32 ≤ v ≤ 250 | `Must be between 32 and 250 F.` | `Must be between 0 and 121.1 °C.` |
 
 - The SI limits are `fromIP` of the IP limits, printed with 1 decimal and a trailing `.0` removed. They are not separate constants.
-- Before the range check, an IP value within 1e-9 of 32 or 250 is snapped to that limit **in both unit systems**, so the round-off of a converted boundary is never refused. In IP this also stores, for example, 250.0000000001 as 250. *(Amended by Part 6, 63.3: the original text did not say which systems the snap applies to. This states what P3.2-T4 built, Option A of Q-P3.2-11, which the owner is asked to confirm.)*
+- Before the range check, an IP value within 1e-9 of 32 or 250 is snapped to that limit **in both unit systems**, so the round-off of a converted boundary is never refused. In IP this also stores, for example, 250.0000000001 as 250. *(Amended by Part 6, 63.3: the original text did not say which systems the snap applies to. This states what P3.2-T4 built, Option A of Q-P3.2-11, which the owner confirmed on 2026-12-07.)*
 - 121.1 °C (249.98 F) is accepted, 121.12 °C (250.016 F) is refused and 0 °C (32 F exactly) is accepted. The committed value is the snapped IP value.
 
 ### 48.5 Issue messages (`units/messages.ts`, P3.2-T2; wired in P3.2-T4)
@@ -3136,6 +3138,18 @@ Wiring (K13): `results/issues.ts` adds `useShownResult(): CalculationResult | nu
 ### 48.6 What never changes
 
 The `doc`, the autosave `fluid.drawing.v2`, a saved file, the clipboard, the history and the `POST /api/v1/calculate` body are identical in IP and SI. Switching units changes only text. Switching back to IP shows the stored values exactly as before (P3.2-7).
+
+### 48.7 Typed Inspector fields commit on Enter or blur (owner decision, 2026-12-07; amended by Part 6, 63.5)
+
+The owner's words: "Save fields only after hitting enter or clicking off the field." Card t_67a784a1 builds it (`ui/src/inspector/**`, test `inspector/commitOnEnterBlur.test.tsx`). It replaces the commit from `onChange` in 48.3 and the live commit per keystroke of E17. It covers every typed Inspector field (numbers, names and other text) in the single-object view, `SameTypeView` and the multi view.
+
+- **Draft only while typing.** Typing or deleting changes only the field's draft. `doc` and the history stay unchanged until the draft is committed, so typing `130` °C never stores 1 or 13 on the way.
+- **Commit.** **Enter** commits, and so does **blur** (focus leaving the field for any reason: the canvas, another field, the toolbar or Calculate). A valid draft stores only its final value (converted from SI by 48.3) as **one** undo step. A value equal to the stored one adds no history entry.
+- **Invalid draft.** It is never stored, and the stored value stays as it was. The 48.4 message shows, Calculate stays disabled while it is present, and after blur the draft and its message stay visible so the user can fix them.
+- **Esc** in a field reverts the draft to the stored value and clears its message. It does not also trigger the canvas Esc.
+- **Right object.** A blur caused by selecting another object commits to the object that was being edited. Calculate commits a pending valid draft first, so the calculation uses it.
+- **Unchanged.** Selects, checkboxes, radio and picture groups still apply at once. The multi-edit "mixed" state, the 48.4 limits and messages, and the Preferences dialog are unchanged. E17's coalescing stays, but each commit is now a single step anyway.
+- **Later phases.** Every new typed Inspector field follows this rule (for example the Part 6 fields of V2.1-T11).
 
 ---
 
@@ -3207,7 +3221,7 @@ Each has a default that this plan implements unless the owner says otherwise:
 | Q-P3.2-8 | SI input fields show a stored IP value converted to SI, for example 180 F as 82.2222 °C. | 4 decimals, trailing zeros removed. The text the user types is kept while the object stays selected. |
 | Q-P3.2-9 | Shift+arrow by N moves as one move by N (like a drag), not N single presses. With selected segments the two can differ (a jog made by the first press moves again). | As designed (K14). It is one undo step and follows R10 as a drag does. |
 | Q-P3.2-10 | Constant-size component labels are taller than the 40 px box when zoomed out (at zoom 0.5) and overlap the top and bottom markers. | Accepted, like Q-P3.1-1. Names are cut at the box width, and the text does not catch clicks. |
-| Q-P3.2-11 | (Added by Part 6, 63.3.) Does the 48.4 snap of 1e-9 apply only to converted SI input? | Both systems, as built (Option A). The owner confirms or picks Option B (SI only) in the Part 6 review. |
+| Q-P3.2-11 | (Added by Part 6, 63.3.) Does the 48.4 snap of 1e-9 apply only to converted SI input? | **Closed (owner, 2026-12-07): Option A.** The snap applies in both systems, as built. No code change. |
 
 ### 50.2 Risks
 
@@ -3486,7 +3500,9 @@ Legend:
 
 Source: SPEC.md section "v2 Phase 1: air side (sensible only)" (R19–R24, owner decisions D1–D6, acceptance criteria V2.1-1…V2.1-9, open questions 1–4). Phase 3.2 is complete on main except P3.2-T9, which runs in parallel and edits only `docs/OWNER_GUIDE.md`. No Part 6 card touches that file except V2.1-T13, and V2.1-T13 starts only after P3.2-T9 is merged.
 
-Section 53 gives the picture, section 54 the decisions, sections 55–58 the engine design, section 59 the schema and compatibility, section 60 the UI, section 61 attribution, section 62 the files, waves, CI gate and test strategy, section 63 the risks and open questions (including the proposed answers to the SPEC open questions and the two deferred Part 5 amendments), section 64 the tasks and section 65 traceability. Everything in Parts 1–5 still applies unless this part changes it.
+Section 53 gives the picture, section 54 the decisions, sections 55–58 the engine design, section 59 the schema and compatibility, section 60 the UI, section 61 attribution, section 62 the files, waves, CI gate and test strategy, section 63 the risks and open questions (including the owner's answers to the SPEC open questions, the two deferred Part 5 amendments and the amendments made after the owner's review), section 64 the tasks and section 65 traceability. Everything in Parts 1–5 still applies unless this part changes it.
+
+**Owner review, 2026-12-07:** "For v2 all approved except 2. For which a coil should have a setable maximum flow, it can default to 2x design for now." Open question 2 is therefore answered by a new optional Air side coil input, the maximum water flow (L14, 57.5). Every other proposal of this part stands as approved. 63.5 lists the amendments made after the review.
 
 Units in this part are IP unless stated. "lb/hr" is mass flow, "BTU/hr" is heat flow, "F" is temperature, "BTU/hr·F" is a thermal conductance (UA).
 
@@ -3535,7 +3551,7 @@ Units in this part are IP unless stated. "lb/hr" is mass flow, "BTU/hr" is heat 
 | L11 | **Five configurations:** `parallel_flow`, `counter_flow` (default), `cross_flow_unmixed`, `cross_flow_water_mixed_air_unmixed`, `cross_flow_water_unmixed_air_mixed`. `ConstantTemperaturePhaseChange` is not offered. | These are the five that `PartialEffectivenessNTU` accepts. Its `else` branch asserts that the configuration is one of them, so Modelica itself rejects phase change for this model. |
 | L12 | **`drycoil.rs` computes in SI (W/K, kg/s, K) internally,** exactly as the Modelica code. IP is converted at its API edge only. | The regularization constants (`delta = 1E-3`, `1E-10*dMin`, `0.1` in `regNonZeroPower`) then mean what they mean in Modelica, so the port can be compared line by line. |
 | L13 | **Water flow for a load: bisection on [0, m_max].** Q(m_w) is non-decreasing (a test checks it on a fine grid), Q(0) = 0, and bisection needs only that. It stops when the bracket is ≤ 1e-14·m_max, or after 100 halvings. | It is deterministic and cannot diverge. At about 50 evaluations per coil per pass the cost is negligible. |
-| L14 | **Maximum water flow = 2 × the nominal water mass flow** (SPEC open question 2). | 57.5 gives the reasons: it stays near the rating data that the n_w law extrapolates from, it is a common coil-selection limit, and one constant is simple to explain. |
+| L14 | **Maximum water flow is an Air side coil input** (owner decision, 2026-12-07, SPEC open question 2): the optional `parameters.max_water_gpm`, an **absolute** flow in GPM on the same basis as `nominal.water_gpm`. When it is absent the limit is **2 × the nominal water flow**. When present it must be > 0 and at least the nominal water flow. | The owner asked for a settable maximum flow with a 2 × design default. An absolute GPM is what a designer reads off a valve, pump or tube-velocity limit, it sits in the same unit as the nominal water flow, and it converts to L/s with the existing `volFlow` quantity. Leaving it absent keeps the default tied to the nominal flow, so editing the nominal flow moves the default with it, while a value the user typed stays put (57.5). |
 | L15 | **Coupling: air first, once; then the water network with today's outer fixed-point iteration** (successive substitution on load flows, at most `MAX_ITERATIONS = 50` passes, converged when every load flow changes by less than `CONVERGENCE_TOLERANCE = 1e-10` relative). | Coils fix their leaving air temperature, so the air side never needs the water side (R23.2). The water side is then a v1 problem with one new flow rule, so the existing iteration and its constants apply unchanged. |
 | L16 | **A coil that cannot reach its setpoint is clamped at m_max while the iteration runs.** The error is reported only if it is still clamped at the converged state. | An early pass can see a less favourable entering water temperature than the final one. The error should describe the solution, not an intermediate guess. |
 | L17 | **Series rule:** two or more Air side coils in one water stream give `airside_coils_in_series` on each of them. A Direct load coil in series with anything keeps the v1 rule (`flow_conflict` beyond 0.5 %, `series_dt_adjusted` otherwise). | R23.4, read literally. The mixed case needs no new rule, because the v1 series rule already decides it. |
@@ -3545,9 +3561,9 @@ Units in this part are IP unless stated. "lb/hr" is mass flow, "BTU/hr" is heat 
 | L21 | **Coils are placed only in the Water view.** A new coil's Airside position is its Water position. Direct load coils appear in the Airside view dimmed, with no air ports. | R20.2 and R20.3: every coil appears in both views, and a Direct load coil has no air side to connect. |
 | L22 | **Id prefixes:** `R` rooms, `DJ` duct junctions, `D` ducts (existing: `B`, `CH`, `C`, `J`, `P`). New ids are checked against the whole document, not only the current view. | Ids stay unique across both networks, which the engine requires (`duplicate_id`), even for files written by hand. |
 | L23 | **Autosave key `fluid.drawing.v3`.** It reads `v3`, then `v2`, then `v1` (migrating), and writes only `v3`. The old keys are left untouched. | An older build can still open its own key, so the change can be rolled back without losing a drawing. |
-| L24 | **New coils default to Direct load** (SPEC open question 1, proposal). | A coil placed on the water canvas works at once, as today. A new Air side coil would raise "no air flow" until the user draws its air side. |
+| L24 | **New coils default to Direct load** (SPEC open question 1; confirmed by the owner, 2026-12-07). | A coil placed on the water canvas works at once, as today. A new Air side coil would raise "no air flow" until the user draws its air side. |
 | L25 | **Attribution:** a root `THIRD_PARTY_NOTICES.md` with the Modelica Buildings Library licence (verbatim from `Buildings/legal.html`, v14.0.0), and a comment on every ported function naming its Modelica class and file. | R22.6 and the BSD licence terms. |
-| L26 | **Reference values come from an independent script** (`docs/reference/airside_ref.py`, `airside_ref_extra.py`, outputs beside them). Engine tests compare to them at 1e-6 relative, which is stricter than the SPEC's 0.5 %. | SPEC open question 3: hand calculation from the Modelica equations now; a Modelica-generated value can be added later (63.1). |
+| L26 | **Reference values come from an independent script** (`docs/reference/airside_ref.py`, `airside_ref_extra.py`, outputs beside them). Engine tests compare to them at 1e-6 relative, which is stricter than the SPEC's 0.5 %. | SPEC open question 3, confirmed by the owner (2026-12-07): hand calculation from the Modelica equations now; a Modelica-generated value can be added later (63.1). |
 | L27 | No new runtime or dev dependency (Rust or npm). | Earlier parts' rule. The port is plain arithmetic, and the UI work reuses React Flow and zustand. |
 | L28 | **A room needs |T_room − T_supply| ≥ 0.1 F** (`ROOM_MIN_DT_F`). Below that it gets `room_dt_too_small`. | R21.4 asks for a guard against an unbounded flow. 0.1 F is a numerical guard, not a design rule: it already means about 200 times the flow of a 20 F design. |
 | L29 | **SI limit text is rounded inward** (lower limit up, upper limit down, 1 decimal). | −99.67 F is −73.15 °C, and the Part 5 rule would print `-73.2`, which is outside the range. Rounded inward it prints `-73.1`. Every existing limit text stays the same (0 and 121.1 °C). |
@@ -3707,8 +3723,13 @@ In `DryCoilEffectivenessNTU`, stream 1 is **water** (`m1_flow`, `n_w`) and strea
 | `configuration` | one of the five of L11 | — |
 | `r_nominal` | air-to-water convective coefficient ratio | 0 < r ≤ 1 (Modelica `min=0, max=1`) |
 | `n_w`, `n_a` | flow exponents | 0 < n ≤ 1 |
+| `max_water_gpm` (**optional**) | maximum water flow for the setpoint solve (L14, 57.5), as volume flow at `nominal.entering_water_temp_f` (the same basis as `nominal.water_gpm`). Absent means 2 × `nominal.water_gpm`. | finite, > 0 when present |
 
-Cross-field rules, with the message saying what to change: in heating, `entering_water_temp_f > entering_air_temp_f`; in cooling, `entering_water_temp_f < entering_air_temp_f` (field `parameters.nominal`). The nominal effectiveness must be below what the configuration allows at the nominal Z (57.3).
+Cross-field rules, with the message saying what to change:
+- in heating, `entering_water_temp_f > entering_air_temp_f`; in cooling, `entering_water_temp_f < entering_air_temp_f` (field `parameters.nominal`);
+- **`max_water_gpm ≥ nominal.water_gpm`** when present (field `parameters.max_water_gpm`): "Coil C1: its maximum water flow of 8.00 GPM is below its nominal water flow of 10.00 GPM. Enter at least the nominal flow, or clear the field to use 2 × nominal." A maximum below the rated flow means the coil could not run at its own rating point, which is almost always a stale value after the nominal flow was raised or a unit slip, so it is an input error. Equal is allowed.
+
+The nominal effectiveness must be below what the configuration allows at the nominal Z (57.3).
 
 ### 57.3 Nominal derivation (once per coil, `RatedCoil::new`)
 
@@ -3716,6 +3737,7 @@ From `PartialEffectivenessNTU` (initial equations), in SI:
 
 ```
 m_w,nom = water_gpm → lb/hr at ρ_w(T_w,nom) → kg/s        m_a,nom = air_cfm → lb/hr at ρ_a(T_a,nom) → kg/s
+m_w,max = max_water_gpm → lb/hr at ρ_w(T_w,nom), or 2·m_w,nom if absent   (57.5; same density, so m_w,max/m_w,nom = max_water_gpm/water_gpm)
 C1_nom = m_w,nom·cp_w(T_w,nom)      C2_nom = m_a,nom·cp_a           (L9: cp_w at the nominal EWT)
 CMin_nom = min(C1_nom, C2_nom), CMax_nom = max(...), Z_nom = CMin_nom/CMax_nom
 eps_nom = |Q_nom / ((T_w,nom − T_a,nom)·CMin_nom)|
@@ -3776,21 +3798,31 @@ Results from one operating point:
 - water outlet, from h_w,out = h_w,in ∓ Q/m_w, inverted with the water medium;
 - air outlet, T_a,in ± Q/(m_a·cp_a).
 
-### 57.5 Water flow for a load, and the maximum water flow (R22.3, R22.4, SPEC open question 2)
+### 57.5 Water flow for a load, and the maximum water flow (R22.3, R22.4, SPEC open question 2, owner decision 2026-12-07)
 
 `RatedCoil::water_flow_for(q_req, m_a, t_w_in, t_a_in) -> Rated` returns `Flow(m_w)`, `CapacityExceeded { q_max, t_air_out_max }` or `WaterTempUnusable`:
 
 1. **Water temperature check.** Heating needs T_w,in > T_set, and cooling needs T_w,in < T_set. Otherwise the result is `WaterTempUnusable`: no flow can carry the air past the water temperature.
-2. **Capacity check.** m_max = **2 × m_w,nom**. If Q(m_max) < q_req, the result is `CapacityExceeded`, with q_max = Q(m_max) and the leaving air temperature that q_max gives.
+2. **Capacity check.** m_max = **the coil's maximum water flow** m_w,max (57.3): `max_water_gpm` converted at the nominal EWT density, or **2 × m_w,nom** when the field is absent. If Q(m_max) < q_req, the result is `CapacityExceeded`, with q_max = Q(m_max) and the leaving air temperature that q_max gives.
 3. **Solve.** Otherwise, bisection on [0, m_max] for Q(m_w) = q_req (L13). The result is the midpoint of the final bracket.
 
-Why 2 × nominal:
+**The input (owner decision).** The owner asked for "a setable maximum flow", defaulting to 2 × design. It is the optional `parameters.max_water_gpm` (57.2), shown in the Inspector's Advanced section (60.3).
+
+**Stored as an absolute flow, not a ratio.**
+- *Clear in the Inspector.* The field reads "Maximum water flow" in GPM (L/s in SI), the same unit as the nominal water flow above it and as the `coil_capacity_exceeded` message. A ratio would show a bare `2` whose meaning needs explaining, and it would have no SI form to convert.
+- *What a designer knows.* A real limit (a control valve, a pump, a tube-velocity or erosion limit) is a flow, not a multiple of the rating.
+- *Edits to the nominal flow behave sensibly.* While the field is empty, the limit is 2 × whatever the nominal flow currently is, so the default follows every nominal edit. A value the user typed is a physical limit and stays put. If a later nominal edit raises the nominal flow above it, the engine reports the 57.2 cross-field error on `parameters.max_water_gpm` and says to raise or clear it. Nothing changes silently.
+- *Same basis as nominal.* Both GPM values are volume flows at the nominal EWT, so the mass-flow limit is exactly m_w,nom × `max_water_gpm` / `water_gpm`, independent of the operating water temperature, and the message can quote the number the user typed.
+
+**Relation to the nominal flow.** `max_water_gpm` must be > 0 (field rule, Inspector and engine) and ≥ `nominal.water_gpm` (engine cross-field rule, 57.2). There is no upper bound. The owner guide (V2.1-T13) notes that far above 2 × nominal the n_w law is an extrapolation of the rating data.
+
+**Why 2 × nominal is the default:**
 - `HADryCoil` scales hA with (m/m_nom)^n_w, a law fitted around the rating point. Well beyond twice the rated flow it is an extrapolation.
 - Twice the selected flow is a common upper limit in coil selection (tube velocity, erosion and pressure drop rise steeply).
 - Q gains little beyond it. For coil C at 1,600 CFM, 65 F air and 170 F water, Q(2×) = 89,211 BTU/hr, a maximum leaving air temperature of 116.2 F. A 95 F setpoint needs only 0.365 × nominal.
-- One documented constant (`MAX_WATER_FLOW_RATIO = 2.0` in `drycoil.rs`) is easy to state in the error message and the owner guide.
+- One documented constant (`DEFAULT_MAX_WATER_FLOW_RATIO = 2.0` in `drycoil.rs`) is easy to state in the Inspector placeholder, the error message and the owner guide.
 
-The ratio is not a user input in Phase 1 (63.1, Q-V2.1-2).
+**In the message.** `coil_capacity_exceeded` quotes the limit as GPM on the nominal basis, followed by where it came from: "20.00 GPM (2 × nominal)" when the field is absent, "15.00 GPM (set on the coil)" when present (58.3).
 
 ### 57.6 Deliberate differences from the Modelica model
 
@@ -3805,13 +3837,15 @@ The ratio is not a user input in Phase 1 (63.1, Q-V2.1-2).
 ### 57.7 Module API (`engine/src/drycoil.rs`, pure, no graph knowledge)
 
 ```rust
-pub const MAX_WATER_FLOW_RATIO: f64 = 2.0;
+pub const DEFAULT_MAX_WATER_FLOW_RATIO: f64 = 2.0;   // used when max_water_lb_hr is None (57.5)
 pub enum Configuration { ParallelFlow, CounterFlow, CrossFlowUnmixed,
                          CrossFlowWaterMixedAirUnmixed, CrossFlowWaterUnmixedAirMixed }
 pub struct Nominal { capacity_btu_hr, water_lb_hr, air_lb_hr, entering_water_f, entering_air_f,
-                     cp_water_btu_lb_f, cp_air_btu_lb_f, configuration, r_nominal, n_w, n_a }
-pub struct RatedCoil { /* SI: UA_nom, NTU_nom, Z_nom, CMin_nom, CMax_nom, hA_w,nom, hA_a,nom, regime, m_w,nom, m_a,nom */ }
-pub enum NominalError { WrongDirection, EffectivenessTooHigh { max_capacity_btu_hr: f64 }, NotFinite }
+                     cp_water_btu_lb_f, cp_air_btu_lb_f, configuration, r_nominal, n_w, n_a,
+                     max_water_lb_hr: Option<f64> }   // max_water_gpm at ρ_w(T_w,nom); None = 2 × water_lb_hr
+pub struct RatedCoil { /* SI: UA_nom, NTU_nom, Z_nom, CMin_nom, CMax_nom, hA_w,nom, hA_a,nom, regime, m_w,nom, m_a,nom, m_w,max */ }
+pub enum NominalError { WrongDirection, EffectivenessTooHigh { max_capacity_btu_hr: f64 }, NotFinite,
+                        MaxWaterBelowNominal }   // Some(m) with m < water_lb_hr (this covers m ≤ 0)
 pub struct Operating { pub q_btu_hr: f64, pub effectiveness: f64, pub ua_btu_hr_f: f64 }
 pub enum Rated { Flow(f64), CapacityExceeded { q_max_btu_hr: f64 }, WaterTempUnusable }
 
@@ -3821,6 +3855,7 @@ impl RatedCoil {
     pub fn water_flow_for(&self, q_req_btu_hr: f64, m_a_lb_hr: f64, cp_w_at_inlet: f64,
                           t_w_in_f: f64, t_a_in_f: f64, t_set_f: f64) -> Rated;
     pub fn nominal_water_lb_hr(&self) -> f64;
+    pub fn max_water_lb_hr(&self) -> f64;          // m_w,max, the bisection bracket and the clamp flow
 }
 // The regularization and ε-NTU functions are `pub(crate)` with their own unit tests.
 ```
@@ -3852,7 +3887,7 @@ Air first (R23.2), then water (R23.3). Steady state only (R23.1). Structural che
 - **Same iteration.** It is the existing `iterate` with the same constants (50 passes, 1e-10 relative). Each Air side coil is a `RatedCoil` load whose `required_flow(t_in)` is `water_flow_for(Q, m_a, cp_w(t_in), t_in, T_a,in, T_set)`.
 - **Clamp (L16).** On `CapacityExceeded` or `WaterTempUnusable`, the pass uses m = m_max and records the coil as *saturated*. The thermal row still uses Q, so the energy balance of the pass stays consistent.
 - **At convergence.** Any coil still saturated gets its error:
-  - `coil_capacity_exceeded` (field `parameters.leaving_air_temp_f`): "Coil C1: even at its maximum water flow of 19.93 GPM (2 × nominal) it can only heat the air to 116.1 F, short of its 120.0 F leaving air temperature. Raise the supply water temperature, increase the nominal capacity, or lower the setpoint." For cooling: "… cool the air to X F, above its Y F leaving air temperature."
+  - `coil_capacity_exceeded` (field `parameters.leaving_air_temp_f`): "Coil C1: even at its maximum water flow of 20.00 GPM (2 × nominal) it can only heat the air to 116.1 F, short of its 120.0 F leaving air temperature. Raise the supply water temperature, increase the nominal capacity or the maximum water flow, or lower the setpoint." For cooling: "… cool the air to X F, above its Y F leaving air temperature." The quoted flow is the limit on the nominal basis (57.5), with 2 decimals: `2 × nominal.water_gpm` followed by "(2 × nominal)" when `max_water_gpm` is absent, or `max_water_gpm` followed by "(set on the coil)" when it is present, for example "of 15.00 GPM (set on the coil)".
   - `coil_water_temp_unusable` (field `null`, `related_ids` the upstream sources): "Coil C2: its entering water is 58.0 F, which cannot cool the air to its 55.0 F leaving air temperature. Lower the chilled water temperature or raise the leaving air temperature."
 - **Non-convergence.** `not_converged` keeps its code. Its object depends on the drawing:
 
@@ -3895,7 +3930,8 @@ After the water network's streams are built (orient), any stream that contains t
       "parameters": { "coil_type": "air_side", "mode": "cooling", "leaving_air_temp_f": 55,
         "nominal": { "capacity_btu_hr": 60000, "water_gpm": 12, "air_cfm": 2500,
                      "entering_water_temp_f": 44, "entering_air_temp_f": 78 },
-        "configuration": "counter_flow", "r_nominal": 0.6666666666666666, "n_w": 0.85, "n_a": 0.8 } },
+        "configuration": "counter_flow", "r_nominal": 0.6666666666666666, "n_w": 0.85, "n_a": 0.8,
+        "max_water_gpm": 20 } },
     { "type": "coil", "id": "C3", "position": { "x": 10, "y": 6 }, "airside": { "position": { "x": 10, "y": 6 } },
       "parameters": { "coil_type": "direct_load", "load_btu_hr": 10000, "dt_f": 20, "mode": "cooling" } }
   ],
@@ -3910,7 +3946,7 @@ After the water network's streams are built (orient), any stream that contains t
 - **Top level.** `version` is 3. `components`, `nodes` and `pipes` are exactly as in v2 (water network), except for the coil changes below. `rooms`, `duct_nodes` and `ducts` are **required** arrays (possibly empty).
 - **Coil.**
   - `airside: { position: GridPoint, connectors?: Connectors }` is **required** on every coil. It holds the coil's Airside placement and its air-port connector layout, with the Phase 3 rules.
-  - `parameters` is one of two closed shapes, selected by `coil_type`. `direct_load` takes `load_btu_hr`, `dt_f` and `mode`, the v2 fields and rules. `air_side` takes the fields of 57.2. Every field is required; there are no hidden defaults.
+  - `parameters` is one of two closed shapes, selected by `coil_type`. `direct_load` takes `load_btu_hr`, `dt_f` and `mode`, the v2 fields and rules. `air_side` takes the fields of 57.2. Every field is required, with **one exception**: `max_water_gpm` is optional (`"type": "number", "exclusiveMinimum": 0`, not in `required`; `null` is invalid). Its absence is the documented default, 2 × `nominal.water_gpm` (57.5), not a hidden one. The UI never writes the default value into the file, so a drawing that has never set the field keeps following its nominal flow. The engine checks `max_water_gpm ≥ nominal.water_gpm` (57.2), which JSON Schema cannot express.
 - **Room.** `id`, optional `name`, `color` and `connectors`, `position`, and `parameters { mode, load_btu_hr, setpoint_f }`. It has no `type` field: the array says what it is. Ports: `in` = supply air, `out` = return air.
 - **Duct junction.** The v2 junction shape (`id`, optional `name`, `position`).
 - **Duct.** The v2 pipe shape (`id`, optional `name` and `color`, optional `a`/`b` ends, `route`), with the same route invariants G1–G3.
@@ -3936,7 +3972,7 @@ Every number is a raw `f64` in IP (lb/hr, CFM, F, BTU/hr, BTU/hr·F, ε dimensio
 |---|---|---|---|
 | `setpoint_wrong_side` | error | room (`parameters.setpoint_f`) or Air side coil (`parameters.leaving_air_temp_f`) | room: the supply air is not below (cooling) or above (heating) the setpoint; coil: the leaving-air setpoint is not below (cooling) or above (heating) the entering air |
 | `room_dt_too_small` | error | room | \|T_room − T_supply\| < 0.1 F |
-| `coil_capacity_exceeded` | error | Air side coil | the setpoint cannot be reached even at 2 × the nominal water flow |
+| `coil_capacity_exceeded` | error | Air side coil | the setpoint cannot be reached even at the coil's maximum water flow (`max_water_gpm`, or 2 × the nominal water flow when absent) |
 | `coil_water_temp_unusable` | error | Air side coil (`related_ids`: upstream sources) | the entering water is not warmer (heating) or colder (cooling) than the setpoint |
 | `coil_no_air_flow` | error | Air side coil (`related_ids`: the ducts involved) | no duct on either air port, or no room on its air loop |
 | `airside_coils_in_series` | error | each Air side coil of the stream (`related_ids`: the others) | two or more Air side coils share one water stream |
@@ -4047,7 +4083,13 @@ Store (`ui/src/store.ts`):
     - Leaving air temperature (F | °C);
     - group "Nominal condition": Capacity (BTU/hr | kW), Water flow (GPM | L/s), Air flow (CFM | L/s), Entering water temperature (F | °C), Entering air temperature (F | °C);
     - Configuration (`<select>` with the five values; labels "Counter flow", "Parallel flow", "Cross flow, both unmixed", "Cross flow, water mixed", "Cross flow, air mixed");
-    - a collapsed `<details>` "Advanced": r_nominal, n_w, n_a (plain numbers).
+    - a collapsed `<details>` "Advanced": r_nominal, n_w, n_a (plain numbers), and **Maximum water flow** (GPM | L/s, `volFlow`):
+      - an empty field means the default. Its placeholder shows the default in the current units, formatted like a draft (48.3 `inputText`), for example "2 × nominal = 8 GPM" (IP) or "2 × nominal = 0.5047 L/s" (SI), and follows the nominal water flow as it is edited;
+      - committing a number stores `parameters.max_water_gpm` (converted from SI by 48.3);
+      - committing an empty draft removes the field (back to the default). For this field only, empty is valid; elsewhere it stays "Enter a number.";
+      - a hint under the field reads "Default: 2 × nominal water flow. Leave empty to use it.";
+      - setting and clearing are each one undo step.
+- **Typed fields commit on Enter or blur (48.7).** Every new typed field above (room, Air side and Advanced fields, including Maximum water flow) follows the Part 5 rule: typing changes only the draft, Enter or blur commits it as one undo step, Esc reverts it, and an invalid draft is never stored and keeps Calculate disabled. V2.1-T11 reuses the commit mechanism built by card t_67a784a1. It does not build a second one.
 - **Type change** is one undo step through the new `ops.setCoilType(doc, ids, type)`:
   - to Air side, the parameters become the 60.6 defaults for the coil's current mode;
   - to Direct load, they become today's defaults with the mode kept;
@@ -4055,9 +4097,9 @@ Store (`ui/src/store.ts`):
 - **Validation (`inspector/validation.ts`).** One rule per field, as in 57.2 and 56, checked on the IP value:
   - air temperatures: −99.67…302 F;
   - water temperature: 32…250 F;
-  - capacity, flows and load: > 0;
+  - capacity, flows and load: > 0 (Maximum water flow: > 0 when not empty, "Must be greater than 0.");
   - r: 0 < r ≤ 1, and n: 0 < n ≤ 1.
-  - The two cross-field rules and the ε bound are engine-only. The UI does no coil calculation.
+  - The three cross-field rules (the two nominal temperature rules and Maximum water flow ≥ nominal water flow) and the ε bound are engine-only. The UI does no coil calculation.
   - SI limit text is rounded inward (L29): "Must be between -73.1 and 150 °C."
 - **Multi-edit (`SameTypeView`).** Rooms: mode, load and setpoint. Coils: only when every selected coil is Direct load (today's view). A mix of coil types, or Air side coils, shows the existing mixed-selection view.
 
@@ -4069,7 +4111,7 @@ Store (`ui/src/store.ts`):
 | `ua` (new) | BTU/hr·F | W/K | `W_K_PER_BTU_HR_F = 1055.05585262 / 3600 * 9 / 5` (= 0.5275279263…) | 0 / 1 |
 | `ratio` (new, effectiveness, r, n) | — | — | none | 3 / 3 |
 
-The existing quantities are unchanged. Air mass flow uses `massFlow`, and nominal water flow uses `volFlow`. Reference values: 1,000 CFM → 471.9474432 L/s; 1,000 BTU/hr·F → 527.5279263 W/K.
+The existing quantities are unchanged. Air mass flow uses `massFlow`, and the nominal and maximum water flows use `volFlow` (GPM | L/s, no new quantity). Reference values: 1,000 CFM → 471.9474432 L/s; 1,000 BTU/hr·F → 527.5279263 W/K.
 
 ### 60.5 Results display (V2.1-T12)
 
@@ -4095,8 +4137,8 @@ It is tested on one sample of every new engine template (59.3 and 58.2).
 |---|---|
 | Room | cooling, 12,000 BTU/hr, setpoint 75 F |
 | New coil | Direct load (L24), today's values |
-| Air side, heating (on type change) | leaving air 95 F; nominal 40,000 BTU/hr, 4 GPM, 1,000 CFM, EWT 180 F, EAT 60 F; counter flow; r 2/3, n_w 0.85, n_a 0.8 (ε_nom = 0.303) |
-| Air side, cooling | leaving air 55 F; nominal 24,000 BTU/hr, 4.8 GPM, 800 CFM, EWT 44 F, EAT 78 F; counter flow; same advanced values (ε_nom = 0.830) |
+| Air side, heating (on type change) | leaving air 95 F; nominal 40,000 BTU/hr, 4 GPM, 1,000 CFM, EWT 180 F, EAT 60 F; counter flow; r 2/3, n_w 0.85, n_a 0.8 (ε_nom = 0.303); `max_water_gpm` absent (2 × nominal = 8 GPM) |
+| Air side, cooling | leaving air 55 F; nominal 24,000 BTU/hr, 4.8 GPM, 800 CFM, EWT 44 F, EAT 78 F; counter flow; same advanced values (ε_nom = 0.830); `max_water_gpm` absent (2 × nominal = 9.6 GPM) |
 
 Both default sets pass the engine's nominal checks (`airside_ref_extra.out.txt`).
 
@@ -4162,7 +4204,7 @@ V2.1-T13  docs/OWNER_GUIDE.md
 | 3 | V2.1-T5 ‖ V2.1-T8 | The core refactor needs T1 (golden files) and T2 (medium), and comes after T4 (lib.rs). The UI contract needs T4 (schema files) and the engine accepting v3 (T4 interim). Engine and UI files are disjoint. |
 | 4 | V2.1-T6 ‖ V2.1-T9 | The air network needs T5. The views need T8. |
 | 5 | V2.1-T7 ‖ V2.1-T10 | Coupling needs T3 and T6. The Airside look needs T9. |
-| 6 | V2.1-T11 ‖ V2.1-T12 | The Inspector needs T9 and T10 (port rule for type change). Results need T7 and T10 (node files, in order). Files are disjoint (`inspector/*` versus `results/*`, `units/messages.ts` and the node and PipeLayer result call sites). |
+| 6 | V2.1-T11 ‖ V2.1-T12 | The Inspector needs T9 and T10 (port rule for type change), the Enter/blur commit fix (48.7), and T7 for its tester's live check of the maximum water flow. Results need T7 and T10 (node files, in order). Files are disjoint (`inspector/*` versus `results/*`, `units/messages.ts` and the node and PipeLayer result call sites). |
 | 7 | V2.1-T13 | The guide describes the finished behaviour. P3.2-T9 must be merged. |
 
 Hotspots, sequenced by the waves:
@@ -4194,7 +4236,8 @@ Each code task can merge only with green **`ci`** and **`portability (windows)`*
 | RC-R2 | Heating room, 30,000 at 70 F, supply 95 F | m 4994.194831, 1163.970657 CFM |
 | RC-N | Two cooling rooms on one coil, 24,000 at 75 F and 12,000 at 72 F, setpoint 55 F, duct junctions for supply split and return mix (V2.1-4) | m 4994.194831 and 2937.761665; total 7931.956496; mixed return 73.88888889 F; coil load 36,000; return CFM 1778.29807 |
 | RC-S | Coupled (V2.1-6): chiller 44 F; C1 = (60,000, 12 GPM, 2,500 CFM, 44/78, counter, setpoint 55) serving RC-N's rooms; C2 = (40,000, 8 GPM, 1,800 CFM, 44/78, cross unmixed, setpoint 56) serving one room 20,000 at 74 F; coils in parallel | C1: m_w 3334.001759 (6.658111723 GPM), ε 0.6319702602, UA 2450.603788, T_w,out 54.77612021. C2: m_air 4624.254473, m_w 1895.448777 (3.785273864 GPM), ε 0.6, T_w,out 54.53012201. Chiller: 5229.450536 lb/hr, return 54.6869554 F, load 56,000 = Σ coil loads |
-| RC-K | Capacity: coil C, boiler 170 F, heating room 96,000 at 65 F, coil setpoint 120 F | `coil_capacity_exceeded`; Q(2×) 89268.7724; max leaving air 116.1435675 F; max 19.9292119 GPM. With setpoint 110 F it solves: ratio 1.485318567, 14.80061423 GPM |
+| RC-K | Capacity: coil C, boiler 170 F, heating room 96,000 at 65 F, coil setpoint 120 F, `max_water_gpm` absent | `coil_capacity_exceeded`; Q(2×) 89268.7724; max leaving air 116.1435675 F; the limit is 20 GPM on the nominal basis (the message says "20.00 GPM (2 × nominal)"; the same mass flow is 19.9292119 GPM at the 170 F inlet). With setpoint 110 F it solves: ratio 1.485318567, 14.80061423 GPM at the inlet (14.85318567 GPM on the nominal basis) |
+| RC-K-max | RC-K at the 110 F setpoint with `max_water_gpm` set (owner decision, 57.5) | 14.5 GPM (ratio 1.45 < 1.485318567): `coil_capacity_exceeded`, the message says "14.50 GPM (set on the coil)", and its leaving air temperature equals `operate` at m_w,max to the printed decimal and is below 110 F. 15 GPM: it solves with ratio 1.485318567, as in RC-K. 20 GPM: results bit-identical to the field being absent. 9.99 GPM: `invalid_parameter` on `parameters.max_water_gpm` (below the 10 GPM nominal); 10 GPM is accepted |
 | RC-B | Nominal bound: coil C as parallel flow at 200,000 BTU/hr | `invalid_parameter`, "at most 181,910 BTU/hr" (181909.8928) |
 
 **By layer:**
@@ -4203,14 +4246,15 @@ Each code task can merge only with green **`ci`** and **`portability (windows)`*
 - **Unit (T2, T3):** RC-P, RC-E, RC-C/X/M/P2/U, RC-I, RC-B. Also:
   - the regularization functions at their branch points (`regNonZeroPower` at |x| = 0.1 ± ε, `spliceFunction` at ±0.9999999999, `smoothMin` and `smoothMax` inside and outside ±delta);
   - Q(m_w) non-decreasing on 20,000 grid points of [0, 2 m_nom] for C and X;
-  - Q(0) = 0.
+  - Q(0) = 0;
+  - the maximum water flow (57.5): `water_flow_for` with `max_water_lb_hr` None and Some(2 × nominal) gives bit-identical results; RC-K at 110 F with Some(1.45 × nominal) gives `CapacityExceeded` and with Some(1.5 × nominal) gives `Flow` at ratio 1.485318567; Some below nominal gives `MaxWaterBelowNominal`.
 - **Network (T6):** RC-R1, RC-R2, RC-N. Also:
   - mass balance at every duct junction (1e-9 relative);
   - energy balance (Σ room loads = coil load, 1e-9);
   - return air at the setpoint (1e-9 F);
   - every air error case of 56 and 58.2.
   - The V2.1-4 "same solver code" check is a test that runs the air network through the same `flow::solve_flows` and `thermal::solve_thermal` functions (no air-specific copy exists to call), plus the reviewer's reading of the diff.
-- **Coupled (T7):** RC-S (every room setpoint, every coil setpoint, the water mass and energy balance), RC-K, `airside_coils_in_series`, `coil_water_temp_unusable` (chiller 58 F, setpoint 55 F), `setpoint_wrong_side` on a coil, and `not_converged` with an Air side coil (`calculate_with_max_iter(…, 1)` on a mixing loop).
+- **Coupled (T7):** RC-S (every room setpoint, every coil setpoint, the water mass and energy balance), RC-K, RC-K-max, `airside_coils_in_series`, `coil_water_temp_unusable` (chiller 58 F, setpoint 55 F), `setpoint_wrong_side` on a coil, and `not_converged` with an Air side coil (`calculate_with_max_iter(…, 1)` on a mixing loop).
 - **Contract (T4, T7):** every v3 fixture validates against its schema; every `results/*.result.json` validates against the result schema; v2 → v3 migration gives identical numbers (V2.1-2).
 - **UI (T8–T12):** jsdom tests per card (criteria below). Real-browser checks by the tester on Chromium, with screenshots and a `TEST_REPORT.md` under `docs/tasks/<card>/`.
 - Existing tests pass **unedited**, except the lines listed in 59.6 and in each card's Files list.
@@ -4219,13 +4263,15 @@ Each code task can merge only with green **`ci`** and **`portability (windows)`*
 
 ## 63. Risks and open questions (v2 Phase 1)
 
-### 63.1 SPEC open questions: proposals for the owner to confirm
+### 63.1 SPEC open questions: the owner's answers (review of 2026-12-07)
 
-| # | SPEC question | Proposal (implemented unless the owner says otherwise) |
+The owner approved every proposal except number 2, which became an input (L14).
+
+| # | SPEC question | Answer |
 |---|---|---|
-| 1 | Default coil type for new coils | **Direct load** (L24). A new Air side coil would show "no air flow" until its air side is drawn. Switching the type is one Inspector change. Revisit in Phase 2. |
-| 2 | Maximum water flow for "cannot reach setpoint" | **2 × the nominal water mass flow**, a constant (57.5). The message quotes that flow in GPM and the leaving air temperature it would reach. |
-| 3 | Reference data | **Hand calculation from the Modelica v14.0.0 equations** (`docs/reference/airside_ref.py`), with water from `iapws==1.5.5` IAPWS97, independent of the engine code. **If the owner can run Modelica:** simulate `Buildings.Fluid.HeatExchangers.DryCoilEffectivenessNTU` (Medium1 = `Buildings.Media.Water`, Medium2 = `Buildings.Media.Air`, steady boundary conditions, the RC-C and RC-X nominal and part-flow points). Send Q, ε, UA and the outlet temperatures, and a follow-up card adds them as `engine/tests/data/modelica_reference.json`. Expect up to about 0.4 % difference, from Modelica's constant water cp (L9). That test would therefore use a 0.5 % tolerance. |
+| 1 | Default coil type for new coils | **Confirmed by the owner (2026-12-07): Direct load** (L24). A new Air side coil would show "no air flow" until its air side is drawn. Switching the type is one Inspector change. Revisit in Phase 2. |
+| 2 | Maximum water flow for "cannot reach setpoint" | **Owner decision (2026-12-07): a settable maximum flow on each Air side coil, defaulting to 2 × design.** It is the optional input `parameters.max_water_gpm` (GPM, the same basis as the nominal water flow). Absent means 2 × the nominal water flow. When present it must be > 0 and ≥ the nominal water flow (L14, 57.2, 57.5). The message quotes the limit in GPM, says whether it is the default or set on the coil, and gives the leaving air temperature it would reach (58.3). |
+| 3 | Reference data | **Confirmed by the owner (2026-12-07): hand calculation from the Modelica v14.0.0 equations** (`docs/reference/airside_ref.py`), with water from `iapws==1.5.5` IAPWS97, independent of the engine code. **If the owner can run Modelica later:** simulate `Buildings.Fluid.HeatExchangers.DryCoilEffectivenessNTU` (Medium1 = `Buildings.Media.Water`, Medium2 = `Buildings.Media.Air`, steady boundary conditions, the RC-C and RC-X nominal and part-flow points). Send Q, ε, UA and the outlet temperatures, and a follow-up card adds them as `engine/tests/data/modelica_reference.json`. Expect up to about 0.4 % difference, from Modelica's constant water cp (L9). That test would therefore use a 0.5 % tolerance. |
 | 4 | Duct junction type | **Decided:** the existing junction type in its own array (`duct_nodes`), with ducts as pipes in `ducts` (L6). |
 
 ### 63.2 Questions this plan answers with a default (Q-V2.1-…)
@@ -4233,7 +4279,7 @@ Each code task can merge only with green **`ci`** and **`portability (windows)`*
 | # | Question | Default |
 |---|---|---|
 | Q-V2.1-1 | Should air density follow `Buildings.Media.Air.density` (constant 1.2 kg/m³) or the ideal gas law? | The ideal gas law via `density_pTX` (L8), as R19.2 says. Only CFM depends on it. Against the constant 1.2 kg/m³, CFM differs by about 3 % at 55 F and 5 % at 95 F. |
-| Q-V2.1-2 | Should the maximum water flow ratio be a coil input? | No, it is a constant 2.0 in Phase 1. It can become an Advanced input later without a schema break (an optional field). |
+| Q-V2.1-2 | Should a user-set maximum water flow be allowed below the nominal water flow? | **No** (an engine cross-field rule, 57.2). The coil could not then run at its own rating point, which is almost always a stale value after a nominal edit or a unit slip. Equal is allowed and there is no upper bound. The owner can relax this to "> 0 only" with a one-line engine change and one test, if a valve-limited coil below its rated flow needs modelling. (This replaces the earlier question "should the ratio be a coil input?", which the owner answered with yes, L14.) |
 | Q-V2.1-3 | What happens to an Air side coil in series with a Direct load coil? | The v1 series rule (L17). Usually that gives `flow_conflict`, because the two rarely need the same flow within 0.5 %. |
 | Q-V2.1-4 | Where does a new coil appear in the Airside view? | At its Water view grid position (L21). It may overlap a room, and the user moves it. |
 | Q-V2.1-5 | What happens to ducts on a coil changed from Air side to Direct load? | Their ends on the coil become open ends (60.3), so no drawing work is lost. Undo restores them. |
@@ -4243,11 +4289,11 @@ Each code task can merge only with green **`ci`** and **`portability (windows)`*
 ### 63.3 Deferred Part 5 amendments (made in this PR)
 
 - **§45.2 (and the §42 picture, §45.1 and P3.2-T3 criterion 1):** the backdrop closes the dialog on **`click`** whose target is the backdrop itself, not on `pointerdown`. That is what P3.2-T3 built (`onClick` with `e.target === e.currentTarget`) and what `dialog.test.tsx` tests. The text is changed to match. Behaviour does not change.
-- **§48.4, the 1e-9 snap (reviewer finding on P3.2-T4), Q-P3.2-11, for the owner.**
+- **§48.4, the 1e-9 snap (reviewer finding on P3.2-T4), Q-P3.2-11. Closed: the owner chose Option A on 2026-12-07.**
   - The text did not say whether the snap applies only to converted SI input. As built, `validateField` snaps in **both** systems.
-  - **Option A (recommended): keep it in both systems and say so.** An IP entry such as 250.0000000001 is stored as 250. That is harmless: the stored value is the limit itself, and the difference is far below any display precision. It needs no code change, and one rule is simpler to explain.
-  - **Option B:** snap only SI input. That is a two-line change in `validation.ts` plus a test, and it refuses 250.0000000001 F in IP.
-  - §48.4 now states Option A and points here. If the owner picks B, a small follow-up card implements it.
+  - **Option A (chosen): keep it in both systems and say so.** An IP entry such as 250.0000000001 is stored as 250. That is harmless: the stored value is the limit itself, and the difference is far below any display precision. It needs no code change, and one rule is simpler to explain.
+  - Option B (not chosen): snap only SI input.
+  - §48.4 states Option A and records the confirmation. No follow-up card is needed.
 
 ### 63.4 Risks
 
@@ -4267,6 +4313,14 @@ Each code task can merge only with green **`ci`** and **`portability (windows)`*
 - **Two views confuse selection and undo.** Undo of an Airside edit while in the Water view changes the Airside view, which is not visible. This is accepted: one history is what R20.1 asks for. The owner guide says so.
 - **Message wording for SI.** New templates must be added to `messages.ts` (V2.1-T12), or the SI view shows IP numbers in those messages. This is the same risk and mitigation as 50.2.
 - **Licence.** The port is a derivative work of BSD-licensed code. The notice must be complete. That is the reason for the owner approval on V2.1-T3.
+- **Maximum water flow set far above nominal.** There is no upper bound, so a user can push the n_w law far past its rating data and get an optimistic capacity. The default stays at 2 ×, and the owner guide says so (V2.1-T13). A warning is a possible later change.
+
+### 63.5 Amendments after the owner's review (2026-12-07)
+
+1. **Maximum water flow is an Air side coil input** (owner: "a coil should have a setable maximum flow, it can default to 2x design for now"). Changed: L14, 57.2, 57.3, 57.5, 57.7, 58.3 (message), 59.1, 59.3, 60.3, 60.4, 60.6, 62.2 (wave 6), 62.4 (RC-K, RC-K-max), 63.1 (2), Q-V2.1-2, the 64 dependency table (T11), V2.1-T3, T4, T7, T8, T11, T12 and T13, and 65.
+2. **Owner confirmations recorded:** 63.1 items 1 (Direct load default) and 3 (hand-calculated references); 63.3 §48.4 Option A (the snap applies in both systems), so Q-P3.2-11 is closed (48.4, 50.1).
+3. **Click priority (PR #67, merged).** Parts 2 and 3 now say that a press anywhere inside a component box selects the component, even where a pipe crosses it, while ports, open-end grips and junctions keep their priority (16.3, 25.2).
+4. **Inspector typed fields commit on Enter or blur** (owner decision, card t_67a784a1). Part 5 gains 48.7, with pointers in E17 and 48.3. V2.1-T11's new fields follow the same rule (60.3).
 
 ---
 
@@ -4294,7 +4348,7 @@ Legend:
 | 4 | V2.1-T9 Water and Airside views | T8 |
 | 5 | V2.1-T7 Coupled solve and Air side coil results | T3, T6 |
 | 5 | V2.1-T10 Airside canvas: rooms, coil air ports, ducts | T9 |
-| 6 | V2.1-T11 Inspector: rooms, coil type, Air side fields | T9, T10 |
+| 6 | V2.1-T11 Inspector: rooms, coil type, Air side fields | T7, T9, T10, Enter/blur fix (t_67a784a1) |
 | 6 | V2.1-T12 Results: rooms, ducts, Air side coils, SI | T7, T10 |
 | 7 | V2.1-T13 Owner guide and traceability (docs only) | T1–T12, P3.2-T9 |
 
@@ -4340,7 +4394,7 @@ Legend:
 - **Build:** section 57 and 61:
   - `engine/src/drycoil.rs` with the 57.7 API;
   - the regularization functions and the ε-NTU functions for the five regimes;
-  - `RatedCoil::new`, `operate` and `water_flow_for`, and `MAX_WATER_FLOW_RATIO`;
+  - `RatedCoil::new`, `operate` and `water_flow_for`, `DEFAULT_MAX_WATER_FLOW_RATIO` and the optional `Nominal::max_water_lb_hr` (57.5, 57.7);
   - internals in SI (L12);
   - attribution comments on every ported function;
   - `THIRD_PARTY_NOTICES.md` with the verbatim v14.0.0 licence text and the MSL notice;
@@ -4357,29 +4411,30 @@ Legend:
      - EWT on the wrong side gives `WaterTempUnusable`;
      - RC-B gives `EffectivenessTooHigh { max ≈ 181909.8928 }`;
      - nominal EWT on the wrong side for the mode gives `WrongDirection`.
-  6. **Monotone:** Q(m_w) is non-decreasing on 20,000 grid points of [0, 2 m_nom] for C and X, and Q(0) = 0.
-  7. **Attribution:**
+  6. **Maximum water flow (57.5):** with `max_water_lb_hr` None and with Some(2 × nominal), `water_flow_for` returns bit-identical results (RC-I and RC-K); at the RC-K 110 F point, Some(1.45 × nominal) gives `CapacityExceeded` with q_max = Q(m_w,max) from `operate`, and Some(1.5 × nominal) gives `Flow` with ratio 1.485318567 (1e-6); Some(0.999 × nominal) gives `MaxWaterBelowNominal` and Some(1.0 × nominal) is accepted; `max_water_lb_hr()` returns the bracket used.
+  7. **Monotone:** Q(m_w) is non-decreasing on 20,000 grid points of [0, 2 m_nom] for C and X, and Q(0) = 0.
+  8. **Attribution:**
      - every `pub(crate)` or `pub` function ported from Modelica carries the 61 comment (the reviewer checks the list against 57.1);
      - `THIRD_PARTY_NOTICES.md` contains the v14.0.0 `legal.html` licence text verbatim (the reviewer diffs it against the tag);
      - the README links it.
-  8. The golden files are unchanged, and every existing test passes unedited. `ci` and `portability (windows)` are green on the exact head.
-- **Tests required:** `drycoil.rs` (criteria 1–6).
+  9. The golden files are unchanged, and every existing test passes unedited. `ci` and `portability (windows)` are green on the exact head.
+- **Tests required:** `drycoil.rs` (criteria 1–7).
 
 ### V2.1-T4: Contract v3: schemas, model, codes, interim calculation (owner approval before merge)
 
 - **Depends on:** V2.1-T1
 - **Build:** section 59:
   - the v3 request and result JSON Schemas (draft 2020-12, closed objects like v2);
-  - `schema/examples/v3/{valid,invalid,engine-invalid,results}/`, with at least the RC-S drawing, a water-only v3 drawing, each new error case and each new invalid structure;
-  - `docs/SCHEMA.md`: a new "Version 3" part (request, result, the six codes with messages, migration 59.5, the versions table 59.4). The v2 text stays as history;
-  - `engine/src/drawing.rs`: the v3 serde model with the strict decoding helpers of `model.rs`, `parse_drawing`, and `Drawing::from_v2`;
+  - `schema/examples/v3/{valid,invalid,engine-invalid,results}/`, with at least the RC-S drawing, a water-only v3 drawing, each new error case and each new invalid structure, plus one valid drawing with `max_water_gpm` set and invalid ones with `max_water_gpm` 0, negative and `null`;
+  - `docs/SCHEMA.md`: a new "Version 3" part (request, result, the six codes with messages, migration 59.5, the versions table 59.4, and the optional `max_water_gpm` with its default and its ≥ nominal rule). The v2 text stays as history;
+  - `engine/src/drawing.rs`: the v3 serde model with the strict decoding helpers of `model.rs` (`max_water_gpm` as `Option<f64>`: absent gives None, and `null` is refused), `parse_drawing`, and `Drawing::from_v2`;
   - `result.rs`: the six codes, the new result kinds, and a result version of 2 or 3;
   - `lib.rs`: `calculate_json` dispatches on version, with the 59.4 interim for v3, and the `unsupported_version` text "1, 2 and 3";
   - `api`: `SCHEMA_VERSION = 3`;
   - the 59.6 engine and api test edits.
 - **Files:** as in 62.1 for V2.1-T4.
 - **Acceptance criteria:**
-  1. **Schemas:** every `v3/valid` and `v3/engine-invalid` file passes the request schema, every `v3/invalid` file fails it, and every `v3/results` file passes the result schema (engine contract test, as for v2). The Rust model accepts exactly the schema-valid set (the same files).
+  1. **Schemas:** every `v3/valid` and `v3/engine-invalid` file passes the request schema, every `v3/invalid` file fails it, and every `v3/results` file passes the result schema (engine contract test, as for v2). The Rust model accepts exactly the schema-valid set (the same files). An Air side coil with and without `max_water_gpm` both pass; `max_water_gpm` 0, −1 and `null` are refused by the schema and by the engine, the same way as the other `> 0` coil fields.
   2. **Codes:** `IssueCode::ALL` has 32 codes. The v3 result enum equals it, and the v2 result enum equals it minus the six (59.3).
   3. **Compatibility (V2.1-2, engine part):** the golden files are byte-identical. For every v1 and v2 fixture, the water-only v3 path (`from_v2`, then calculate) gives the same issues and bit-identical v2 fields, in a `version: 3` envelope.
   4. **Interim:** a v3 drawing with a room returns `invalid` with `invalid_parameter` on the room and the interim message, and no numbers.
@@ -4442,13 +4497,13 @@ Legend:
 
 - **Depends on:** V2.1-T3, V2.1-T6
 - **Build:**
-  - 58.3–58.5: `RatedCoil` built from the coil parameters, with the 57.2 field checks and the cross-field checks (`invalid_parameter` with fields);
-  - the rated flow rule in `required_flow`, the clamp and the post-convergence errors;
+  - 58.3–58.5: `RatedCoil` built from the coil parameters, with the 57.2 field checks and the cross-field checks (`invalid_parameter` with fields), including `max_water_gpm` (converted at the nominal EWT density into `Nominal::max_water_lb_hr`, None when absent, and the ≥ nominal rule);
+  - the rated flow rule in `required_flow`, the clamp and the post-convergence errors, with both forms of the `coil_capacity_exceeded` limit text (58.3);
   - `not_converged` per object when Air side coils exist;
   - the series rule in the water stream analysis;
   - the `air_side` result block;
   - the interim removed;
-  - v3 valid and engine-invalid fixtures for RC-S, RC-K and the series case, with `results/rc-s.result.json`;
+  - v3 valid and engine-invalid fixtures for RC-S, RC-K, RC-K-max (14.5 GPM and 9.99 GPM) and the series case, with `results/rc-s.result.json`;
   - the `docs/SCHEMA.md` fixture list.
 - **Files:** as in 62.1 for V2.1-T7, plus a new tester test `api/tests/v3_live_binary_tester.rs` if the tester adds one.
 - **Acceptance criteria:**
@@ -4456,11 +4511,12 @@ Legend:
      - every room flow and every coil m_w, GPM, ε, UA and T_w,out, and the chiller flow, return temperature and load, within 1e-6 relative;
      - every room's return temperature = its setpoint and every coil's leaving air = its setpoint (1e-9 F);
      - the water mass balance at each junction (1e-9) and chiller load = Σ coil loads (1e-9).
-  2. **RC-K:** `coil_capacity_exceeded` with the 58.3 message ("19.93 GPM", "116.1 F", "120.0 F"). The 110 F variant solves with ratio 1.485318567 (1e-6).
-  3. **Other errors:** `coil_water_temp_unusable` (chiller 58 F, setpoint 55 F); `airside_coils_in_series` on both coils of a two-coil stream, each with `related_ids` the other; a Direct load + Air side series pair gives `flow_conflict` (v1 rule); `not_converged` with `object_id` an Air side coil under `calculate_with_max_iter(…, 1)`; every 57.2 field rule and both cross-field rules give `invalid_parameter` with the right field.
-  4. **Result shape:** an Air side coil result has its v2 fields plus `air_side`, `operate(m_w)` agrees with the load within 1e-9, and `water_dt_f` = |in − out|. A Direct load coil has no `air_side`. All v3 result fixtures validate.
-  5. The golden files are unchanged, and existing tests pass unedited. `ci` and `portability (windows)` are green on the exact head.
-  6. **Tester:** POST the RC-S, RC-K and series fixtures to the live binary and compare against the reference table by hand in `TEST_REPORT.md` (three values each).
+  2. **RC-K:** `coil_capacity_exceeded` with the 58.3 message ("20.00 GPM (2 × nominal)", "116.1 F", "120.0 F"). The 110 F variant solves with ratio 1.485318567 (1e-6).
+  3. **RC-K-max (maximum water flow, 57.5):** at the 110 F setpoint, `max_water_gpm` 14.5 gives `coil_capacity_exceeded` whose message says "14.50 GPM (set on the coil)"; 15 solves with ratio 1.485318567 (1e-6); 20 gives results bit-identical to the field being absent; 9.99 gives `invalid_parameter` with field `parameters.max_water_gpm` and the 57.2 message; 10 is accepted.
+  4. **Other errors:** `coil_water_temp_unusable` (chiller 58 F, setpoint 55 F); `airside_coils_in_series` on both coils of a two-coil stream, each with `related_ids` the other; a Direct load + Air side series pair gives `flow_conflict` (v1 rule); `not_converged` with `object_id` an Air side coil under `calculate_with_max_iter(…, 1)`; every 57.2 field rule and all three cross-field rules give `invalid_parameter` with the right field.
+  5. **Result shape:** an Air side coil result has its v2 fields plus `air_side`, `operate(m_w)` agrees with the load within 1e-9, and `water_dt_f` = |in − out|. A Direct load coil has no `air_side`. All v3 result fixtures validate.
+  6. The golden files are unchanged, and existing tests pass unedited. `ci` and `portability (windows)` are green on the exact head.
+  7. **Tester:** POST the RC-S, RC-K, RC-K-max (14.5 GPM) and series fixtures to the live binary and compare against the reference table by hand in `TEST_REPORT.md` (three values each; for RC-K and RC-K-max, the quoted limit in the message).
 - **Tests required:** `coupled.rs`.
 
 ### V2.1-T8: UI contract v3, migration and storage (owner approval before merge)
@@ -4468,7 +4524,7 @@ Legend:
 - **Depends on:** V2.1-T4
 - **Build:**
   - 59.5 and 60.4 (units module part), with L23:
-    - `schema.ts` v3 types (rooms, ducts, duct_nodes, coil `airside`, the `parameters` union, the new result kinds and codes) and `SCHEMA_VERSION = 3`;
+    - `schema.ts` v3 types (rooms, ducts, duct_nodes, coil `airside`, the `parameters` union with the optional `max_water_gpm?: number` on Air side coils, the new result kinds and codes) and `SCHEMA_VERSION = 3`;
     - the v2 types kept in `schemaV2.ts` for migration;
     - `migrate.ts`, v2 → v3 (and v1 → v2 → v3);
     - `checkDrawing.ts`: ajv with the v3 schema, and versions 1/2/3 accepted;
@@ -4486,7 +4542,7 @@ Legend:
   2. **Storage:** with only `fluid.drawing.v2` present, the app loads it migrated and writes `fluid.drawing.v3`. `fluid.drawing.v2` keeps its old value byte for byte. With both keys present, v3 wins. A corrupt v3 value falls back as today.
   3. **Water view unchanged:** every existing UI test passes unedited except the 59.6 lines. The AC5 drawing calculates (with `fetch` mocked to the engine's v3 response) and shows today's cards.
   4. **Units:** the 60.4 reference values hold, the round trip `toIP(fromIP(v))` holds for `airFlow` and `ua` within 1e-12, and the IP functions are the identity (`Object.is`).
-  5. **Contract:** the TS issue-code list equals the v3 result schema enum. The v2 schema tests keep their v2 assertions.
+  5. **Contract:** the TS issue-code list equals the v3 result schema enum. The v2 schema tests keep their v2 assertions. `checkDrawing` accepts an Air side coil with and without `max_water_gpm` and refuses 0 and `null`. A file whose coil has no `max_water_gpm` is opened and saved without one (the default is never written into the file).
   6. Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
   7. **Tester, real browser:**
      - load a browser profile holding a main-build autosave (v2), open the new build: the drawing appears unchanged and Calculate gives the same numbers as main (screenshots of both);
@@ -4552,14 +4608,16 @@ Legend:
 
 ### V2.1-T11: Inspector: rooms, coil type, Air side fields
 
-- **Depends on:** V2.1-T9, V2.1-T10
+- **Depends on:** V2.1-T7 (for the tester's live calculation only), V2.1-T9, V2.1-T10, and the Enter/blur commit fix of card t_67a784a1 merged (48.7)
 - **Build:** 60.3 and 60.6:
   - room fields;
   - the coil type select and `ops.setCoilType`;
-  - `AirSideFields.tsx` (nominal group, configuration, Advanced);
+  - `AirSideFields.tsx` (nominal group, configuration, Advanced with r_nominal, n_w, n_a and Maximum water flow);
+  - the Maximum water flow field (60.3): empty means the default, with a placeholder showing 2 × the nominal water flow in the current units; a committed number sets `max_water_gpm`, and a committed empty draft removes it;
   - validation rules with SI limits rounded inward (L29);
   - SameTypeView for rooms and Direct-load-only coils;
-  - unit labels and input through `units.ts` (`airFlow` for CFM fields).
+  - unit labels and input through `units.ts` (`airFlow` for CFM fields, `volFlow` for both water flows);
+  - every new typed field commits on Enter or blur only, using the 48.7 mechanism (no second commit path).
 - **Files:** as in 62.1 for V2.1-T11, plus new tests.
 - **Acceptance criteria:**
   1. **Same fields in both views (R20.3):** for one Air side coil, the Inspector in the Water and the Airside view shows the same fields with the same values. An edit in one view shows in the other, and is one undo step.
@@ -4572,13 +4630,21 @@ Legend:
      - existing messages are unchanged (`Must be between 0 and 121.1 °C.`);
      - an invalid field disables Calculate as today.
   4. **SI input:** 500 L/s in Air flow stores `500 / L_S_PER_CFM` CFM. `20` °C as a room setpoint stores `68`.
-  5. **Multi-edit:** two rooms edit together. A mix of Air side and Direct load coils shows the mixed view.
-  6. **No regressions:** every existing test passes unedited. Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
-  7. **Tester, real browser:**
-     - enter the RC-S coils and rooms through the Inspector only (IP), Save, and compare the file with `schema/examples/v3/valid/rc-s.json` (same parameters);
+  5. **Maximum water flow (L14, 57.5):**
+     - with the field absent, the input is empty and its placeholder reads "2 × nominal = 8 GPM" for the heating defaults (IP) and "2 × nominal = 0.5047 L/s" (SI). After the nominal water flow is changed to 5 GPM and committed, it reads "2 × nominal = 10 GPM", and the doc still has no `max_water_gpm`;
+     - committing `15` stores `max_water_gpm: 15` as one undo step; committing an empty draft removes the key (deep-equal to the doc before it was set) as one undo step;
+     - `0` and `-1` show "Must be greater than 0." and are not stored; `1` L/s in SI stores `1 / L_S_PER_GPM` GPM;
+     - a value below the nominal flow is stored (the rule is engine-only, 60.3), and after Calculate (with `fetch` mocked to the engine's response) the coil's Inspector Issues show the 57.2 `invalid_parameter` message.
+  6. **Enter or blur (48.7):** for a room field, an Air side nominal field and Maximum water flow: key-by-key typing (userEvent) stores nothing until Enter or blur; Enter and blur each commit one undo step; Esc reverts the draft; an invalid draft is not stored and keeps Calculate disabled.
+  7. **Multi-edit:** two rooms edit together. A mix of Air side and Direct load coils shows the mixed view.
+  8. **No regressions:** every existing test passes unedited. Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
+  9. **Tester, real browser:**
+     - enter the RC-S coils and rooms through the Inspector only (IP), Save, and compare the file with `schema/examples/v3/valid/rc-s.json` (same parameters, and no `max_water_gpm`);
      - repeat one coil in SI;
-     - check the Advanced section and the type change with ducts attached.
-- **Tests required:** `inspector/airside.test.tsx`, `inspector/room.test.tsx`, `inspector/validation.air.test.ts`.
+     - check the Advanced section and the type change with ducts attached;
+     - set Maximum water flow to 14.5 GPM on the RC-K coil at the 110 F setpoint, Calculate and screenshot the `coil_capacity_exceeded` message quoting "14.50 GPM (set on the coil)"; clear it and Calculate again (it solves);
+     - type key by key (never `fill()`), and check that nothing is stored before Enter or blur, and that Esc reverts.
+- **Tests required:** `inspector/airside.test.tsx`, `inspector/room.test.tsx`, `inspector/validation.air.test.ts`, `inspector/maxWaterFlow.test.tsx`.
 
 ### V2.1-T12: Results: rooms, ducts, Air side coils, SI
 
@@ -4594,7 +4660,7 @@ Legend:
      - Airside cards show air values, and Water cards show water values;
      - Show results hides both;
      - SI shows L/s, kg/s and °C.
-  3. **Messages:** one sample of each new template converts to SI as expected, and IP stays verbatim.
+  3. **Messages:** one sample of each new template converts to SI as expected, and IP stays verbatim. For `coil_capacity_exceeded` both limit forms are tested: "20.00 GPM (2 × nominal)" and "14.50 GPM (set on the coil)" convert the flow to L/s and keep the words in brackets. The 57.2 `max_water_gpm` message converts both GPM values.
   4. **No drawing effect:** `doc`, history and `result` references are unchanged by display changes.
   5. **No regressions:** every existing test passes unedited. Lint, typecheck, tests and build pass. `ci` and `portability (windows)` are green on the exact head.
   6. **Tester, real browser (V2.1-6, V2.1-7, V2.1-8):**
@@ -4612,14 +4678,15 @@ Legend:
     - rooms;
     - ducts and duct junctions;
     - coils in both views;
-    - coil types and every Air side input with its default and meaning, in owner words;
+    - coil types and every Air side input with its default and meaning, in owner words, including the optional Maximum water flow (empty means 2 × the nominal water flow, which follows nominal edits; a typed value stays put and must be at least the nominal flow; far above 2 × the rating is an extrapolation);
     - how the calculation runs (air first, then water);
-    - the 2 × nominal water flow limit;
+    - the maximum water flow limit and the `coil_capacity_exceeded` message that quotes it;
     - every new error and what to do about it;
     - units (CFM and L/s);
     - attribution (where the notice is);
   - a traceability section for R19–R24 and V2.1-1…V2.1-9 → test files and `docs/tasks/<card>/` folders;
-  - the 63.1 proposals the owner confirmed;
+  - the 63.1 owner answers (review of 2026-12-07);
+  - that every Inspector field commits on Enter or blur, and Esc reverts it (48.7);
   - Limitations: sensible only, no outside air, Air side coils not in series, and undo of the hidden view's edits (63.4).
 - **Files:** `docs/OWNER_GUIDE.md` only.
 - **Acceptance criteria:**
@@ -4643,8 +4710,9 @@ Legend:
 | R20.6 preferences in both views | T10, T12 | T10, T12 |
 | R21 room inputs, calculation, errors, results | T6 (engine), T11 (Inspector), T12 (results) | T11, T12 |
 | R22.1 coil type, Direct load unchanged | T4, T8, T11 | T8, T11 |
-| R22.2–R22.3 Air side inputs, port, water flow solve | T3, T7, T11 | T11, T12 |
-| R22.4 coil errors (wrong side, capacity, no air flow, water temperature) | T6, T7 | T12 |
+| R22.2–R22.3 Air side inputs, port, water flow solve | T3, T4 (schema), T7, T8 (types), T11 | T11, T12 |
+| R22.4 coil errors (wrong side, capacity, no air flow, water temperature) | T3 (limit), T6, T7 | T7 (live), T11, T12 |
+| R22.4 / open question 2: settable maximum water flow, default 2 × nominal (owner decision 2026-12-07, L14, 57.5) | T3 (`drycoil.rs` criterion 6), T4 (schema, fixtures), T7 (RC-K, RC-K-max), T8 (types, `checkDrawing`), T11 (`maxWaterFlow.test.tsx`), T12 (message SI) | T7 (live), T11 (browser) |
 | R22.5 coil results | T7, T12 | T12 |
 | R22.6 attribution | T3 (owner approval) | review |
 | R23.1–R23.3 order, coupling, method, tolerance, non-convergence | T6, T7 | T7 |
@@ -4661,4 +4729,6 @@ Legend:
 | V2.1-7 readable per-object errors | T6, T7 (exact messages), T12 (SI) | T12 |
 | V2.1-8 Inspector, cards, Show results, decimals, SI | T11, T12 | T11, T12 |
 | V2.1-9 tests, browser checks, CI, guide, attribution | all; 62.3 gate; T3; T13 | T13 |
-| Part 5 amendments §45.2, §48.4 (Q-P3.2-11) | this PR (docs) | – |
+| Part 5 amendments §45.2, §48.4 (Q-P3.2-11, Option A confirmed by the owner 2026-12-07) | this PR (docs) | – |
+| Part 2/3 amendment: a press inside a component box selects the component (16.3, 25.2) | PR #67 (`canvas/componentHitPriority.test.tsx`), merged | PR #67 (`docs/tasks/t_ab29f549/`) |
+| Part 5 amendment 48.7: typed Inspector fields commit on Enter or blur | card t_67a784a1 (`inspector/commitOnEnterBlur.test.tsx`); T11 criterion 6 for the new fields | card t_67a784a1; T11 |
