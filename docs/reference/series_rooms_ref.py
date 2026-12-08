@@ -6,6 +6,8 @@ air: constant cp; density from density_pTX at 101,325 Pa, X_w = 0) and the
 PLAN 67 rules. Standard library only, independent of the engine code.
 Run: python3 series_rooms_ref.py > series_rooms_ref.out.txt
 RC-V16...RC-V20 were added by the T15 round-1 plan amendment (PLAN 67.10).
+The V2.1-T17 proxies and the full RC-V20 result were added by the plan
+amendment for V2.1-T16 and V2.1-T17 (PLAN 67.10.10).
 
 Every case uses one Air side coil C1 (cooling, leaving air 55 F) and the
 ducts named in each case. "Ring" means D1 C1.out -> R1.in, D2 R1.out -> R2.in,
@@ -466,3 +468,43 @@ m2 = calc_room(12000.0, 85.0, 65.0)
 show("proxies Q/20: R3 = R1 - R2", 12000.0 / 20.0 - 12000.0 / 20.0, "{:.1f} (zero_flow, 15.1)")
 show("real R3 = R1 - R2 (forward), lb/hr", m1 - m2)
 show("R3 return, F", ret(1000.0, m1 - m2, 65.0, "cooling"))
+
+# ---------------------------------------------------------------- 67.10.10 (V2.1-T17)
+# The general proxy rule (owner, Q-V2.1-14 (b)): every proxy is the load's own flow
+# rule at its seed temperature, the flow the iteration's seed step gives it. Every
+# room below is seeded at the coil setpoint (55 F), the nearest source upstream.
+print()
+print("V2.1-T17 (67.10.10): stage-3 proxies = each governor's own rule at its 55 F seed")
+for name, q1, sp1, q2, sp2 in (("RC-V16", 12000.0, 65.0, 16000.0, 85.0),
+                               ("RC-V17", 12000.0, 65.0, 30000.0, 85.0),
+                               ("RC-V20", 12000.0, 65.0, 12000.0, 85.0)):
+    p1, p2 = calc_room(q1, sp1, T_SUP), calc_room(q2, sp2, T_SUP)
+    show(f"{name}: R1, R2, R3 = R1 - R2, lb/hr", p1,
+         "{:.6f}" + f", {p2:.6f}, {p1 - p2:.6f} (sensed: sign not judged; non-zero)")
+p1, p2 = calc_room(12000.0, 65.0, T_SUP), calc_room(16000.0, 75.0, T_SUP)
+show("RC-V19: R1, R2, R3 = R2 - R1, lb/hr", p1,
+     "{:.6f}" + f", {p2:.6f}, {p2 - p1:.6f} (= pass 1; T17 alone still refuses RC-V19)")
+
+print()
+print("RC-V20 under V2.1-T17 (67.10.10): ok, one warning (split-return layout;")
+print("      R1 Calculated cooling 12000 @ 65; R2 Calculated cooling 12000 @ 85;")
+print("      R3 Transfer cooling 1000 @ 68)")
+m1 = calc_room(12000.0, 65.0, T_SUP)
+m2 = calc_room(12000.0, 85.0, 65.0)
+m3 = m1 - m2
+t3 = ret(1000.0, m3, 65.0, "cooling")
+t_mix = (m2 * 85.0 + m3 * t3) / m1
+show("R1 mass flow (= C1), lb/hr", m1)
+show("R2 mass flow (supply = R1 return 65 F), lb/hr", m2)
+show("R3 mass flow = R1 - R2 (forward), lb/hr", m3)
+show("R2 result cfm (at 65 F)", cfm(m2, 65.0))
+show("R3 result cfm (at 65 F)", cfm(m3, 65.0))
+show("R3 return, F", t3)
+show("R3 miss |T_ret - 68| F (> 0.5: warning)", abs(t3 - 68.0))
+show("DJ1 mix = C1 entering air, F", t_mix)
+show("C1 load, BTU/hr", m1 * CP * (t_mix - T_SUP))
+show("C1 cfm at its entering air", cfm(m1, t_mix))
+print("  warning R3 (room_setpoint_missed, field parameters.airflow_mode, related []):")
+print(f"    Room R3: in Transfer mode it takes {cfm(m3, 65.0):.1f} CFM from its duct stream "
+      f"and reaches {t3:.1f} F, not its 68.0 F setpoint. To reach the setpoint, lower the "
+      f"airflow of its duct stream or raise the supply air temperature.")
