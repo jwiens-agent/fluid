@@ -1,6 +1,84 @@
 # Test report: V2.1-T12 Results: rooms, ducts, Air side coils, SI (PR #92)
 
-Developer head 7283b86; tester added `ui/src/units/messages.air.tester.test.ts`, this report and screenshots. No application code changed.
+# Round 1 (developer head 26b271a)
+
+Tester added `ui/src/units/messages.air.tester2.test.ts`, this report and `round1/` screenshots. No application code changed. The round 0 report (head 7283b86) follows below for history.
+
+## Commands and results (in `ui/`)
+- `npm ci && npm run lint && npm run typecheck && npm test && npm run build` on 26b271a: lint and typecheck clean; **110 files / 2280 tests pass**; build OK. Reproduces the handoff.
+- After adding my file: lint and typecheck clean; `npm test` **111 files / 2295 tests pass** (15 new); my file alone 15/15.
+
+## Automated cases (tester file, all PASS)
+| Case | Result |
+|---|---|
+| 7 engine messages captured live (RC-B grouped capacity, nominal EWT range, nominal EAT range, setpoint-too-hot, wrong side on RC-S C1, max-water-below-nominal 11/12 GPM, unusable entering water): IP verbatim, exact SI, no IP unit left | PASS (7) |
+| SI conversion is idempotent for all of them | PASS |
+| `1,000,000 BTU/hr` → `293… kW`; grouped with decimals; `12,000` equals `12000` → `3.52 kW` | PASS (3) |
+| `between -40 and 104 F` → `between -40.0 and 40.0 °C.`; existing `from -40 to 104 F` unchanged | PASS (2) |
+| IP verbatim for grouped/between/to forms; message without quantities untouched in SI | PASS (2) |
+
+## Live reproductions (Playwright Chromium; live `fluid-api` :8080; `vite` of this branch at 26b271a)
+Each case: Open file…, Calculate in the Airside view, read the Issues panel text and the `title` (tooltip) text of every node with issues, in IP then SI. Three cases are schema-invalid (nominal EWT 300, nominal EAT 400, `invalid/air-side-setpoint-too-hot.json`) and the UI refuses to load them, so the calculate request body was replaced in the browser with the invalid drawing; the UI showed the engine's real reply. Screenshots: `round1/<case>-<IP|SI>-issues.png`. A native `title` tooltip does not render in a headless screenshot, so tooltip text was read from the DOM; it equals the Issues text in every case.
+
+| Case (fixture) | IP (excerpt) | SI (Issues panel and tooltip) | Result |
+|---|---|---|---|
+| RC-B: `rc-k-110`, C1 parallel_flow, nominal 200,000 | `200,000 BTU/hr … at most 181,910 BTU/hr` | `58.61 kW … at most 53.31 kW` | PASS |
+| nominal EWT 300 | `between 32 and 250 F` | `between 0.0 and 121.1 °C` | PASS |
+| nominal EAT 400 | `between -99.67 and 302 F` | `between -73.2 and 150.0 °C` | PASS |
+| `air-side-setpoint-too-hot` | `between -99.67 and 302 F`; `from -99.67 to 302 F (got 400)` | `between -73.2 and 150.0 °C`; `from -73.2 to 150.0 °C (got 204.4 °C)` | PASS |
+| wrong side (RC-S C1 heating, setpoint 55) | `55.0 F … already 73.9 F` | `12.8 °C … already 23.3 °C` | PASS |
+| cannot reach setpoint (`rc-k-capacity-exceeded`) | `20.00 GPM (2 × nominal) … 116.1 F … 120.0 F` | `1.262 L/s (2 × nominal) … 46.7 °C … 48.9 °C` | PASS |
+| no air flow (rc-k-110, ducts removed) | `Coil C1: no air flows through it …` | identical (no quantity) | PASS |
+| room with no coil (two rooms joined by ducts, no coil) | `Room R8 is not connected to any Air side coil …`; `Duct D8 is in a part of the Airside drawing with no Air side coil …` | identical | PASS |
+| coils in series (`airside-coils-in-series`) | `Coil C1 … in series with Air side coil C2 …` | identical | PASS |
+| unusable entering water | `58.0 F … 55.0 F` | `14.4 °C … 12.8 °C` | PASS |
+| max water below nominal | `11.00 GPM … 12.00 GPM` | `0.694 L/s … 0.757 L/s` | PASS |
+| water warmer than air | `90.0 F water, 78.0 F air` | `32.2 °C water, 25.6 °C air` | PASS |
+
+A DOM check over every SI tooltip found no `<number> F|BTU/hr|GPM|CFM|lb/hr`. All four of the architect's failing strings now read as ruled; the ungrouped control passes (unit test). Non-convergence cannot be drawn: unit test only, as the architect allowed.
+
+## RC-S checked by hand against PLAN 62.4 (live engine, IP, 3 decimals)
+| Quantity | Shown | 62.4 reference | Result |
+|---|---|---|---|
+| R1 mass / CFM at 55 F | 4,994.195 lb/hr, 1,080.031 CFM | 4994.194831, 1080.03097 | PASS |
+| R2 mass | 2,937.762 lb/hr (635.312 CFM) | 2937.761665 | PASS |
+| R3 (C2's room) mass | 4,624.254 lb/hr (1,001.972 CFM at 56 F) | m_air 4624.254473 | PASS |
+| C1 air mass, return CFM, mixed return | 7,931.956 lb/hr, 1,778.298 CFM, 73.889 F | 7931.956496, 1778.29807, 73.88888889 | PASS |
+| C1 water | 3,334.002 lb/hr, 6.658 GPM, 44.000 → 54.776 F | 3334.001759, 6.658111723, 54.77612021 | PASS |
+| C2 water | 1,895.449 lb/hr, 3.785 GPM, 44.000 → 54.530 F | 1895.448777, 3.785273864, 54.53012201 | PASS |
+| Chiller | 5,229.451 lb/hr, return 54.687 F | 5229.450536, 54.6869554 | PASS |
+| C1 effectiveness / UA (Inspector) | 0.632 / 2,451 BTU/hr·F | 0.6319702602 / 2450.603788 | PASS |
+
+## Display options and views (RC-S, `round1/rc-s-*`)
+- Water and Airside, IP and SI: SI R1 `0.629 kg/s / 509.7 L/s / 12.8 → 23.9 °C`; water C1 `0.420 kg/s / 0.420 L/s / 6.7 → 12.7 °C`. PASS
+- Decimals 0 and 3, both views and units: SI 3 decimals `0.629 kg/s / 509.718 L/s / 12.778 → 23.889 °C`; decimals 0 rounds everything (SI small kg/s shows `0` or `1`: the chosen precision, not a defect). PASS
+- Show results off: every card and duct/pipe label disappears in both views, names stay; on again: identical to before. PASS
+
+## Water-view Inspector, RC-S C1
+Selecting C1 in the **Water** view shows **Air side** (air mass flow, air flow, entering/leaving air, load), **Water side** (… **Water dT**) and **Coil** (**Effectiveness**, **UA**), identical to the Airside view.
+- IP: `Water dT 10.8 F`, `Effectiveness 0.632`, `UA 2,451 BTU/hr·F`, `Load 36,000 BTU/hr`, `Air flow 1,778 CFM`.
+- SI: `Water dT 6.0 K`, `Effectiveness 0.632`, `UA 1,292.8 W/K`, `Load 10.55 kW`, `Air flow 839.3 L/s`.
+Screenshots `round1/rc-s-<IP|SI>-<water|airside>-C1-inspector.png`. PASS.
+
+## Acceptance criteria coverage
+AC1 (airsideFormat view omitted, untouched `format.test.ts`); AC2 (airsideCards, browser); AC3 (developer's 13 engine samples, my 7 live samples, 12 live browser cases); AC4 (airsideCards); AC6 (this report); AC7 (airsideCards, messages tests). AC5 (owner-guide walk) is partly deferred as below. No criterion lacks a test.
+
+## Deferred by the architect
+"Build RC-S in the app" and the room Inspector rows in a real browser need T11 (#91): moved to V2.1-T13. Fixture loading was used.
+
+## Notes on the handoff
+- Accurate: counts (110 files / 2280 tests), the 4 existing-test edits, the file list.
+- The task folder `.worktrees/t_aaf43a81` is not a git worktree (it holds a stray Vite cache); the real worktree is `.worktrees/t_1cc3dc4a`. I worked there.
+- Cosmetic, owner backlog: short duct labels can overlap.
+
+## CI (round 1)
+See the end of this file (filled in after the push).
+
+---
+
+# Round 0 (developer head 7283b86, history)
+
+Tester added `ui/src/units/messages.air.tester.test.ts`, this report and screenshots. No application code changed.
 
 ## Commands and results
 - `cd ui && npm ci && npm run lint && npm run typecheck && npm test && npm run build` on 7283b86: lint and typecheck clean, 109 files / 2257 tests pass, build OK.
