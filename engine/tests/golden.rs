@@ -1,7 +1,7 @@
 //! Golden results (V2.1-T1, decisions L3 and L4).
 //!
-//! For every request fixture under `schema/examples/` (every subfolder except
-//! `results/` and `v2/results/`, which hold responses), the test computes
+//! For every v1 and v2 request fixture under `schema/examples/` (everything
+//! except `results/`, `v2/results/` and the `v3/` tree), the test computes
 //! `calculate_json(text)`, serializes it with `serde_json::to_string_pretty`
 //! and compares the bytes with `engine/tests/golden/<path with / as __>.json`.
 //!
@@ -25,7 +25,8 @@ use std::path::{Path, PathBuf};
 
 use fluid_engine::calculate_json;
 
-/// Number of request fixtures (v1 and v2) under `schema/examples/`.
+/// Number of v1 and v2 request fixtures (everything except `results/`,
+/// `v2/results/` and the `v3/` tree) under `schema/examples/`.
 const EXPECTED_FIXTURES: usize = 46;
 
 /// Relative tolerance for float values on Windows only (architect ruling on
@@ -54,6 +55,15 @@ fn split_float_line(line: &str) -> Option<(&str, &str, &str)> {
     prefix_ok.then_some((prefix, token, suffix))
 }
 
+/// Parses a float token under strict JSON number syntax and requires a finite
+/// value. `serde_json` rejects leading zeros (`012.5`) and out-of-range values
+/// (`1e999`); the finite check is a second guard.
+fn parse_json_float(token: &str) -> Option<f64> {
+    serde_json::from_str::<f64>(token)
+        .ok()
+        .filter(|v| v.is_finite())
+}
+
 /// Ok if `golden` and `actual` are identical except for float tokens within
 /// `TOLERANCE_REL` (see module docs); otherwise the first failing line.
 fn numbers_match(golden: &str, actual: &str) -> Result<(), String> {
@@ -72,8 +82,8 @@ fn numbers_match(golden: &str, actual: &str) -> Result<(), String> {
         }
         let ok = match (split_float_line(gl), split_float_line(al)) {
             (Some((gp, gt, gs)), Some((ap, at, asx))) if gp == ap && gs == asx => {
-                match (gt.parse::<f64>(), at.parse::<f64>()) {
-                    (Ok(x), Ok(y)) => {
+                match (parse_json_float(gt), parse_json_float(at)) {
+                    (Some(x), Some(y)) => {
                         (y - x).abs() <= TOLERANCE_REL * x.abs().max(y.abs()).max(1.0)
                     }
                     _ => false,
@@ -111,8 +121,9 @@ fn collect(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
             format!("{rel}/{name}")
         };
         if path.is_dir() {
-            // `results/` and `v2/results/` hold responses, not requests.
-            if name == "results" {
+            // `results/` and `v2/results/` hold responses, not requests;
+            // the top-level `v3/` tree belongs to the v3 fixtures (V2.1-T4).
+            if name == "results" || rel_path == "v3" {
                 continue;
             }
             collect(&path, &rel_path, out);
@@ -269,6 +280,33 @@ fn golden_results_match() {
     );
 }
 
+#[test]
+fn collect_skips_results_and_v3_trees() {
+    let root = std::env::temp_dir().join(format!("fluid-golden-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    for f in [
+        "valid/a.json",
+        "results/r.json",
+        "v2/valid/b.json",
+        "v2/results/c.json",
+        "v3/valid/d.json",
+        "v3/results/e.json",
+    ] {
+        let p = root.join(f);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(&p, "{}").unwrap();
+    }
+    let mut out = Vec::new();
+    collect(&root, "", &mut out);
+    fs::remove_dir_all(&root).unwrap();
+    let got: BTreeSet<String> = out.into_iter().map(|(rel, _)| rel).collect();
+    let want: BTreeSet<String> = ["valid/a.json", "v2/valid/b.json"]
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert_eq!(got, want);
+}
+
 #[cfg(test)]
 mod numbers_match_tests {
     use super::numbers_match;
@@ -311,6 +349,14 @@ mod numbers_match_tests {
         assert!(!m("  \"version\": 2,", "  \"version\": 3,"));
         assert!(!m("  \"v\": 2,", "  \"v\": 2.0,"));
         assert!(!m("  \"v\": 12.5,", "  \"v\": \"12.5\","));
+    }
+
+    #[test]
+    fn rejects_non_finite_and_non_json_numbers() {
+        assert!(!m(&doc("1e999"), &doc("12.5")));
+        assert!(!m(&doc("12.5"), &doc("1e999")));
+        assert!(!m(&doc("-1e999"), &doc("12.5")));
+        assert!(!m(&doc("012.5"), &doc("12.5")));
     }
 
     #[test]
