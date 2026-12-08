@@ -12,10 +12,10 @@
  *   pipe      `id, name, color, a, b, route`
  * Optional keys are omitted, never set to undefined or null.
  */
-import { parseDrawing } from './checkDrawing'
 import { canonicalConnectors, DEFAULT_LAYOUT, type Layout } from './connectors'
-import { defaultParameters } from './defaults'
+import { defaultParameters, defaultRoomParameters } from './defaults'
 import { nextId } from './ids'
+import { idKind, reopens, takenIds } from './lens'
 import type {
   AirsidePlacement,
   DirectLoadParameters,
@@ -113,28 +113,14 @@ export function makePipe(src: {
   return out as unknown as Pipe
 }
 
+/** Every id in use, for `nextId`: the whole document's while the store's lens is on (L22). */
 function usedIds(doc: SystemDescription): string[] {
-  return [
-    ...doc.components.map((c) => c.id),
-    ...doc.nodes.map((n) => n.id),
-    ...doc.pipes.map((p) => p.id),
-    ...(doc.rooms ?? []).map((r) => r.id),
-    ...(doc.duct_nodes ?? []).map((n) => n.id),
-    ...(doc.ducts ?? []).map((d) => d.id),
-  ]
+  return takenIds(doc)
 }
 
 /** Every id in use, for `nextId`. */
 export function allIds(doc: SystemDescription): string[] {
   return usedIds(doc)
-}
-
-/**
- * R-VALID gate: true when the document still passes `parseDrawing` after a
- * JSON round trip (what autosave and reopen do). Private to this module.
- */
-function reopens(next: SystemDescription): boolean {
-  return parseDrawing(JSON.parse(JSON.stringify(next))).ok
 }
 
 function withDoc(
@@ -160,24 +146,26 @@ function withDoc(
  */
 export function addObject(
   doc: SystemDescription,
-  object: ComponentType | 'junction',
+  object: ComponentType | 'junction' | 'room',
   at: GridPoint,
   layout: Layout = DEFAULT_LAYOUT,
 ): { doc: SystemDescription; id: string } | null {
   let id: string
   let next: SystemDescription
   if (object === 'junction') {
-    id = nextId('junction', usedIds(doc))
+    id = nextId(idKind('junction'), usedIds(doc))
     next = withDoc(doc, { nodes: [...doc.nodes, makeJunction({ id, position: at })] })
   } else {
     id = nextId(object, usedIds(doc))
     const connectors = canonicalConnectors(layout)
+    // A room is a view component of the Airside view (`type: 'room'`, PLAN 60.1).
     const comp = makeComponent({
       id,
-      type: object,
+      type: object as ComponentType,
       ...(connectors ? { connectors } : {}),
       position: at,
-      parameters: defaultParameters(object),
+      parameters:
+        object === 'room' ? (defaultRoomParameters() as unknown as SourceParameters) : defaultParameters(object),
     })
     next = withDoc(doc, { components: [...doc.components, comp] })
   }

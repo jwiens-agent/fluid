@@ -12,7 +12,7 @@
 import { GRID } from '../../model/defaults'
 import { classify, previewRoute, type PipeDraft } from '../../model/pipeTool'
 import type { GridPoint } from '../../model/schema'
-import { useFluidStore } from '../../store'
+import { selectViewDoc, useFluidStore } from '../../store'
 import { routePath } from '../PipeLayer'
 
 const px = (n: number): number => n * GRID
@@ -20,7 +20,7 @@ const px = (n: number): number => n * GRID
 export function DraftLayer() {
   const tool = useFluidStore((s) => s.tool)
   const pointer = useFluidStore((s) => s.pointer)
-  const doc = useFluidStore((s) => s.doc)
+  const doc = useFluidStore(selectViewDoc)
   if (tool.kind !== 'pipe') return null
   const draft: PipeDraft | null = tool.draft
   const target = pointer ? classify(doc, pointer) : null

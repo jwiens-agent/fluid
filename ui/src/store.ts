@@ -13,6 +13,7 @@
  */
 import { create } from 'zustand'
 import { copyComponents, cutComponents, pasteComponents } from './model/clipboard'
+import { withLens } from './model/lens'
 import type { Layout } from './model/connectors'
 import {
   commit,
@@ -44,15 +45,9 @@ import {
   type MoveSelectedResult,
   type SegmentRef,
 } from './model/routing'
-import type {
-  CalculationResult,
-  Color,
-  Component,
-  ComponentType,
-  GridPoint,
-  SystemDescription,
-} from './model/schema'
+import type { CalculationResult, Color, ComponentType, GridPoint, SystemDescription } from './model/schema'
 import { SCHEMA_VERSION } from './model/schema'
+import { applyViewDoc, viewDoc, type View, type ViewComponent, type ViewDoc } from './model/views'
 import {
   addSegments,
   addToSelection,
@@ -63,13 +58,13 @@ import {
   shiftRemoveSegment,
 } from './model/selection'
 
-export type { GridPoint, LayoutChange, ParameterPatch, PipeDraft, SegmentRef }
+export type { GridPoint, LayoutChange, ParameterPatch, PipeDraft, SegmentRef, View }
 
 export type CalcState = { state: 'idle' | 'running' | 'error'; message?: string }
 
 export type Tool =
   | { kind: 'select' }
-  | { kind: 'place'; object: ComponentType | 'junction' }
+  | { kind: 'place'; object: ComponentType | 'junction' | 'room' }
   | { kind: 'pipe'; draft: PipeDraft | null }
 
 export type Gesture =
@@ -81,6 +76,26 @@ export const NOTICE_NO_ROOM = 'Not enough room here: the drawing area ends at ±
 
 /** Shown once when a move (drag or arrow key) would leave the drawing area (R-VALID, PLAN 25.6). */
 export const NOTICE_MOVE_REFUSED = 'That move would leave the drawing area.'
+
+/** Shown when a paste would cross from one view to the other (PLAN 60.1). */
+export const NOTICE_PASTE_OTHER_VIEW = 'Copied objects can only be pasted in the view they came from.'
+
+export interface ViewportState {
+  x: number
+  y: number
+  zoom: number
+}
+
+/** What a view remembers while the other one is shown (R20.1). Never in the history, autosave or files. */
+export interface ViewStash {
+  selection: string[]
+  segments: SegmentRef[]
+}
+
+const EMPTY_STASH = (): Record<View, ViewStash> => ({
+  water: { selection: [], segments: [] },
+  airside: { selection: [], segments: [] },
+})
 
 export const EMPTY_DOC: SystemDescription = {
   version: SCHEMA_VERSION,
@@ -106,7 +121,15 @@ export interface EditorStore {
   gesture: Gesture | null
   /** Last pointer grid point over the canvas; null when outside. */
   pointer: GridPoint | null
-  clipboard: Component[] | null
+  clipboard: ViewComponent[] | null
+  /** The view the clipboard was copied in; paste into the other view is refused. */
+  clipboardView: View | null
+  /** The shown view (R20.1). Not in the history, the autosave or files. */
+  view: View
+  /** Pan and zoom of each view. */
+  viewports: Record<View, ViewportState>
+  /** Selection and segments of the view that is not shown. */
+  stash: Record<View, ViewStash>
   /** Transient canvas message (refusals); the UI clears it after 4 s. */
   notice: string | null
   result: CalculationResult | null
@@ -115,7 +138,7 @@ export interface EditorStore {
   invalidFields: Record<string, string>
 
   // Document actions: one undo step each.
-  addObject: (object: ComponentType | 'junction', at: GridPoint, layout?: Layout) => string
+  addObject: (object: ComponentType | 'junction' | 'room', at: GridPoint, layout?: Layout) => string
   /** Deletes `selectedObjectIds`: the whole pipe of a selected segment goes too. */
   deleteSelection: () => void
   setConnectorLayout: (ids: string[], change: LayoutChange) => void
@@ -136,6 +159,9 @@ export interface EditorStore {
   endCoalesce: () => void
 
   // Not undo steps.
+  /** Switch view: stash this view's selection, restore the other's, cancel tool state. No history entry. */
+  setView: (view: View) => void
+  setViewport: (view: View, vp: ViewportState) => void
   resetDocument: (doc: SystemDescription) => void
   copy: () => void
   /** Plain click on a node: `selection = [id]` (or `[]`), `segments = []`. */
@@ -161,10 +187,32 @@ export interface EditorStore {
 
 type Patch = Partial<EditorStore>
 
-/** Refs that point at a segment of a pipe that exists in `doc`, without duplicates. */
-function validSegments(segments: readonly SegmentRef[], doc: SystemDescription): SegmentRef[] {
+/**
+ * The lens (PLAN 60.1). The model functions take a view document typed as a
+ * full one: they only read `components`, `nodes` and `pipes` and spread the
+ * rest. `withLens` makes their R-VALID gate and id allocation see the whole
+ * document.
+ */
+type Edit = (d: SystemDescription) => SystemDescription
+
+function lensed<T>(s: Pick<EditorStore, 'doc' | 'view'>, fn: (d: SystemDescription) => T): T {
+  return withLens(s.doc, s.view, () => fn(viewDoc(s.doc, s.view) as unknown as SystemDescription))
+}
+
+/** Run a document operation on the shown view and write the result back; `s.doc` itself when nothing changed. */
+function editView(s: Pick<EditorStore, 'doc' | 'view'>, op: Edit): SystemDescription {
+  const v = viewDoc(s.doc, s.view) as unknown as SystemDescription
+  const out = withLens(s.doc, s.view, () => op(v))
+  return out === v ? s.doc : applyViewDoc(s.doc, s.view, out as unknown as ViewDoc)
+}
+
+const shownPipes = (doc: SystemDescription, view: View) => viewDoc(doc, view).pipes
+
+/** Refs that point at a segment of a pipe (or duct) of the shown view in `doc`, without duplicates. */
+function validSegments(segments: readonly SegmentRef[], doc: SystemDescription, view: View): SegmentRef[] {
+  const pipes = shownPipes(doc, view)
   const ok = segments.filter((r) => {
-    const pipe = doc.pipes.find((p) => p.id === r.pipeId)
+    const pipe = pipes.find((p) => p.id === r.pipeId)
     return pipe !== undefined && r.index >= 0 && r.index < pipe.route.length - 1
   })
   return addSegments([], ok)
@@ -194,8 +242,14 @@ function applyDoc(
     doc: next,
     history: commit(s.history, s.doc, next, key),
     result: null,
-    selection: pruneSelection(selection ?? s.selection, next),
-    segments: segments ?? keepSegments(s.segments, s.doc, next),
+    selection: pruneSelection(selection ?? s.selection, viewDoc(next, s.view) as unknown as SystemDescription),
+    segments:
+      segments ??
+      keepSegments(
+        s.segments,
+        viewDoc(s.doc, s.view) as unknown as SystemDescription,
+        viewDoc(next, s.view) as unknown as SystemDescription,
+      ),
   }
 }
 
@@ -205,8 +259,12 @@ function replaced(s: EditorStore, doc: SystemDescription, history: History): Pat
     doc,
     history,
     revision: s.revision + 1,
-    selection: pruneSelection(s.selection, doc),
-    segments: keepSegments(s.segments, s.doc, doc),
+    selection: pruneSelection(s.selection, viewDoc(doc, s.view) as unknown as SystemDescription),
+    segments: keepSegments(
+      s.segments,
+      viewDoc(s.doc, s.view) as unknown as SystemDescription,
+      viewDoc(doc, s.view) as unknown as SystemDescription,
+    ),
     gesture: null,
     tool: dropDraft(s.tool),
     result: null,
@@ -223,57 +281,62 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
   gesture: null,
   pointer: null,
   clipboard: null,
+  clipboardView: null,
+  view: 'water',
+  viewports: { water: { x: 0, y: 0, zoom: 1 }, airside: { x: 0, y: 0, zoom: 1 } },
+  stash: EMPTY_STASH(),
   notice: null,
   result: null,
   calc: { state: 'idle' },
   invalidFields: {},
 
   addObject: (object, at, layout) => {
-    const added = addObjectOp(get().doc, object, at, layout)
+    const added = lensed(get(), (d) => addObjectOp(d, object, at, layout))
     if (added === null) {
       set({ notice: NOTICE_NO_ROOM })
       return ''
     }
-    set((s) => applyDoc(s, added.doc, undefined, [added.id]))
+    set((s) => applyDoc(s, applyViewDoc(s.doc, s.view, added.doc as unknown as ViewDoc), undefined, [added.id]))
     return added.id
   },
 
   deleteSelection: () =>
-    set((s) => applyDoc(s, deleteObjects(s.doc, selectedObjectIdsOf(s.selection, s.segments)))),
+    set((s) => applyDoc(s, editView(s, (d) => deleteObjects(d, selectedObjectIdsOf(s.selection, s.segments))))),
 
   setConnectorLayout: (ids, change) =>
     set((s) => {
-      const r = setConnectorLayoutOp(s.doc, ids, change)
+      const r = lensed(s, (d) => setConnectorLayoutOp(d, ids, change))
       if (r.refused) return { notice: NOTICE_LAYOUT_REFUSED }
       const notice = layoutNotice(r.removed)
-      return { ...applyDoc(s, r.doc), ...(notice !== null ? { notice } : {}) }
+      return { ...applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc)), ...(notice !== null ? { notice } : {}) }
     }),
 
   updateParametersMany: (ids, patch, coalesceKey) =>
-    set((s) => applyDoc(s, updateParametersManyOp(s.doc, ids, patch), coalesceKey)),
+    set((s) => applyDoc(s, editView(s, (d) => updateParametersManyOp(d, ids, patch)), coalesceKey)),
 
   updateParameters: (id, patch, coalesceKey) =>
-    set((s) => applyDoc(s, updateParametersOp(s.doc, id, patch), coalesceKey)),
+    set((s) => applyDoc(s, editView(s, (d) => updateParametersOp(d, id, patch)), coalesceKey)),
 
-  rename: (id, name, coalesceKey) => set((s) => applyDoc(s, renameOp(s.doc, id, name), coalesceKey)),
+  rename: (id, name, coalesceKey) => set((s) => applyDoc(s, editView(s, (d) => renameOp(d, id, name)), coalesceKey)),
 
-  setColor: (ids, color) => set((s) => applyDoc(s, setColorOp(s.doc, ids, color as Color | null))),
+  setColor: (ids, color) => set((s) => applyDoc(s, editView(s, (d) => setColorOp(d, ids, color as Color | null)))),
 
   moveSelection: (delta) =>
     set((s) => {
-      const r = moveSelected(s.doc, s.selection, s.segments, delta)
+      const r = lensed(s, (d) => moveSelected(d, s.selection, s.segments, delta))
       if (r.refused) return { notice: NOTICE_MOVE_REFUSED }
-      return applyDoc(s, r.doc, undefined, undefined, r.segments)
+      return applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc), undefined, undefined, r.segments)
     }),
 
-  dragSegment: (ref, offset) => set((s) => applyDoc(s, dragSegmentOp(s.doc, ref, offset))),
+  dragSegment: (ref, offset) => set((s) => applyDoc(s, editView(s, (d) => dragSegmentOp(d, ref, offset)))),
 
   pipeClick: (at) =>
     set((s) => {
       if (s.tool.kind !== 'pipe') return {}
-      const r = pipeToolClick(s.doc, s.tool.draft, at)
+      const draft = s.tool.draft
+      const r = lensed(s, (d) => pipeToolClick(d, draft, at))
       return {
-        ...(r.doc ? applyDoc(s, r.doc) : {}),
+        ...(r.doc ? applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc)) : {}),
         tool: { kind: 'pipe', draft: r.draft },
         ...(r.notice !== undefined ? { notice: r.notice } : {}),
       }
@@ -282,9 +345,10 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
   pipeEscape: () =>
     set((s) => {
       if (s.tool.kind !== 'pipe') return {}
-      const r = pipeToolEscape(s.doc, s.tool.draft)
+      const draft = s.tool.draft
+      const r = lensed(s, (d) => pipeToolEscape(d, draft))
       return {
-        ...(r.doc ? applyDoc(s, r.doc) : {}),
+        ...(r.doc ? applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc)) : {}),
         tool: r.tool === 'select' ? { kind: 'select' } : { kind: 'pipe', draft: r.draft },
         ...(r.notice !== undefined ? { notice: r.notice } : {}),
       }
@@ -292,32 +356,44 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
 
   cut: () =>
     set((s) => {
-      const r = cutComponents(s.doc, s.selection)
-      return r === null ? {} : { ...applyDoc(s, r.doc), clipboard: r.clipboard }
+      const r = lensed(s, (d) => cutComponents(d, copyable(s)))
+      return r === null
+        ? {}
+        : {
+            ...applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc)),
+            clipboard: r.clipboard,
+            clipboardView: s.view,
+          }
     }),
 
   paste: (at) =>
     set((s) => {
       if (s.clipboard === null) return {}
-      const r = pasteComponents(s.doc, s.clipboard, at)
-      return r === null ? { notice: NOTICE_NO_ROOM } : applyDoc(s, r.doc, undefined, r.ids)
+      if ((s.clipboardView ?? 'water') !== s.view) return { notice: NOTICE_PASTE_OTHER_VIEW }
+      const clip = s.clipboard
+      const r = lensed(s, (d) => pasteComponents(d, clip as never, at))
+      return r === null
+        ? { notice: NOTICE_NO_ROOM }
+        : applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc), undefined, r.ids)
     }),
 
   loadDocument: (doc) =>
     set((s) => ({
       ...replaced(s, doc, commit(s.history, s.doc, doc)),
       selection: [],
+      stash: EMPTY_STASH(),
       invalidFields: {},
     })),
 
   clearDrawing: () =>
     set((s) => {
-      const empty = s.doc.components.length + s.doc.nodes.length + s.doc.pipes.length === 0
+      const empty = docSize(s.doc) === 0
       const doc = empty ? s.doc : { ...EMPTY_DOC }
       return {
         ...replaced(s, doc, empty ? s.history : commit(s.history, s.doc, doc)),
         selection: [],
         segments: [],
+        stash: EMPTY_STASH(),
         invalidFields: {},
       }
     }),
@@ -341,28 +417,50 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
       ...replaced(s, doc, emptyHistory()),
       selection: [],
       segments: [],
+      stash: EMPTY_STASH(),
       invalidFields: {},
     })),
 
   copy: () =>
     set((s) => {
-      const c = copyComponents(s.doc, s.selection)
-      return c === null ? {} : { clipboard: c }
+      const c = lensed(s, (d) => copyComponents(d, copyable(s)))
+      return c === null ? {} : { clipboard: c, clipboardView: s.view }
     }),
 
   select: (id) => set({ selection: id === null ? [] : [id], segments: [] }),
 
-  selectSegment: (ref) => set((s) => ({ selection: [], segments: validSegments([ref], s.doc) })),
+  selectSegment: (ref) => set((s) => ({ selection: [], segments: validSegments([ref], s.doc, s.view) })),
 
-  addSegment: (ref) => set((s) => ({ segments: validSegments(addSegments(s.segments, [ref]), s.doc) })),
+  addSegment: (ref) =>
+    set((s) => ({ segments: validSegments(addSegments(s.segments, [ref]), s.doc, s.view) })),
 
   removeSegment: (ref) => set((s) => shiftRemoveSegment(s.selection, s.segments, ref)),
 
   selectAdd: (ids) => set((s) => ({ selection: addToSelection(s.selection, ids) })),
   selectRemove: (id) => set((s) => ({ selection: removeFromSelection(s.selection, id) })),
   setSelection: (ids, segments = []) =>
-    set((s) => ({ selection: addToSelection([], ids), segments: validSegments(segments, s.doc) })),
+    set((s) => ({ selection: addToSelection([], ids), segments: validSegments(segments, s.doc, s.view) })),
 
+  setView: (view) =>
+    set((s) => {
+      if (view === s.view) return {}
+      const next = s.stash[view]
+      const target = viewDoc(s.doc, view) as unknown as SystemDescription
+      return {
+        view,
+        stash: { ...s.stash, [s.view]: { selection: s.selection, segments: s.segments } },
+        selection: pruneSelection(next.selection, target),
+        segments: validSegments(next.segments, s.doc, view),
+        tool: { kind: 'select' },
+        gesture: null,
+      }
+    }),
+  setViewport: (view, vp) =>
+    set((s) => {
+      const cur = s.viewports[view]
+      if (cur.x === vp.x && cur.y === vp.y && cur.zoom === vp.zoom) return {}
+      return { viewports: { ...s.viewports, [view]: { x: vp.x, y: vp.y, zoom: vp.zoom } } }
+    }),
   setTool: (t) => set({ tool: t }),
   setGesture: (g) => set({ gesture: g }),
   setPointer: (p) => set((s) => (s.pointer?.x === p?.x && s.pointer?.y === p?.y ? {} : { pointer: p })),
@@ -380,6 +478,33 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
   setResult: (result) => set({ result }),
 }))
 
+/** Objects counted by the clear-drawing check: all six arrays. */
+function docSize(d: SystemDescription): number {
+  return (
+    d.components.length +
+    d.nodes.length +
+    d.pipes.length +
+    (d.rooms?.length ?? 0) +
+    (d.duct_nodes?.length ?? 0) +
+    (d.ducts?.length ?? 0)
+  )
+}
+
+/**
+ * The selection a copy or cut works on. In the Airside view coils are left
+ * out (coils are created in the Water view), so only rooms are copied.
+ */
+function copyable(s: Pick<EditorStore, 'doc' | 'view' | 'selection'>): string[] {
+  if (s.view === 'water') return s.selection
+  const rooms = new Set((s.doc.rooms ?? []).map((r) => r.id))
+  return s.selection.filter((id) => rooms.has(id))
+}
+
+/** The shown view of the document (PLAN 60.1). Memoized per (doc, view): safe as a selector. */
+export function selectViewDoc(s: Pick<EditorStore, 'doc' | 'view'>): ViewDoc {
+  return viewDoc(s.doc, s.view)
+}
+
 let objectIds: { selection: string[]; segments: SegmentRef[]; out: string[] } | null = null
 
 /** `selection` plus the pipes of selected segments (25.1). Memoized: safe as a selector. */
@@ -392,6 +517,7 @@ export function selectedObjectIds(s: Pick<EditorStore, 'selection' | 'segments'>
 
 let shown: {
   doc: SystemDescription
+  view: View
   selection: string[]
   segments: SegmentRef[]
   gesture: Gesture
@@ -405,23 +531,24 @@ function shownMove(s: EditorStore): MoveSelectedResult | null {
   if (
     shown &&
     shown.doc === s.doc &&
+    shown.view === s.view &&
     shown.selection === s.selection &&
     shown.segments === s.segments &&
     shown.gesture === g
   )
     return shown.out
-  const out = moveSelected(s.doc, s.selection, s.segments, g.delta)
-  shown = { doc: s.doc, selection: s.selection, segments: s.segments, gesture: g, out }
+  const out = lensed(s, (d) => moveSelected(d, s.selection, s.segments, g.delta))
+  shown = { doc: s.doc, view: s.view, selection: s.selection, segments: s.segments, gesture: g, out }
   return out
 }
 
 /**
- * The document with the running gesture applied, for rendering only. A move
+ * The shown view with the running gesture applied, for rendering only. A move
  * is always `moveSelected` from the original document, never incremental. A
  * refused preview shows the unchanged document. Memoized for selectors.
  */
-export function selectShownDoc(s: EditorStore): SystemDescription {
-  return shownMove(s)?.doc ?? s.doc
+export function selectShownDoc(s: EditorStore): ViewDoc {
+  return (shownMove(s)?.doc as unknown as ViewDoc | undefined) ?? viewDoc(s.doc, s.view)
 }
 
 /** The segment refs as remapped by the previewed move, so the halo follows the dragged segment. */

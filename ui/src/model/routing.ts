@@ -5,7 +5,7 @@
  * (or the same one when nothing changes). Every route written is normalized
  * (G2), orthogonal (G1) and attached at its connected ends (G3). No React, no DOM.
  */
-import { parseDrawing } from './checkDrawing'
+import { reopens } from './lens'
 import { defaultRoute, normalizeRoute } from './geometry'
 import type { GridPoint, Pipe, SystemDescription } from './schema'
 
@@ -15,7 +15,7 @@ import type { GridPoint, Pipe, SystemDescription } from './schema'
  * Never clamps or partially applies.
  */
 function gated(doc: SystemDescription, next: SystemDescription): SystemDescription {
-  return parseDrawing(JSON.parse(JSON.stringify(next))).ok ? next : doc
+  return reopens(next) ? next : doc
 }
 
 /** A segment of a pipe's route: segment `index` runs from point `index` to `index + 1`. */
@@ -266,7 +266,7 @@ export function moveSelected(
   })
   if (!changed) return { doc, segments: input, refused: false }
   const out = { ...doc, components, nodes, pipes }
-  if (!parseDrawing(JSON.parse(JSON.stringify(out))).ok) return { doc, segments: input, refused: true }
+  if (!reopens(out)) return { doc, segments: input, refused: true }
   // emit in selection insertion order (25.1): unique, dropping collapsed or invalid refs
   const seen = new Set<string>()
   const refs: SegmentRef[] = []
