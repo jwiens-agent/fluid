@@ -8,7 +8,9 @@ Before this card the engine could draw rooms, ducts and duct junctions (schema v
 
 The rule for a room is the one from the plan (section 56): the room's setpoint fixes the temperature of the air leaving it, so the air flow is
 
-    air flow = room load / (cp x (room setpoint - supply air temperature))
+    air flow = room load / (cp x |room setpoint - supply air temperature|)
+
+(the absolute value: the difference is positive for a cooling room and negative for a heating room)
 
 with cp = 0.240279 BTU/(lb F) for dry air. Each Air side coil is a source of air at its leaving-air setpoint.
 
@@ -52,7 +54,7 @@ Edit a copy of `rc-r1.json` (the file is plain JSON) and send it as in step 3.
 | Room R1 `setpoint_f` 55.05 | `room_dt_too_small` on R1 (the supply is within 0.1 F of the room) |
 | Delete the rooms and the ducts | `coil_no_air_flow` on C1 ("no duct is connected to its air ports") |
 | Change duct D1's `a` end to `{"id": "CH1", "port": "out"}` (the chiller) | `invalid_port` on D1: "Duct D1 ends at chiller CH1, which has no air ports." |
-| Add a second room whose ducts only connect to each other | `no_source` on that room and its ducts: "…is not connected to any Air side coil…" |
+| Add two rooms R2 and R3 (cooling, load 12000, setpoint 75) joined only to each other: duct D3 from R2 `out` to R3 `in`, and duct D4 from R3 `out` to R2 `in` | `no_source` on R2, R3, D3 and D4, one issue each: "Room R2 is not connected to any Air side coil. Connect it with ducts to a coil's air ports." |
 | Set C1 to heating (mode `heating`, `entering_water_temp_f` 180) while the room is cooling | `setpoint_wrong_side` on C1: the coil is set to heat air that is already warmer than its setpoint |
 
 Every error names the object, and the messages tell you what to change.

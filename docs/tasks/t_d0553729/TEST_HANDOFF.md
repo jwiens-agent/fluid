@@ -101,3 +101,11 @@ Error cases over HTTP (edit a copy of `rc-r1.json`): set `rooms[0].parameters.se
 - A duct with both ends on the same object: `invalid_pipe` ("Duct D1: both of its ends are on `C1`. Connect the duct to two different objects.").
 - Reorder the `rooms`/`ducts` arrays in `rc-n.json`: the numbers must not change.
 - A v1 or v2 request, or a v3 drawing with no Airside object: byte-identical to before (golden files).
+
+## Round 1: exact 0.1 F gap
+
+- `room_dt_too_small` now fires only when `|setpoint - supply| < 0.1 - 1e-9` (`ROOM_MIN_DT_TOLERANCE_F` in `engine/src/solve.rs`).
+- Pass (no `room_dt_too_small`): cooling 55.1/55, 65.1/65, 75.1/75 (room/coil) and heating room 70/supply 70.1, room 95/supply 95.1. Test: `room_dt_exactly_point_one_is_allowed_for_any_setpoint`.
+- Fail with the exact message: 65.099/65 cooling and room 70/supply 70.099 heating. Test: `room_dt_just_under_point_one_is_still_refused` (uses `solve_air` and `calculate_json`).
+- Check order is unchanged (dT before wrong-side). Run `cargo test --workspace`: expected 450 passed, 0 failed.
+- Owner guide: formula line uses `|...|`; the two-room `no_source` recipe is the R2/R3 ring (D3, D4).

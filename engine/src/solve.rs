@@ -86,6 +86,11 @@ pub fn calculate_with_max_iter(desc: &SystemDescription, max_iter: usize) -> Cal
 /// (F); closer than that, `m = Q / (cp · dT)` is unusably large (`room_dt_too_small`).
 pub const ROOM_MIN_DT_F: f64 = 0.1;
 
+/// Slack on the `ROOM_MIN_DT_F` comparison (F). It absorbs decimal-input and
+/// T(h) round-off, so an exact 0.1 F gap such as 65.1 vs 65
+/// (`|65.1 - 65| = 0.09999999999999432` in binary64) is allowed, as §56 says.
+pub const ROOM_MIN_DT_TOLERANCE_F: f64 = 1e-9;
+
 /// The mass flow (lb/hr) a load needs. This is the only place that knows each
 /// load's flow rule. A direct-load coil needs `Q / |h(T_in) − h(T_in ∓ dT)|`;
 /// a room needs `Q / |h(T_room) − h(T_in)|` (section 56); rated coils get
@@ -198,7 +203,7 @@ fn room_flow(
         })
     };
     let (h_room, h_in) = (h(setpoint_f)?, h(t_in)?);
-    if (setpoint_f - t_in).abs() < ROOM_MIN_DT_F {
+    if (setpoint_f - t_in).abs() < ROOM_MIN_DT_F - ROOM_MIN_DT_TOLERANCE_F {
         return Err(Issue::on_object(
             IssueCode::RoomDtTooSmall,
             format!(

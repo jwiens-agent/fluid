@@ -495,6 +495,65 @@ fn room_dt_too_small() {
     assert!(system::solve_air(&drawing(&v)).is_ok());
 }
 
+fn air_has_dt_error(v: &Value) -> bool {
+    match system::solve_air(&drawing(v)) {
+        Ok(_) => false,
+        Err(e) => e.iter().any(|i| i.code == IssueCode::RoomDtTooSmall),
+    }
+}
+
+/// Set the coil's leaving air and the room's setpoint in a fixture.
+fn with_pair(name: &str, supply: f64, room_sp: f64) -> Value {
+    let mut v = fixture(name);
+    let coil = v["components"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|c| c["id"] == "C1")
+        .unwrap();
+    coil["parameters"]["leaving_air_temp_f"] = json!(supply);
+    v["rooms"][0]["parameters"]["setpoint_f"] = json!(room_sp);
+    v
+}
+
+#[test]
+fn room_dt_exactly_point_one_is_allowed_for_any_setpoint() {
+    // Cooling (RC-R1): room above supply by exactly 0.1 F.
+    for (room_sp, supply) in [(55.1, 55.0), (65.1, 65.0), (75.1, 75.0)] {
+        let v = with_pair("rc-r1.json", supply, room_sp);
+        assert!(!air_has_dt_error(&v), "cooling {room_sp}/{supply}");
+    }
+    // Heating (RC-R2): supply above room by exactly 0.1 F.
+    for (room_sp, supply) in [(70.0, 70.1), (95.0, 95.1)] {
+        let v = with_pair("rc-r2.json", supply, room_sp);
+        assert!(!air_has_dt_error(&v), "heating {room_sp}/{supply}");
+    }
+}
+
+#[test]
+fn room_dt_just_under_point_one_is_still_refused() {
+    let v = with_pair("rc-r1.json", 65.0, 65.099);
+    assert_issue(
+        &only_error(&v),
+        IssueCode::RoomDtTooSmall,
+        "R1",
+        Some("parameters.setpoint_f"),
+        "Room R1: its setpoint of 65.10 F is within 0.1 F of the supply air reaching it \
+         (65.00 F), so it would need an enormous air flow. Move the room setpoint or the \
+         leaving air temperature of the coil that feeds it at least 0.1 F apart.",
+    );
+    let v = with_pair("rc-r2.json", 70.099, 70.0);
+    assert_issue(
+        &only_error(&v),
+        IssueCode::RoomDtTooSmall,
+        "R1",
+        Some("parameters.setpoint_f"),
+        "Room R1: its setpoint of 70.00 F is within 0.1 F of the supply air reaching it \
+         (70.10 F), so it would need an enormous air flow. Move the room setpoint or the \
+         leaving air temperature of the coil that feeds it at least 0.1 F apart.",
+    );
+}
+
 #[test]
 fn no_source_for_a_room_with_no_coil() {
     // R2 and R3 only feed each other.
