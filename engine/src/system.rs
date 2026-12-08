@@ -173,7 +173,7 @@ fn solve_network(topo: &Topology, max_iter: usize) -> Result<SolvedNetwork, Vec<
     let net = topo.network();
     let mut order: Vec<ComponentIdx> = (0..net.components.len()).collect();
     order.sort_by(|&a, &b| net.components[a].id.cmp(&net.components[b].id));
-    let mut coil_flow = topo.proxy_flows();
+    let mut coil_flow = topo.proxy_flows()?;
     let mut judge = false;
     let mut warm_start: Option<Vec<f64>> = None;
     for attempt in 0..=MAX_REORIENTATIONS {
@@ -663,4 +663,154 @@ fn map_air_flow_issues(topo: &Topology, issues: Vec<Issue>) -> Vec<Issue> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod proxy_tests {
+    //! V2.1-T17, criterion 6: stage 3's orientation proxies are the seed
+    //! step's flows, bit for bit (`docs/PLAN.md` 67.10.10).
+    use std::fs;
+    use std::path::Path;
+
+    use super::*;
+    use crate::drawing::parse_drawing;
+
+    fn example(dir: &str, name: &str) -> String {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../schema/examples")
+            .join(dir)
+            .join(name);
+        fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+    }
+
+    fn water_net(json: &str) -> Network {
+        Network::water_from_v2(&crate::parse_system(json).unwrap())
+    }
+
+    fn air_net(name: &str) -> Network {
+        let d = parse_drawing(&example("v3/valid", name)).unwrap();
+        Network::air_from_drawing(&d).net
+    }
+
+    /// Example R of `docs/PLAN.md` 15.2 as a version 2 document, with C3 set
+    /// to `q3` BTU/hr at `dt3` F.
+    fn example_r(q3: f64, dt3: f64) -> String {
+        let comp = |id: &str, q: f64, dt: f64| {
+            format!(
+                r#"{{"id":"{id}","type":"coil","position":{{"x":0,"y":0}},
+                "parameters":{{"load_btu_hr":{q},"dt_f":{dt},"mode":"heating"}}}}"#
+            )
+        };
+        let node = |id: &str| format!(r#"{{"id":"{id}","position":{{"x":0,"y":0}}}}"#);
+        let pipe = |id: &str, a: &str, b: &str| {
+            let end = |s: &str| match s.split_once('.') {
+                Some((i, p)) => format!(r#"{{"id":"{i}","port":"{p}"}}"#),
+                None => format!(r#"{{"id":"{s}"}}"#),
+            };
+            format!(
+                r#"{{"id":"{id}","a":{},"b":{},"route":[{{"x":0,"y":0}},{{"x":1,"y":0}}]}}"#,
+                end(a),
+                end(b)
+            )
+        };
+        let components = [
+            r#"{"id":"B1","type":"boiler","position":{"x":0,"y":0},"parameters":{"supply_temp_f":180}}"#
+                .to_owned(),
+            comp("C1", 60000.0, 20.0),
+            comp("C2", 40000.0, 20.0),
+            comp("C3", q3, dt3),
+        ];
+        let nodes = [node("Ja"), node("Jb"), node("Jr")];
+        let pipes = [
+            pipe("P1", "B1.out", "Ja"),
+            pipe("P2", "Ja", "C1.in"),
+            pipe("P3", "C1.out", "Jr"),
+            pipe("P4", "Ja", "C2.in"),
+            pipe("P5", "C2.out", "Jb"),
+            pipe("P6", "Jb", "C3.in"),
+            pipe("P7", "C3.out", "Jr"),
+            pipe("P8", "Jr", "B1.in"),
+            pipe("X", "Ja", "Jb"),
+        ];
+        format!(
+            r#"{{"version":2,"components":[{}],"nodes":[{}],"pipes":[{}]}}"#,
+            components.join(","),
+            nodes.join(","),
+            pipes.join(",")
+        )
+    }
+
+    /// The directions stage 3 gives `net` from its own proxies.
+    fn upstream_of(net: &Network) -> Vec<usize> {
+        let topo = orient::analyze_network(net.clone(), Vec::new()).unwrap();
+        let proxy = topo.proxy_flows().unwrap();
+        topo.orient(&proxy, false).unwrap()
+    }
+
+    /// Asserts that every proxy of `net` equals, bit for bit, the flow the
+    /// seed step gives the same load on the graph oriented by `upstream`.
+    /// Returns how many loads were compared.
+    fn assert_proxies_are_seed_flows(what: &str, net: &Network, upstream: &[usize]) -> usize {
+        let topo = orient::analyze_network(net.clone(), Vec::new()).unwrap();
+        let proxy = topo.proxy_flows().unwrap();
+        let mut order: Vec<ComponentIdx> = (0..net.components.len()).collect();
+        order.sort_by(|&a, &b| net.components[a].id.cmp(&net.components[b].id));
+        let directed = directed_network(net, upstream, &order);
+        let graph = validate::validate_network(&directed).unwrap();
+        let seed = solve::seed_step(&graph).unwrap();
+        let mut compared = 0;
+        for (s, &c) in order.iter().enumerate() {
+            if proxy[c] != 0.0 {
+                assert_eq!(
+                    proxy[c].to_bits(),
+                    seed[s].to_bits(),
+                    "{what}: {} proxy {} vs seed {}",
+                    net.components[c].id,
+                    proxy[c],
+                    seed[s]
+                );
+                compared += 1;
+            }
+        }
+        assert!(compared > 0, "{what}: nothing was compared");
+        compared
+    }
+
+    #[test]
+    fn every_stage_3_proxy_is_the_seed_steps_flow_bit_for_bit() {
+        let r = water_net(&example_r(80000.0, 40.0));
+        let r_up = upstream_of(&r);
+        assert_eq!(assert_proxies_are_seed_flows("R", &r, &r_up), 3);
+
+        // R0 has no orientation of its own (its proxies cancel), so it is
+        // compared on R's directions: same drawing, one load changed.
+        let r0 = water_net(&example_r(40000.0, 20.0));
+        assert_eq!(assert_proxies_are_seed_flows("R0", &r0, &r_up), 3);
+
+        for name in [
+            "rc-v16-transfer-branch-forward.json",
+            "rc-v20-equal-room-loads.json",
+        ] {
+            let net = air_net(name);
+            let up = upstream_of(&net);
+            // R1, R2 and C1's air outlet is a source: two loads.
+            assert_eq!(assert_proxies_are_seed_flows(name, &net, &up), 2);
+        }
+
+        let ac5 = water_net(&example("v2/valid", "ac5-parallel-coils.json"));
+        let up = upstream_of(&ac5);
+        assert!(assert_proxies_are_seed_flows("ac5-parallel-coils", &ac5, &up) >= 2);
+    }
+
+    #[test]
+    fn a_transfer_room_and_a_source_have_no_proxy() {
+        let net = air_net("rc-v20-equal-room-loads.json");
+        let topo = orient::analyze_network(net.clone(), Vec::new()).unwrap();
+        let proxy = topo.proxy_flows().unwrap();
+        for (c, comp) in net.components.iter().enumerate() {
+            if !comp.data.is_load() {
+                assert_eq!(proxy[c], 0.0, "{}", comp.id);
+            }
+        }
+    }
 }

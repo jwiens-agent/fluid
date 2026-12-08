@@ -106,6 +106,44 @@ pub const ROOM_SETPOINT_WARNING_F: f64 = 0.5;
 /// Round-off allowance on the 0.5 CFM and 0.5 F comparisons.
 pub const ROOM_AIRFLOW_ROUND_OFF: f64 = 1e-9;
 
+/// A load named by what its flow rule reads: its id and its parameters. The
+/// flow rules take this, never a directed [`Graph`], so stage 3 (on the
+/// topology) and the iteration (on the graph) call the same code.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LoadRef<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) data: &'a ComponentData,
+}
+
+fn load_ref(graph: &Graph, c: ComponentIdx) -> LoadRef<'_> {
+    LoadRef {
+        id: &graph.components[c].id,
+        data: &graph.components[c].data,
+    }
+}
+
+fn lead_refs<'a>(graph: &'a Graph, lead: &flow::LeadIn) -> Vec<LoadRef<'a>> {
+    lead.rooms.iter().map(|&r| load_ref(graph, r)).collect()
+}
+
+/// The seed flow of a load (`docs/PLAN.md` 67.10.10): its own flow rule at
+/// its seed temperature `t_seed`, with the lead-in's elements `lead` (empty
+/// for a load with none). The iteration's seed step and stage 3's orientation
+/// proxies both call this function, so no flow rule exists twice (R19.1) and
+/// a proxy is bit for bit the flow of the first pass.
+pub(crate) fn seed_flow(
+    medium: Medium,
+    load: LoadRef<'_>,
+    lead: &[LoadRef<'_>],
+    t_seed: f64,
+) -> Result<f64, Issue> {
+    if lead.is_empty() {
+        required_flow(medium, load, t_seed, None)
+    } else {
+        lead_in_room_flow(medium, load, lead, t_seed)
+    }
+}
+
 /// The mass flow (lb/hr) a load needs. This is the only place that knows each
 /// load's flow rule. A direct-load coil needs `Q / |h(T_in) − h(T_in ∓ dT)|`;
 /// a room in Calculated mode needs `Q / |h(T_room) − h(T_in)|` (section 56); a
@@ -119,31 +157,30 @@ pub const ROOM_AIRFLOW_ROUND_OFF: f64 = 1e-9;
 /// `temperature_out_of_range` on the coil when the outlet (or the inlet)
 /// would leave the medium's range.
 fn required_flow(
-    graph: &Graph,
-    coil: ComponentIdx,
+    medium: Medium,
+    comp: LoadRef<'_>,
     t_in: f64,
     series_up: Option<&str>,
 ) -> Result<f64, Issue> {
-    let comp = &graph.components[coil];
     if let ComponentData::Room {
         load_btu_hr,
         setpoint_f,
         mode,
         airflow_mode,
         airflow_cfm,
-    } = comp.data
+    } = *comp.data
     {
         return match (airflow_mode, airflow_cfm) {
             (AirflowMode::Calculated, _) => room_flow(
-                graph,
-                &comp.id,
+                medium,
+                comp.id,
                 load_btu_hr,
                 setpoint_f,
                 mode,
                 t_in,
                 series_up,
             ),
-            (AirflowMode::User, Some(cfm)) => user_room_flow(graph, &comp.id, cfm, t_in),
+            (AirflowMode::User, Some(cfm)) => user_room_flow(medium, comp.id, cfm, t_in),
             // A User airflow room with no airflow was stopped by the input
             // check, and a Transfer room is not a load.
             _ => Err(Issue::system(
@@ -159,7 +196,7 @@ fn required_flow(
         load_btu_hr,
         dt_f,
         mode,
-    } = comp.data
+    } = *comp.data
     else {
         return Err(Issue::system(
             IssueCode::InternalError,
@@ -169,7 +206,6 @@ fn required_flow(
             ),
         ));
     };
-    let medium = graph.medium;
     let t_in = snap_to_range(medium, t_in);
     let t_out = snap_to_range(
         medium,
@@ -191,7 +227,7 @@ fn required_flow(
                 t_out,
                 medium.range_text()
             ),
-            comp.id.clone(),
+            comp.id,
             None,
         )
     };
@@ -209,7 +245,7 @@ fn required_flow(
                  flow. Check the load and dT.",
                 comp.id
             ),
-            comp.id.clone(),
+            comp.id,
             Some("parameters"),
         ))
     }
@@ -225,7 +261,7 @@ fn required_flow(
 /// - `temperature_out_of_range` when the supply air is outside the medium's
 ///   range.
 fn room_flow(
-    graph: &Graph,
+    medium: Medium,
     id: &str,
     load_btu_hr: f64,
     setpoint_f: f64,
@@ -233,7 +269,6 @@ fn room_flow(
     t_in: f64,
     series_up: Option<&str>,
 ) -> Result<f64, Issue> {
-    let medium = graph.medium;
     let t_in = snap_to_range(medium, t_in);
     let h = |t: f64| {
         medium.enthalpy_btu_lb(t).map_err(|_| {
@@ -346,8 +381,7 @@ fn room_supply_out_of_range(medium: Medium, id: &str, t_in: f64) -> Issue {
 
 /// The flow rule of a room in User airflow mode (`docs/PLAN.md` 67.2.1):
 /// `m = airflow_cfm × ρ(T_in) × 60`, with `T_in` the supply air.
-fn user_room_flow(graph: &Graph, id: &str, cfm: f64, t_in: f64) -> Result<f64, Issue> {
-    let medium = graph.medium;
+fn user_room_flow(medium: Medium, id: &str, cfm: f64, t_in: f64) -> Result<f64, Issue> {
     let t_in = snap_to_range(medium, t_in);
     let rho = medium
         .density_lb_ft3(t_in)
@@ -373,13 +407,11 @@ fn user_room_flow(graph: &Graph, id: &str, cfm: f64, t_in: f64) -> Result<f64, I
 /// governor, `m = q_net / (h(T_set) − h(T_e))`, with `t_e` the air temperature
 /// at the lead-in's entry duct.
 fn lead_in_room_flow(
-    graph: &Graph,
-    g: ComponentIdx,
-    lead: &flow::LeadIn,
+    medium: Medium,
+    comp: LoadRef<'_>,
+    lead: &[LoadRef<'_>],
     t_e: f64,
 ) -> Result<f64, Issue> {
-    let medium = graph.medium;
-    let comp = &graph.components[g];
     let (Some(setpoint_f), Some(load_btu_hr), Some(mode)) = (
         comp.data.outlet_setpoint_f(),
         comp.data.load_btu_hr(),
@@ -390,23 +422,16 @@ fn lead_in_room_flow(
             "Internal error (a lead-in on a component with no outlet target). Please report this.",
         ));
     };
-    let id = comp.id.as_str();
+    let id = comp.id;
     let t_e = snap_to_range(medium, t_e);
     let heat = |mode: CoilMode, q: f64| match mode {
         CoilMode::Cooling => q,
         CoilMode::Heating => -q,
     };
     let (mut q_net, mut q_abs) = (heat(mode, load_btu_hr), load_btu_hr);
-    let lead_ids: Vec<String> = lead
-        .rooms
-        .iter()
-        .map(|&r| graph.components[r].id.clone())
-        .collect();
-    for &r in &lead.rooms {
-        if let (Some(q), Some(rm)) = (
-            graph.components[r].data.load_btu_hr(),
-            graph.components[r].data.mode(),
-        ) {
+    let lead_ids: Vec<String> = lead.iter().map(|r| r.id.to_owned()).collect();
+    for r in lead {
+        if let (Some(q), Some(rm)) = (r.data.load_btu_hr(), r.data.mode()) {
             q_net += heat(rm, q);
             q_abs += q;
         }
@@ -654,34 +679,57 @@ impl SeriesPlan {
     }
 
     /// The flow a non-deferred load needs, given the pass's temperatures
-    /// (`t_of_pipe`) or, for the seed, the seed temperature `seed`.
+    /// (`temp_of`, by pipe).
     fn flow(
         &self,
         graph: &Graph,
         c: ComponentIdx,
         temp_of: impl Fn(PipeIdx) -> f64,
-        seed: Option<f64>,
     ) -> Result<f64, Issue> {
+        let medium = graph.medium;
+        let load = load_ref(graph, c);
         match &self.lead[c] {
-            Some(l) => {
-                lead_in_room_flow(graph, c, l, seed.unwrap_or_else(|| temp_of(l.entry_pipe)))
-            }
-            None => required_flow(
-                graph,
-                c,
-                seed.unwrap_or_else(|| temp_of(graph.components[c].in_pipe)),
-                None,
-            ),
+            Some(l) => lead_in_room_flow(medium, load, &lead_refs(graph, l), temp_of(l.entry_pipe)),
+            None => required_flow(medium, load, temp_of(graph.components[c].in_pipe), None),
         }
     }
 
-    /// The temperature to seed `c` with: the nearest upstream source of its
-    /// lead-in's first room when it has a lead-in, else of itself.
-    fn seed(&self, graph: &Graph, c: ComponentIdx) -> Option<f64> {
-        match &self.lead[c] {
-            Some(l) => seed_temperature(graph, l.rooms[0]),
-            None => seed_temperature(graph, c),
+    /// The seed flow of a non-deferred load: the one function of the seed
+    /// step, shared with stage 3 (`docs/PLAN.md` 67.10.10).
+    fn seed_flow(&self, graph: &Graph, c: ComponentIdx) -> Result<f64, Issue> {
+        let lead = match &self.lead[c] {
+            Some(l) => lead_refs(graph, l),
+            None => Vec::new(),
+        };
+        // The nearest upstream source of the lead-in's first room when it has
+        // a lead-in, else of the load itself.
+        let from = self.lead[c].as_ref().map_or(c, |l| l.rooms[0]);
+        let Some(t0) = seed_temperature(graph, from) else {
+            return Err(Issue::system(
+                IssueCode::InternalError,
+                "Internal error (a coil has no upstream source). Please report this.",
+            ));
+        };
+        seed_flow(graph.medium, load_ref(graph, c), &lead, t0)
+    }
+
+    /// The seed step: the seed flow of every non-deferred load, with the
+    /// deferred followers carrying their governor's. Every rule error is
+    /// reported, in component-id order.
+    fn seed_flows(&self, graph: &Graph) -> Result<Vec<f64>, Vec<Issue>> {
+        let mut m = vec![0.0; graph.components.len()];
+        let mut errors = Vec::new();
+        for c in graph.loads().filter(|&c| self.deferred[c].is_none()) {
+            match self.seed_flow(graph, c) {
+                Ok(v) => m[c] = v,
+                Err(e) => errors.push(e),
+            }
         }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        self.carry(&mut m);
+        Ok(m)
     }
 
     /// Gives every deferred follower its governor's flow.
@@ -692,6 +740,13 @@ impl SeriesPlan {
             }
         }
     }
+}
+
+/// The iteration's seed step on a validated graph: the flow every load gets
+/// before the first pass. Tests compare it bit for bit with stage 3's proxies.
+#[cfg(test)]
+pub(crate) fn seed_step(graph: &Graph) -> Result<Vec<f64>, Vec<Issue>> {
+    SeriesPlan::new(graph)?.seed_flows(graph)
 }
 
 fn iterate(
@@ -708,15 +763,7 @@ fn iterate(
         // the orientation was solved with, so its first pass agrees with it.
         m.copy_from_slice(start);
     } else {
-        for c in graph.loads().filter(|&c| plan.deferred[c].is_none()) {
-            let Some(t0) = plan.seed(graph, c) else {
-                return Err(internal("a coil has no upstream source").into());
-            };
-            match plan.flow(graph, c, |_| t0, Some(t0)) {
-                Ok(v) => m[c] = v,
-                Err(e) => errors.push(e),
-            }
-        }
+        m = plan.seed_flows(graph)?;
     }
     if !errors.is_empty() {
         return Err(errors.into());
@@ -735,7 +782,7 @@ fn iterate(
         let mut worst = 0.0_f64;
         let mut change: Vec<(ComponentIdx, f64)> = Vec::new();
         for c in graph.loads().filter(|&c| plan.deferred[c].is_none()) {
-            match plan.flow(graph, c, |p| temps.pipe_temp[p], None) {
+            match plan.flow(graph, c, |p| temps.pipe_temp[p]) {
                 Ok(v) => {
                     let rel = (v - m[c]).abs() / m[c];
                     worst = worst.max(rel);
@@ -854,7 +901,7 @@ fn check_followers(
             let comp = &graph.components[f];
             let t_f = temps.pipe_temp[comp.in_pipe];
             let up = upstream_room(graph, f);
-            let m_f = match required_flow(graph, f, t_f, up.as_deref()) {
+            let m_f = match required_flow(medium, load_ref(graph, f), t_f, up.as_deref()) {
                 Ok(v) => v,
                 Err(e) => {
                     follower_issues.push(e);

@@ -1060,8 +1060,6 @@ fn the_series_logic_lives_once_and_is_chosen_by_role_not_by_medium() {
             "{name} calls is_transfer()"
         );
     }
-    // (`orient.rs` keeps its per-kind proxy constants: 67.10.5 A6, a known
-    // limitation that decides no direction.)
     for (name, text) in [
         ("flow.rs", flow.as_str()),
         ("solve.rs `iterate`", iterate_text),
@@ -1513,7 +1511,7 @@ fn water_h(t: f64) -> f64 {
 fn a_water_source_stream_with_a_negative_proxy_and_a_positive_real_flow_solves() {
     // `direction.rs`'s near-balanced cross-connection with X replaced by a
     // second boiler B2 drawn Ja -> B2 -> Jb, whose supply (160 F) is the water
-    // at Jb. The proxies (Q / 20 F) say C3 takes less than C2, so the balance at
+    // at Jb. Under the former `Q / 20 F` proxy C3 took less than C2, so the balance at
     // Jb would send water Jb -> Ja through B2's `in` port (a negative proxy
     // flow). The real flows say C3 takes slightly more (the water at Jb is
     // colder, so each BTU needs more of it), so B2's flow is positive.

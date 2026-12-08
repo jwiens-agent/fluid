@@ -628,7 +628,7 @@ Pull requests that change only Markdown skip CI by design.
 | Two sources in parallel on a common header (no coil in the source branches) | `flow_undetermined` (sources have no flow input) |
 | Bypass or decoupler pipe with no coil | `flow_undetermined` |
 | Closed loop with no source | `no_source` |
-| A cross pipe between two branches whose coils' load/dT balance exactly (for example 40000 BTU/hr at dT 20 against 80000 at dT 40) | `zero_flow` on the cross pipe. A real design does not balance that exactly, so the engine treats it as an input mistake rather than solving for a tiny flow. Change a load or a dT. |
+| A cross pipe between two branches whose coils need exactly the same flow at their supply temperature (for example two coils of 40000 BTU/hr at dT 20 on one boiler) | `zero_flow` on the cross pipe. A real design does not balance that exactly, so the engine treats it as an input mistake rather than solving for a tiny flow. Change a load or a dT. Loads that only look balanced, such as 40000 BTU/hr at dT 20 against 80000 at dT 40, solve: the engine compares the flows the coils need at their supply temperature. |
 
 ### Drawing limits (Phase 2)
 
