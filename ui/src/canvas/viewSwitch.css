@@ -1,0 +1,17 @@
+/* The Water / Airside switch in the toolbar (V2.1-T9). */
+.view-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.view-switch button {
+  cursor: pointer;
+  padding: 0.35rem 0.75rem;
+}
+
+.view-switch button[aria-pressed='true'] {
+  background: var(--control-active-bg);
+  color: var(--text-h);
+  font-weight: 600;
+  border-color: var(--accent);
+}

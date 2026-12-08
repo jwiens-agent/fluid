@@ -5,6 +5,11 @@
 import { componentBox, pointInRect, type Rect } from './geometry'
 import type { SegmentRef } from './routing'
 import type { GridPoint, SystemDescription } from './schema'
+import type { ViewDoc } from './views'
+
+/** What the selection rules read: a view document (or a full one). */
+type ViewShape = Pick<ViewDoc, 'components' | 'nodes' | 'pipes'> &
+  Partial<Pick<SystemDescription, 'version' | 'rooms' | 'duct_nodes' | 'ducts'>>
 
 /** Modifier keys of a click. Ctrl and Cmd are equivalent on every platform. */
 export interface ClickModifiers {
@@ -72,7 +77,7 @@ export function boxRect(from: GridPoint, to: GridPoint): Rect {
  * junction's point, every route point of a pipe. A box with zero width or
  * height selects nothing.
  */
-export function objectsInBox(doc: SystemDescription, from: GridPoint, to: GridPoint): string[] {
+export function objectsInBox(doc: ViewShape, from: GridPoint, to: GridPoint): string[] {
   const r = boxRect(from, to)
   if (r.w === 0 || r.h === 0) return []
   const out: string[] = []
@@ -90,7 +95,7 @@ export function objectsInBox(doc: SystemDescription, from: GridPoint, to: GridPo
  * `additive` (Ctrl/Cmd held at drag start).
  */
 export function boxSelect(
-  doc: SystemDescription,
+  doc: ViewShape,
   selection: readonly string[],
   from: GridPoint,
   to: GridPoint,

@@ -281,7 +281,7 @@ export function activeSegmentIndexes(pipeId: string, segments: readonly SegmentR
 const NO_ACTIVE: number[] = []
 
 export function PipeLayer() {
-  const doc: SystemDescription = useFluidStore(selectShownDoc)
+  const doc = useFluidStore(selectShownDoc)
   const objects = useFluidStore(selectedObjectIds)
   const segments = useFluidStore(selectShownSegments)
   const selected = useMemo(() => new Set(objects), [objects])

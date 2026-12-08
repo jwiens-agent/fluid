@@ -6,6 +6,7 @@
 import { useMemo } from 'react'
 import type { Issue } from '../model/schema'
 import { OPEN_END_MESSAGE, openEnds, useShownResult } from './issues'
+import { viewOf } from '../model/views'
 import { useFluidStore } from '../store'
 import './results.css'
 
@@ -26,12 +27,21 @@ export function orderIssues(errors: Issue[], warnings: Issue[]): Row[] {
 
 export function IssuesPanel() {
   const result = useShownResult()
-  const select = useFluidStore((s) => s.select)
+  const storeSelect = useFluidStore((s) => s.select)
+  const view = useFluidStore((s) => s.view)
+  const setView = useFluidStore((s) => s.setView)
   const doc = useFluidStore((s) => s.doc)
   const exists = (id: string) =>
     doc.components.some((c) => c.id === id) ||
     doc.nodes.some((n) => n.id === id) ||
-    doc.pipes.some((p) => p.id === id)
+    doc.pipes.some((p) => p.id === id) ||
+    viewOf(doc, id) !== null
+  /** Select `id`; an object that lives only in the other view switches to that view first (R20). */
+  const select = (id: string) => {
+    const where = viewOf(doc, id)
+    if (where !== null && where !== 'both' && where !== view) setView(where)
+    storeSelect(id)
+  }
 
   const drawing = useMemo(() => openEnds(doc), [doc])
   const drawingPipes = new Set(drawing.map((o) => o.pipeId))

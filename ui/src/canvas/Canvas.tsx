@@ -40,6 +40,7 @@ const NODE_TYPES: NodeTypes = {
   chiller: ComponentNode,
   coil: ComponentNode,
   junction: JunctionNode,
+  room: ComponentNode,
 }
 
 const NO_EDGES: never[] = []
@@ -48,6 +49,7 @@ const PAN_ON_DRAG = [1]
 function CanvasInner() {
   const doc = useFluidStore(selectShownDoc)
   const selection = useFluidStore((s) => s.selection)
+  const view = useFluidStore((s) => s.view)
   const colorMode = useTheme((s) => s.resolved)
   const showGrid = usePrefs((s) => s.showGrid)
   const container = useRef<HTMLDivElement>(null)
@@ -81,6 +83,11 @@ function CanvasInner() {
       return { x: p.x / GRID, y: p.y / GRID }
     })
   }, [])
+
+  const onMoveEnd = useCallback(
+    (_e: unknown, vp: { x: number; y: number; zoom: number }) => useFluidStore.getState().setViewport(view, vp),
+    [view],
+  )
 
   const onPointerDown = (e: React.PointerEvent) => {
     // The canvas takes focus on every pointerdown (PLAN 16.12) and keeps it
@@ -127,6 +134,8 @@ function CanvasInner() {
         colorMode={colorMode}
         onInit={onInit}
         fitView={false}
+        defaultViewport={useFluidStore.getState().viewports[view]}
+        onMoveEnd={onMoveEnd}
         proOptions={{ hideAttribution: false }}
       >
         {showGrid && <Background variant={BackgroundVariant.Lines} gap={GRID} />}
@@ -143,9 +152,11 @@ function CanvasInner() {
 }
 
 export function Canvas() {
+  // A fresh React Flow per view, started at that view's own pan and zoom (R20.1).
+  const view = useFluidStore((s) => s.view)
   return (
-    <ReactFlowProvider>
-      <CanvasInner />
+    <ReactFlowProvider key={view}>
+      <CanvasInner key={view} />
     </ReactFlowProvider>
   )
 }

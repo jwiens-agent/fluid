@@ -7,11 +7,12 @@
  * its connected ends (G3), and the whole document change is one commit: the
  * drawn pipe, any new junctions and any split pipes come back together.
  */
-import { parseDrawing } from './checkDrawing'
+import { idKind, reopens, takenIds } from './lens'
 import { componentBox, locateOnRoute, normalize, pointInRect, portAnchor } from './geometry'
 import type { RouteLocation } from './geometry'
 import { nextId } from './ids'
 import type { GridPoint, Pipe, PipeEnd, PortName, SystemDescription } from './schema'
+import type { ViewDoc } from './views'
 
 /** What a grid point is, for the purposes of the pipe tool (PLAN 16.6). */
 export type Target =
@@ -51,11 +52,6 @@ const LIMIT = 1_000_000
 const inRange = (g: GridPoint): boolean =>
   Number.isInteger(g.x) && Number.isInteger(g.y) && Math.abs(g.x) <= LIMIT && Math.abs(g.y) <= LIMIT
 
-/** R-VALID: true when the candidate document survives a JSON round trip through the loader. */
-function reopens(doc: SystemDescription): boolean {
-  return parseDrawing(JSON.parse(JSON.stringify(doc))).ok
-}
-
 const same = (p: GridPoint, q: GridPoint): boolean => p.x === q.x && p.y === q.y
 const pt = (p: GridPoint): GridPoint => ({ x: p.x + 0, y: p.y + 0 })
 
@@ -69,7 +65,7 @@ function endMatchesPort(end: PipeEnd | undefined, id: string, port: PortName): b
  * grid. An occupied port and a component body are refused.
  */
 export function classify(
-  doc: Pick<SystemDescription, 'components' | 'nodes' | 'pipes'>,
+  doc: Pick<ViewDoc, 'components' | 'nodes' | 'pipes'>,
   g: GridPoint,
 ): Target | Refused {
   const point = pt(g)
@@ -145,7 +141,7 @@ function makePipe(
 }
 
 function usedIds(doc: SystemDescription): string[] {
-  return [...doc.components.map((c) => c.id), ...doc.nodes.map((n) => n.id), ...doc.pipes.map((p) => p.id)]
+  return takenIds(doc)
 }
 
 /**
@@ -169,19 +165,19 @@ function attach(doc: SystemDescription, t: Target): PipeEnd | undefined | null {
     const openA = loc.index === 0 && pipe.a === undefined
     const openB = loc.index !== 0 && pipe.b === undefined
     if (!openA && !openB) return null
-    const j: PipeEnd = { id: nextId('junction', usedIds(doc)) }
+    const j: PipeEnd = { id: nextId(idKind('junction'), usedIds(doc)) }
     doc.nodes.push({ id: j.id, position: pt(t.point) })
     doc.pipes[at] = makePipe(pipe.id, openA ? j : pipe.a, openB ? j : pipe.b, pipe.route, pipe)
     return j
   }
 
-  const j: PipeEnd = { id: nextId('junction', usedIds(doc)) }
+  const j: PipeEnd = { id: nextId(idKind('junction'), usedIds(doc)) }
   doc.nodes.push({ id: j.id, position: pt(t.point) })
   const k = loc.index
   const bend = loc.kind === 'bend'
   const route1 = bend ? pipe.route.slice(0, k + 1) : [...pipe.route.slice(0, k + 1), t.point]
   const route2 = bend ? pipe.route.slice(k) : [t.point, ...pipe.route.slice(k + 1)]
-  const pid = nextId('pipe', usedIds(doc))
+  const pid = nextId(idKind('pipe'), usedIds(doc))
   doc.pipes[at] = makePipe(pipe.id, pipe.a, j, route1, pipe)
   doc.pipes.splice(at + 1, 0, makePipe(pid, j, pipe.b, route2, { color: pipe.color }))
   return j
@@ -195,7 +191,7 @@ function finish(doc: SystemDescription, draft: PipeDraft, added: GridPoint[], en
   const b = end ? attach(next, end) : undefined
   if (b === null) return null
   const route = normalize([...draft.points, ...added])
-  next.pipes.push(makePipe(nextId('pipe', usedIds(next)), a, b, route))
+  next.pipes.push(makePipe(nextId(idKind('pipe'), usedIds(next)), a, b, route))
   return next
 }
 

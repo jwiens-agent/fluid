@@ -6,7 +6,7 @@
  * connector that moved. Every result goes through the R-VALID gate
  * (`parseDrawing` after a JSON round trip); a refusal returns the input doc.
  */
-import { parseDrawing } from './checkDrawing'
+import { reopens } from './lens'
 import { arrangementOf, canonicalConnectors, layoutOf, spotOffset } from './connectors'
 import type { ConnectorSides, Layout } from './connectors'
 import { makeComponent, makePipe } from './ops'
@@ -124,6 +124,6 @@ export function setConnectorLayout(
     nodes: doc.nodes,
     pipes: pipesChanged ? pipes : doc.pipes,
   }
-  if (!parseDrawing(JSON.parse(JSON.stringify(next))).ok) return { doc, removed: 0, refused: true }
+  if (!reopens(next)) return { doc, removed: 0, refused: true }
   return { doc: next, removed, refused: false }
 }
