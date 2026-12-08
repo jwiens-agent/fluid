@@ -213,3 +213,25 @@ RC-V20 KNOWN LIMITATION (67.8, Q-V2.1-14): equal room loads cancel the proxies.
   proxies Q/20: R3 = R1 - R2                     0.0 (zero_flow, 15.1)
   real R3 = R1 - R2 (forward), lb/hr             2497.097416
   R3 return, F                                   66.66666667
+
+V2.1-T17 (67.10.10): stage-3 proxies = each governor's own rule at its 55 F seed
+  RC-V16: R1, R2, R3 = R1 - R2, lb/hr            4994.194831, 2219.642147, 2774.552684 (sensed: sign not judged; non-zero)
+  RC-V17: R1, R2, R3 = R1 - R2, lb/hr            4994.194831, 4161.829026, 832.365805 (sensed: sign not judged; non-zero)
+  RC-V20: R1, R2, R3 = R1 - R2, lb/hr            4994.194831, 1664.731610, 3329.463221 (sensed: sign not judged; non-zero)
+  RC-V19: R1, R2, R3 = R2 - R1, lb/hr            4994.194831, 3329.463221, -1664.731610 (= pass 1; T17 alone still refuses RC-V19)
+
+RC-V20 under V2.1-T17 (67.10.10): ok, one warning (split-return layout;
+      R1 Calculated cooling 12000 @ 65; R2 Calculated cooling 12000 @ 85;
+      R3 Transfer cooling 1000 @ 68)
+  R1 mass flow (= C1), lb/hr                     4994.194831
+  R2 mass flow (supply = R1 return 65 F), lb/hr  2497.097416
+  R3 mass flow = R1 - R2 (forward), lb/hr        2497.097416
+  R2 result cfm (at 65 F)                        550.5079457
+  R3 result cfm (at 65 F)                        550.5079457
+  R3 return, F                                   66.66666667
+  R3 miss |T_ret - 68| F (> 0.5: warning)        1.333333333
+  DJ1 mix = C1 entering air, F                   75.83333333
+  C1 load, BTU/hr                                25000
+  C1 cfm at its entering air                     1123.749557
+  warning R3 (room_setpoint_missed, field parameters.airflow_mode, related []):
+    Room R3: in Transfer mode it takes 550.5 CFM from its duct stream and reaches 66.7 F, not its 68.0 F setpoint. To reach the setpoint, lower the airflow of its duct stream or raise the supply air temperature.

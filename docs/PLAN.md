@@ -1020,14 +1020,14 @@ v1 numerics (sections 4.2–4.7: streams, series rule, junction balance, thermal
      **Amended by 67.10 (L48):** the classes are defined by role, never by kind. A coil stream is any stream with a component that fixes a flow (`is_load()`: a coil, or a room in Calculated or User airflow mode). A source stream is any other stream with a component, so its sense is fixed but nothing fixes its flow (a boiler, a chiller, a coil air outlet or a room in Transfer mode). A free stream has no component.
    - **One-way junctions.** A branching junction whose attached streams all have a fixed sense, all pointing in (or all out), gets `node_no_outlet` (or `node_no_inlet`).
 3. **Orientation solve.** Use the v1 junction mass balance (section 4.2 steps 3–4, same elimination, pivot and provenance) with these inputs:
-   - coil streams at a **proxy flow** `m = Q / dT`, taken from the governing coil (the first coil in the stream's flow sense);
+   - coil streams at a **proxy flow** `m = Q / dT`, taken from the governing coil (the first coil in the stream's flow sense). **Amended by 67.10.10 (owner, 2026-12-08, Q-V2.1-14 (b); V2.1-T17):** every load's proxy is its **seed flow**, its own flow rule at its seed temperature (for a water coil `Q / |h(T_seed) − h(T_seed ∓ dT)|`, v1's first-pass flow), computed by the same function as the iteration's seed step. There is no proxy formula per kind;
    - source and free streams as unknowns, signed along a reference sense. A free stream's reference sense runs from its end junction with the smaller id (string order) to the other end. A free stream whose two ends are the same junction has zero coefficients, so it comes out undetermined.
 
    Then report:
    - rank deficiency → `flow_undetermined`;
    - inconsistency → `flow_conflict`;
    - a source stream with flow below −ε → `reverse_flow`. **Amended by 67.10.2 (owner, 2026-12-08, SPEC R19.5):** this is judged only when stage 3 runs on real flows (a re-orientation in stage 4). On the first run, with proxy flows, a source stream's sign is not judged, and the stream enters stage 4 in its drawn sense whatever its proxy flow. Proxies are a guess, and a direction is decided from the real flows;
-   - any stream with |flow| ≤ ε → `zero_flow`. This includes a **free** stream whose proxies cancel exactly (for example Q/dT = 40000/20 = 80000/40), even where v1, working on real flows, found a small flow in it (section 15.2, exception). This is intended (owner decision, 2026-12-03): a real design should not balance that exactly, and the designer gains more from being told the inputs are wrong than from a near-zero flow;
+   - any stream with |flow| ≤ ε → `zero_flow`. This includes a **free** stream whose proxies cancel exactly (for example Q/dT = 40000/20 = 80000/40), even where v1, working on real flows, found a small flow in it (section 15.2, exception). This is intended (owner decision, 2026-12-03): a real design should not balance that exactly, and the designer gains more from being told the inputs are wrong than from a near-zero flow. **Amended by 67.10.10 (V2.1-T17):** the zero rule stays, but it now applies to the seed flows, so it catches only flows that cancel at the supply temperature (R0). Example R's 40000/20 against 80000/40 no longer cancels and solves as in v1;
    - otherwise the sign of each free stream gives its direction.
 
    **ε** = `ZERO_FLOW_FACTOR` × max(1, largest coil flow of this run), with `ZERO_FLOW_FACTOR` = 1e-9 (`flow.rs`). On the first run the coil flows are the proxies; on a re-orientation run they are the real coil flows of the failing pass. The factor is v1's zero-flow threshold (section 4.7), chosen for these reasons:
@@ -1066,6 +1066,14 @@ So **a v1 document that solved in v1 still solves, with one exception: a stream 
 - **Source stream.** The same rule applies to boilers and chillers. A source stream whose proxy flow is zero gets `zero_flow`. (One whose proxy flow is negative while its real flow is positive got `reverse_flow` until the 67.10.2 amendment; it now solves, as it did in v1.) Example: R with X replaced by a second boiler (`Ja → B2.in`, `B2.out → Jb`). v1 solves it with about 4.64 lb/hr through B2; v2 reports `zero_flow` on B2's two pipes.
 
 Every case needs coil loads and dTs whose `Q / dT` cancel exactly, which a real water design does not do. The error tells the designer to change a load or a dT. (For air rooms, whose proxies are `Q / 20 F`, equal loads are enough; see 67.10.5 A6 and Q-V2.1-14.)
+
+**Amended by 67.10.10 (owner, 2026-12-08, Q-V2.1-14 (b); V2.1-T17).** The owner reversed part of this outcome. Every proxy becomes the load's seed flow (its own flow rule at its seed temperature), and the zero rule stays. As a result:
+- **Example R solves as in v1:** X carries 4.640771319312989 lb/hr from Ja to Jb, with no re-orientation, because the seed flows at 180 °F are v1's first-pass flows and do not cancel.
+- **R0 stays `zero_flow` on X:** both coils are seeded at 180 °F, so their seed flows cancel exactly.
+- **The source-stream example** (X replaced by a boiler B2 at 180 °F) solves, with B2 carrying X's flow. With C3 = 40000 at 20 °F it stays `zero_flow` on B2's two pipes.
+- **Air rooms:** equal loads no longer cancel unless the rooms need equal flows at their seed (RC-V20 solves).
+
+The exception above now reads: a stream whose **seed** flows cancel exactly is an input error.
 
 ### 15.3 Why connectivity is enough for `no_source`
 
@@ -1404,13 +1412,13 @@ Open questions. Each has a default this plan implements unless the owner says ot
 | Q-P2-4 | Free colour picker? | No: 8 swatches + Default (E16). The schema stores any `#rrggbb`, so a picker can be added later without a contract change. |
 | Q-P2-5 | Should "New drawing" and "Open file" be undoable? | Yes (one step each). The startup load is not. |
 | Q-P2-6 | Engine keeps accepting v1 requests indefinitely? | Yes (E5). The cost is one small conversion module. |
-| Q-P2-7 | Proxy zeros (section 15.2, exception). When the coils' `Q / dT` cancel exactly, a stream can have a zero proxy flow although v1, on real flows, found a small flow in it. Should the real flows decide? | **Decided by the owner (2026-12-03): no.** Such a stream stays an error, free or source: `zero_flow`, or `reverse_flow` for a source stream whose proxy flow is negative. "A real life design shouldn't have this problem and the user would benefit more from being informed that their inputs are wrong." This replaces the earlier option B (PR #36); P2-T18 is withdrawn (PR #37 closed unmerged). |
+| Q-P2-7 | Proxy zeros (section 15.2, exception). When the coils' `Q / dT` cancel exactly, a stream can have a zero proxy flow although v1, on real flows, found a small flow in it. Should the real flows decide? | **Decided by the owner (2026-12-03): no.** Such a stream stays an error, free or source: `zero_flow`, or `reverse_flow` for a source stream whose proxy flow is negative. "A real life design shouldn't have this problem and the user would benefit more from being informed that their inputs are wrong." This replaces the earlier option B (PR #36); P2-T18 is withdrawn (PR #37 closed unmerged). **Partly reversed by the owner on 2026-12-08 (Q-V2.1-14 (b), 67.10.10, V2.1-T17):** the proxies become the seed flows (each load's own rule at its seed temperature), so example R solves as in v1; flows that cancel at the seed (R0) stay `zero_flow`. The `reverse_flow` part was already replaced by 67.10.2. |
 
 Risks:
 - **Main is not owner-usable mid-phase.** After P2-T9 merges, main has the new editor core but no drag, nudge or pipe drawing until wave 5 lands (P2-T10–T13). The owner should keep using `release/v1` until P2-T17 is merged. The PR descriptions of P2-T9…T13 say so.
 - **P2-T9 is the largest card** (store, canvas shell, consumers, removals). Mitigation: all logic is already written and tested in P2-T5–T8; T9 is wiring, and its acceptance criteria are deliberately "nothing regressed except the listed interim gaps". Flag `hotspot: ui/src/store.ts` if any later card needs to touch it.
 - **React Flow interactions with our pointer handlers** (d3-zoom capturing events, `ViewportPortal` above nodes). Mitigation: React Flow's interactive features are all off (16.1). P2-T9's tester verifies in a real browser that left-drag, click and wheel reach our handlers and that middle-drag pans.
-- **Proxy-flow orientation versus real flows** (section 15.1, stages 3–4). A free stream's sign could differ between `Q/dT` proxies and real flows only when that stream carries a tiny fraction of the flow. Mitigation: the re-orientation loop, plus a test that builds such a near-balanced cross-connection. Where the proxies cancel exactly (proxy zero), the stream gets `zero_flow`, by owner decision (section 15.2, Q-P2-7).
+- **Proxy-flow orientation versus real flows** (section 15.1, stages 3–4). A free stream's sign could differ between `Q/dT` proxies and real flows only when that stream carries a tiny fraction of the flow. Mitigation: the re-orientation loop, plus a test that builds such a near-balanced cross-connection. Where the proxies cancel exactly (proxy zero), the stream gets `zero_flow`, by owner decision (section 15.2, Q-P2-7). (Since 67.10.10 the proxies are the seed flows, v1's first-pass flows for water, so the stage-3 sign is v1's first-pass sign.)
 - **Inspector drafts after undo** show stale strings unless re-keyed. Mitigation: the `revision` counter (16.2); P2-T15 keys `Details` on `id + revision`.
 - **v1 engine tests whose expectations change** (drawn-backwards `reverse_flow`, `invalid_port` for `from` on an `in` port): P2-T3 updates them and must list every changed expectation, with the reason, in the PR.
 - **Performance**: whole-document snapshots and O(segments²) crossing detection are fine for hundreds of objects. P2-T14 adds a 500-pipe crossing test with a time budget (< 50 ms in jsdom).
@@ -4213,6 +4221,17 @@ V2.1-T15  engine/src/graph.rs, net.rs, orient.rs, flow.rs, solve.rs, thermal.rs 
           schema/system-description.v3.schema.json,
           schema/calculation-result.v3.schema.json, schema/examples/v3/** (67.4.4), docs/SCHEMA.md (§8),
           engine/tests/series_rooms.rs (NEW), the 67.4.6 test lines, ui/src/model/schema.ts (67.5)
+V2.1-T17  engine/src/orient.rs (stage-3 seed walk and seed flows, 67.10.10), solve.rs (the seed-flow function
+          shared with iterate; the flow rules callable without a directed graph), flow.rs (lead_in within a
+          stream of the topology, only if needed), lib.rs and system.rs (the proxy call sites only),
+          engine/tests/proxy_rule.rs (NEW), the 67.10.10 comment-only test edits,
+          schema/examples/v3/valid/rc-v20-equal-room-loads.json (NEW), docs/SCHEMA.md (fixture list),
+          docs/OWNER_GUIDE.md (one row, 67.10.10)
+V2.1-T16  engine/src/orient.rs (follow mode, verdict at convergence, 67.10.11), engine/src/stage4.rs (NEW, optional:
+          the shared stage-4 loop) with its mod line in lib.rs, lib.rs (calculate_traced, directed and the helpers
+          they leave unused), system.rs (solve_network, directed_network), solve.rs (what the shared loop needs
+          from iterate_or_reverse / solve_or_reverse only), engine/tests/convergence_direction.rs (NEW),
+          schema/examples/v3/valid/rc-v19-transfer-branch-seed-reversed.json (NEW), docs/SCHEMA.md (fixture list)
 ```
 
 ### 62.2 Waves (at most two cards at once; the two cards of a wave share no file, except as noted)
@@ -4229,6 +4248,8 @@ V2.1-T15  engine/src/graph.rs, net.rs, orient.rs, flow.rs, solve.rs, thermal.rs 
 
 **Amended by 67.7:** the engine lane runs V2.1-T6 → V2.1-T14 → **V2.1-T15** → V2.1-T7, beside the UI lane V2.1-T8 → T9 → T10. Wave 6 (T11 ‖ T12) also needs T15.
 
+**Amended again by 67.7 (owner answers to Q-V2.1-14 and Q-V2.1-15, 2026-12-08):** the engine lane runs V2.1-T15 (fix round in flight) → **V2.1-T17** (the general proxy rule) → **V2.1-T16** (directions judged at convergence; its spike is its first step) → V2.1-T7, then the UI lane runs V2.1-T11 ‖ V2.1-T12 → V2.1-T13. T17, T16 and T7 run one at a time, because all three edit `orient.rs`, `solve.rs`, `lib.rs` and `system.rs`.
+
 Hotspots, sequenced by the waves:
 - `engine/src/solve.rs` and `orient.rs`: T5 → T6 → T7;
 - `ComponentNode.tsx` and `PipeLayer.tsx`: T10 → T12;
@@ -4237,6 +4258,7 @@ Hotspots, sequenced by the waves:
 - `docs/SCHEMA.md`: T4 → T14 → T7;
 - `engine/src/drawing.rs`: T4 → T14 → T6/T7.
 - From 67.7: `solve.rs`, `orient.rs`, `flow.rs` and `system.rs`: T6 → T15 → T7; `drawing.rs` and `docs/SCHEMA.md`: T14 → T15 → T7; `engine/tests/contract_v3.rs`: T4 → T6 → T15 → T7; `ui/src/model/schema.ts`: T8 → T15.
+- From 67.7 (Q-V2.1-14/15): `orient.rs`, `solve.rs`, `lib.rs` and `system.rs`: T15 → T17 → T16 → T7; `flow.rs`: T15 → T17 → T7; the `docs/SCHEMA.md` fixture list and `schema/examples/v3/valid/`: T15 → T17 → T16 → T7; `docs/OWNER_GUIDE.md`: T17 (one row) → T13.
 
 A card that finds it needs a file outside its list flags it on its card and does not edit it.
 
@@ -4264,6 +4286,8 @@ Each code task can merge only with green **`ci`** and **`portability (windows)`*
 | RC-K-max | RC-K at the 110 F setpoint with `max_water_gpm` set (owner decision, 57.5) | 14.5 GPM (ratio 1.45 < 1.485318567): `coil_capacity_exceeded`, the message says "14.50 GPM (set on the coil)", and its leaving air temperature equals `operate` at m_w,max to the printed decimal and is below 110 F. 15 GPM: it solves with ratio 1.485318567, as in RC-K. 20 GPM: results bit-identical to the field being absent. 9.99 GPM: `invalid_parameter` on `parameters.max_water_gpm` (below the 10 GPM nominal); 10 GPM is accepted |
 | RC-B | Nominal bound: coil C as parallel flow at 200,000 BTU/hr | `invalid_parameter`, "at most 181,910 BTU/hr" (181909.8928) |
 | RC-V1…RC-V15 | Rooms in series and the three room airflow modes (V2.1-10) | 67.6 (`docs/reference/series_rooms_ref.out.txt`) |
+| RC-V16…RC-V20 | Directions on real flows (T15 round 1), the transient reversal (T16) and equal room loads (T17) | 67.6 and 67.10.10 (`series_rooms_ref.out.txt`) |
+| R, R0, R-B2 | Example R of 15.2 and its variants under the general proxy rule (T17) | R: `ok`, X 4.640771319312989 lb/hr Ja → Jb (the v1 value), 0 re-orientations; R0: `zero_flow` on X only; R with X replaced by B2 at 180 F: `ok`, B2 carries X's flow (67.10.10) |
 
 **By layer:**
 
@@ -4280,6 +4304,8 @@ Each code task can merge only with green **`ci`** and **`portability (windows)`*
   - every air error case of 56 and 58.2.
   - The V2.1-4 "same solver code" check is a test that runs the air network through the same `flow::solve_flows` and `thermal::solve_thermal` functions (no air-specific copy exists to call), plus the reviewer's reading of the diff.
 - **Series rooms (T15):** RC-V1…RC-V15 with exact messages, the RC-V3, RC-V4 and RC-V9 boundaries, the lead-in (RC-V10, RC-V11), the all-Transfer error (RC-V12, RC-V14), three rooms in one stream, defaults and inputs, and order independence (V2.1-T15 criteria).
+- **Proxy rule (T17):** R, R0, R-B2 and RC-V20, the rule-failure precedence, a unit test that every proxy equals the seed step's flow bit for bit, and a source-text test that no proxy formula per kind is left (V2.1-T17 criteria).
+- **Directions at convergence (T16):** the spike gate G1–G8 (67.10.11), recorded in `SPIKE.md`; RC-V19, the water analogue, a reversed source quoting its converged flows, and the shared stage-4 loop (V2.1-T16 criteria).
 - **Coupled (T7):** RC-S (every room setpoint, every coil setpoint, the water mass and energy balance), RC-K, RC-K-max, `airside_coils_in_series`, `coil_water_temp_unusable` (chiller 58 F, setpoint 55 F), `setpoint_wrong_side` on a coil, and `not_converged` with an Air side coil (`calculate_with_max_iter(…, 1)` on a mixing loop).
 - **Contract (T4, T7):** every v3 fixture validates against its schema; every `results/*.result.json` validates against the result schema; v2 → v3 migration gives identical numbers (V2.1-2).
 - **UI (T8–T12):** jsdom tests per card (criteria below). Real-browser checks by the tester on Chromium, with screenshots and a `TEST_REPORT.md` under `docs/tasks/<card>/`.
@@ -4350,6 +4376,7 @@ The owner approved every proposal except number 2, which became an input (L14).
 5. **The engine checks ids against the schema pattern** (owner: "Yes I think the id check in the engine would be wise", 2026-12-07). New section 66 and task V2.1-T14 (owner approval before merge); pointers in 59.1, 62.1, 62.2, the 64 legend and table, V2.1-T6, V2.1-T13 and 65. Q-V2.1-8 and Q-V2.1-9 are in 66.6.
 6. **Rooms in series (transfer air) and the room airflow modes** (owner decisions 2026-12-08, SPEC PR #77 and PR #82: R19.3, R21.2–R21.6, V2.1-10). New section 67 and task V2.1-T15 (owner approval before merge); pointers in 54, 55.4, 56, 58.2, 59.1–59.3, 59.6, 60.3, 60.5, 62.1, 62.2, 62.4, the 64 legend and table, V2.1-T6, T7, T11, T12 and T13, and 65. The owner answered Q-V2.1-10…Q-V2.1-13 ("Recommendations approved for 1-4"); the answers, including the third airflow mode, Transfer, are in 67 and 67.8.
 7. **General flow logic and reverse flow** (owner, 2026-12-08, SPEC PR #84: R19.4, R19.5, R21.3, R21.6; Q1 B, Q2 (b), Q3 on PR #83). New 67.10: stream classes by role, directions judged on real flows, one `reverse_flow` text, the setpoint warning on every room, the R19.4 audit, the T15 fix round, a proposed V2.1-T16, and the Phase 2 reverse-flow note. Pointers in 15.1, 15.2, 62.1, 64 (V2.1-T15) and 67.1–67.8. Q-V2.1-14 and Q-V2.1-15 are open in 67.8.
+8. **The general proxy rule and directions at convergence** (owner, 2026-12-08: "recommendations approved for Q14 and 15"). Q-V2.1-14 → (b): every orientation proxy is the load's own flow rule at its seed temperature, with the zero rule kept (67.10.10, new task **V2.1-T17**). Q-V2.1-15 → yes: **V2.1-T16** judges a sensed stream's direction at convergence, with a spike as its first step (67.10.11). Both are owner approval before merge, covered by the blanket approval. Changed: 15.1, 15.2, Q-P2-7 and its risk, 62.1, 62.2, 62.4, the 64 legend and table, V2.1-T7, V2.1-T13, the new V2.1-T16 and V2.1-T17 cards, 65, 67.6 (RC-V19, RC-V20), 67.7, 67.8 and 67.10 (L53–L58, 67.10.5–67.10.8, new 67.10.10 and 67.10.11). `docs/reference/series_rooms_ref.py` prints the T17 proxies and the full RC-V20 result.
 
 ---
 
@@ -4361,7 +4388,9 @@ Legend:
   - V2.1-T4: contract change, a new schema version and new issue codes;
   - V2.1-T8: stored-data migration of the autosave key and the file format;
   - V2.1-T14: contract behaviour change: a pattern-breaking id that used to calculate now gets HTTP 422 `schema_violation` (66);
-  - V2.1-T15: contract change within v3 (two room inputs with three airflow modes, one result field, the new warning code) and a behaviour change for rooms in series (67), plus the round-1 orientation change on the water path (a source stream with a negative proxy and a positive real flow now solves; 67.10). Covered by the owner's blanket approval of 2026-12-08.
+  - V2.1-T15: contract change within v3 (two room inputs with three airflow modes, one result field, the new warning code) and a behaviour change for rooms in series (67), plus the round-1 orientation change on the water path (a source stream with a negative proxy and a positive real flow now solves; 67.10). Covered by the owner's blanket approval of 2026-12-08;
+  - V2.1-T17: behaviour change on the water path that partly reverses the owner's 2026-12-03 proxy-zero outcome, as the owner decided (Q-V2.1-14 (b), 67.10.10: example R now solves). Covered by the blanket approval of 2026-12-08;
+  - V2.1-T16: behaviour change in how the water and air paths handle reversed source and Transfer streams (67.10.11: a stream that is backwards only at the seed now solves; a reversed source's message quotes its converged flows). Covered by the blanket approval of 2026-12-08.
   These merge only after the owner approves on the PR. The others merge on green CI and an ACCEPT.
 - "Files" lists the only files a task may create or edit, plus new test files beside them. Tester evidence goes under `docs/tasks/<card>/`. Tester test files follow 39.3.
 - Every code task must be green on `ci` and `portability (windows)` on its exact head (62.3). Engine cards pass `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test --workspace` in the sandbox or CI. UI cards pass `npm run lint && npm run typecheck && npm test && npm run build`.
@@ -4379,11 +4408,13 @@ Legend:
 | 4 | V2.1-T6 Air network: rooms and coil air outlets | T5, T14 |
 | 4 | V2.1-T9 Water and Airside views | T8 |
 | 4–5 | V2.1-T15 Rooms in series and the room airflow modes (**owner approval**; engine lane, after T14, before T7) | T6, T8, T14 |
-| 5 | V2.1-T7 Coupled solve and Air side coil results | T3, T6, T15 |
+| 5 | V2.1-T17 The general orientation proxy (**owner approval**; engine lane, after T15, before T16) | T15 |
+| 5 | V2.1-T16 Judge a sensed stream's direction at convergence (**owner approval**; spike first; engine lane, after T17, before T7) | T17 |
+| 5 | V2.1-T7 Coupled solve and Air side coil results | T3, T6, T15, T16, T17 |
 | 5 | V2.1-T10 Airside canvas: rooms, coil air ports, ducts | T9 |
 | 6 | V2.1-T11 Inspector: rooms, coil type, Air side fields | T7, T9, T10, T15, Enter/blur fix (t_67a784a1) |
 | 6 | V2.1-T12 Results: rooms, ducts, Air side coils, SI | T7, T10, T15 |
-| 7 | V2.1-T13 Owner guide and traceability (docs only) | T1–T12, T14, T15, P3.2-T9 |
+| 7 | V2.1-T13 Owner guide and traceability (docs only) | T1–T12, T14–T17, P3.2-T9 |
 
 ---
 
@@ -4529,7 +4560,8 @@ Legend:
 
 ### V2.1-T7: Coupled solve and Air side coil results
 
-- **Depends on:** V2.1-T3, V2.1-T6, V2.1-T15 (67.7)
+- **Depends on:** V2.1-T3, V2.1-T6, V2.1-T15 (67.7), V2.1-T17 and V2.1-T16 (engine lane order T15 → T17 → T16 → T7; if T16 is dropped after its spike, 67.10.11, T7 depends on T17 only)
+- **Note (67.10.10):** the rated flow rule is also the Air side coil's stage-3 proxy. Stage 3 calls the same seed-flow function as `iterate`'s seed step, so T7 adds no proxy formula; whatever the seed step computes for a rated coil is its proxy (R19.4).
 - **Build:**
   - 58.3–58.5: `RatedCoil` built from the coil parameters, with the 57.2 field checks and the cross-field checks (`invalid_parameter` with fields), including `max_water_gpm` (converted at the nominal EWT density into `Nominal::max_water_lb_hr`, None when absent, and the ≥ nominal rule);
   - the rated flow rule in `required_flow`, the clamp and the post-convergence errors, with both forms of the `coil_capacity_exceeded` limit text (58.3);
@@ -4556,6 +4588,7 @@ Legend:
      - Through `calculate_json`:
        - T15's `rc-v1-series-pair.json`, `rc-v4-setpoint-miss.json`, `rc-v5-parallel-user.json`, `rc-v8-series-calculated-match.json`, `rc-v9-series-transfer.json`, `rc-v10-transfer-lead-in.json` and `rc-v13-transfer-return-main.json` give `status: ok` with the 67.6 room values (1e-6), and with RC-V4's warning in the envelope;
        - T15's five series engine-invalid fixtures (`rc-v2…`, `rc-v3…`, `rc-v11…`, `rc-v12…`, `rc-v14…`) give exactly their 67.6 errors;
+       - T17's `rc-v20-equal-room-loads.json` gives `status: ok` with the 67.6 values and its one `room_setpoint_missed` warning on R3, and T16's `rc-v19-transfer-branch-seed-reversed.json` gives `status: ok` with the 67.6 values (if T16 was dropped after its spike, the RC-V19 fixture does not exist and this item is skipped);
        - the coupled water side of each `ok` case satisfies the RC-S checks (coil leaving air at its setpoint, water mass and energy balance).
      - New result fixtures `results/rc-v1-series-pair.result.json`, `results/rc-v4-setpoint-miss.result.json` and `results/rc-v9-series-transfer.result.json` validate against the v3 result schema.
      - The tester also POSTs RC-V1, RC-V4, RC-V9 and RC-V12 to the live binary.
@@ -4738,7 +4771,7 @@ Legend:
 
 ### V2.1-T13: Owner guide and traceability (docs only)
 
-- **Depends on:** V2.1-T1…T12, V2.1-T14 and P3.2-T9 merged
+- **Depends on:** V2.1-T1…T12, V2.1-T14…T17 and P3.2-T9 merged
 - **Build:** `docs/OWNER_GUIDE.md`:
   - a new section "v2 Phase 1: the Airside view":
     - the two views and the switch;
@@ -4756,10 +4789,11 @@ Legend:
   - that every Inspector field commits on Enter or blur, and Esc reverts it (48.7);
   - Limitations: sensible only, no outside air, Air side coils not in series, and undo of the hidden view's edits (63.4);
   - rooms in series (transfer air) and the three airflow modes (Calculated, User airflow, Transfer), as in 67.5, with the owner answers to Q-V2.1-10…13 (0.5 CFM match, 0.5 °F warning, the Transfer mode, no pre-fill);
+  - how directions are decided (67.10.10, 67.10.11), in owner words: the engine first guesses each flow from what each coil or room needs at its supply temperature, and a cross pipe or branch whose flows cancel exactly at that temperature is `zero_flow`, an input mistake (loads that only look balanced, such as 40000 BTU/hr at dT 20 against 80000 at dT 40, solve); the direction of a branch with a boiler, chiller, coil outlet or Transfer room is judged on the settled flows, not on the first guess (RC-V19). If V2.1-T16 was dropped after its spike, say instead that such a branch is judged on the first pass that shows it backwards, and list RC-V19 under Limitations;
   - one sentence on ids (66.4): the app always writes valid ids; a hand-edited file whose id breaks the pattern is refused on open, and the engine refuses it too (`schema_violation`).
 - **Files:** `docs/OWNER_GUIDE.md` only.
 - **Acceptance criteria:**
-  1. Every R19–R24 item and V2.1-1…V2.1-10 is described or traced, with the real test file names from the merged tasks. The 66 id rule is traced to V2.1-T14's tests, and R21.2, R21.3, R21.4 (the all-Transfer error), R21.6 and V2.1-10 are traced to V2.1-T15's `series_rooms.rs` and T7's end-to-end tests.
+  1. Every R19–R24 item and V2.1-1…V2.1-10 is described or traced, with the real test file names from the merged tasks. The 66 id rule is traced to V2.1-T14's tests, and R21.2, R21.3, R21.4 (the all-Transfer error), R21.6 and V2.1-10 are traced to V2.1-T15's `series_rooms.rs` and T7's end-to-end tests. R19.4 is traced to T15's role test and T17's `proxy_rule.rs`, and R19.5 to T15's RC-V16/RC-V17 tests and T16's `convergence_direction.rs`.
   2. Every instruction can be followed literally on a fresh clone. The tester follows the new section in a real browser and records each step.
   3. The diff touches only `docs/OWNER_GUIDE.md` (plus tester evidence). The `check_docs_vs_workflow.sh` helper passes as in P3-T10.
 - **Tests required:** none (docs only).
@@ -4886,6 +4920,102 @@ Legend:
   9. **Tester:** build the API binary, POST each new fixture and record the response. Expect the interim error for the valid ones and the documented errors for the engine-invalid ones. Then run `cargo test --test series_rooms` and hand-check three RC-V1, three RC-V5 and three RC-V10 values against `series_rooms_ref.out.txt` in `TEST_REPORT.md`, plus the RC-V12 message text. From round 1 also: `rc-v16-transfer-branch-forward.json` reaches the interim error (it is not refused by orientation), `rc-v17-room-pulls-air-backwards.json` gives exactly the two RC-V17 `reverse_flow` messages, and three RC-V16 and the RC-V18 warning values are hand-checked against `series_rooms_ref.out.txt`.
 - **Tests required:** `engine/tests/series_rooms.rs` (criteria 1–4 and 7), the edited contract tests (criterion 5).
 
+### V2.1-T16: Judge a sensed stream's direction at convergence (owner approval before merge)
+
+(Lane order: V2.1-T17 runs before this card; see 67.7.)
+
+- **Depends on:** V2.1-T17 merged, and so V2.1-T15. Engine lane: after T17, before V2.1-T7 (67.7).
+- **Owner approval:** required before merge (67.10.11). It changes how the water and air paths handle a source or Transfer stream that runs backwards in some pass. The owner approved the task (Q-V2.1-15), and the blanket approval of 2026-12-08 covers the merge; Maxwell merges after an ACCEPT and green CI.
+- **Build:** 67.10.11, in this order:
+  1. **The spike, first.** On the card's branch, implement the follow mode, the reversed directed builders, the verdict at convergence and the fallback as a spike, and run gate cases G1–G8 (67.10.11). Record the results in `docs/tasks/<card>/SPIKE.md`. For each case, record the orientation sequence (which open and sensed streams were reversed in each attempt), the passes per attempt, the verdict and the key numbers, plus the re-orientation limit chosen. Commit `SPIKE.md` as the branch's first commit and post its summary as a card comment.
+     - **If any gate fails:** push `SPIKE.md` only, with no engine change. Then block the card with kind `needs_input`, naming the failing gates. Nothing of T16 merges. The architect takes the options to the owner (67.10.11, "If the spike fails").
+     - **If every gate holds:** build the card on the same branch, as follows.
+  2. `Topology::orient` gains the follow mode: open and sensed streams take the sign of their real flow, and the zero rule is unchanged. The first run (proxies, `judge = false`) and the judged run (`judge = true`, used by the fallback) stay as T15 left them.
+  3. The two directed builders (`lib.rs::directed` for water, `system.rs::directed_network` for air) take the set of reversed sensed streams. They swap the `in` and `out` ports of each of those streams' components and direct their links accordingly. Neither builder has any per-kind code.
+  4. One shared stage-4 loop, in `orient.rs` or a new `engine/src/stage4.rs`, with each medium's directed builder passed in. It does the re-orientation in follow mode, warm-started, and records the judged run of the first pass that showed a sensed stream backwards. It gives the verdict at convergence (67.10.3 text on the converged flows) and runs the fallback. `MAX_REORIENTATIONS` is defined there once. `lib.rs::calculate_traced` and `system.rs::solve_network` call this loop and keep no re-orientation or reversal logic of their own. Remove the T15 helpers this leaves unused.
+  5. The fixture `schema/examples/v3/valid/rc-v19-transfer-branch-seed-reversed.json`: the parallel-then-return layout of 67.6 with RC-V19's inputs, the chiller and coil C1 of `rc-n.json`, and the ducts named exactly as in 67.6. Add it to the SCHEMA §8 fixture list.
+  6. Owner-guide notes for this card go in `docs/tasks/<card>/OWNER_GUIDE.md`, with the RC-V19 walkthrough. `docs/OWNER_GUIDE.md` itself is V2.1-T13's.
+- **Files:** as in 62.1 for V2.1-T16, plus `docs/tasks/<card>/**`.
+- **Acceptance criteria:**
+  1. **Spike recorded.** `docs/tasks/<card>/SPIKE.md` holds the G1–G8 results and the chosen limit. It is the branch's first commit, and its summary is a card comment. Every gate holds on the final head (the tester re-runs them).
+  2. **RC-V19 (through `system::solve_air`):** `ok` with the 67.6 values (1e-6 relative) and no warning. R1 is 4994.194831; R2 (= C1) is 6242.743539; R3 is 1248.548708, with D4 and D5 `a_to_b` as drawn; the R3 return is 61.66666667 F; the R2 supply is 64.33333333 F; the C1 load is 30,000. The fixture gives the same values.
+  3. **The water analogue:** `direction.rs`'s `near_balanced` with X replaced by a boiler B2 at 180 F, drawn Ja → B2 → Jb (`Ja → B2.in`, `B2.out → Jb`).
+     - The test asserts that the seed flows put B2 backwards, by in-test arithmetic: q3 / r180 < q2 / r180.
+     - Through `calculate_json` the drawing gives `ok`, with B2's two pipes `a_to_b` and a positive flow.
+     - Mass is conserved at every junction (1e-9).
+     - `calculate_traced` reports 1 or 2 re-orientations.
+     - T15 and T17 both refuse this drawing with `reverse_flow`.
+  4. **A reversed source that converges reversed** (the injection loop of `direction.rs`'s `a_source_stream_forced_backwards_is_reverse_flow`, C1 20,000 BTU/hr at dT 20 and C2 30,000 at dT 10):
+     - exactly two `reverse_flow` errors, on P1 and P4, `related_ids` [B1], no field, with the 67.10.3 text;
+     - the three quoted numbers (need, out, in) equal the converged reversed state within 0.0015 lb/hr. The test recomputes that state by a fixed-point iteration with `water::enthalpy_btu_lb`: B1 delivers 180 F water at its `in` port into J2; J1 = C2's outlet; J2 mixes C1's outlet with B1's flow; C1 = 20000 / Δh over its 20 F; C2 = 30000 / Δh over its 10 F. The need is C2 − C1, out is C2, in is C1;
+     - the existing tests `a_source_stream_forced_backwards_is_reverse_flow`, `orient.rs` `reverse_flow_names_the_source_stream_and_its_sources`, `series_rooms.rs` `a_reversed_water_source_stream_gets_the_one_reverse_flow_text` and `api/tests/direction_live_binary_tester.rs` `reversed_source_stream_is_reverse_flow_not_a_crash` pass unedited.
+  5. **No steady state reversed (the fallback):** RC-V17 gives exactly its two 67.6 errors, byte for byte (T15's text and numbers: 1248.549, 6242.744 and 4994.195). Every other test of `series_rooms.rs` and `proxy_rule.rs` passes unedited, including RC-V16, RC-V18 and RC-V20.
+  6. **One loop:**
+     - a source-text test in `convergence_direction.rs` checks that `MAX_REORIENTATIONS`, `IssueCode::ReverseFlow` and any call of `orient(` appear in neither `lib.rs` nor `system.rs`, outside the shared loop's module;
+     - the shared loop function is called from both;
+     - the directed builders match no `ComponentData` variant when they reverse a stream;
+     - T15's source-text test (`the_series_logic_lives_once_and_is_chosen_by_role_not_by_medium`) passes unedited.
+  7. **Unchanged elsewhere:**
+     - the golden files are byte-identical (no re-record);
+     - `ordinary_systems_need_no_re_orientation` passes (0 re-orientations);
+     - `a_near_balanced_cross_connection_is_re_oriented_in_stage_4` passes (1–2);
+     - every existing engine and api test passes unedited. **No existing test is expected to change** (67.10.11). If one fails, the developer flags it on the card and does not edit it.
+  8. **Order independence:** RC-V19, the water analogue and the injection loop give the same issues in the same order and bit-identical numbers under shuffled records and swapped ends (T6's pattern).
+  9. `cargo fmt --check`, `clippy -D warnings` and `cargo test --workspace` pass. `ci` and `portability (windows)` are green on the exact head.
+  10. **Tester:**
+      - re-run G1–G8 and compare with `SPIKE.md`;
+      - build the API binary and POST `rc-v19-transfer-branch-seed-reversed.json` (it reaches the 59.4 interim error, so orientation does not refuse it), the water analogue as a v2 document (`ok`), and the injection loop (the two messages);
+      - hand-check three RC-V19 values against `series_rooms_ref.out.txt` in `TEST_REPORT.md`.
+- **Tests required:** `engine/tests/convergence_direction.rs` (criteria 2–4, 6 and 8), plus the gate runs recorded in `SPIKE.md`.
+
+### V2.1-T17: The general orientation proxy (owner approval before merge)
+
+- **Depends on:** V2.1-T15 merged, including its round 1: `orient(…, judge)`, the role methods, and the seed step with lead-ins. Engine lane: after T15, before V2.1-T16 (67.7).
+- **Owner approval:** required before merge. It partly reverses the owner's 2026-12-03 proxy-zero outcome on the water path, as the owner decided (Q-V2.1-14 (b), 67.10.10): example R now solves. The blanket approval of 2026-12-08 covers it; Maxwell merges after an ACCEPT and green CI.
+- **Build:** 67.10.10:
+  - one seed-flow function, called by `iterate`'s seed step and by stage 3. There is no second copy of any flow rule (R19.1);
+  - the stage-3 seed walk;
+  - the stage-3 proxies are the seed flows. `proxy_flows` becomes a function that returns either the seed flows or the issues of the rule-failure precedence (67.10.10). `ROOM_PROXY_DT_F`, `USER_AIRFLOW_PROXY` and the per-kind match are removed;
+  - the two call sites, `lib.rs::calculate_traced` and `system.rs::solve_network`, return those issues. Nothing else in those functions changes;
+  - the fixture `schema/examples/v3/valid/rc-v20-equal-room-loads.json`: the split-return layout of 67.6 with RC-V20's inputs, the chiller and coil C1 of `rc-n.json`, and the ducts named exactly as in 67.6. Add it to the SCHEMA §8 fixture list;
+  - the `docs/OWNER_GUIDE.md` row of 67.10.10 (exact text);
+  - a suggested shape, which is a hint and not an AC: make the flow rules take the medium, the component and the temperature (and, for a lead-in, the lead-in's elements) instead of a directed `Graph`, so that stage 3 on the topology and `iterate` on the graph call the same code.
+- **Files:** as in 62.1 for V2.1-T17, plus `docs/tasks/<card>/**`.
+- **Acceptance criteria:**
+  1. **Example R (15.2) solves as in v1.** B1 at 180 F; `B1.out → Ja`; `Ja → C1 → Jr`; `Ja → C2 → Jb → C3 → Jr`; `Jr → B1.in`; a free pipe X between Ja and Jb; C1 60,000 BTU/hr at dT 20, C2 40,000 at dT 20, C3 80,000 at dT 40, all heating.
+     - The drawing is tested as v2 and as v1, with X drawn Ja → Jb and Jb → Ja.
+     - Each version gives `ok`, with X carrying 4.640771319312989 lb/hr (1e-9 relative) from Ja to Jb. X's `direction` is `a_to_b` or `b_to_a` as drawn.
+     - `calculate_traced` reports 0 re-orientations.
+     - The v1 and v2 forms give the same numbers (1e-12 relative).
+  2. **R0 and the boiler variants.**
+     - R0 (C3 = 40,000 at dT 20) gives exactly one error: `zero_flow` on X, with no field.
+     - R with X replaced by a boiler B2 at 180 F (`Ja → B2.in`, `B2.out → Jb`) gives `ok`. B2's two pipes are `a_to_b` and carry X's flow from criterion 1 (1e-9 relative).
+     - R0 with B2 gives exactly two errors: `zero_flow` on B2's two pipes.
+  3. **RC-V20 (through `system::solve_air`):** `ok` with the 67.10.10 values (1e-6 relative). It has exactly one warning: `room_setpoint_missed` on R3, field `parameters.airflow_mode`, `related_ids` [], with the 67.10.10 message. The fixture gives the same result.
+  4. **The T15 cases are unchanged.**
+     - Every test of `series_rooms.rs` passes unedited (except the comment-only edits of 67.10.10), RC-V16 and RC-V17 included.
+     - RC-V19 is not tested here; it is V2.1-T16's case.
+  5. **Rule-failure precedence (67.10.10):**
+     - (a) Take `direction.rs`'s `cross_connection` drawing with B1 at 40 F and C1 60,000, C2 40,000 and C3 40,000, all heating at dT 20. It gives exactly the three `temperature_out_of_range` errors on C1, C2 and C3, in id order, each with the seed step's message (inlet 40.0 F, outlet 20.0 F). There is no `zero_flow` on X.
+     - (b) Take `v2/engine-invalid/parallel-sources-header.json` with both boilers at 40 F. It gives exactly the four `flow_undetermined` issues of its golden response (same objects, related ids and messages), with no `temperature_out_of_range`.
+  6. **One rule, one seed.**
+     - A unit test in `orient.rs` or `solve.rs` checks, on R, R0, RC-V16, RC-V20 and `v2/valid/ac5-parallel-coils.json`, that every stage-3 proxy equals, bit for bit, the flow the seed step gives the same load in stage 4.
+     - In R, C3's nearest source is reached through the open pipe X, which exercises the both-ways walk.
+  7. **No proxy formula per kind** (source-text test in `proxy_rule.rs`):
+     - `orient.rs` contains neither `ROOM_PROXY_DT_F` nor `USER_AIRFLOW_PROXY`;
+     - the stage-3 proxy function matches no `ComponentData` variant;
+     - stage 3 and `iterate`'s seed step call the same seed-flow function. The handoff names it.
+  8. **Goldens and existing tests:**
+     - the golden files are byte-identical. 67.10.10 shows why: none of the 46 fixtures can change. A golden failure is a defect, never a re-record;
+     - every existing engine and api test passes. Only the comment-only edits listed in 67.10.10 are allowed;
+     - order independence holds for R, R-B2 and RC-V20: the same issues in the same order and bit-identical numbers under shuffled records and swapped ends.
+  9. `cargo fmt --check`, `clippy -D warnings` and `cargo test --workspace` pass. `ci` and `portability (windows)` are green on the exact head.
+  10. **Tester:**
+      - build the API binary and POST R (as v1 and as v2), R0 and R-B2 (water: the numbers), and `rc-v20-equal-room-loads.json` (it reaches the 59.4 interim error, so orientation does not refuse it);
+      - hand-check X = 4.640771319312989 and three RC-V20 values against `series_rooms_ref.out.txt` in `TEST_REPORT.md`;
+      - check the owner-guide row against the 67.10.10 text.
+- **Tests required:** `engine/tests/proxy_rule.rs` (criteria 1–5, 7 and 8) and the unit test of criterion 6.
+
 ---
 
 ## 65. Traceability: v2 Phase 1 criteria → tasks
@@ -4895,6 +5025,8 @@ Legend:
 | R19.1 one core, medium supplies properties only | T2 (`air.rs`), T5 (`net_core.rs`, golden, review gate), T6 (same-code test) | – |
 | R19.2 air properties, constants, range, source | T2 (55.3, RC-P) | – |
 | R19.3 role mapping (coil outlet = source, room = load, duct junctions mix; Calculated and User airflow rooms fix a flow, Transfer rooms take the stream's) | T5, T6, T15 | – |
+| R19.4 general flow logic, no one-off cases (67.10): stream classes and decisions by role; one orientation proxy for every load (Q-V2.1-14 (b), 67.10.10) | T15 (role source-text test in `series_rooms.rs`), T17 (`proxy_rule.rs`: R, R0, R-B2, RC-V20, the no-per-kind-proxy test; golden unchanged), T16 (one shared stage-4 loop) | T17 (live binary) |
+| R19.5 directions from the real flows, reverse flow explained (67.10.2, 67.10.3, 67.10.11) | T15 (RC-V16, RC-V17), T16 (`convergence_direction.rs`: RC-V19, the water analogue, a converged reversed source; `SPIKE.md`) | T15, T16 (live binary) |
 | R20.1 two views, switch, own pan/zoom, one history | T9 | T9 |
 | R20.2–R20.4 view contents, coil in both views, air ports | T9, T10 | T9, T10 |
 | R20.5 ducts like pipes, distinct style, port rule | T9 (editing), T10 (style, port rule) | T9, T10 |
@@ -4923,7 +5055,7 @@ Legend:
 | V2.1-7 readable per-object errors | T6, T7 (exact messages), T12 (SI) | T12 |
 | V2.1-8 Inspector, cards, Show results, decimals, SI | T11, T12 | T11, T12 |
 | V2.1-9 tests, browser checks, CI, guide, attribution | all; 62.3 gate; T3; T13 | T13 |
-| V2.1-10 rooms in series, User airflow and Transfer vs hand calculation (0.5 %) | T15 (RC-V1…V15, 1e-6), T7 (end to end), T12 (SI messages) | T11 (browser), T7 (live) |
+| V2.1-10 rooms in series, User airflow and Transfer vs hand calculation (0.5 %) | T15 (RC-V1…V18, 1e-6), T17 (RC-V20), T16 (RC-V19), T7 (end to end), T12 (SI messages) | T11 (browser), T7 (live) |
 | Part 5 amendments §45.2, §48.4 (Q-P3.2-11, Option A confirmed by the owner 2026-12-07) | this PR (docs) | – |
 | Part 2/3 amendment: a press inside a component box selects the component (16.3, 25.2) | PR #67 (`canvas/componentHitPriority.test.tsx`), merged | PR #67 (`docs/tasks/t_ab29f549/`) |
 | Part 5 amendment 48.7: typed Inspector fields commit on Enter or blur | card t_67a784a1 (`inspector/commitOnEnterBlur.test.tsx`); T11 criterion 6 for the new fields | card t_67a784a1; T11 |
@@ -5426,8 +5558,8 @@ All cases use the coil C1 of `v3/valid/rc-r1.json` (cooling, leaving air 55 F). 
 | RC-V16 | **Transfer room on a branch the junction balance sets, forward** (67.10, R19.5; the PR #83 reviewer's case) | split-return layout (below); R1 Calculated cooling 12,000 @ 65; R2 Calculated cooling 16,000 @ 85; R3 **Transfer** cooling 1,000 @ 68 | `ok`, no warning. R1 (= C1) 4994.194831; R2 3329.463221 (supply 65, R1's return); R3 1664.73161 forward, supply 65, cfm 367.0052971, return 67.5 (miss 0.5, under the 0.5 + 1e-9 threshold); DJ1 mix = C1 entering air 79.16666667; C1 load 29,000, cfm 1130.744531. The proxies give R3 −200 (Q/20 F: 600 − 800), which is not judged (67.10.2); the seeded pass 1 gives R3 +2774.552684 |
 | RC-V17 | **A room that asks for more air than reaches it** (67.10.3, R19.5; the owner's example) | RC-V16 with R2 Calculated cooling 30,000 @ 85 | `invalid`, exactly two errors, D6 then D7: `reverse_flow`, no field, related [R3]. Pass 1 (seed) gives R3 +832.365805; pass 2 gives R2 6242.743539 > R1 4994.194831, so R3 −1248.548708. D6: `Duct D6: the real flows need 1248.549 lb/hr to run backwards through Room R3 (out port to in port). At duct junction DJ2, where this duct's stream starts, the other ducts take 6242.744 lb/hr out but bring only 4994.195 lb/hr in, and the difference can only come back through this stream. Reverse flow through a component is not allowed: lower the flow taken out at DJ2, or give DJ2 another supply.` D7: the same with `Duct D7` and `this duct's` |
 | RC-V18 | **Calculated follower that matches but misses its setpoint** (67.10, L51; Q2 (b)) | ring; R1 Calculated cooling 180 @ 72; R2 Calculated cooling 220 @ 92 | `ok` with numbers. m_s 44.06642498 lb/hr; V_s (R2 result cfm, at 72 F) 9.844458852; R2 needs 10.227299 CFM (0.383 CFM away: a match); R2 return 92.77777778 (miss 0.778); C1 load 400. One warning `room_setpoint_missed` on R2, field `parameters.airflow_mode`, related [R1]: `Room R2: it carries 9.8 CFM, the flow Room R1 sets, and reaches 92.8 F, not its 92.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream or lower the supply air temperature.` **Control:** R2 215 BTU/hr gives a match (0.150 CFM), return 92.30555556 (miss 0.306), no warning |
-| RC-V19 | **Known limitation** (67.10.6, V2.1-T16): a forward Transfer branch that the seeded first pass shows backwards | parallel-then-return layout (below); R1 Calculated cooling 12,000 @ 65; R3 **Transfer** cooling 2,000 @ 62; R2 Calculated cooling 16,000 @ 75 | Physically `ok`: R2 (= C1) 6242.743539, R3 1248.548708 forward, R3 return 61.66666667 (miss 0.333), R2 supply 64.33333333, C1 load 30,000. **T15 gives `reverse_flow` on D4 and D5**, because pass 1 at the 55 F seed gives R2 3329.463221 < R1, so R3 −1664.73161. Not a T15 test (do not pin the wrong answer); V2.1-T16's acceptance case |
-| RC-V20 | **Known limitation** (67.10.5 A6, Q-V2.1-14): equal room loads cancel the proxies | RC-V16 with R2 Calculated cooling 12,000 @ 85 | `zero_flow` on D6 and D7 by the owner's proxy-zero ruling (15.1: proxies 600 − 600 = 0), although the real R3 flow is 2497.097416 forward (return 66.66666667). Not a T15 test; it documents Q-V2.1-14 |
+| RC-V19 | **V2.1-T16's acceptance case** (67.10.6, 67.10.11; a known limitation until T16): a forward Transfer branch that the seeded first pass shows backwards | parallel-then-return layout (below); R1 Calculated cooling 12,000 @ 65; R3 **Transfer** cooling 2,000 @ 62; R2 Calculated cooling 16,000 @ 75 | **With T16:** `ok`, no warning: R1 4994.194831, R2 (= C1) 6242.743539, R3 1248.548708 forward (D4, D5 `a_to_b`), R3 return 61.66666667 (miss 0.333), R2 supply 64.33333333, C1 load 30,000. **T15 and T17 give `reverse_flow` on D4 and D5**, because pass 1 at the 55 F seed gives R2 3329.463221 < R1, so R3 −1664.73161 (T17's seed proxy is the same −1664.73161; a sensed stream is not judged at stage 3). Neither T15 nor T17 pins this wrong answer in a test |
+| RC-V20 | **V2.1-T17's acceptance case** (67.10.5 A6, 67.10.10; Q-V2.1-14 (b)): equal room loads | RC-V16 with R2 Calculated cooling 12,000 @ 85 | **With T17:** `ok` with numbers. The seed proxies are R1 4994.194831, R2 1664.73161 and R3 +3329.463221 (no cancellation). R1 (= C1) 4994.194831; R2 2497.097416 (supply 65, cfm 550.5079457); R3 2497.097416 forward, cfm 550.5079457, return 66.66666667 (miss 1.333); DJ1 mix = C1 entering air 75.83333333; C1 load 25,000, cfm 1123.749557. One warning `room_setpoint_missed` on R3, field `parameters.airflow_mode`, `related_ids` []: `Room R3: in Transfer mode it takes 550.5 CFM from its duct stream and reaches 66.7 F, not its 68.0 F setpoint. To reach the setpoint, lower the airflow of its duct stream or raise the supply air temperature.` **Before T17** (T15): `zero_flow` on D6 and D7 (proxies 600 − 600 = 0). Not a T15 test |
 
 **Split-return layout** (RC-V16, RC-V17, RC-V20): D1 DJ1 → C1.in, D2 C1.out → R1.in, D3 R1.out → DJ2, D4 DJ2 → R2.in, D5 R2.out → DJ1, D6 DJ2 → R3.in, D7 R3.out → DJ1. Its streams are DJ1 → C1 → R1 → DJ2 (R1 governs), DJ2 → R2 → DJ1 (R2 governs) and DJ2 → R3 → DJ1 (nothing fixes its flow). **Parallel-then-return layout** (RC-V19): D1 C1.out → DJ1, D2 DJ1 → R1.in, D3 R1.out → DJ2, D4 DJ1 → R3.in, D5 R3.out → DJ2, D6 DJ2 → R2.in, D7 R2.out → C1.in. RC-V16…RC-V20 are in `series_rooms_ref.out.txt` (added by this amendment).
 
@@ -5440,29 +5572,34 @@ All cases use the coil C1 of `v3/valid/rc-r1.json` (cooling, leaving air 55 F). 
 | V2.1-T6 (PR #76, merged) | **None.** It publishes no air numbers (the 59.4 interim), and its 0.5 % room series rule is an interim behaviour that V2.1-T15 replaces. |
 | V2.1-T14 (PR #78, merged) | None. It ran before V2.1-T15, because both edit `drawing.rs` and `docs/SCHEMA.md`. |
 | **V2.1-T15 (new)** | Rooms in series and the three room airflow modes: engine, contract and UI types (card in 64). **Owner approval before merge** (covered by the owner's blanket approval of 2026-12-08; Maxwell merges). Round 1 (fix round after PR #83 round 0) follows 67.10.9. |
-| V2.1-T16 (**proposed**, 67.10.7) | Judge the direction of a stream whose flow no component fixes on the converged state only (RC-V19), with one shared stage-4 loop for both media. Not on the board until the owner gives the go-ahead on this plan's PR. **Owner approval before merge** (it changes the water path's handling of reversed source streams). |
-| V2.1-T7 | Depends on V2.1-T15 as well. The v3 result's `warnings` are the air warnings (`AirSolution.warnings`, room-id order) followed by today's water warnings. It adds `results/rc-v1-series-pair.result.json`, `results/rc-v4-setpoint-miss.result.json` and `results/rc-v9-series-transfer.result.json`, and criterion 8 (V2.1-10 end to end). Optional hint: the L16 clamp check can use the same "check at convergence" place in `iterate` as T15's follower check. |
+| V2.1-T16 (**approved by the owner**, Q-V2.1-15; 67.10.11, card in 64) | Judge the direction of a stream whose flow no component fixes on the converged state only (RC-V19), with one shared stage-4 loop for both media. Its spike is its first step, behind a gate (67.10.11). **Owner approval before merge** (covered by the blanket approval of 2026-12-08). Runs after V2.1-T17. |
+| **V2.1-T17 (new)** | The general orientation proxy (Q-V2.1-14 (b); 67.10.10, card in 64): every proxy is the load's seed flow; RC-V20 and example R solve. **Owner approval before merge** (covered by the blanket approval of 2026-12-08). Runs after V2.1-T15 and before V2.1-T16. |
+| V2.1-T7 | Depends on V2.1-T15 as well, and (from Q-V2.1-14/15) on V2.1-T17 and V2.1-T16. The v3 result's `warnings` are the air warnings (`AirSolution.warnings`, room-id order) followed by today's water warnings. It adds `results/rc-v1-series-pair.result.json`, `results/rc-v4-setpoint-miss.result.json` and `results/rc-v9-series-transfer.result.json`, and criterion 8 (V2.1-10 end to end, with the RC-V19 and RC-V20 fixtures). Its rated flow rule is also the coil's stage-3 proxy (67.10.10). Optional hint: the L16 clamp check can use the same "check at convergence" place in `iterate` as T15's follower check. |
 | V2.1-T8 (PR #75, merged) | None. T15 adds the new types to `schema.ts` afterwards. |
 | V2.1-T9, V2.1-T10 (merged) | None. |
 | V2.1-T11 | Depends on V2.1-T15 as well. Adds the 67.5 room fields (the three-way Airflow mode select, Airflow in User airflow mode only), `ops.setRoomAirflowMode`, criterion 10 and the tester steps. |
 | V2.1-T12 | Depends on V2.1-T15 as well. Adds the 67.5 result rows, the ` apart` ΔT rule, the new message samples and criterion 7. |
-| V2.1-T13 | Adds the 67.5 guide subsection and the traceability rows. |
+| V2.1-T13 | Adds the 67.5 guide subsection and the traceability rows, and (from Q-V2.1-14/15) how directions are decided and the R19.4/R19.5 traces. |
 
-**Lanes and waves** (this updates 62.2 from wave 4 on; at most two cards at once, one per lane):
+**Lanes and waves** (this updates 62.2 from wave 4 on; at most two cards at once, one per lane; amended for the owner's answers to Q-V2.1-14 and Q-V2.1-15):
 
 | Engine lane | UI lane | Why |
 |---|---|---|
 | V2.1-T6, V2.1-T14 (merged) | V2.1-T8, V2.1-T9, V2.1-T10 (merged) | as planned |
-| **V2.1-T15** | – | T15 needs T6 (air solve), T14 (`drawing.rs`, SCHEMA §8) and T8 (`schema.ts`, the UI contract tests), all merged. Its UI files (`model/schema.ts`, `schema.v2.test.ts`, `schema.v2.tester.test.ts`) belong to no in-flight UI card. |
-| V2.1-T7 | – | T7 builds the coupled result on T15's air semantics (its `solve.rs`, `system.rs` and `SCHEMA.md` edits come after T15's). |
+| **V2.1-T15** (fix round 1 in flight, PR #83) | – | T15 needs T6 (air solve), T14 (`drawing.rs`, SCHEMA §8) and T8 (`schema.ts`, the UI contract tests), all merged. Its UI files (`model/schema.ts`, `schema.v2.test.ts`, `schema.v2.tester.test.ts`) belong to no in-flight UI card. |
+| **V2.1-T17** (the general proxy rule) | – | It needs T15's `orient(…, judge)`, roles and seed step with lead-ins. It is small and certain, so the owner's Q14 answer ships even if T16's spike fails, and T16's spike then measures stage 4 on the final stage 3 (L56). |
+| **V2.1-T16** (spike first) | – | It needs T17: both edit `orient.rs`, `solve.rs`, `lib.rs` and `system.rs`. If its spike fails it blocks, and T7 then depends on T17 only (67.10.11). |
+| V2.1-T7 | – | T7 builds the coupled result on T15's air semantics and on the shared stage-4 loop (its `solve.rs`, `system.rs`, `lib.rs` and `SCHEMA.md` edits come after T16's). |
 | – | V2.1-T11 ‖ V2.1-T12 | Both need T7 and T15 (wave 6 as before). |
 | – | V2.1-T13 | as before |
 
 **Hotspots, added to 62.2:**
-- `engine/src/solve.rs`, `orient.rs`, `flow.rs` and `system.rs`: T6 → T15 → T7;
-- `engine/src/drawing.rs`, `docs/SCHEMA.md`: T4 → T14 → T15 → T7;
+- `engine/src/solve.rs`, `orient.rs`, `flow.rs` and `system.rs`: T6 → T15 → T17 → T16 → T7 (`flow.rs`: T15 → T17 → T7);
+- `engine/src/lib.rs` (stage-4 loop): T15 → T17 (call site) → T16 → T7;
+- `engine/src/drawing.rs`: T4 → T14 → T15 → T7; `docs/SCHEMA.md`: T4 → T14 → T15 → T17 → T16 → T7 (T17 and T16 add fixture-list lines only);
 - `engine/tests/contract_v3.rs`: T4 → T6 → T15 → T7;
-- `ui/src/model/schema.ts`: T8 → T15.
+- `ui/src/model/schema.ts`: T8 → T15;
+- `docs/OWNER_GUIDE.md`: T17 (one row, 67.10.10) → T13.
 
 ### 67.8 Risks and open questions for the owner
 
@@ -5474,7 +5611,13 @@ All cases use the coil C1 of `v3/valid/rc-r1.json` (cooling, leaving air 55 F). 
 
 No question is open. One reading of the SPEC is recorded in 67.9 and can be reversed at the T15 approval with a one-rule change.
 
-**Open after 67.10 (non-blocking for T15):**
+**Answered after 67.10 (owner, 2026-12-08: "recommendations approved for Q14 and 15"):**
+- **Q-V2.1-14: proxy zeros on air streams → (b).** Every orientation proxy becomes the load's own flow rule at its seed temperature: one general rule instead of a proxy formula per kind (R19.4), with the proxy-zero rule kept. The owner accepts that this changes part of the 2026-12-03 water outcome: example R solves as in v1, and R0 stays `zero_flow`. Design: 67.10.10. Task: **V2.1-T17** (64), a small card of its own before T16 (L56).
+- **Q-V2.1-15: V2.1-T16 → yes.** It judges a sensed stream's direction at convergence (67.10.11). It goes in the engine lane after T15 and before T7, after T17 (L56), and is owner approval before merge (covered by the blanket approval). Its spike is its first step (L58).
+
+No question is open.
+
+**Open after 67.10 (non-blocking for T15). Both answered on 2026-12-08; see above. The original wording is kept for the record:**
 - **Q-V2.1-14: proxy zeros on air streams.** The owner's proxy-zero ruling (15.1, 2026-12-03) was made for water, where `Q / dT` cancels exactly only in contrived designs. Air rooms' proxies are `Q / 20 F`, so two rooms of equal load in the RC-V16 layout cancel exactly and give `zero_flow` on a Transfer branch whose real flow is 2,497 lb/hr (RC-V20). Options: **(a)** keep the ruling and document it in the guide; **(b, recommended)** make every proxy the load's own flow rule at its seed temperature (one general rule instead of one proxy formula per kind, R19.4), keeping the zero rule. Under (b), RC-V20's proxies are 1200/cp and 400/cp (no cancellation), and the water example R would solve as v1 did (X ≈ 4.64), while R0 stays `zero_flow`. Because (b) changes part of the 2026-12-03 outcome for water, it is the owner's call; it would be a small follow-up task (orient.rs `proxy_flows` and its tests).
 - **Q-V2.1-15: V2.1-T16.** Approve the proposed follow-up (67.10.7) and its place in the engine lane (recommended: after T15 and before T7).
 
@@ -5482,8 +5625,10 @@ No question is open. One reading of the SPEC is recorded in 67.9 and can be reve
 - **The same CFM is not the same flow.** User airflow is at each room's own supply temperature, as the owner decided. For example, 1,313 CFM entered on R2 at 72 F is the same air as 1,270.6 CFM at the coil's 55 F. A user who types one CFM number on every room of a stream will often get the mismatch error. The message offers Transfer and gives the matching number, and the guide explains it (67.5).
 - **Convergence with a lead-in.** A Calculated governor's lead-in is solved in closed form (L45), so it adds no iteration. A User airflow governor's lead-in converges with a factor of about ΔT/T_abs (RC-V15: 0.03). A Calculated governor fed by a branching junction whose mix depends on its own flow converges as today's water and air mixing loops do, and `not_converged` names it otherwise.
 - **Dropped cascade issues (67.2.9 rule 2).** When a Transfer room gets `flow_undetermined`, other undetermined splits of the same calculation are not reported until it is fixed. A drawing with two independent open splits therefore shows the second one only on the next Calculate. This is the price of not telling the user to "put a room in this branch" when the fix is the Transfer room.
-- **Proxy flows.** A User airflow room's orientation proxy (1.08 × CFM) sits on the same scale as a Calculated room's (Q/20 F), and a Transfer room has none. A drawing whose proxies cancel exactly on a free duct gets `zero_flow`, by the owner's proxy-zero ruling (15.1). That is the same accepted edge case as today, now also reachable with User airflow values and Transfer branches; with equal room loads it is easy to reach (RC-V20, Q-V2.1-14). Since 67.10 a proxy's sign is never judged for a stream whose flow no component fixes.
-- **Transient reversal (67.10.6, RC-V19).** T15 judges the direction of such a stream on the first stage-4 pass that shows it backwards. Pass 1 runs at seed temperatures, so a branch that is forward at convergence can be refused. V2.1-T16 removes this.
+- **Proxy flows.** A User airflow room's orientation proxy (1.08 × CFM) sits on the same scale as a Calculated room's (Q/20 F), and a Transfer room has none. A drawing whose proxies cancel exactly on a free duct gets `zero_flow`, by the owner's proxy-zero ruling (15.1). That is the same accepted edge case as today, now also reachable with User airflow values and Transfer branches; with equal room loads it is easy to reach (RC-V20, Q-V2.1-14). Since 67.10 a proxy's sign is never judged for a stream whose flow no component fixes. **Resolved by V2.1-T17 (67.10.10):** every proxy is the load's seed flow, so `zero_flow` needs flows that cancel at the supply temperature; RC-V20 solves.
+- **Transient reversal (67.10.6, RC-V19).** T15 judges the direction of such a stream on the first stage-4 pass that shows it backwards. Pass 1 runs at seed temperatures, so a branch that is forward at convergence can be refused. V2.1-T16 removes this. **Risk of T16 itself:** a reversed orientation can have no steady state (RC-V17), and the re-orientations can cycle. The spike measures both before anything is built (gate G1–G8, 67.10.11). If it fails, T16 blocks and RC-V19 stays a documented limitation.
+- **Rule errors at stage 3 (V2.1-T17, 67.10.10).** A load whose own rule refuses its seed temperature is now reported by stage 3, one stage earlier than before. The issues are the same whenever the stage-3 seed equals the iteration's seed. The precedence changes: such a drawing that also has a `flow_conflict` or `zero_flow` shows the rule error first, while a rank-deficient one still shows `flow_undetermined` first. The stage-3 seed can differ from the iteration's only where sources of different supply temperatures are joined through an open stream.
+- **Judgements at a seed (audit A17).** The iteration's seed step (since T5 and T6) reports a load's rule error at the seed temperature, which is a guess when several sources at different temperatures are equally near. No Phase 1 reference case reaches it, and a dual-duct mixing box is rank deficient before that (`flow_undetermined`). This is recorded as a known limitation with no task (67.10.5).
 - **Interim on main until T15.** Rooms in series give T6's 0.5 % `flow_conflict`. Nothing user-facing shows air numbers before T7, and T15 merges before T7.
 - **Contract within v3** (67.4.5). Files with the new fields do not open in pre-T15 builds. No released build is affected.
 
@@ -5504,6 +5649,8 @@ No question is open. One reading of the SPEC is recorded in 67.9 and can be reve
 
 This section states Q1 B in general terms, adds one reverse-flow message, applies Q2 (b) and the PR #83 rulings, records the R19.4 audit of 67 and of the T5/T6 net core, proposes one follow-up task and notes how Phase 2's reverse-flow setting fits. The T15 fix round (round 1) is 67.10.9.
 
+**Owner answers to Q-V2.1-14 and Q-V2.1-15 (2026-12-08, "recommendations approved for Q14 and 15").** Q-V2.1-14 → (b): one general orientation proxy, the load's own flow rule at its seed temperature, with the zero rule kept. The owner accepts that this changes part of the 2026-12-03 water outcome: example R solves as in v1, and R0 stays `zero_flow`. Q-V2.1-15 → yes: V2.1-T16, in the engine lane after T15 and before T7, owner approval before merge, covered by the blanket approval. The decisions are L53–L58 (67.10.1). The proxy rule is 67.10.10 (new task V2.1-T17), and T16's design and spike are 67.10.11. 67.10.5–67.10.8 carry pointers.
+
 #### 67.10.1 Decisions (one-line reasons)
 
 | # | Decision | Reason |
@@ -5513,6 +5660,12 @@ This section states Q1 B in general terms, adds one reverse-flow message, applie
 | L50 | **One `reverse_flow` message for every sensed component (67.10.3).** It quotes the real flow and the junction balance that forces it. It replaces the three texts (water source, Air side coil, Transfer room). | R19.5: name the component and explain the condition in plain words. The old texts advised reconnecting the component, which is wrong when the drawing is right and the flows are impossible (RC-V17). |
 | L51 | **The setpoint warning applies to every room (Q2 (b)).** Any room whose return misses its setpoint by more than 0.5 F gets `room_setpoint_missed`, whatever its mode. A Calculated governor never misses (its return is at the setpoint to round-off), so in practice the warning goes to User airflow rooms, Transfer rooms and Calculated followers (RC-V18). | Owner, R21.6. The rule has no mode condition. |
 | L52 | **Pass-through elements and outlet-state loads are roles.** `ComponentData::is_pass_through()` means "takes whatever flows and adds its own heat; fixes neither flow nor temperature". Today it is true only for a Transfer room. `ComponentData::sets_outlet_state()` means "a load whose flow rule brings its outlet to a fixed state". Today it is true only for a Calculated room. These two methods, `is_load()`, `is_source()` and `series_rule()` make every flow, orientation and lead-in decision. A mode or kind appears only in a component's own flow rule, in input checks and in message wording. | R19.4: a future component that passes air through, or that holds its outlet at a setpoint, joins the lead-in rule (67.2.8) and the all-Transfer rule (67.2.9) by declaring its role. The core does not change. |
+| L53 | **Every orientation proxy is the load's seed flow** (Q-V2.1-14 (b)): its own flow rule at its seed temperature, computed by the same function as the iteration's seed step. The zero rule (\|f\| ≤ ε → `zero_flow`) is unchanged, and the per-kind proxy formulas go (67.10.10). | Owner decision. R19.4: one rule for every load, and a future load (T7's rated coil) gets a proxy by having a flow rule. For water it is v1's first-pass flow, so R solves as in v1, while R0's flows still cancel. |
+| L54 | **The stage-3 seed walk is the iteration's walk**, with a stream that has a component walked only against its sense, and an open stream walked both ways. If no source is found, the walk is repeated over every link in both directions. | Open streams have no direction yet at stage 3. With no open stream on the walk this equals the iteration's seed exactly, so the proxy equals stage 4's first-pass flow. |
+| L55 | **When a load's rule fails at its stage-3 seed,** a rank-deficient balance still gives its `flow_undetermined` issues. Otherwise stage 3 returns the rule errors exactly as the seed step reports them. | A balance cannot be judged with a load whose flow is undefined. The errors are the ones the seed step reports one stage later today, and `flow_undetermined` does not depend on any flow, so undetermined drawings keep today's answer. |
+| L56 | **The proxy rule is its own small card, V2.1-T17, ahead of V2.1-T16** (not folded into T16). | T17 is certain and small, with no spike. Shipping it first means the owner's Q14 answer lands even if T16's spike fails. T16's spike then measures stage 4 on the final stage 3. The two cards share `orient.rs`, `solve.rs`, `lib.rs` and `system.rs`, so they run one after the other in the engine lane anyway. |
+| L57 | **T16: a sensed stream follows its real sign during stage 4, and the verdict comes at convergence** (Q-V2.1-15). A reversed sensed stream is represented by swapping its components' ports. A converged reversal is `reverse_flow` on the converged flows. If the reversed orientation has no steady state, the result is the judged run of the first pass that showed it backwards, which is T15's verdict (67.10.11). | R19.5: "from the real flows, not from a guess" (RC-V19). The port swap needs no per-kind code, because a source still fixes its outlet temperature and a pass-through element still adds its heat. The fallback keeps RC-V17's answer, which has no steady state in either sense. |
+| L58 | **T16's spike is the card's first step, behind a gate (G1–G8), recorded in `docs/tasks/<card>/SPIKE.md`.** If any gate fails, the card blocks (`needs_input`) with nothing merged. | The mechanism is not proven: a reversed orientation can have no steady state, and re-orientations can cycle. One card keeps the spike and the build together. The gate stops a bad design before any code is reviewed, and the owner decides with measurements in hand. |
 
 #### 67.10.2 Orientation and the stage-4 loop
 
@@ -5588,17 +5741,18 @@ The audit reviewed every rule of 67, and the T5/T6 net core it relies on (15.1�
 | A3′ | The lead-in's closed form assumes that each pass-through element adds a fixed heat | none today | **Known limitation.** A future pass-through element whose heat depends on its flow (for example a coil at fixed effectiveness) would leave the lead-in and be iterated. No such element exists. | Record only |
 | A4 | 67.2.9 rule 1: "a stream with at least one Transfer room" | component kind | **Recast:** "an open or sensed stream with at least one pass-through element" (`is_pass_through()`). The message stays the element's own. Rule 2 (drop the other `flow_undetermined` issues) is a reporting choice with no kind in it, and stays. | T15 round 1 |
 | A5 | 67.2.6: only User airflow and Transfer rooms get the warning | room mode | **Recast:** every room (L51) | T15 round 1 |
-| A6 | Proxy flows per kind (`Q/dT`, `Q / ROOM_PROXY_DT_F`, `USER_AIRFLOW_PROXY × CFM`), together with the proxy-zero rule (15.1, owner 2026-12-03) | kind constants; air proxies are not proportional to real flows | **Known limitation:** two rooms of equal load cancel exactly and give `zero_flow` on a Transfer branch that really carries 2,497 lb/hr (RC-V20). **Proposal (Q-V2.1-14):** one general proxy, each load's own flow rule at its seed temperature, with the zero rule unchanged. It changes part of the 2026-12-03 outcome for water (example R would solve as in v1), so it is the owner's call. | Owner question; not T15 |
-| A7 | 67.10.2 judges the first pass that shows a sensed stream backwards, and pass 1 runs at seed temperatures | a guess (the seed), not a kind | **Known limitation:** RC-V19 is forward at convergence but backwards at the seeded pass 1, so T15 refuses it. **Proposal:** V2.1-T16 (67.10.7) | Follow-up task |
+| A6 | Proxy flows per kind (`Q/dT`, `Q / ROOM_PROXY_DT_F`, `USER_AIRFLOW_PROXY × CFM`), together with the proxy-zero rule (15.1, owner 2026-12-03) | kind constants; air proxies are not proportional to real flows | **Known limitation:** two rooms of equal load cancel exactly and give `zero_flow` on a Transfer branch that really carries 2,497 lb/hr (RC-V20). **Proposal (Q-V2.1-14):** one general proxy, each load's own flow rule at its seed temperature, with the zero rule unchanged. It changes part of the 2026-12-03 outcome for water (example R would solve as in v1), so it is the owner's call. **Owner chose (b) on 2026-12-08: recast** (L53–L55, 67.10.10). | V2.1-T17 |
+| A7 | 67.10.2 judges the first pass that shows a sensed stream backwards, and pass 1 runs at seed temperatures | a guess (the seed), not a kind | **Known limitation:** RC-V19 is forward at convergence but backwards at the seeded pass 1, so T15 refuses it. **Proposal:** V2.1-T16 (67.10.7). **Owner approved on 2026-12-08: recast** (L57, 67.10.11). | V2.1-T16 |
 | A8 | Two series rules by load: `WithinTolerance` (water coils, judged each pass, 0.5 %) and `MustMatch` (rooms, judged at convergence, 0.5 CFM) (L36) | medium and kind | **Known limitation, kept for L3 and SPEC R23.4** (a Direct load coil in series keeps the v1 rule, and the v1/v2 results stay byte-identical). Each load declares its rule and the core treats both generally. **Proposal:** when Phase 2 allows a water behaviour change, ask the owner whether water coils in series should also be judged at convergence. | No task now |
 | A9 | Air side coils in series on the water side are refused (58.4, SPEC R23.4) | component kind | **Known limitation, required by the SPEC for Phase 1.** **Proposal for Phase 2:** give a rated coil the `MustMatch` rule (its water flow is a load flow at a duty), so that rated coils in series follow 67.2 like rooms. | Owner, with Phase 2 |
-| A10 | Two copies of the stage-4 orientation loop: `lib.rs` `calculate_traced` (water) and `system.rs` `solve_network` (air, T6) | medium | **Known limitation** (a duplicated loop, R19.1). T15 round 1 keeps every decision in `Topology::orient(…, judge)`, and both loops call it the same way. **Proposal:** fold the two loops into one in V2.1-T16, which edits both anyway. | Follow-up task |
+| A10 | Two copies of the stage-4 orientation loop: `lib.rs` `calculate_traced` (water) and `system.rs` `solve_network` (air, T6) | medium | **Known limitation** (a duplicated loop, R19.1). T15 round 1 keeps every decision in `Topology::orient(…, judge)`, and both loops call it the same way. **Proposal:** fold the two loops into one in V2.1-T16, which edits both anyway. **Approved with T16** (67.10.11, build item 4). | V2.1-T16 |
 | A11 | `required_flow`'s dispatch on the room mode; `room_flow`'s 0.1 F rule; T6's room errors | component-local | **Compliant:** a component's own flow rule is its declaration. The core never asks the mode. | None |
 | A12 | Wording by medium and kind: Pipe/Duct, coil/room words (55.4), the thermal advice (67.3), the series wording (67.2.4, 67.2.5), the 58.2 `coil_no_air_flow` mapping | reporting | **Compliant:** detection is general and only the words differ. | None |
 | A13 | Stage 2: `direction_conflict`, `node_no_outlet`/`node_no_inlet` on sensed streams | none | **Compliant in Phase 1** (an impossible arrangement, found early). In Phase 2 they become policy checks (67.10.8). | None |
 | A14 | 67.2.2: "with no `MustMatch` load and no Transfer room, `iterate` runs today's code" | presence of kinds | **Compliant:** it is a byte-identity guarantee for water. The general path with no deferred follower and empty lead-ins is the same computation. Read it as "no deferred follower and no lead-in". | None |
 | A15 | `seed_temperature` (the nearest upstream source), and `is_source()`/`is_load()` in `net.rs`, `flow.rs` and `orient.rs` | role | **Compliant** | None |
 | A16 | `Network::check_parameters`, with one arm per kind | component-local input checks | **Compliant** | None |
+| A17 | The iteration's seed step reports a load's rule error at its seed temperature (since T5/T6; from T17 also at stage 3, L55) | a guess (the seed), not a kind | **Known limitation, no task.** When several sources at different temperatures are equally near a load, the seed is the one whose id sorts first, and the rule can refuse that temperature although the real mixed supply would pass. No Phase 1 reference case reaches it. The obvious layout, a dual-duct mixing box (two coil outlets into one junction feeding a room), is rank deficient first (`flow_undetermined`, L55). **Proposal:** revisit if a drawing with a determined multi-temperature mix appears; the fix would belong in the seed rule, not in any kind. | Record only |
 
 **What T15 round 1 changes:** A1, A2, A3, A4 and A5, all recast as general rules.
 
@@ -5607,6 +5761,8 @@ The audit reviewed every rule of 67, and the T5/T6 net core it relies on (15.1�
 - A7 and A10 go to the proposed V2.1-T16.
 - A8 and A9 are SPEC-required Phase 1 limitations, with Phase 2 proposals.
 - A3′ concerns no element today.
+
+**After the owner's answers of 2026-12-08:** A6 is recast by V2.1-T17 (67.10.10), and A7 and A10 by V2.1-T16 (67.10.11). A17 is recorded only. A8 and A9 stay Phase 1 limitations, and A3′ still concerns no element.
 
 #### 67.10.6 Known limitation: a transient reversal (RC-V19)
 
@@ -5618,9 +5774,13 @@ T15 judges a sensed stream on the first pass that shows it backwards. Pass 1 use
 
 T15 refuses it, and so did T15 round 0 (main has no Transfer mode yet). This is not a regression, but it is a false error, and R19.5 asks for the converged real flows. T15 does not pin this answer in a test. V2.1-T16 fixes it.
 
+**Owner, 2026-12-08 (Q-V2.1-15):** V2.1-T16 is approved. T17 does not change this case, because the seed proxy shows R3 backwards just as pass 1 does. The fix is T16's (67.10.11).
+
 #### 67.10.7 Proposed follow-up: V2.1-T16, judge a sensed stream's direction at convergence
 
-This proposal is not on the board. The owner decides on this plan's PR (Q-V2.1-15).
+**Approved by the owner on 2026-12-08 (Q-V2.1-15).** The design, the spike gate and the card are in 67.10.11 and §64 (V2.1-T16). The sketch below is the proposal as the owner saw it, and 67.10.11 supersedes it where they differ.
+
+(Original text, before the answer:) This proposal is not on the board. The owner decides on this plan's PR (Q-V2.1-15).
 
 - **Goal.** The direction of every stream whose flow no component fixes is judged on the converged state only. One stage-4 loop serves both media (A10).
 - **Design sketch.** The engine represents a reversed sensed stream, which R19.5 asks it to be able to do:
@@ -5651,6 +5811,8 @@ SPEC "Planned next" asks for a user setting that allows or disallows reverse flo
 - **The setting itself** would be a drawing-level option carried in the request. Phase 2 plans it.
 
 T15 builds nothing that prevents this. Its one judge flag is the policy point.
+
+Since 67.10.11, V2.1-T16 builds most of the "allow" mechanism: the follow mode, the reversed builders and the solve to convergence. In Phase 1 the verdict at convergence turns a converged reversal into `reverse_flow`. "Allow" would instead return the converged numbers with the planned warning, so the policy point moves from the stage-3 judge flag to that verdict.
 
 #### 67.10.9 T15 fix round (round 1): requirements
 
@@ -5720,3 +5882,147 @@ These items are what the developer does on PR #83's branch. T15 stays **owner ap
     - `cargo fmt --check`, `clippy -D warnings`, `cargo test --workspace` and the UI checks pass.
     - `ci` and `portability (windows)` are green on the exact head.
     - The tester follows criterion 9, including the round-1 additions.
+
+#### 67.10.10 The general orientation proxy (Q-V2.1-14 (b); V2.1-T17)
+
+**Owner, 2026-12-08** ("recommendations approved for Q14 and 15"). Q-V2.1-14 → (b): every orientation proxy becomes the load's own flow rule at its seed temperature. This is one general rule instead of a proxy formula per kind (R19.4), and the proxy-zero rule stays. The owner accepts that this changes part of the 2026-12-03 water outcome (15.2): example R solves as in v1, and R0 stays `zero_flow`.
+
+**The rule (L53).**
+- A load's **proxy** is its **seed flow**: the flow the iteration's seed step gives it (67.2.2 step 2). That is its own flow rule (`required_flow`, or the lead-in rule of 67.2.8 for a governor with a lead-in) at its seed temperature. For a water coil it is `Q / |h(T_seed) − h(T_seed ∓ dT)|`, v1's first-pass flow. For a Calculated room it is `Q / (cp·|T_set − T_seed|)`, and for a User airflow room `airflow_cfm × ρ_a(T_seed) × 60`.
+- **One function computes the seed flow.** The seed step of `iterate` and stage 3 both call it. No flow rule exists twice (R19.1).
+- **Only the loads the seed step evaluates get a proxy:** every load that is not a deferred follower. Sources, pass-through elements, deferred followers and junctions have none (0), just as a Transfer room has none today.
+- **The rest of stage 3 is unchanged:**
+  - a coil stream's fixed flow is still its governor's proxy (the first load in its flow sense);
+  - rank deficiency gives `flow_undetermined`, and inconsistency gives `flow_conflict`;
+  - |f| ≤ ε gives `zero_flow` on every unknown stream (the owner's zero rule, kept);
+  - open streams take their direction from their sign, and sensed streams enter stage 4 in their drawn sense (67.10.2);
+  - ε stays `ZERO_FLOW_FACTOR × max(1, largest proxy)`. The proxies are now real flows in lb/hr, on the same scale as a re-orientation run.
+- **The per-kind formulas go:** `ROOM_PROXY_DT_F`, `USER_AIRFLOW_PROXY` and the per-kind match in `proxy_flows`. A future load gets its proxy by having a flow rule. For example, V2.1-T7's rated coil gets whatever its seed step computes, and T7 adds no proxy formula.
+
+**The stage-3 seed temperature (L54).** Stage 3 runs before the open streams have a direction. Its seed walk is therefore the iteration's (`solve::seed_temperature`), with one difference in how links are walked:
+- **the iteration's walk:** the source the fewest links back from the load's inlet, with ties going to the source whose id sorts first, byte-wise. When the load has a lead-in, the walk starts from the first element of the lead-in. The lead-in lies within the governor's stream, whose sense is fixed, so it is the same lead-in `flow::lead_in` finds;
+- **the difference:** a link of a stream that has a component is walked only against that stream's sense, and a link of an open stream is walked in both directions;
+- **if no source is found that way,** the walk is repeated over every link in both directions. Stage 2 guarantees a source in every connected part.
+
+When no open stream lies on the walk, this is exactly the iteration's seed: the same source and the same temperature, so the proxy is bit for bit the flow of stage 4's first pass. The two seeds can differ only where sources of different supply temperatures are joined through an open stream. Then the proxy is a guess at another temperature, which is all a proxy is: stage 4 seeds again on the directed graph and re-orients on real flows, as before. In example R, C3's nearest source is reached through the open pipe X. There is one boiler, so the temperature is the same either way.
+
+**When a load's rule fails at its stage-3 seed (L55).** A load's rule can refuse its seed temperature. A water coil can give `temperature_out_of_range`. A Calculated room can give `setpoint_wrong_side` or `room_dt_too_small`, including the lead-in forms. Then:
+1. if the junction balance is rank deficient, stage 3 returns its `flow_undetermined` issues. These do not depend on any flow value, so they are the issues it returns today;
+2. otherwise stage 3 returns the rule errors exactly as the seed step reports them (the same issues, in component-id order) and stops.
+
+These are the issues today's seed step reports one stage later, at the same temperature, whenever the seeds agree. Two things differ:
+- **Precedence.** A drawing whose stage 3 also had a `flow_conflict` or a `zero_flow` now shows the rule error first. The other issue shows on the next Calculate.
+- **Undetermined drawings.** A rank-deficient drawing whose stage 3 also had value-based issues now returns only its `flow_undetermined` issues.
+
+A dual-duct mixing box (two coil outlets into one junction feeding a room) is rank deficient, so it keeps today's `flow_undetermined` (audit A17).
+
+**What changes, and what does not:**
+
+| Case | Before (main, and T15) | With T17 |
+|---|---|---|
+| **R** (15.2): B1 at 180 F; C1 60,000/20, C2 40,000/20, C3 80,000/40 | `zero_flow` on X (proxies 2000 = 2000) | `ok`. The seed flows at 180 F are v1's first-pass flows and do not cancel. X runs Ja → Jb at 4.640771319312989 lb/hr, as in v1, with no re-orientation (15.2: the same directed graph as v1, 1e-12) |
+| **R0**: C3 40,000/20 | `zero_flow` on X | Unchanged: both coils are seeded at 180 F, so their seed flows cancel exactly |
+| **R-B2**: R with X replaced by a boiler B2 at 180 F (`Ja → B2.in`, `B2.out → Jb`) | `zero_flow` on B2's two pipes | `ok`. B2 carries X's flow, because B2 delivers 180 F water at Jb just as X carries Ja's 180 F water |
+| R0 with B2 | `zero_flow` on B2's two pipes | Unchanged |
+| **RC-V20** | `zero_flow` on D6, D7 | `ok`, with one warning on R3 (67.6) |
+| RC-V1…RC-V18 | — | Identical. Every stream has a component, so the stage-3 orientation does not depend on the proxy values. No proxy is zero, and every seed the seed step accepts is accepted here |
+| RC-V19 | `reverse_flow` on D4, D5 | Unchanged (V2.1-T16's case). The seed proxy, like pass 1, shows R3 backwards. A sensed stream is not judged at stage 3, and pass 1 judges it |
+| Water drawings that solve today | — | Identical when every open stream has the same sign under both proxies, which includes every drawing with no open stream. Where an open stream's sign differs, the number of re-orientations changes, and the results agree to the iteration's tolerance (15.2) |
+
+**Golden files (L3): no golden file is affected, so nothing is re-recorded.** The architect checked all 46 fixtures (`engine/tests/golden/**`, on main 43ab3b6) with a stream probe:
+- **The 18 fixtures that solve** have no open stream: `valid/*` (6), `v2/valid/*` (8), `v2/connectors/valid/ac5-layouts.json`, and the three that the engine calculates although the JSON Schema refuses them (`v2/invalid/bad-color.json`, `v2/invalid/route-one-point.json`, `v2/connectors/geometry-invalid/default-anchor-with-layout.json`). Their stage-3 orientation is fixed by the component ports. Each source stream carries the sum of its loads, which is positive and never zero, and every seed flow succeeds, because they solve today with the same seed. The directed graph is unchanged, and so is stage 4, byte for byte.
+- **`v2/connectors/valid/all-layouts.json`** stops at stage 1 (`pipe_open_end`).
+- **The other 21 `invalid`, `v2/invalid` and `v2/connectors/*invalid` fixtures** stop before stage 3 (`schema_violation`, `invalid_parameter`, `port_unconnected` / `port_multiple_pipes`).
+- **The engine-invalid fixtures** `junction-dead-end`, `junction-only-receives`, `no-source`, `open-end` and `two-out-ports` stop at stage 1 or 2. `parallel-sources-header` gives `flow_undetermined`, a rank result that does not depend on the proxies, and its coil's seed flow succeeds (C1 at 180 F).
+
+A golden failure on the T17 card is therefore a defect, never a re-record. The developer stops and flags it, and the architect takes it to the owner.
+
+**Existing tests that change (exact list).** The architect grepped `engine/tests` and `api/tests` on main 43ab3b6 and on the PR #83 head 90b1ee4 (T15 round 1).
+- **No existing test pins the 2026-12-03 outcome** for R or for the B2 variant. No test uses C3 = 80,000 at dT 40, and none asserts `zero_flow` where the seeded flows differ. So the owner's reversal changes no assertion.
+- **The `zero_flow` tests all use the R0 class:** equal loads and dTs fed from one boiler. They are `orient.rs` `zero_flow_on_a_balanced_free_pipe`, `direction.rs` `a_cross_connection_with_equal_coil_flows_carries_no_flow` and `api/tests/direction_live_binary_tester.rs` `balanced_cross_connection_reports_zero_flow_on_x_only`. They pass unedited.
+- **`direction.rs` `a_free_reversal_does_not_leak_next_to_an_unrelated_zero_flow`** (`two_loops`) passes unedited. X_2's C3 is chosen so that the seeded flows are equal, so it still gives exactly `zero_flow` on X_2. That zero now comes from stage 3, and loop 1 (C3 79,950 at 40 F) no longer needs a re-orientation. The test's purpose, no leaked `reverse_flow`, holds by construction since 67.10.2.
+- **`direction.rs` `a_near_balanced_cross_connection_is_re_oriented_in_stage_4`** passes unedited. C2 and C3 are both seeded at 180 F, so the seed flows still say Jb → Ja, and stage 4 still re-orients (1–2).
+- **`direction.rs` `ordinary_systems_need_no_re_orientation`** passes unedited. None of its drawings has an open stream whose sign could change: the converging layouts' `PM` carries the sum of the coil flows.
+- **`series_rooms.rs` (T15) `a_water_source_stream_with_a_negative_proxy_and_a_positive_real_flow_solves`** passes unedited. C3's seed is now B2's 160 F, so its proxy and pass 1 are both positive.
+- **Comment-only edits, granted.** No assertion, input or name changes except as stated:
+  1. `engine/tests/direction.rs`: the doc comment of `near_balanced` ("the `Q / dT` proxy flows …") and its inline comment `// Proxy: q3 / 20 < q2 / 20 (Jb to Ja). …` may describe the seed flows: both coils at 180 F, q3 / r180 < q2 / r180;
+  2. `engine/tests/direction.rs`: the doc comments of `two_loops` and `a_free_reversal_does_not_leak_next_to_an_unrelated_zero_flow` may say that the zero now comes from stage 3;
+  3. `engine/tests/series_rooms.rs`: in `the_series_logic_lives_once_and_is_chosen_by_role_not_by_medium`, the comment "(`orient.rs` keeps its per-kind proxy constants: 67.10.5 A6, …)" may be removed;
+  4. `engine/tests/series_rooms.rs`: the comment of `a_water_source_stream_with_a_negative_proxy_and_a_positive_real_flow_solves` may say "negative under the former `Q / 20 F` proxy". The test may be renamed. Its assertions stay.
+- **Any other failing test is a defect in the card.** The developer flags it on the card and does not edit the test.
+
+**RC-V20 under T17** (`series_rooms_ref.out.txt`, "RC-V20 under V2.1-T17"):
+- **Proxies:** the seed proxies are R1 4994.194831, R2 1664.731610 and R3 +3329.463221.
+- **Result:** `ok`.
+  - R1 (= C1): 4994.194831.
+  - R2: 2497.097416 (supply 65 F, cfm 550.5079457, return at its 85 F setpoint).
+  - R3: 2497.097416 forward, cfm 550.5079457, return 66.66666667 (miss 1.333).
+  - DJ1 mix = C1 entering air: 75.83333333.
+  - C1: load 25,000, cfm 1123.749557.
+- **One warning:** `room_setpoint_missed` on R3, field `parameters.airflow_mode`, `related_ids` []:
+
+`Room R3: in Transfer mode it takes 550.5 CFM from its duct stream and reaches 66.7 F, not its 68.0 F setpoint. To reach the setpoint, lower the airflow of its duct stream or raise the supply air temperature.`
+
+**The owner-guide row (V2.1-T17 edits this row of `docs/OWNER_GUIDE.md` only).** It replaces the row that begins `| A cross pipe between two branches whose coils' load/dT balance exactly` with this exact line:
+
+```text
+| A cross pipe between two branches whose coils need exactly the same flow at their supply temperature (for example two coils of 40000 BTU/hr at dT 20 on one boiler) | `zero_flow` on the cross pipe. A real design does not balance that exactly, so the engine treats it as an input mistake rather than solving for a tiny flow. Change a load or a dT. Loads that only look balanced, such as 40000 BTU/hr at dT 20 against 80000 at dT 40, solve: the engine compares the flows the coils need at their supply temperature. |
+```
+
+#### 67.10.11 V2.1-T16: a sensed stream's direction judged at convergence (Q-V2.1-15)
+
+**Owner, 2026-12-08:** V2.1-T16 is approved (Q-V2.1-15). It goes in the engine lane after T15 and before T7, behind V2.1-T17 (L56). It is owner approval before merge, covered by the blanket approval.
+
+**The rule (L57).**
+- **Stage 3's first run is unchanged** (T17's proxies, `judge = false`).
+- **Follow mode.** In stage 4, a pass that needs any stream to run against its current orientation re-runs stage 3 on that pass's load flows in a new **follow** mode:
+  - open streams *and sensed streams* take the direction of their real flow;
+  - the zero rule (|f| ≤ ε → `zero_flow`) is unchanged.
+
+  The iteration continues warm-started on the new orientation, as it does today for open streams.
+- **Reversed streams.** A sensed stream oriented against its drawn sense is **reversed**. The directed builder swaps the `in` and `out` ports of each of its components and directs its links accordingly. Nothing else changes: a source still fixes the temperature leaving it, and a pass-through element still adds its heat to what passes through it. Reversal is a property of the roles, so no component needs reversal code (R19.4). A load's stream is never reversed, because a flow rule gives a positive flow by definition.
+- **The verdict at convergence.**
+  - With no sensed stream reversed, the result stands: `ok`, or the converged errors and warnings, as today.
+  - With sensed streams reversed, the result is `reverse_flow` on each link of each reversed stream, with the 67.10.3 text on the converged real flows: {−f} is the converged flow through the stream, and {out} and {in} are the converged flows at J, the junction at its upstream end in the drawn sense. It is an error, so no numbers are returned.
+- **Fallback: no steady state with a stream reversed.**
+  - The stage-4 loop keeps the judged stage-3 run (`judge = true`) of the **first** pass that showed a sensed stream backwards. That run is exactly T15's verdict for the drawing.
+  - If the iteration then fails (any error, `not_converged` or the re-orientation limit) while some sensed stream is reversed, the result is that kept run. RC-V17 is the case: with R3 reversed, R2 could never reach 85 F, so the result is RC-V17's two messages, byte for byte.
+  - If it fails with no sensed stream reversed, its issues are returned as today.
+- **One shared stage-4 loop (audit A10).** The loop lives once, in `orient.rs` or a new `stage4.rs`, and takes each medium's directed builder as a parameter. `lib.rs::calculate_traced` and `system.rs::solve_network` call it and hold no re-orientation or reversal decision of their own. `MAX_REORIENTATIONS` is defined once. It stays 2 unless the spike shows that a gate case needs more (at most 4, recorded in `SPIKE.md`). RC-V19 needs exactly 2: forward, then reversed, then forward again.
+- **Stage 2 is unchanged** (67.10.2).
+
+**How the cases run (to be confirmed by the spike):**
+- **RC-V19.** Pass 1 at the seed shows R3 at −1664.73, so R3 is reversed. With R3 reversed, R2's supply is R1's 65 F return, so R2 needs 6658.9 > R1, and R3 flips forward again. Warm-started from there, the iteration converges forward at R3 +1248.55 → `ok`.
+- **RC-V17.** Pass 2 shows R3 at −1248.55, so R3 is reversed. With R3 reversed, R2's supply warms towards 85 F. Steady state would need cp·m_R1·20 − 1000 = 30,000, which does not hold, so the iteration fails. The fallback gives T15's two messages.
+- **The injection loop** (`a_source_stream_forced_backwards_is_reverse_flow`). B1 reversed is a steady state (B1 delivers 180 F at its `in` port; J1 is near 155 F and J2 near 165 F). The result is `reverse_flow` on P1 and P4 with the converged flows (need about 2,000 lb/hr).
+- **The water analogue of RC-V19** (`near_balanced` with X replaced by a boiler B2 at 180 F). The seed flows put B2 backwards. With B2 reversed, C3's inlet is C2's 160 F outlet, so C3 needs more than C2, and B2 flips forward. It converges forward → `ok`.
+
+**The spike, first (L58).** Before building anything to merge, the developer implements the follow mode, the reversed builders, the verdict and the fallback as a spike on the card's branch, then runs this gate:
+
+| Gate | Case | Must give |
+|---|---|---|
+| G1 | RC-V19 | `ok` with the 67.6 values (1e-6) and no warning |
+| G2 | RC-V16 | `ok`, the 67.6 values unchanged |
+| G3 | RC-V17 | exactly the two 67.6 messages, byte for byte (the fallback) |
+| G4 | the water analogue (`near_balanced` with B2 at 180 F) | `ok`, with B2's pipes `a_to_b` and a positive flow |
+| G5 | the injection loop | `reverse_flow` on P1 and P4, related [B1], quoting the **converged reversed** state (out − in = need within 0.002) |
+| G6 | `near_balanced`, and the corpus and fixtures of `ordinary_systems_need_no_re_orientation` | 1–2 re-orientations for `near_balanced`, 0 for the others |
+| G7 | RC-V20 and every other `series_rooms.rs` and `proxy_rule.rs` case | unchanged |
+| G8 | the golden test | byte-identical |
+
+**Where the result goes.** The developer records, for each gate case:
+- the orientation sequence (which open and sensed streams were reversed in each attempt);
+- the passes in each attempt;
+- the verdict and the key numbers.
+
+Together with the chosen limit, this goes in `docs/tasks/<card>/SPIKE.md`, committed as the branch's first commit. A summary is posted as a card comment.
+
+**If every gate holds,** the developer builds the card on the same branch (64, V2.1-T16). The reviewer and the architect check `SPIKE.md` against the final head when they assess the card.
+
+**If the spike fails** (any gate fails):
+- the developer pushes `SPIKE.md` only, with no engine change, and blocks the card with kind `needs_input`, naming the failing gates and what was seen;
+- nothing of T16 merges;
+- the architect takes the options to the owner, with a recommendation. The default is to drop T16 for Phase 1: RC-V19 stays a documented limitation (67.10.6), V2.1-T13's guide lists it, the RC-V19 item of T7's criterion 8 is skipped, and T7 depends on T17 only. The other option is a different mechanism, chosen with the spike's measurements in hand;
+- the loop unification (A10) is not done on its own, because it is cheap only alongside the reversal work.
+
+**Existing tests.** None is expected to change. The reversed-source tests check codes, ids, `related_ids`, the word "backwards", the 67.10.3 sentence frame and a 1,000–3,000 lb/hr range with out − in = need, and the converged numbers of the injection loop satisfy all of these. RC-V17 keeps T15's numbers through the fallback. The golden fixtures need no re-orientation. Any existing test that fails is a defect, which the developer flags on the card without editing the test. The goldens are never re-recorded.
