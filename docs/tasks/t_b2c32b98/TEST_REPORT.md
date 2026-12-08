@@ -102,3 +102,17 @@ Diff 90b1ee4..bd45d0b touches only graph.rs, solve.rs, result.rs (comment), test
 Commands: `cargo fmt --check` (clean); `cargo clippy --workspace --all-targets -- -D warnings` (clean); `cargo test --workspace` (519 passed, 0 failed).
 
 Note: the new "role-only" coverage is the architect's text guard (item 3), not a behavioural network with a non-Room load; no such component exists in the codebase, so a behavioural role-only test was not possible.
+
+## Round 2 re-test (developer head a24fb81, CRLF fix)
+
+Commands: `cargo fmt --check` (clean); `cargo clippy --workspace --all-targets -- -D warnings` (clean); `cargo test --workspace` (519 passed, 0 failed).
+
+| Case | Result |
+|---|---|
+| Kind gates gone from `SeriesPlan::new` and `lead_in_room_flow` (no `ComponentData::Room` / `AirflowMode` in either; confirmed by reading solve.rs) | PASS |
+| Guard test `the_series_logic_lives_once_and_is_chosen_by_role_not_by_medium` asserts both text conditions, CRLF-normalised | PASS |
+| RC-V1..RC-V18 and all T15 tests: diff of engine/tests shows one removed line only (the `let solve = src(...)` line, replaced by the CRLF-normalising version) | PASS |
+| Goldens and api byte-identical to 90b1ee4 | PASS |
+
+Notes: no behavioural role-only network exists because no non-Room load exists in the codebase; the architect's guard is a text check. Remaining `ComponentData::Room` uses in solve.rs (`required_flow`, `upstream_room`, follower checks) are outside the gates the architect listed.
+CI: see the final verdict on the card (`ci` and `portability (windows)` checked on the final head; macOS ignored).
