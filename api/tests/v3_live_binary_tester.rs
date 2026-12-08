@@ -1,0 +1,274 @@
+//! Tester-added V2.1-T7 coverage: AC7 and AC8 through the real `fluid-api` binary,
+//! compared with the hand values of the plan (docs/PLAN.md 62.4) and the handoff.
+
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+
+struct Guard(Child);
+impl Drop for Guard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn start() -> (SocketAddr, Guard) {
+    static START_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _serial = START_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    for _ in 0..20 {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        drop(l);
+        let mut child = Command::new(env!("CARGO_BIN_EXE_fluid-api"))
+            .env("FLUID_ADDR", addr.to_string())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("spawn fluid-api");
+        let stdout = child.stdout.take().unwrap();
+        let guard = Guard(child);
+        let mut line = String::new();
+        let n = BufReader::new(stdout).read_line(&mut line).unwrap_or(0);
+        if n > 0 && line.contains("listening") {
+            return (addr, guard);
+        }
+    }
+    panic!("fluid-api failed to start after 20 attempts");
+}
+
+fn post(addr: SocketAddr, body: &str) -> (u16, Value) {
+    let req = format!(
+        "POST /api/v1/calculate HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let mut s = TcpStream::connect(addr).unwrap();
+    s.write_all(req.as_bytes()).unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    let status: u16 = out[9..12].parse().unwrap();
+    let body = out.split("\r\n\r\n").nth(1).unwrap_or("");
+    (status, serde_json::from_str(body).unwrap_or(Value::Null))
+}
+
+fn v3(name: &str) -> String {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../schema/examples/v3")
+        .join(name);
+    std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()))
+}
+
+fn near(a: &Value, want: f64, rel: f64, what: &str) {
+    let a = a
+        .as_f64()
+        .unwrap_or_else(|| panic!("{what}: not a number: {a}"));
+    assert!(
+        (a - want).abs() <= rel * want.abs().max(1.0),
+        "{what}: got {a}, want {want}"
+    );
+}
+
+fn run(name: &str) -> Value {
+    let (addr, _g) = start();
+    let (code, v) = post(addr, &v3(name));
+    assert_eq!(code, 200, "{name}");
+    v
+}
+
+fn codes(v: &Value, key: &str) -> Vec<(String, String)> {
+    v[key]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["code"].as_str().unwrap().to_string(),
+                e["object_id"].as_str().unwrap_or("").to_string(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn ac7_rc_s_matches_the_reference_values() {
+    let v = run("valid/rc-s.json");
+    assert_eq!(v["status"], "ok");
+    assert_eq!(v["version"], 3);
+    assert!(v["errors"].as_array().unwrap().is_empty());
+    assert!(v["warnings"].as_array().unwrap().is_empty());
+    let r = &v["results"];
+    near(&r["C1"]["mass_flow_lb_hr"], 3334.001759, 1e-6, "C1 flow");
+    near(&r["C1"]["gpm"], 6.658111723, 1e-6, "C1 gpm");
+    near(&r["C1"]["outlet_temp_f"], 54.77612021, 1e-6, "C1 out");
+    near(&r["C1"]["load_btu_hr"], 36000.0, 1e-6, "C1 load");
+    near(
+        &r["C1"]["air_side"]["effectiveness"],
+        0.6319702602,
+        1e-6,
+        "C1 eff",
+    );
+    near(
+        &r["C1"]["air_side"]["ua_btu_hr_f"],
+        2450.603788,
+        1e-6,
+        "C1 ua",
+    );
+    near(
+        &r["C1"]["air_side"]["leaving_air_temp_f"],
+        55.0,
+        1e-9,
+        "C1 leaving",
+    );
+    near(&r["C2"]["mass_flow_lb_hr"], 1895.448777, 1e-6, "C2 flow");
+    near(&r["C2"]["air_side"]["effectiveness"], 0.6, 1e-6, "C2 eff");
+    near(
+        &r["C2"]["air_side"]["air_mass_flow_lb_hr"],
+        4624.254473,
+        1e-6,
+        "C2 air",
+    );
+    near(&r["CH1"]["mass_flow_lb_hr"], 5229.450536, 1e-6, "CH1 flow");
+    near(&r["CH1"]["inlet_temp_f"], 54.6869554, 1e-6, "CH1 in");
+    near(&r["CH1"]["load_btu_hr"], 56000.0, 1e-6, "CH1 load");
+    near(&r["R1"]["mass_flow_lb_hr"], 4994.194831, 1e-6, "R1");
+    near(&r["R2"]["mass_flow_lb_hr"], 2937.761665, 1e-6, "R2");
+    near(&r["R3"]["mass_flow_lb_hr"], 4624.254473, 1e-6, "R3");
+    for (id, sp) in [("R1", 75.0), ("R2", 72.0), ("R3", 74.0)] {
+        near(&r[id]["return_temp_f"], sp, 1e-9, id);
+    }
+    let l = |id: &str| r[id]["load_btu_hr"].as_f64().unwrap();
+    assert!((l("CH1") - l("C1") - l("C2")).abs() < 1e-6);
+    let c1 = &r["C1"];
+    let dt = (c1["inlet_temp_f"].as_f64().unwrap() - c1["outlet_temp_f"].as_f64().unwrap()).abs();
+    near(&c1["air_side"]["water_dt_f"], dt, 1e-9, "water_dt");
+}
+
+#[test]
+fn ac7_rc_k_error_and_solve() {
+    let v = run("engine-invalid/rc-k-capacity-exceeded.json");
+    assert_eq!(v["status"], "invalid");
+    assert_eq!(v["results"], json!({}));
+    let e = v["errors"].as_array().unwrap();
+    assert_eq!(e.len(), 1);
+    assert_eq!(e[0]["code"], "coil_capacity_exceeded");
+    assert_eq!(e[0]["object_id"], "C1");
+    assert_eq!(e[0]["field"], "parameters.leaving_air_temp_f");
+    assert_eq!(
+        e[0]["message"],
+        "Coil C1: even at its maximum water flow of 20.00 GPM (2 \u{d7} nominal) it can only heat the air to 116.1 F, short of its 120.0 F leaving air temperature. Raise the supply water temperature, increase the nominal capacity or the maximum water flow, or lower the setpoint."
+    );
+    let v = run("valid/rc-k-110.json");
+    assert_eq!(v["status"], "ok");
+    let c = &v["results"]["C1"];
+    near(&c["mass_flow_lb_hr"], 7218.052805, 1e-6, "flow");
+    near(
+        &c["mass_flow_lb_hr"],
+        4859.599123 * 1.485318567,
+        1e-6,
+        "ratio",
+    );
+    near(&c["gpm"], 14.80061423, 1e-6, "gpm");
+    near(&c["air_side"]["effectiveness"], 0.4285714286, 1e-6, "eff");
+    near(&c["air_side"]["ua_btu_hr_f"], 1284.445959, 1e-6, "ua");
+    near(&c["outlet_temp_f"], 156.7089011, 1e-6, "out");
+}
+
+#[test]
+fn ac7_rc_k_max() {
+    let v = run("engine-invalid/rc-k-max-14-5.json");
+    assert_eq!(v["status"], "invalid");
+    let e = v["errors"].as_array().unwrap();
+    assert_eq!(e.len(), 1);
+    assert_eq!(e[0]["code"], "coil_capacity_exceeded");
+    assert_eq!(e[0]["object_id"], "C1");
+    assert!(e[0]["message"].as_str().unwrap().starts_with(
+        "Coil C1: even at its maximum water flow of 14.50 GPM (set on the coil) it can only heat the air to 109.7 F, short of its 110.0 F leaving air temperature."
+    ));
+    let v = run("valid/rc-k-max-15.json");
+    assert_eq!(v["status"], "ok");
+    near(
+        &v["results"]["C1"]["mass_flow_lb_hr"],
+        7218.052805,
+        1e-6,
+        "flow",
+    );
+    let v = run("engine-invalid/rc-k-max-9-99.json");
+    let e = v["errors"].as_array().unwrap();
+    assert_eq!(e.len(), 1);
+    assert_eq!(e[0]["code"], "invalid_parameter");
+    assert_eq!(e[0]["field"], "parameters.max_water_gpm");
+}
+
+#[test]
+fn ac4_other_errors() {
+    let v = run("engine-invalid/coil-water-temp-unusable.json");
+    let e = v["errors"].as_array().unwrap();
+    assert_eq!(e.len(), 1);
+    assert_eq!(e[0]["code"], "coil_water_temp_unusable");
+    assert_eq!(e[0]["object_id"], "C1");
+    assert_eq!(e[0]["related_ids"], json!(["CH1"]));
+    assert_eq!(
+        e[0]["message"],
+        "Coil C1: its entering water is 58.0 F, which cannot cool the air to its 55.0 F leaving air temperature. Lower the chilled water temperature or raise the leaving air temperature."
+    );
+    let v = run("engine-invalid/airside-coils-in-series.json");
+    assert_eq!(v["status"], "invalid");
+    let e = v["errors"].as_array().unwrap();
+    assert_eq!(e.len(), 2);
+    for (i, (me, other)) in [("C1", "C2"), ("C2", "C1")].iter().enumerate() {
+        assert_eq!(e[i]["code"], "airside_coils_in_series");
+        assert_eq!(e[i]["object_id"], *me);
+        assert_eq!(e[i]["related_ids"], json!([other]));
+        assert_eq!(
+            e[i]["message"],
+            format!(
+                "Coil {me}: it is in series with Air side coil {other} on the water side. Air side coils in series are not supported yet; put them in parallel."
+            )
+        );
+    }
+}
+
+#[test]
+fn ac8_rooms_in_series_end_to_end() {
+    let v = run("valid/rc-v1-series-pair.json");
+    assert_eq!(v["status"], "ok");
+    let r = &v["results"];
+    near(&r["R1"]["mass_flow_lb_hr"], 5875.523331, 1e-6, "R1");
+    near(&r["R2"]["mass_flow_lb_hr"], 5875.523331, 1e-6, "R2");
+    near(&r["R2"]["cfm"], 1312.594514, 1e-6, "R2 cfm");
+    near(&r["C1"]["load_btu_hr"], 28000.0, 1e-6, "C1 load");
+
+    let v = run("valid/rc-v4-setpoint-miss.json");
+    assert_eq!(v["status"], "ok");
+    assert_eq!(
+        codes(&v, "warnings"),
+        vec![("room_setpoint_missed".to_string(), "R2".to_string())]
+    );
+    assert!(
+        v["warnings"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("it reaches 76.3 F, not its 75.0 F setpoint")
+    );
+    near(&v["results"]["C1"]["load_btu_hr"], 30100.0, 1e-6, "C1 load");
+
+    let v = run("valid/rc-v9-series-transfer.json");
+    assert_eq!(v["status"], "ok");
+    near(
+        &v["results"]["R2"]["return_temp_f"],
+        74.83333333,
+        1e-6,
+        "R2 return",
+    );
+
+    let v = run("engine-invalid/rc-v12-all-transfer-ring.json");
+    assert_eq!(v["status"], "invalid");
+    assert_eq!(
+        codes(&v, "errors"),
+        vec![
+            ("flow_undetermined".to_string(), "R1".to_string()),
+            ("flow_undetermined".to_string(), "R2".to_string())
+        ]
+    );
+}
