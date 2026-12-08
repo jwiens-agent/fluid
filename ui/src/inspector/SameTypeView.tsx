@@ -45,6 +45,13 @@ export function mixedCoilTypes(doc: SystemDescription, ids: readonly string[]): 
   return types.size > 1
 }
 
+/** True when any of `ids` is an Air side coil: such a selection is never edited together (60.3). */
+export function hasAirSideCoil(doc: SystemDescription, ids: readonly string[]): boolean {
+  const comps = viewComponents(doc, ids)
+  if (!comps) return false
+  return comps.some((c) => c.type === 'coil' && c.parameters.coil_type === 'air_side')
+}
+
 interface MultiNumberFieldProps {
   ids: string[]
   field: NumericField

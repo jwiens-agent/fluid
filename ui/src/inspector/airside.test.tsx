@@ -336,3 +336,34 @@ describe('AC7: multi-edit of coils', () => {
     expect(screen.getByLabelText(/^Load/)).toBeInTheDocument()
   })
 })
+
+describe('multi-edit rule, round 1 (60.3: Air side coils are never edited together)', () => {
+  for (const view of ['water', 'airside'] as const) {
+    it(`two Air side coils (RC-S C1 + C2) show the count view in the ${view} view`, () => {
+      act(() => {
+        st().setView(view)
+        st().setSelection(['C1', 'C2'])
+      })
+      render(<Inspector />)
+      expect(screen.getByTestId('inspector-multi')).toHaveTextContent('2 objects selected')
+      expect(screen.queryByLabelText('Coil type')).toBeNull()
+      expect(screen.queryByLabelText(/^Load/)).toBeNull()
+      expect(screen.queryByText('Connectors')).toBeNull()
+    })
+  }
+})
+
+describe('a hidden invalid Advanced draft stays visible', () => {
+  it('collapsing Advanced with Maximum water flow = 0 keeps a marker and Calculate disabled', async () => {
+    show('C1')
+    render(<Harness />)
+    const user = userEvent.setup()
+    const summary = screen.getByText('Advanced')
+    await user.click(summary)
+    await user.type(screen.getByLabelText('Maximum water flow (GPM)'), '0')
+    await user.click(summary)
+    expect(summary.closest('details')).not.toHaveAttribute('open')
+    expect(summary.closest('summary')).toHaveTextContent('Advanced — fix the value below')
+    expect(calcDisabled()).toBeDisabled()
+  })
+})

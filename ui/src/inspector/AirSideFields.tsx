@@ -93,6 +93,10 @@ export function AirSideFields({ id, params }: { id: string; params: AirSideParam
   const setField = useFluidStore((s) => s.setAirSideField)
   const u = UNIT_LABEL[units]
   const n = params.nominal
+  // An invalid draft inside Advanced stays visible even when the section is collapsed.
+  const advancedInvalid = useFluidStore((s) =>
+    (['r_nominal', 'n_w', 'n_a', 'max_water_gpm'] as const).some((f) => fieldKey(id, f) in s.invalidFields),
+  )
   const top = (field: 'leaving_air_temp_f' | 'r_nominal' | 'n_w' | 'n_a', label: string) => (
     <ParamField
       objectId={id}
@@ -151,7 +155,10 @@ export function AirSideFields({ id, params }: { id: string; params: AirSideParam
         </select>
       </div>
       <details className="inspector-advanced">
-        <summary>Advanced</summary>
+        <summary>
+          Advanced
+          {advancedInvalid && <span className="field-error"> — fix the value below</span>}
+        </summary>
         {top('r_nominal', 'r_nominal')}
         {top('n_w', 'n_w')}
         {top('n_a', 'n_a')}

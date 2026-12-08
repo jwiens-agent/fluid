@@ -76,3 +76,10 @@ Screenshots go under `docs/tasks/t_4481dc44/`. Name tester test files `*.tester.
 cd ui && npm test
 ```
 Expected: `Test Files  111 passed (111)`, `Tests  2245 passed (2245)`. CI: `ci` and `portability (windows)` green on the final head; ignore `portability (macos)`.
+
+## Round 1 additions (architect fix round)
+
+- R1-1: select RC-S C1 + C2 (both Air side), Water view and Airside view: Inspector shows "2 objects selected", no Coil type, no Load, no Connectors. Same for a Direct load + Air side pair. Two Direct load coils still show "2 coils selected" with Load.
+- R1-2: on an Air side coil open Advanced, type `0` in Maximum water flow, collapse Advanced: the summary reads "Advanced — fix the value below" and Calculate is disabled.
+- Owner guide steps 2, 5, 7, 8, 9, 10 were corrected; replay them literally.
+- Full suite: `cd ui && npm ci && npm test` expects 113 files, 2288 tests passing (plus lint, typecheck, build clean).

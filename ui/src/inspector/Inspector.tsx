@@ -16,7 +16,7 @@ import { AirSideFields, ParamField } from './AirSideFields'
 import { AIRFLOW_HINT, AIRFLOW_MODE_LABEL, TRANSFER_HINT } from './airflowText'
 import { deleteSelectionGuarded } from '../canvas/deleteGuard'
 import { ColorRow } from './ColorRow'
-import { SameTypeView, mixedCoilTypes, sameComponentType } from './SameTypeView'
+import { SameTypeView, hasAirSideCoil, sameComponentType } from './SameTypeView'
 import type { PipeEnd } from '../model/schema'
 import { ConnectorsGroup } from './ConnectorsGroup'
 import { ObjectResults } from '../results/ObjectResults'
@@ -303,9 +303,9 @@ export function Inspector() {
   }
   if (selection.length > 1) {
     // One component type (R13): multi-edit; every other multi-selection keeps the count view.
-    // A mix of Direct load and Air side coils is a mixed selection (60.3).
+    // Any Air side coil in the selection (a mix, or all Air side) keeps the count view (60.3).
     const shown = viewDoc(doc, view) as unknown as SystemDescription
-    if (sameComponentType(shown, selection) !== null && !mixedCoilTypes(shown, selection)) {
+    if (sameComponentType(shown, selection) !== null && !hasAirSideCoil(shown, selection)) {
       return <SameTypeView key={`${selection.join(',')}:${revision}:${units}`} ids={selection} />
     }
     return <MultiView ids={selection} />
