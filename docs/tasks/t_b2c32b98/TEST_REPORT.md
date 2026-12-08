@@ -58,3 +58,31 @@ first two); the owner should confirm acceptance. Also outside the T15 Files list
 
 ## CI
 See the PR checks result recorded on the card.
+
+---
+# Round 1 (card t_59833bde), head 9963bc4 (+ this report)
+
+## Commands and results
+- `git diff origin/main -- engine/tests/golden engine/tests/golden.rs api engine/tests/direction.rs engine/tests/orient.rs`: empty (goldens byte-identical, water tests unedited).
+- `git diff 239a94b..HEAD` existing-test edit: only `contract_v3.rs` (+3 lines, the rc-v17 arm); `series_rooms.rs` is the developer's own file.
+- `cargo fmt --check`: clean. `cargo clippy --workspace --all-targets -- -D warnings`: clean.
+- `cargo test --workspace`: **519 passed, 0 failed** (matches the handoff).
+- R19.4 grep: `grep -n "is_transfer\|AirflowMode" engine/src/orient.rs engine/src/flow.rs` finds only the import and the A6 proxy constants in `orient.rs` `proxy_flows` (lines 927-929), as the handoff says.
+- UI unchanged in round 1 (no `ui/` diff since 239a94b); npm checks not re-run.
+
+## AC9 live API (fluid-api on 127.0.0.1:9123)
+- rc-v16 (valid): HTTP 200, only the interim C1 coil error (RC-V16 is `ok` in the engine, asserted by `rc_v16_…`). PASS
+- rc-v17: HTTP 200, exactly two `reverse_flow` errors D6 then D7, field null, related [R3], text identical to 67.6 / ref out. PASS
+- rc-v1: interim coil error. rc-v12: two flow_undetermined R1,R2, related [D1,D2,D3], exact text. rc-v14: one on R2, related [D3,D5]. room-airflow-cfm-zero: 200 invalid_parameter R2. mode-unknown: 422 schema_violation. PASS
+- RC-V18 (follower warning) is covered by `rc_v18_…` tests (warning on R2, related [R1], exact text; none at 215 BTU/hr). PASS
+
+## 67.6 hand-check vs docs/reference/series_rooms_ref.out.txt
+RC-V16: R1 4994.194831, R2 3329.463221, R3 1664.73161, supply 65, cfm 367.0052971, return 67.5, DJ1 79.16666667: asserted in `rc_v16_…`, equal to ref.
+RC-V17: D6 text, 6242.744 out / 4994.195 in, 1248.549 backwards: equal to ref.
+RC-V18: m 44.06642498, V 9.844458852, return 92.77777778 (220) / 92.30555556 (215), C1 load 400, warning text: equal to ref.
+
+## Criteria
+All AC1-AC9 and the round-1 items are covered by the handoff table (cases 1-25, all pass inside the 519). No uncovered criteria.
+
+## Handoff notes
+Nothing unclear or wrong; the handoff's UI figures are carried from round 0.
