@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "schema_violation",
+      "message": "The system description is not valid at `components[1]`: `connectors.switched`: invalid type: string \"yes\", expected a boolean at line 34 column 4. Fix that field and try again.",
+      "object_id": null,
+      "field": null,
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}

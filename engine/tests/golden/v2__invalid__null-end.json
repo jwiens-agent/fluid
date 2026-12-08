@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "schema_violation",
+      "message": "The system description is not valid at `pipes[1].b`: invalid type: null, expected struct PipeEnd at line 60 column 15. Fix that field and try again.",
+      "object_id": null,
+      "field": null,
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}

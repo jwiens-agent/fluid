@@ -1,0 +1,176 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P1 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P1",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P2 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P2",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P3 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P3",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P4 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P4",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P5 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P5",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P6 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P6",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P7 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P7",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P8 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P8",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P9 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P9",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P10 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P10",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P11 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P11",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P12 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P12",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P13 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P13",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P14 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P14",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P15 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P15",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P16 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P16",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P17 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P17",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P18 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P18",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P19 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P19",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P20 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P20",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P21 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P21",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P22 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P22",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P23 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P23",
+      "field": "b",
+      "related_ids": []
+    },
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P24 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P24",
+      "field": "b",
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}

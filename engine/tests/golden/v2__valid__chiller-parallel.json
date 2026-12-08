@@ -1,0 +1,84 @@
+{
+  "version": 2,
+  "status": "ok",
+  "results": {
+    "C1": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 9981.042479056283,
+      "gpm": 19.932471767113302,
+      "inlet_temp_f": 44.0,
+      "outlet_temp_f": 56.000000000000036,
+      "load_btu_hr": 120000.0
+    },
+    "C2": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 5987.482907048232,
+      "gpm": 11.95720128946857,
+      "inlet_temp_f": 44.0,
+      "outlet_temp_f": 54.00000000000017,
+      "load_btu_hr": 60000.0
+    },
+    "CH1": {
+      "kind": "chiller",
+      "mass_flow_lb_hr": 15968.525386104515,
+      "gpm": 31.889673056581866,
+      "inlet_temp_f": 55.25001414217357,
+      "outlet_temp_f": 44.0,
+      "load_btu_hr": 180000.0
+    },
+    "J1": {
+      "kind": "junction",
+      "mass_flow_lb_hr": 15968.525386104515,
+      "temp_f": 44.0
+    },
+    "J2": {
+      "kind": "junction",
+      "mass_flow_lb_hr": 15968.525386104515,
+      "temp_f": 55.25001414217357
+    },
+    "P1": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 15968.525386104515,
+      "gpm": 31.889673056581866,
+      "temp_f": 44.0
+    },
+    "P2": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 9981.042479056283,
+      "gpm": 19.932471767113302,
+      "temp_f": 44.0
+    },
+    "P3": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5987.482907048232,
+      "gpm": 11.95720128946857,
+      "temp_f": 44.0
+    },
+    "P4": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 9981.042479056283,
+      "gpm": 19.944177415592296,
+      "temp_f": 56.000000000000036
+    },
+    "P5": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5987.482907048232,
+      "gpm": 11.962568865077971,
+      "temp_f": 54.00000000000017
+    },
+    "P6": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 15968.525386104515,
+      "gpm": 31.906688792612538,
+      "temp_f": 55.25001414217357
+    }
+  },
+  "errors": [],
+  "warnings": []
+}

@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "pipe_open_end",
+      "message": "Pipe P2 has an open end; connect it to a connector, a junction or another pipe, or delete it.",
+      "object_id": "P2",
+      "field": "b",
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "schema_violation",
+      "message": "The system description is not valid at `components[1]`: `connectors`: invalid type: null, expected struct Connectors at line 31 column 4. Fix that field and try again.",
+      "object_id": null,
+      "field": null,
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}

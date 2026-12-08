@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "junction_dead_end",
+      "message": "Junction J2 has 1 pipe(s); a junction joins at least two. Connect another pipe to it, or delete it.",
+      "object_id": "J2",
+      "field": null,
+      "related_ids": [
+        "P4"
+      ]
+    }
+  ],
+  "warnings": []
+}
