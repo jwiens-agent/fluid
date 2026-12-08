@@ -6,7 +6,7 @@ import Ajv2020 from 'ajv/dist/2020'
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
 import { defaultRoute, normalize, normalizeRoute } from './geometry'
-import { migrateV1 } from './migrate'
+import { migrateV1, migrateV2 } from './migrate'
 
 const root = `${process.cwd()}/..`
 const load = (p: string) => JSON.parse(readFileSync(`${root}/${p}`, 'utf8'))
@@ -65,7 +65,7 @@ describe('tester: every v1 fixture migrates to valid v2', () => {
     const r: any = parseDrawing(load(`schema/examples/valid/${f}`))
     expect(r.ok, r.message).toBe(true)
     expect(r.migrated).toBe(true)
-    expect(r.doc).toEqual(m)
+    expect(r.doc).toEqual(migrateV2(m))
     expect(m).toEqual(load(`schema/examples/v2/valid/${f}`))
   })
   it('does not mutate its input', () => {
@@ -77,12 +77,12 @@ describe('tester: every v1 fixture migrates to valid v2', () => {
 })
 
 describe('tester: v2 fixtures through parseDrawing', () => {
-  it.each(names('v2/valid'))('valid %s loads unchanged', (f) => {
+  it.each(names('v2/valid'))('valid %s loads, migrated to v3', (f) => {
     const d = load(`schema/examples/v2/valid/${f}`)
     const r: any = parseDrawing(d)
     expect(r.ok, r.message).toBe(true)
-    expect(r.migrated).toBe(false)
-    expect(r.doc).toEqual(d)
+    expect(r.migrated).toBe(true)
+    expect(r.doc).toEqual(migrateV2(d))
     expect(problems(r.doc)).toEqual([])
   })
   it.each(names('v2/invalid'))('invalid %s is refused', (f) => {

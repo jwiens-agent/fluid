@@ -15,7 +15,7 @@ const fixture = (name: string): SystemDescription => {
   if ('message' in r) throw new Error(r.message)
   return r.doc
 }
-const RESULT: CalculationResult = { version: 2, status: 'ok', results: {}, errors: [], warnings: [] }
+const RESULT: CalculationResult = { version: 3, status: 'ok', results: {}, errors: [], warnings: [] }
 const st = () => useFluidStore.getState()
 const past = () => st().history.past.length
 
@@ -30,8 +30,8 @@ beforeEach(() => {
 })
 
 describe('initial state', () => {
-  it('starts with an empty v2 document and no history', () => {
-    expect(st().doc).toEqual({ version: 2, components: [], nodes: [], pipes: [] })
+  it('starts with an empty v3 document and no history', () => {
+    expect(st().doc).toEqual({ version: 3, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [] })
     expect(st().history).toEqual({ past: [], future: [], coalesceKey: null })
     expect(st().selection).toEqual([])
     expect(st().tool).toEqual({ kind: 'select' })

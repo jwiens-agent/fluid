@@ -214,11 +214,7 @@ export function parseDrawing(json: unknown): ParseResult {
     if (!validateV2(json)) return { ok: false, message: schemaMessage(validateV2.errors) }
     v3 = migrateV2(json as unknown as SystemDescriptionV2)
   } else if (version === 3) {
-    if (!validateV3(json)) {
-      const errors = validateV3.errors ?? []
-      const named = errors.map((e) => describeError(json as SystemDescription, e)).find((m) => m !== null)
-      return { ok: false, message: named ?? schemaMessage(errors) }
-    }
+    if (!validateV3(json)) return { ok: false, message: schemaMessage(validateV3.errors) }
     v3 = json as unknown as SystemDescription
     migrated = false
   } else {

@@ -29,14 +29,15 @@ describe('addObject', () => {
       id: r.id,
       type: 'coil',
       position: { x: 3, y: -4 },
-      parameters: { load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
+      airside: { position: { x: 3, y: -4 } },
+      parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
     })
-    expect(Object.keys(c)).toEqual(['id', 'type', 'position', 'parameters'])
+    expect(Object.keys(c)).toEqual(['id', 'type', 'position', 'airside', 'parameters'])
     mustParse(r.doc)
   })
 
   it('continues each prefix sequence, across components, junctions and pipes', () => {
-    let doc: SystemDescription = { version: 2, components: [], nodes: [], pipes: [] }
+    let doc: SystemDescription = { version: 3, rooms: [], duct_nodes: [], ducts: [], components: [], nodes: [], pipes: [] }
     const ids: string[] = []
     for (const o of ['boiler', 'boiler', 'chiller', 'coil', 'junction', 'junction', 'coil'] as const) {
       const r = addObject(doc, o, { x: ids.length * 5, y: 0 })!
@@ -49,7 +50,7 @@ describe('addObject', () => {
 
   it('never reuses an id in use by another kind of object', () => {
     const doc: SystemDescription = {
-      version: 2,
+      version: 3, rooms: [], duct_nodes: [], ducts: [],
       components: [],
       nodes: [],
       pipes: [{ id: 'J7', route: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }],
@@ -58,7 +59,7 @@ describe('addObject', () => {
   })
 
   it('does not write -0', () => {
-    const r = addObject({ version: 2, components: [], nodes: [], pipes: [] }, 'junction', { x: -0, y: -0 })!
+    const r = addObject({ version: 3, rooms: [], duct_nodes: [], ducts: [], components: [], nodes: [], pipes: [] }, 'junction', { x: -0, y: -0 })!
     expect(Object.is(r.doc.nodes[0].position.x, 0)).toBe(true)
     expect(JSON.stringify(r.doc)).not.toContain('-0')
   })
@@ -258,7 +259,7 @@ describe('every op output passes parseDrawing and keeps key order', () => {
 })
 
 describe('R-VALID gate at the model boundary', () => {
-  const empty = (): SystemDescription => ({ version: 2, components: [], nodes: [], pipes: [] })
+  const empty = (): SystemDescription => ({ version: 3, rooms: [], duct_nodes: [], ducts: [], components: [], nodes: [], pipes: [] })
   const withParts = (): SystemDescription => {
     let d = addObject(empty(), 'boiler', { x: 0, y: 0 })!.doc
     d = addObject(d, 'coil', { x: 10, y: 0 })!.doc

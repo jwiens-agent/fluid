@@ -58,10 +58,10 @@ describe('constants and factors', () => {
 
   it('labels', () => {
     expect(UNIT_LABEL.ip).toEqual({
-      temp: 'F', deltaT: 'F', load: 'BTU/hr', massFlow: 'lb/hr', volFlow: 'GPM',
+      temp: 'F', deltaT: 'F', load: 'BTU/hr', massFlow: 'lb/hr', volFlow: 'GPM', airFlow: 'CFM', ua: 'BTU/hr·F', ratio: '',
     })
     expect(UNIT_LABEL.si).toEqual({
-      temp: '°C', deltaT: 'K', load: 'kW', massFlow: 'kg/s', volFlow: 'L/s',
+      temp: '°C', deltaT: 'K', load: 'kW', massFlow: 'kg/s', volFlow: 'L/s', airFlow: 'L/s', ua: 'W/K', ratio: '',
     })
   })
 })
@@ -73,6 +73,9 @@ describe('round trip', () => {
     load: [0, 5_000_000],
     massFlow: [0, 500_000],
     volFlow: [0, 5000],
+    airFlow: [0, 100_000],
+    ua: [0, 100_000],
+    ratio: [0, 1],
   }
   it('SI -> IP -> SI for 1,000 seeded values per quantity', () => {
     let seed = 12345
@@ -106,7 +109,9 @@ describe('formatting', () => {
   })
 
   it('standard decimals', () => {
-    expect(STANDARD_DECIMALS.si).toEqual({ temp: 1, deltaT: 1, load: 2, massFlow: 3, volFlow: 3 })
+    expect(STANDARD_DECIMALS.si).toEqual({
+      temp: 1, deltaT: 1, load: 2, massFlow: 3, volFlow: 3, airFlow: 1, ua: 1, ratio: 3,
+    })
     expect(formatQuantity('temp', 180, 'si', 'standard')).toBe('82.2')
     expect(formatQuantity('deltaT', 20, 'si', 'standard')).toBe('11.1')
     expect(formatQuantity('load', 60_000, 'si', 'standard')).toBe('17.58')

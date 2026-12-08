@@ -21,7 +21,8 @@ const COIL = {
   id: 'C1',
   type: 'coil',
   position: { x: 30, y: 10 },
-  parameters: { load_btu_hr: 125000, dt_f: 20, mode: 'heating' },
+  airside: { position: { x: 30, y: 10 } },
+  parameters: { coil_type: 'direct_load', load_btu_hr: 125000, dt_f: 20, mode: 'heating' },
 }
 const base = (): SystemDescription =>
   ({

@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { migrateV2 } from '../model/migrate'
 import { EMPTY_DOC, useFluidStore } from '../store'
 import { DrawingMenu } from './DrawingMenu'
 import {
@@ -15,6 +16,7 @@ import {
 
 const root = `${process.cwd()}/../schema/examples`
 const read = (p: string) => readFileSync(`${root}/${p}`, 'utf8')
+const v3 = (p: string) => migrateV2(JSON.parse(read(p)))
 const st = () => useFluidStore.getState()
 const file = (text: string, name = 'drawing.json') =>
   new File([text], name, { type: 'application/json' })
@@ -37,7 +39,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('Save to file', () => {
   it('downloads fluid-drawing.json with pretty JSON and a trailing newline', async () => {
-    const doc = JSON.parse(read('v2/valid/ac5-bent.json'))
+    const doc = v3('v2/valid/ac5-bent.json')
     st().resetDocument(doc)
     let blob: Blob | undefined
     ;(URL as unknown as Record<string, unknown>).createObjectURL = vi.fn((b: Blob) => {
@@ -65,7 +67,7 @@ describe('Save to file', () => {
   })
 
   it('every position in the saved JSON is an integer', () => {
-    st().resetDocument(JSON.parse(read('v2/valid/ac5-bent.json')))
+    st().resetDocument(v3('v2/valid/ac5-bent.json'))
     const xs = [...positions(JSON.parse(drawingFileText()))]
     expect(xs.length).toBeGreaterThan(10)
     expect(xs.every(Number.isInteger)).toBe(true)
@@ -74,7 +76,7 @@ describe('Save to file', () => {
 
 describe('openDrawingFile', () => {
   it('P2-8c: save → open gives the identical JSON, in one undo step', async () => {
-    const original = JSON.parse(read('v2/valid/ac5-bent.json'))
+    const original = v3('v2/valid/ac5-bent.json')
     st().resetDocument(original)
     const saved = drawingFileText()
     st().resetDocument(EMPTY_DOC)
@@ -131,12 +133,12 @@ describe('openDrawingFile', () => {
     expect(st().history.past).toHaveLength(0)
   })
 
-  it('a v1 file is migrated to v2 grid coordinates', async () => {
+  it('a v1 file is migrated to v3 grid coordinates', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const r = await openDrawingFile(file(read('valid/ac5-parallel-coils.json'), 'v1.json'))
     expect(r.status).toBe('loaded')
-    expect(st().doc).toEqual(JSON.parse(read('v2/valid/ac5-parallel-coils.json')))
-    expect(st().doc.version).toBe(2)
+    expect(st().doc).toEqual(v3('v2/valid/ac5-parallel-coils.json'))
+    expect(st().doc.version).toBe(3)
   })
 
   it('a file with open ends loads (engine problems are not refusals)', async () => {

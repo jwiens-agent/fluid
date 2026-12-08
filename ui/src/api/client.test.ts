@@ -3,17 +3,25 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CalculationResult, SystemDescription } from '../model/schema'
 import { calculate, CalculateError, CALCULATE_URL, ENGINE_UNREACHABLE_MESSAGE } from './client'
 
-const DOC: SystemDescription = { version: 2, components: [], nodes: [], pipes: [] }
+const DOC: SystemDescription = {
+  version: 3,
+  components: [],
+  nodes: [],
+  pipes: [],
+  rooms: [],
+  duct_nodes: [],
+  ducts: [],
+}
 
 const ok: CalculationResult = {
-  version: 2,
+  version: 3,
   status: 'ok',
   results: { P1: { kind: 'pipe', direction: 'a_to_b', mass_flow_lb_hr: 1, gpm: 2, temp_f: 3 } },
   errors: [],
   warnings: [],
 }
 const invalid: CalculationResult = {
-  version: 2,
+  version: 3,
   status: 'invalid',
   results: {},
   errors: [

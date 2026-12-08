@@ -19,7 +19,7 @@ describe('JsonView', () => {
   it('renders the v2 document of an empty drawing', () => {
     render(<JsonView />)
     expect(shown()).toBe(expected())
-    expect(JSON.parse(shown()!)).toEqual({ version: 2, components: [], nodes: [], pipes: [] })
+    expect(JSON.parse(shown()!)).toEqual({ version: 3, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [] })
   })
 
   it('renders exactly doc, including routes, colours and open ends', () => {

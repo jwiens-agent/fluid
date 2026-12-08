@@ -14,7 +14,8 @@ const coil = (id: string, y: number) => ({
   id,
   type: 'coil',
   position: { x: 30, y },
-  parameters: { load_btu_hr: 60000, dt_f: 20, mode: 'heating' },
+  airside: { position: { x: 30, y } },
+  parameters: { coil_type: 'direct_load', load_btu_hr: 60000, dt_f: 20, mode: 'heating' },
 })
 const B1 = { id: 'B1', type: 'boiler', position: { x: 8, y: 15 }, parameters: { supply_temp_f: 180 } }
 const C1 = coil('C1', 10)
