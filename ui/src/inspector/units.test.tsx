@@ -48,6 +48,8 @@ describe('single edit in SI (criterion 1)', () => {
     const input = screen.getByLabelText('Supply temperature (°C)') as HTMLInputElement
     expect(input.value).toBe('82.2222')
     fireEvent.change(input, { target: { value: '80' } })
+    expect(param('B1', 'supply_temp_f')).toBe(180) // a draft until blur
+    fireEvent.blur(input)
     expect(param('B1', 'supply_temp_f')).toBe(176)
     expect(input.value).toBe('80')
     expect(drawingFileText()).toContain('"supply_temp_f": 176')
@@ -59,7 +61,9 @@ describe('single edit in SI (criterion 1)', () => {
     expect((screen.getByLabelText('Load (kW)') as HTMLInputElement).value).toBe('17.5843')
     expect((screen.getByLabelText('Design dT (K)') as HTMLInputElement).value).toBe('11.1111')
     fireEvent.change(screen.getByLabelText('Load (kW)'), { target: { value: '3' } })
+    fireEvent.blur(screen.getByLabelText('Load (kW)'))
     fireEvent.change(screen.getByLabelText('Design dT (K)'), { target: { value: '10' } })
+    fireEvent.blur(screen.getByLabelText('Design dT (K)'))
     expect(param('C1', 'load_btu_hr')).toBeCloseTo(3 / KW_PER_BTU_HR, 9)
     expect(param('C1', 'dt_f')).toBe(18)
     expect(drawingFileText()).toContain('"dt_f": 18')
@@ -72,6 +76,7 @@ describe('single edit in SI (criterion 1)', () => {
     const input = screen.getByLabelText('Supply temperature (°C)')
     await user.clear(input)
     await user.type(input, '80')
+    await user.tab()
     expect(param('B1', 'supply_temp_f')).toBe(176)
     expect(st().history.past).toHaveLength(1)
     act(() => st().undo())
@@ -93,7 +98,9 @@ describe('multi edit in SI (criterion 1)', () => {
     render(<Inspector />)
     expect(screen.getByLabelText('Load (kW)')).toHaveAttribute('placeholder', 'mixed')
     fireEvent.change(screen.getByLabelText('Load (kW)'), { target: { value: '3' } })
+    fireEvent.blur(screen.getByLabelText('Load (kW)'))
     fireEvent.change(screen.getByLabelText('Design dT (K)'), { target: { value: '10' } })
+    fireEvent.blur(screen.getByLabelText('Design dT (K)'))
     for (const id of ['C1', 'C2']) {
       expect(param(id, 'load_btu_hr')).toBeCloseTo(3 / KW_PER_BTU_HR, 9)
       expect(param(id, 'dt_f')).toBe(18)
@@ -148,10 +155,12 @@ describe('limits (criterion 2)', () => {
       expect(screen.getByRole('button', { name: /calculate/i })).toBeDisabled()
     }
     fireEvent.change(input, { target: { value: '0' } })
+    fireEvent.blur(input)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(param('B1', 'supply_temp_f')).toBe(32)
     expect(screen.getByRole('button', { name: /calculate/i })).toBeEnabled()
     fireEvent.change(input, { target: { value: '121.1' } })
+    fireEvent.blur(input)
     expect(param('B1', 'supply_temp_f')).toBeCloseTo(249.98, 9)
   })
 
@@ -220,6 +229,7 @@ describe('round trip and request (criterion 4)', () => {
     act(() => st().select('B1'))
     render(<Inspector />)
     fireEvent.change(screen.getByLabelText('Supply temperature (°C)'), { target: { value: '80' } })
+    fireEvent.blur(screen.getByLabelText('Supply temperature (°C)'))
     const bodies: string[] = []
     vi.stubGlobal(
       'fetch',

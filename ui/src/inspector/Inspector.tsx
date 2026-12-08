@@ -4,14 +4,11 @@
  * shows "N objects selected" (P2-T15 adds the colour row). After a
  * calculation it also shows the object's results and issues.
  *
- * Numeric fields keep a local draft string (R-VALID ruling, item 5): a valid
- * value is committed to the store, an invalid one shows a message, is NOT
- * committed and is registered in `invalidFields`, which disables Calculate.
- * Edits pass a coalesce key (one undo step per field edit session, E17) and
- * end the session on blur. `Details` is keyed on `id + revision`, so the
- * drafts re-sync after undo, redo and load.
+ * Typed fields (name and numbers) keep a local draft and save only on Enter
+ * or blur (`useDraftField`); an invalid draft is never stored, shows a message
+ * and disables Calculate through `invalidFields`. `Details` is keyed on
+ * `id + revision`, so the drafts re-sync after undo, redo and load.
  */
-import { useEffect, useState } from 'react'
 import { selectedObjectIds, useFluidStore } from '../store'
 import type { CoilMode } from '../model/schema'
 import { deleteSelectionGuarded } from '../canvas/deleteGuard'
@@ -22,7 +19,8 @@ import { ConnectorsGroup } from './ConnectorsGroup'
 import { ObjectResults } from '../results/ObjectResults'
 import './inspector.css'
 import { usePrefs } from '../prefs/prefs'
-import { UNIT_LABEL, inputText, parseInput, type Quantity } from '../units/units'
+import { UNIT_LABEL, inputText, type Quantity } from '../units/units'
+import { useDraftField } from './useDraftField'
 import { NAME_MAX_LENGTH, clampName, fieldKey, validateField, type NumericField } from './validation'
 
 function endText(e: PipeEnd | undefined): string {
@@ -37,41 +35,25 @@ interface NumberFieldProps {
   field: NumericField
   label: string
   value: number
-  onCommit: (value: number, coalesceKey: string) => void
+  onCommit: (value: number) => void
 }
 
 function NumberField({ objectId, field, label, value, onCommit }: NumberFieldProps) {
-  const setFieldValidity = useFluidStore((s) => s.setFieldValidity)
-  const endCoalesce = useFluidStore((s) => s.endCoalesce)
   const units = usePrefs((s) => s.units)
   const q = QUANTITY[field]
-  const [draft, setDraft] = useState(inputText(q, value, units))
-  const [error, setError] = useState<string | null>(null)
   const key = fieldKey(objectId, field)
   const inputId = `inspector-${key}`
-
-  // Drop this field's error when it goes away (selection change, delete).
-  useEffect(() => () => useFluidStore.getState().setFieldValidity(key, null), [key])
-
-  // Follow external changes to the stored value (e.g. undo) while valid.
-  useEffect(() => {
-    if (error === null) setDraft((d) =>
-        validateField(field, d, units).ok && parseInput(q, d, units) === value ? d : inputText(q, value, units),
-      )
-  }, [value, error, field, units, q])
-
-  const onChange = (text: string) => {
-    setDraft(text)
-    const r = validateField(field, text, units)
-    if ('value' in r) {
-      setError(null)
-      setFieldValidity(key, null)
-      if (r.value !== value) onCommit(r.value, key)
-    } else {
-      setError(r.message)
-      setFieldValidity(key, r.message)
-    }
-  }
+  const { error, inputProps } = useDraftField<number>({
+    key,
+    stored: inputText(q, value, units),
+    parse: (text) => {
+      const r = validateField(field, text, units)
+      return 'value' in r ? { kind: 'ok', value: r.value } : { kind: 'bad', message: r.message }
+    },
+    apply: (v) => {
+      if (v !== value) onCommit(v)
+    },
+  })
 
   return (
     <div className="inspector-field">
@@ -80,11 +62,9 @@ function NumberField({ objectId, field, label, value, onCommit }: NumberFieldPro
         id={inputId}
         type="text"
         inputMode="decimal"
-        value={draft}
         aria-invalid={error !== null}
         aria-describedby={error ? `${inputId}-error` : undefined}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={endCoalesce}
+        {...inputProps}
       />
       {error && (
         <div id={`${inputId}-error`} role="alert" className="field-error">
@@ -95,11 +75,27 @@ function NumberField({ objectId, field, label, value, onCommit }: NumberFieldPro
   )
 }
 
+function NameField({ id, name }: { id: string; name: string }) {
+  const rename = useFluidStore((s) => s.rename)
+  const { inputProps } = useDraftField<string>({
+    key: `${id}.name`,
+    stored: name,
+    parse: (text) => ({ kind: 'ok', value: clampName(text) }),
+    apply: (v) => {
+      if (v !== name) rename(id, v)
+    },
+  })
+  return (
+    <div className="inspector-field">
+      <label htmlFor="inspector-name">Name</label>
+      <input id="inspector-name" type="text" maxLength={NAME_MAX_LENGTH} {...inputProps} />
+    </div>
+  )
+}
+
 function Details({ id }: { id: string }) {
   const doc = useFluidStore((s) => s.doc)
-  const rename = useFluidStore((s) => s.rename)
   const updateParameters = useFluidStore((s) => s.updateParameters)
-  const endCoalesce = useFluidStore((s) => s.endCoalesce)
   const result = useFluidStore((s) => s.result)
   const units = usePrefs((s) => s.units)
   const comp = doc.components.find((c) => c.id === id)
@@ -117,17 +113,7 @@ function Details({ id }: { id: string }) {
         <span className="inspector-label">ID</span>
         <code data-testid="inspector-id">{id}</code>
       </div>
-      <div className="inspector-field">
-        <label htmlFor="inspector-name">Name</label>
-        <input
-          id="inspector-name"
-          type="text"
-          value={name}
-          maxLength={NAME_MAX_LENGTH}
-          onChange={(e) => rename(id, clampName(e.target.value), `${id}.name`)}
-          onBlur={endCoalesce}
-        />
-      </div>
+      <NameField id={id} name={name} />
       {pipe && (
         <>
           <div className="inspector-field">
@@ -153,7 +139,7 @@ function Details({ id }: { id: string }) {
           field="supply_temp_f"
           label={`Supply temperature (${UNIT_LABEL[units].temp})`}
           value={comp.parameters.supply_temp_f}
-          onCommit={(v, k) => updateParameters(id, { supply_temp_f: v }, k)}
+          onCommit={(v) => updateParameters(id, { supply_temp_f: v })}
         />
       )}
       {comp && comp.type === 'coil' && (
@@ -163,14 +149,14 @@ function Details({ id }: { id: string }) {
             field="load_btu_hr"
             label={`Load (${UNIT_LABEL[units].load})`}
             value={comp.parameters.load_btu_hr}
-            onCommit={(v, k) => updateParameters(id, { load_btu_hr: v }, k)}
+            onCommit={(v) => updateParameters(id, { load_btu_hr: v })}
           />
           <NumberField
             objectId={id}
             field="dt_f"
             label={`Design dT (${UNIT_LABEL[units].deltaT})`}
             value={comp.parameters.dt_f}
-            onCommit={(v, k) => updateParameters(id, { dt_f: v }, k)}
+            onCommit={(v) => updateParameters(id, { dt_f: v })}
           />
           <div className="inspector-field">
             <label htmlFor="inspector-mode">Mode</label>
