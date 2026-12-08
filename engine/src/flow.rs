@@ -15,9 +15,14 @@
 //!    is the `out` pipe of the source whose id sorts first (byte-wise), or,
 //!    with no source on it, the pipe whose id sorts first, so the result does
 //!    not depend on the order of the records.
-//! 2. **Fixed streams.** A stream with coils is fixed. Walking in flow
-//!    direction, the first coil governs; later (series) coils must agree
-//!    within [`SERIES_FLOW_TOLERANCE`] or they get `flow_conflict`.
+//! 2. **Fixed streams.** A stream with loads is fixed. Walking in flow
+//!    direction, the first load governs. A later load follows the governor's
+//!    series rule (`ComponentData::series_rule`): a `WithinTolerance` load
+//!    (a water coil) must agree within [`SERIES_FLOW_TOLERANCE`] or it gets
+//!    `flow_conflict`; a `MustMatch` load (a room in series) carries the
+//!    governor's flow, and the outer iteration checks it once at convergence
+//!    (`docs/PLAN.md` 67.2). A Transfer room is not a load and takes the flow
+//!    of its stream.
 //! 3. **Junction balance.** Every branching junction gives one equation
 //!    `Σ inlet streams − Σ outlet streams = 0`, with fixed streams moved to the
 //!    right-hand side. The unknowns are the free (coil-less) streams.
@@ -33,7 +38,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::graph::{ComponentIdx, Graph, JunctionIdx, PipeIdx, Vertex};
+use crate::graph::{ComponentIdx, Graph, JunctionIdx, PipeIdx, SeriesRule, Vertex};
 use crate::linalg;
 use crate::medium::Medium;
 use crate::result::{Issue, IssueCode};
@@ -56,9 +61,11 @@ pub struct FlowSolution {
     /// Throughput of each junction (by junction index): the sum of its inlet
     /// pipe flows, equal to the sum of its outlet pipe flows.
     pub junction_flow: Vec<f64>,
-    /// For each component: `Some(governing coil)` if this is a series coil
-    /// whose flow was set by an upstream coil, `None` otherwise (including
-    /// every non-coil and every governing coil).
+    /// For each component: `Some(governing load)` if this is a series load
+    /// whose flow was set by an upstream load, `None` otherwise (including
+    /// every non-load and every governing load). Always set for a `MustMatch`
+    /// follower (a room in series); for a `WithinTolerance` coil only when it
+    /// agreed with its governor.
     pub series_governor: Vec<Option<ComponentIdx>>,
 }
 
@@ -199,11 +206,108 @@ fn build_streams(graph: &Graph) -> Result<(Vec<Stream>, Vec<usize>), Issue> {
     Ok((streams, stream_of_pipe))
 }
 
+/// `Room R2`, `Rooms R2 and R3` or `Rooms R2, R3 and R4` (`docs/PLAN.md`
+/// 67.2.4). The ids are given in the order they should be named.
+pub(crate) fn names_phrase(ids: &[String]) -> String {
+    match ids {
+        [] => String::new(),
+        [one] => format!("Room {one}"),
+        [init @ .., last] => format!("Rooms {} and {last}", init.join(", ")),
+    }
+}
+
+/// The rooms of one duct stream that are in series: its governor and its
+/// followers in flow order (`docs/PLAN.md` 67.2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SeriesStream {
+    /// The first load of the stream in flow order.
+    pub governor: ComponentIdx,
+    /// Every later load of the stream, in flow order.
+    pub followers: Vec<ComponentIdx>,
+}
+
+/// Every stream with more than one load, as governor and followers. Transfer
+/// rooms are not loads and are skipped (`build_streams` lists loads only).
+pub(crate) fn series_streams(graph: &Graph) -> Result<Vec<SeriesStream>, Vec<Issue>> {
+    let (streams, _) = build_streams(graph).map_err(|i| vec![i])?;
+    Ok(streams
+        .into_iter()
+        .filter(|s| s.coils.len() > 1)
+        .map(|s| SeriesStream {
+            governor: s.coils[0],
+            followers: s.coils[1..].to_vec(),
+        })
+        .collect())
+}
+
+/// For every component: `Some(governor)` for a load after the first one of its
+/// stream, `None` otherwise.
+pub(crate) fn series_governors(graph: &Graph) -> Result<Vec<Option<ComponentIdx>>, Vec<Issue>> {
+    let mut out = vec![None; graph.components.len()];
+    for s in series_streams(graph)? {
+        for f in s.followers {
+            out[f] = Some(s.governor);
+        }
+    }
+    Ok(out)
+}
+
+/// The Transfer rooms just upstream of a governor, and the duct where the
+/// walk back stopped (`docs/PLAN.md` 67.2.8).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LeadIn {
+    /// The duct whose temperature is T_e: the one leaving the coil air outlet
+    /// or the branching junction the walk stopped at, or the governor's own
+    /// inlet duct when it has no lead-in.
+    pub entry_pipe: PipeIdx,
+    /// The Transfer rooms passed, in flow order. Empty for every water load
+    /// and every governor with no Transfer room just upstream.
+    pub rooms: Vec<ComponentIdx>,
+}
+
+/// Walks upstream from the load `g`, through Transfer rooms and pass-through
+/// junctions, and stops at any other component or at a branching junction.
+pub(crate) fn lead_in(graph: &Graph, g: ComponentIdx) -> LeadIn {
+    let own = graph.components[g].in_pipe;
+    let mut rooms: Vec<ComponentIdx> = Vec::new();
+    let mut pipe = own;
+    let mut seen = vec![false; graph.pipes.len()];
+    loop {
+        if seen[pipe] {
+            break;
+        }
+        seen[pipe] = true;
+        match graph.pipes[pipe].from {
+            Vertex::Component(c) if graph.components[c].data.is_pass_through() => {
+                rooms.push(c);
+                pipe = graph.components[c].in_pipe;
+            }
+            Vertex::Component(_) => break,
+            Vertex::Junction(j) if !is_branching(graph, j) => {
+                pipe = graph.junctions[j].inlets[0];
+            }
+            Vertex::Junction(_) => break,
+        }
+    }
+    if rooms.is_empty() {
+        return LeadIn {
+            entry_pipe: own,
+            rooms,
+        };
+    }
+    rooms.reverse();
+    LeadIn {
+        entry_pipe: pipe,
+        rooms,
+    }
+}
+
 /// Solves the mass flow in every pipe, component and junction.
 ///
-/// `coil_flow` has one entry per component (by component index); only coil
-/// entries are read, and each must be finite and positive. Returns every
-/// issue found instead of a partial answer.
+/// `coil_flow` has one entry per component (by component index); only load
+/// entries are read, and each must be finite and positive. A Transfer room is
+/// not a load (L44): it takes the flow of its stream. Returns every issue
+/// found instead of a partial answer.
 pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec<Issue>> {
     if coil_flow.len() != graph.components.len() {
         return Err(vec![Issue::system(
@@ -251,16 +355,16 @@ pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec
         let g_flow = coil_flow[governor];
         fixed[s] = Some(g_flow);
         for &c in &stream.coils[1..] {
+            if graph.components[c].data.series_rule() == SeriesRule::MustMatch {
+                // Rooms in series (transfer air): the follower carries the
+                // governor's flow and is checked once, at convergence, by the
+                // outer iteration (`solve::check_followers`, 67.2.3).
+                series_governor[c] = Some(governor);
+                continue;
+            }
             let rel = (coil_flow[c] - g_flow).abs() / g_flow;
             if rel > SERIES_FLOW_TOLERANCE {
-                let fix = match medium {
-                    Medium::Water => {
-                        "Give them matching loads and dTs, or put them in parallel branches."
-                    }
-                    Medium::Air => {
-                        "Give them matching loads and setpoints, or put them in parallel branches."
-                    }
-                };
+                let fix = "Give them matching loads and dTs, or put them in parallel branches.";
                 issues.push(
                     Issue::on_object(
                         IssueCode::FlowConflict,

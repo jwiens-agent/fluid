@@ -19,6 +19,7 @@
 
 use std::collections::HashMap;
 
+use crate::drawing::AirflowMode;
 use crate::medium::Medium;
 use crate::model::CoilMode;
 use crate::net::ComponentKind;
@@ -89,7 +90,8 @@ pub enum ComponentData {
         /// Leaving-air setpoint, F.
         setpoint_f: f64,
     },
-    /// A room: an air load (V2.1-T6). No builder creates it yet.
+    /// A room: an air load in Calculated or User airflow mode, or a pass-through
+    /// in Transfer mode (V2.1-T6, V2.1-T15).
     Room {
         /// Load, BTU/hr (> 0).
         load_btu_hr: f64,
@@ -97,7 +99,23 @@ pub enum ComponentData {
         setpoint_f: f64,
         /// Heating or cooling.
         mode: CoilMode,
+        /// How the room gets its flow. Carried as entered.
+        airflow_mode: AirflowMode,
+        /// The entered airflow, CFM at the supply temperature, as entered in
+        /// any mode (the input check sees a bad value whatever the mode).
+        airflow_cfm: Option<f64>,
     },
+}
+
+/// How loads in one stream must agree on their flow (`docs/PLAN.md` L36).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeriesRule {
+    /// Later loads in a stream must agree with the governor within a relative
+    /// tolerance on every pass (water coils, the v1 rule).
+    WithinTolerance,
+    /// Later loads carry the governor's flow, and their own demand is checked
+    /// once at convergence (rooms in series, transfer air).
+    MustMatch,
 }
 
 impl ComponentData {
@@ -111,12 +129,37 @@ impl ComponentData {
         ComponentData::CoilAirOutlet { setpoint_f }
     }
 
-    /// A room.
+    /// A room in Calculated airflow mode.
     pub fn room(load_btu_hr: f64, setpoint_f: f64, mode: CoilMode) -> Self {
         ComponentData::Room {
             load_btu_hr,
             setpoint_f,
             mode,
+            airflow_mode: AirflowMode::Calculated,
+            airflow_cfm: None,
+        }
+    }
+
+    /// A room in User airflow mode with an airflow in CFM at its supply
+    /// temperature.
+    pub fn room_user(load_btu_hr: f64, setpoint_f: f64, mode: CoilMode, cfm: f64) -> Self {
+        ComponentData::Room {
+            load_btu_hr,
+            setpoint_f,
+            mode,
+            airflow_mode: AirflowMode::User,
+            airflow_cfm: Some(cfm),
+        }
+    }
+
+    /// A room in Transfer mode: it fixes no flow.
+    pub fn room_transfer(load_btu_hr: f64, setpoint_f: f64, mode: CoilMode) -> Self {
+        ComponentData::Room {
+            load_btu_hr,
+            setpoint_f,
+            mode,
+            airflow_mode: AirflowMode::Transfer,
+            airflow_cfm: None,
         }
     }
 
@@ -142,14 +185,79 @@ impl ComponentData {
         )
     }
 
-    /// Role: takes a flow set by its own rule (coil, rated coil, room).
+    /// Role: fixes the flow of its stream by its own rule (coil, rated coil,
+    /// and a room in Calculated or User airflow mode). A room in Transfer mode
+    /// is not a load: it takes the flow of its stream (L44).
     pub fn is_load(&self) -> bool {
+        match self {
+            ComponentData::Coil { .. } | ComponentData::RatedCoil { .. } => true,
+            ComponentData::Room { airflow_mode, .. } => *airflow_mode != AirflowMode::Transfer,
+            _ => false,
+        }
+    }
+
+    /// Role: takes whatever flows through it and adds its own heat to the air;
+    /// it fixes neither the flow nor the temperature (a room in Transfer mode).
+    /// The lead-in rule (`docs/PLAN.md` 67.2.8, L52) and the all-pass-through
+    /// rule (67.2.9) are written on this role, never on the kind.
+    pub fn is_pass_through(&self) -> bool {
         matches!(
             self,
-            ComponentData::Coil { .. }
-                | ComponentData::RatedCoil { .. }
-                | ComponentData::Room { .. }
+            ComponentData::Room {
+                airflow_mode: AirflowMode::Transfer,
+                ..
+            }
         )
+    }
+
+    /// Role: a load whose flow rule brings its outlet to a fixed state (a room
+    /// in Calculated mode: the air leaves at the setpoint). With pass-through
+    /// elements just upstream it gets its flow from one energy balance over
+    /// them and itself (67.2.8, L45, L52).
+    pub fn sets_outlet_state(&self) -> bool {
+        matches!(
+            self,
+            ComponentData::Room {
+                airflow_mode: AirflowMode::Calculated,
+                ..
+            }
+        )
+    }
+
+    /// The outlet temperature a load with [`Self::sets_outlet_state`] brings
+    /// its air to, F: `Some` exactly where that role is true (a Calculated
+    /// room's setpoint).
+    pub fn outlet_setpoint_f(&self) -> Option<f64> {
+        match *self {
+            ComponentData::Room {
+                airflow_mode: AirflowMode::Calculated,
+                setpoint_f,
+                ..
+            } => Some(setpoint_f),
+            _ => None,
+        }
+    }
+
+    /// Wording and result fields only: a room in Transfer mode. Flow,
+    /// orientation and lead-in decisions use [`Self::is_pass_through`].
+    pub fn is_transfer(&self) -> bool {
+        matches!(
+            self,
+            ComponentData::Room {
+                airflow_mode: AirflowMode::Transfer,
+                ..
+            }
+        )
+    }
+
+    /// How a load's stream mates must agree with it (L36). Water loads keep
+    /// the v1 tolerance rule; flow-setting rooms must match.
+    pub fn series_rule(&self) -> SeriesRule {
+        if matches!(self, ComponentData::Room { .. }) && self.is_load() {
+            SeriesRule::MustMatch
+        } else {
+            SeriesRule::WithinTolerance
+        }
     }
 
     /// The load of a load whose size is an input (`None` for a rated coil,

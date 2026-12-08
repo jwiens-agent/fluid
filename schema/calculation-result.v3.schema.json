@@ -96,17 +96,18 @@
       }
     },
     "roomResult": {
-      "description": "Result for a room. cfm is at the supply temperature; return_temp_f equals the room setpoint.",
+      "description": "Result for a room. cfm is at the supply temperature and is the flow of the room's duct stream. return_temp_f is the room's actual outlet air temperature in every mode: the setpoint for a calculated room that sets its stream's flow; for a calculated room that follows another flow-setting room in its stream, its actual return, which can miss the setpoint because series flows match only within 0.5 CFM (a miss of more than 0.5 F gives room_setpoint_missed); and the resulting room temperature in user and transfer modes.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "mass_flow_lb_hr", "cfm", "supply_temp_f", "return_temp_f", "load_btu_hr"],
+      "required": ["kind", "mass_flow_lb_hr", "cfm", "supply_temp_f", "return_temp_f", "load_btu_hr", "airflow_mode"],
       "properties": {
         "kind": { "const": "room" },
         "mass_flow_lb_hr": { "type": "number" },
         "cfm": { "type": "number" },
         "supply_temp_f": { "type": "number" },
         "return_temp_f": { "type": "number" },
-        "load_btu_hr": { "type": "number" }
+        "load_btu_hr": { "type": "number" },
+        "airflow_mode": { "type": "string", "enum": ["calculated", "user", "transfer"] }
       }
     },
     "junctionResult": {
@@ -232,7 +233,7 @@
           "properties": {
             "code": {
               "type": "string",
-              "enum": ["mode_conflict", "source_load_reversed", "series_dt_adjusted"]
+              "enum": ["mode_conflict", "source_load_reversed", "series_dt_adjusted", "room_setpoint_missed"]
             }
           }
         }

@@ -83,13 +83,24 @@ export interface AirSideParameters {
 
 export type CoilParameters = DirectLoadParameters | AirSideParameters
 
-/** A room's parameters (PLAN 59.1). */
+/** How a room gets its air flow (PLAN 67, R21.2). Absent in a file means `calculated`. */
+export const AIRFLOW_MODES = ['calculated', 'user', 'transfer'] as const
+export type AirflowMode = (typeof AIRFLOW_MODES)[number]
+
+/** A room's parameters (PLAN 59.1, 67.4.1). */
 export interface RoomParameters {
   mode: CoilMode
   /** BTU/hr, greater than 0. */
   load_btu_hr: number
   /** Air temperature, F, −99.67…302. */
   setpoint_f: number
+  /** Absent means `calculated`. The app removes the field when the mode is Calculated. */
+  airflow_mode?: AirflowMode
+  /**
+   * CFM at the room's supply-air temperature, greater than 0. Used only when
+   * `airflow_mode` is `user`. The app removes it on every mode change.
+   */
+  airflow_cfm?: number
 }
 
 interface ObjectBase {
@@ -216,7 +227,12 @@ export const ERROR_CODES = [
   'airside_coils_in_series',
 ] as const
 
-export const WARNING_CODES = ['mode_conflict', 'source_load_reversed', 'series_dt_adjusted'] as const
+export const WARNING_CODES = [
+  'mode_conflict',
+  'source_load_reversed',
+  'series_dt_adjusted',
+  'room_setpoint_missed',
+] as const
 
 export type ErrorCode = (typeof ERROR_CODES)[number]
 export type WarningCode = (typeof WARNING_CODES)[number]
@@ -263,6 +279,8 @@ export interface RoomResult {
   supply_temp_f: number
   return_temp_f: number
   load_btu_hr: number
+  /** The effective airflow mode. `return_temp_f` is the resulting room temperature in `user` and `transfer`. */
+  airflow_mode: AirflowMode
 }
 
 export interface DuctJunctionResult {

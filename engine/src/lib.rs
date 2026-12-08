@@ -158,10 +158,13 @@ pub fn calculate_traced(desc: &SystemDescription, max_iter: usize) -> (Calculati
         Ok(topo) => topo,
         Err(issues) => return (CalculationResult::invalid(issues, Vec::new()), 0),
     };
-    // Stage 3 starts from proxy flows `Q / dT`. If a pass of the iteration
-    // (stage 4) needs a pipe to run backwards, the orientation is redone with
-    // the coil flows of that pass, and the iteration continues from them.
+    // Stage 3 starts from proxy flows `Q / dT`, which only fix the direction of
+    // a stream with no component (67.10.2). If a pass of the iteration
+    // (stage 4) reports a `reverse_flow`, the orientation is redone on the real
+    // flows of that pass, now judging every stream whose flow no component
+    // fixes, and the iteration continues from them.
     let mut coil_flow = topo.proxy_flows();
+    let mut judge = false;
     let mut warm_start: Option<Vec<f64>> = None;
     // Stage 4 sees the document in id order (section 15.4), so its result
     // cannot depend on the order of the records. `order[s]` is the request
@@ -169,7 +172,7 @@ pub fn calculate_traced(desc: &SystemDescription, max_iter: usize) -> (Calculati
     // between the two indexings explicitly, component by component.
     let order = sorted_component_order(desc);
     for attempt in 0..=MAX_REORIENTATIONS {
-        let upstream = match topo.orient(&coil_flow) {
+        let upstream = match topo.orient(&coil_flow, judge) {
             Ok(upstream) => upstream,
             Err(issues) => return (CalculationResult::invalid(issues, Vec::new()), attempt),
         };
@@ -183,32 +186,22 @@ pub fn calculate_traced(desc: &SystemDescription, max_iter: usize) -> (Calculati
                 return (result, attempt);
             }
             solve::Solved::Reversed {
-                issues,
+                issues: _,
                 coil_flow: m,
             } => {
-                // A free stream (no component) whose sense was guessed wrong
-                // is re-oriented, whatever else went wrong in the same pass;
-                // that `reverse_flow` never reaches the response. Reversals of
-                // source streams alone are re-oriented too, so that stage 3
-                // reports them with the sources named. Any other mix is
-                // returned as it is, with the sources named on its
-                // source-stream `reverse_flow` issues (section 14.4).
-                let free_reversal = issues.iter().any(|i| {
-                    i.code == IssueCode::ReverseFlow
-                        && i.object_id
-                            .as_deref()
-                            .is_some_and(|id| topo.is_free_pipe(id))
-                });
-                let only_reversals = issues.iter().all(|i| i.code == IssueCode::ReverseFlow);
-                if !(free_reversal || only_reversals) {
-                    let issues = name_sources(&topo, issues);
-                    return (CalculationResult::invalid(issues, Vec::new()), attempt);
-                }
-                if attempt == MAX_REORIENTATIONS {
-                    break;
-                }
+                // Stage 4 never reports its own `reverse_flow`: every one a
+                // user sees comes from stage 3 on real flows (67.10.2).
                 for (s, &c) in order.iter().enumerate() {
                     coil_flow[c] = m[s];
+                }
+                judge = true;
+                if attempt == MAX_REORIENTATIONS {
+                    // The limit is reached: one last judged run on the failing
+                    // pass's flows. Its issues are returned if it has any.
+                    if let Err(issues) = topo.orient(&coil_flow, true) {
+                        return (CalculationResult::invalid(issues, Vec::new()), attempt);
+                    }
+                    break;
                 }
                 warm_start = Some(m);
             }
@@ -231,23 +224,6 @@ fn sorted_component_order(desc: &SystemDescription) -> Vec<usize> {
     let mut order: Vec<usize> = (0..desc.components.len()).collect();
     order.sort_by(|&a, &b| desc.components[a].id().cmp(desc.components[b].id()));
     order
-}
-
-/// Names the sources of the stream on every `reverse_flow` issue on a pipe of
-/// a source stream (section 14.4).
-fn name_sources(topo: &orient::Topology, mut issues: Vec<Issue>) -> Vec<Issue> {
-    for issue in &mut issues {
-        if issue.code == IssueCode::ReverseFlow
-            && issue.related_ids.is_empty()
-            && let Some(sources) = issue
-                .object_id
-                .as_deref()
-                .and_then(|id| topo.source_stream_sources(id))
-        {
-            issue.related_ids = sources;
-        }
-    }
-    issues
 }
 
 /// An `internal_error` for a directed system that stages 1 to 3 should have

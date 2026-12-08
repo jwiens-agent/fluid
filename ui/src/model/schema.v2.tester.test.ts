@@ -114,7 +114,7 @@ describe('tester: AC2 G1-G3 on every valid and engine-invalid fixture', () => {
 describe('tester: AC3 code lists', () => {
   it('ERROR_CODES / WARNING_CODES equal the schema enums, order independent', () => {
     expect(ERROR_CODES).toHaveLength(29)
-    expect(WARNING_CODES).toHaveLength(3)
+    expect(WARNING_CODES).toHaveLength(4)
     // every TS code appears as a schema enum member and the counts match
     // (the TS lists follow the v3 result schema)
     const enums: string[][] = []
@@ -129,7 +129,7 @@ describe('tester: AC3 code lists', () => {
     const warnEnum = enums.find((e) => e.includes('mode_conflict'))!
     expect([...ERROR_CODES].sort()).toEqual([...errEnum].sort())
     expect([...WARNING_CODES].sort()).toEqual([...warnEnum].sort())
-    expect(new Set([...ERROR_CODES, ...WARNING_CODES]).size).toBe(32)
+    expect(new Set([...ERROR_CODES, ...WARNING_CODES]).size).toBe(33)
   })
   it('SCHEMA_VERSION is 3', () => expect(SCHEMA_VERSION).toBe(3))
 })

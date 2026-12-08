@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import Ajv2020 from 'ajv/dist/2020'
 import { describe, expect, it } from 'vitest'
 import {
+  AIRFLOW_MODES,
   ERROR_CODES,
   SCHEMA_VERSION,
   WARNING_CODES,
@@ -496,13 +497,25 @@ describe('issue codes (AC3)', () => {
   it('the TS error codes minus the six v3 codes equal the v2 schema error enum', () => {
     expect([...ERROR_CODES].filter((c) => !V3_NEW_CODES.includes(c))).toEqual(errorEnum)
     expect(errorEnum3.filter((c) => !errorEnum.includes(c)).sort()).toEqual([...V3_NEW_CODES].sort())
-    expect(warningEnum3).toEqual(warningEnum)
+    // The seventh v3 code is a warning (PLAN 67.4.3): v3 warnings = v2 warnings + room_setpoint_missed.
+    expect(warningEnum3).toEqual([...warningEnum, 'room_setpoint_missed'])
   })
 
-  it('has 29 error codes, 3 warning codes and 32 distinct codes in all', () => {
+  it('has 29 error codes, 4 warning codes and 33 distinct codes in all', () => {
     expect(ERROR_CODES).toHaveLength(29)
-    expect(WARNING_CODES).toHaveLength(3)
-    expect(new Set([...ERROR_CODES, ...WARNING_CODES]).size).toBe(32)
+    expect(WARNING_CODES).toHaveLength(4)
+    expect(new Set([...ERROR_CODES, ...WARNING_CODES]).size).toBe(33)
+  })
+
+  it('the TS airflow modes equal the request and result schema enums (PLAN 67.4.2)', () => {
+    type Props = Record<string, { enum: string[] }>
+    const reqProps = (
+      requestSchemaV3 as { $defs: { room: { properties: { parameters: { properties: Props } } } } }
+    ).$defs.room.properties.parameters.properties
+    const resProps = (resultSchemaV3 as { $defs: { roomResult: { properties: Props } } }).$defs.roomResult.properties
+    expect([...AIRFLOW_MODES]).toEqual(['calculated', 'user', 'transfer'])
+    expect(reqProps.airflow_mode.enum).toEqual([...AIRFLOW_MODES])
+    expect(resProps.airflow_mode.enum).toEqual([...AIRFLOW_MODES])
   })
 
   it('adds exactly the three new codes to the v1 list', () => {

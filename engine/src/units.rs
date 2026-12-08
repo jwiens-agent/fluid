@@ -61,3 +61,8 @@ pub fn gpm_from_mass_flow(m_lb_hr: f64, rho_lb_ft3: f64) -> f64 {
 pub fn cfm_from_mass_flow(m_lb_hr: f64, rho_lb_ft3: f64) -> f64 {
     m_lb_hr / rho_lb_ft3 / 60.0
 }
+
+/// Mass flow in lb/hr from a volumetric flow in CFM and density (lb/ft³).
+pub fn mass_flow_from_cfm(cfm: f64, rho_lb_ft3: f64) -> f64 {
+    cfm * rho_lb_ft3 * 60.0
+}

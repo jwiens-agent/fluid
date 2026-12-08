@@ -21,8 +21,9 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use crate::drawing::AirflowMode;
 use crate::flow::{self, FlowSolution};
-use crate::graph::{ComponentData, ComponentIdx, Graph, PipeIdx, Vertex};
+use crate::graph::{ComponentData, ComponentIdx, Graph, PipeIdx, SeriesRule, Vertex};
 use crate::medium::Medium;
 use crate::model::CoilMode;
 use crate::model::v1::SystemDescription;
@@ -31,6 +32,7 @@ use crate::result::{
     PipeResult,
 };
 use crate::thermal::{self, ThermalSolution};
+use crate::units;
 use crate::validate;
 
 /// Maximum outer iterations before `not_converged`.
@@ -91,22 +93,67 @@ pub const ROOM_MIN_DT_F: f64 = 0.1;
 /// (`|65.1 - 65| = 0.09999999999999432` in binary64) is allowed, as §56 says.
 pub const ROOM_MIN_DT_TOLERANCE_F: f64 = 1e-9;
 
+/// Rooms in series match when their flows, both as volumetric flow at the
+/// follower's supply temperature, differ by at most this much (CFM for air;
+/// owner decision Q-V2.1-10, `docs/PLAN.md` L38).
+pub const SERIES_MATCH_VOLUME: f64 = 0.5;
+
+/// Any room whose resulting temperature misses its
+/// setpoint by more than this gets `room_setpoint_missed` (F; 0.28 K; owner
+/// decision Q-V2.1-11, L40).
+pub const ROOM_SETPOINT_WARNING_F: f64 = 0.5;
+
+/// Round-off allowance on the 0.5 CFM and 0.5 F comparisons.
+pub const ROOM_AIRFLOW_ROUND_OFF: f64 = 1e-9;
+
 /// The mass flow (lb/hr) a load needs. This is the only place that knows each
 /// load's flow rule. A direct-load coil needs `Q / |h(T_in) − h(T_in ∓ dT)|`;
-/// a room needs `Q / |h(T_room) − h(T_in)|` (section 56); rated coils get
-/// their rule in V2.1-T7.
+/// a room in Calculated mode needs `Q / |h(T_room) − h(T_in)|` (section 56); a
+/// room in User airflow mode needs its airflow as a mass flow at the supply
+/// temperature (`docs/PLAN.md` 67.2.1); rated coils get their rule in V2.1-T7.
+/// A room in Transfer mode is not a load and has no rule.
+///
+/// `series_up` is the id of the room just upstream of a room that is in
+/// series with it, for the wording of 67.2.5 (`None` everywhere else).
 ///
 /// `temperature_out_of_range` on the coil when the outlet (or the inlet)
 /// would leave the medium's range.
-fn required_flow(graph: &Graph, coil: ComponentIdx, t_in: f64) -> Result<f64, Issue> {
+fn required_flow(
+    graph: &Graph,
+    coil: ComponentIdx,
+    t_in: f64,
+    series_up: Option<&str>,
+) -> Result<f64, Issue> {
     let comp = &graph.components[coil];
     if let ComponentData::Room {
         load_btu_hr,
         setpoint_f,
         mode,
+        airflow_mode,
+        airflow_cfm,
     } = comp.data
     {
-        return room_flow(graph, &comp.id, load_btu_hr, setpoint_f, mode, t_in);
+        return match (airflow_mode, airflow_cfm) {
+            (AirflowMode::Calculated, _) => room_flow(
+                graph,
+                &comp.id,
+                load_btu_hr,
+                setpoint_f,
+                mode,
+                t_in,
+                series_up,
+            ),
+            (AirflowMode::User, Some(cfm)) => user_room_flow(graph, &comp.id, cfm, t_in),
+            // A User airflow room with no airflow was stopped by the input
+            // check, and a Transfer room is not a load.
+            _ => Err(Issue::system(
+                IssueCode::InternalError,
+                format!(
+                    "Internal error (room {} has no flow rule). Please report this.",
+                    comp.id
+                ),
+            )),
+        };
     }
     let ComponentData::Coil {
         load_btu_hr,
@@ -184,6 +231,7 @@ fn room_flow(
     setpoint_f: f64,
     mode: CoilMode,
     t_in: f64,
+    series_up: Option<&str>,
 ) -> Result<f64, Issue> {
     let medium = graph.medium;
     let t_in = snap_to_range(medium, t_in);
@@ -204,13 +252,23 @@ fn room_flow(
     };
     let (h_room, h_in) = (h(setpoint_f)?, h(t_in)?);
     if (setpoint_f - t_in).abs() < ROOM_MIN_DT_F - ROOM_MIN_DT_TOLERANCE_F {
+        let advice = match series_up {
+            Some(up) => format!(
+                "Its supply air is the return air of Room {up} (rooms in series), so set \
+                 this room to Transfer or User airflow, or move the two room setpoints at \
+                 least {ROOM_MIN_DT_F} F apart."
+            ),
+            None => format!(
+                "Move the room setpoint or the leaving air temperature of the coil that \
+                 feeds it at least {ROOM_MIN_DT_F} F apart."
+            ),
+        };
         return Err(Issue::on_object(
             IssueCode::RoomDtTooSmall,
             format!(
                 "Room {id}: its setpoint of {setpoint_f:.2} F is within {ROOM_MIN_DT_F} F of \
                  the supply air reaching it ({t_in:.2} F), so it would need an enormous air \
-                 flow. Move the room setpoint or the leaving air temperature of the coil that \
-                 feeds it at least {ROOM_MIN_DT_F} F apart."
+                 flow. {advice}"
             ),
             id,
             Some("parameters.setpoint_f"),
@@ -233,6 +291,13 @@ fn room_flow(
         ),
     };
     if wrong {
+        let fix = match series_up {
+            Some(up) => format!(
+                "Its supply air is the return air of Room {up} (rooms in series), so set \
+                 this room to Transfer or User airflow, or change the setpoints."
+            ),
+            None => fix.to_owned(),
+        };
         return Err(Issue::on_object(
             IssueCode::SetpointWrongSide,
             format!(
@@ -247,15 +312,161 @@ fn room_flow(
     if m.is_finite() && m > 0.0 {
         Ok(m)
     } else {
+        Err(usable_flow_issue(id, load_btu_hr))
+    }
+}
+
+/// `invalid_parameter` for a room whose load and setpoint give no usable flow.
+fn usable_flow_issue(id: &str, load_btu_hr: f64) -> Issue {
+    Issue::on_object(
+        IssueCode::InvalidParameter,
+        format!(
+            "Room {id}: load {load_btu_hr} BTU/hr does not give a usable air flow. Check \
+             the load and the setpoint."
+        ),
+        id,
+        Some("parameters"),
+    )
+}
+
+/// The supply-air `temperature_out_of_range` of a room (T6 wording).
+fn room_supply_out_of_range(medium: Medium, id: &str, t_in: f64) -> Issue {
+    Issue::on_object(
+        IssueCode::TemperatureOutOfRange,
+        format!(
+            "Room {id}: the supply air reaching it would be {t_in:.1} F, outside the \
+             supported {} range. Change the leaving air temperature of the coil that \
+             feeds it.",
+            medium.range_text()
+        ),
+        id,
+        None,
+    )
+}
+
+/// The flow rule of a room in User airflow mode (`docs/PLAN.md` 67.2.1):
+/// `m = airflow_cfm × ρ(T_in) × 60`, with `T_in` the supply air.
+fn user_room_flow(graph: &Graph, id: &str, cfm: f64, t_in: f64) -> Result<f64, Issue> {
+    let medium = graph.medium;
+    let t_in = snap_to_range(medium, t_in);
+    let rho = medium
+        .density_lb_ft3(t_in)
+        .map_err(|_| room_supply_out_of_range(medium, id, t_in))?;
+    let m = units::mass_flow_from_cfm(cfm, rho);
+    if m.is_finite() && m > 0.0 {
+        Ok(m)
+    } else {
         Err(Issue::on_object(
             IssueCode::InvalidParameter,
             format!(
-                "Room {id}: load {load_btu_hr} BTU/hr does not give a usable air flow. Check \
-                 the load and the setpoint."
+                "Room {id}: airflow {cfm} CFM does not give a usable air flow. Enter a \
+                 positive airflow."
             ),
             id,
-            Some("parameters"),
+            Some("parameters.airflow_cfm"),
         ))
+    }
+}
+
+/// The flow rule of a Calculated governor with a lead-in of Transfer rooms
+/// (`docs/PLAN.md` 67.2.8): one energy balance over the lead-in and the
+/// governor, `m = q_net / (h(T_set) − h(T_e))`, with `t_e` the air temperature
+/// at the lead-in's entry duct.
+fn lead_in_room_flow(
+    graph: &Graph,
+    g: ComponentIdx,
+    lead: &flow::LeadIn,
+    t_e: f64,
+) -> Result<f64, Issue> {
+    let medium = graph.medium;
+    let comp = &graph.components[g];
+    let (Some(setpoint_f), Some(load_btu_hr), Some(mode)) = (
+        comp.data.outlet_setpoint_f(),
+        comp.data.load_btu_hr(),
+        comp.data.mode(),
+    ) else {
+        return Err(Issue::system(
+            IssueCode::InternalError,
+            "Internal error (a lead-in on a component with no outlet target). Please report this.",
+        ));
+    };
+    let id = comp.id.as_str();
+    let t_e = snap_to_range(medium, t_e);
+    let heat = |mode: CoilMode, q: f64| match mode {
+        CoilMode::Cooling => q,
+        CoilMode::Heating => -q,
+    };
+    let (mut q_net, mut q_abs) = (heat(mode, load_btu_hr), load_btu_hr);
+    let lead_ids: Vec<String> = lead
+        .rooms
+        .iter()
+        .map(|&r| graph.components[r].id.clone())
+        .collect();
+    for &r in &lead.rooms {
+        if let (Some(q), Some(rm)) = (
+            graph.components[r].data.load_btu_hr(),
+            graph.components[r].data.mode(),
+        ) {
+            q_net += heat(rm, q);
+            q_abs += q;
+        }
+    }
+    let tol = 1e-9 * q_abs;
+    let (Ok(h_set), Ok(h_e)) = (
+        medium.enthalpy_btu_lb(setpoint_f),
+        medium.enthalpy_btu_lb(t_e),
+    ) else {
+        return Err(room_supply_out_of_range(medium, id, t_e));
+    };
+    let lead_text = format!(
+        "{} (Transfer, upstream of it)",
+        flow::names_phrase(&lead_ids)
+    );
+    if (setpoint_f - t_e).abs() < ROOM_MIN_DT_F - ROOM_MIN_DT_TOLERANCE_F {
+        return Err(Issue::on_object(
+            IssueCode::RoomDtTooSmall,
+            format!(
+                "Room {id}: its setpoint of {setpoint_f:.2} F is within {ROOM_MIN_DT_F} F of \
+                 the {t_e:.2} F air before {lead_text}, so it would need an enormous air \
+                 flow. Move the room setpoint or that air temperature at least {ROOM_MIN_DT_F} \
+                 F apart, or set this room to User airflow."
+            ),
+            id,
+            Some("parameters.setpoint_f"),
+        )
+        .with_related(lead_ids));
+    }
+    let dh = h_set - h_e;
+    if q_net.abs() <= tol || (q_net > 0.0) != (dh > 0.0) {
+        let name = match mode {
+            CoilMode::Cooling => "cooling",
+            CoilMode::Heating => "heating",
+        };
+        let effect = if q_net > tol {
+            format!("warm the air by a net {q_net:.0} BTU/hr")
+        } else if q_net < -tol {
+            format!("cool the air by a net {:.0} BTU/hr", -q_net)
+        } else {
+            "neither warm nor cool the air".to_owned()
+        };
+        return Err(Issue::on_object(
+            IssueCode::SetpointWrongSide,
+            format!(
+                "Room {id}: it is set to {name} at {setpoint_f:.1} F, but no airflow can bring \
+                 it there. The air is {t_e:.1} F before {lead_text}, and together with this \
+                 room they {effect}. Set this room to User airflow, or change the loads or \
+                 setpoints."
+            ),
+            id,
+            Some("parameters.setpoint_f"),
+        )
+        .with_related(lead_ids));
+    }
+    let m = q_net / dh;
+    if m.is_finite() && m > 0.0 {
+        Ok(m)
+    } else {
+        Err(usable_flow_issue(id, load_btu_hr))
     }
 }
 
@@ -390,12 +601,106 @@ impl From<Vec<Issue>> for Failure {
     }
 }
 
+/// What the iteration needs to know about rooms in series and Transfer rooms
+/// (`docs/PLAN.md` 67.2.2). Both lists are empty for every water graph, so the
+/// iteration then runs as it always did.
+struct SeriesPlan {
+    /// For every component: `Some(governor)` for a `MustMatch` follower. Its
+    /// flow is its governor's and its own rule is judged at convergence.
+    deferred: Vec<Option<ComponentIdx>>,
+    /// For every component: the lead-in of a Calculated governor that has
+    /// Transfer rooms just upstream of it.
+    lead: Vec<Option<flow::LeadIn>>,
+    /// Governors and their followers, in order of the governor's id.
+    streams: Vec<flow::SeriesStream>,
+}
+
+impl SeriesPlan {
+    fn new(graph: &Graph) -> Result<Self, Vec<Issue>> {
+        let ncomp = graph.components.len();
+        let mut plan = SeriesPlan {
+            deferred: vec![None; ncomp],
+            lead: vec![None; ncomp],
+            streams: Vec::new(),
+        };
+        if !graph.components.iter().any(|c| {
+            c.data.series_rule() == SeriesRule::MustMatch
+                || c.data.sets_outlet_state()
+                || c.data.is_pass_through()
+        }) {
+            return Ok(plan);
+        }
+        plan.streams = flow::series_streams(graph)?;
+        plan.streams.sort_by(|a, b| {
+            graph.components[a.governor]
+                .id
+                .cmp(&graph.components[b.governor].id)
+        });
+        let governors = flow::series_governors(graph)?;
+        for (f, g) in governors.iter().enumerate() {
+            if g.is_some() && graph.components[f].data.series_rule() == SeriesRule::MustMatch {
+                plan.deferred[f] = *g;
+            }
+        }
+        for c in graph.loads() {
+            if plan.deferred[c].is_none() && graph.components[c].data.sets_outlet_state() {
+                let l = flow::lead_in(graph, c);
+                if !l.rooms.is_empty() {
+                    plan.lead[c] = Some(l);
+                }
+            }
+        }
+        Ok(plan)
+    }
+
+    /// The flow a non-deferred load needs, given the pass's temperatures
+    /// (`t_of_pipe`) or, for the seed, the seed temperature `seed`.
+    fn flow(
+        &self,
+        graph: &Graph,
+        c: ComponentIdx,
+        temp_of: impl Fn(PipeIdx) -> f64,
+        seed: Option<f64>,
+    ) -> Result<f64, Issue> {
+        match &self.lead[c] {
+            Some(l) => {
+                lead_in_room_flow(graph, c, l, seed.unwrap_or_else(|| temp_of(l.entry_pipe)))
+            }
+            None => required_flow(
+                graph,
+                c,
+                seed.unwrap_or_else(|| temp_of(graph.components[c].in_pipe)),
+                None,
+            ),
+        }
+    }
+
+    /// The temperature to seed `c` with: the nearest upstream source of its
+    /// lead-in's first room when it has a lead-in, else of itself.
+    fn seed(&self, graph: &Graph, c: ComponentIdx) -> Option<f64> {
+        match &self.lead[c] {
+            Some(l) => seed_temperature(graph, l.rooms[0]),
+            None => seed_temperature(graph, c),
+        }
+    }
+
+    /// Gives every deferred follower its governor's flow.
+    fn carry(&self, m: &mut [f64]) {
+        for (f, g) in self.deferred.iter().enumerate() {
+            if let Some(g) = *g {
+                m[f] = m[g];
+            }
+        }
+    }
+}
+
 fn iterate(
     graph: &Graph,
     max_iter: usize,
     warm_start: Option<&[f64]>,
 ) -> Result<(FlowSolution, ThermalSolution), Failure> {
     let ncomp = graph.components.len();
+    let plan = SeriesPlan::new(graph)?;
     let mut m = vec![0.0; ncomp];
     let mut errors = Vec::new();
     if let Some(start) = warm_start {
@@ -403,11 +708,11 @@ fn iterate(
         // the orientation was solved with, so its first pass agrees with it.
         m.copy_from_slice(start);
     } else {
-        for c in graph.loads() {
-            let Some(t0) = seed_temperature(graph, c) else {
+        for c in graph.loads().filter(|&c| plan.deferred[c].is_none()) {
+            let Some(t0) = plan.seed(graph, c) else {
                 return Err(internal("a coil has no upstream source").into());
             };
-            match required_flow(graph, c, t0) {
+            match plan.flow(graph, c, |_| t0, Some(t0)) {
                 Ok(v) => m[c] = v,
                 Err(e) => errors.push(e),
             }
@@ -416,6 +721,7 @@ fn iterate(
     if !errors.is_empty() {
         return Err(errors.into());
     }
+    plan.carry(&mut m);
 
     // The change of each load's flow in the last pass (for `not_converged`).
     let mut last_change: Vec<(ComponentIdx, f64)> = Vec::new();
@@ -428,9 +734,8 @@ fn iterate(
         let mut next = m.clone();
         let mut worst = 0.0_f64;
         let mut change: Vec<(ComponentIdx, f64)> = Vec::new();
-        for c in graph.loads() {
-            let t_in = temps.pipe_temp[graph.components[c].in_pipe];
-            match required_flow(graph, c, t_in) {
+        for c in graph.loads().filter(|&c| plan.deferred[c].is_none()) {
+            match plan.flow(graph, c, |p| temps.pipe_temp[p], None) {
                 Ok(v) => {
                     let rel = (v - m[c]).abs() / m[c];
                     worst = worst.max(rel);
@@ -444,9 +749,14 @@ fn iterate(
             return Err(errors.into());
         }
         if worst < CONVERGENCE_TOLERANCE {
+            let followers = check_followers(graph, &plan, &flows, &temps);
+            if !followers.is_empty() {
+                return Err(followers.into());
+            }
             return Ok((flows, temps));
         }
         m = next;
+        plan.carry(&mut m);
         last_change = change;
     }
     if graph.medium == Medium::Air {
@@ -491,6 +801,195 @@ fn iterate(
         ),
     )]
     .into())
+}
+
+/// The id of the room just upstream of the load `c` on its stream, when the
+/// nearest component upstream is a room of any mode: pass-through junctions
+/// are skipped, and a coil, a source or a branching junction ends the search
+/// (`docs/PLAN.md` 67.2.5).
+fn upstream_room(graph: &Graph, c: ComponentIdx) -> Option<String> {
+    let mut seen = vec![false; graph.pipes.len()];
+    let mut pipe = graph.components[c].in_pipe;
+    loop {
+        if std::mem::replace(&mut seen[pipe], true) {
+            return None;
+        }
+        match graph.pipes[pipe].from {
+            Vertex::Component(u) => {
+                return matches!(graph.components[u].data, ComponentData::Room { .. })
+                    .then(|| graph.components[u].id.clone());
+            }
+            Vertex::Junction(j) => {
+                let junction = &graph.junctions[j];
+                if junction.inlets.len() == 1 && junction.outlets.len() == 1 {
+                    pipe = junction.inlets[0];
+                } else {
+                    return None;
+                }
+            }
+        }
+    }
+}
+
+/// The follower check at convergence (`docs/PLAN.md` 67.2.3 and 67.2.4): each
+/// `MustMatch` follower's own demand is evaluated once, at its converged supply
+/// temperature, and compared with its stream's flow (the governor's).
+fn check_followers(
+    graph: &Graph,
+    plan: &SeriesPlan,
+    flows: &FlowSolution,
+    temps: &ThermalSolution,
+) -> Vec<Issue> {
+    let medium = graph.medium;
+    let mut out = Vec::new();
+    for stream in &plan.streams {
+        let g = stream.governor;
+        let m_s = flows.component_flow[g];
+        let mut mismatched: Vec<String> = Vec::new();
+        let mut follower_issues: Vec<Issue> = Vec::new();
+        for &f in &stream.followers {
+            if plan.deferred[f].is_none() {
+                continue;
+            }
+            let comp = &graph.components[f];
+            let t_f = temps.pipe_temp[comp.in_pipe];
+            let up = upstream_room(graph, f);
+            let m_f = match required_flow(graph, f, t_f, up.as_deref()) {
+                Ok(v) => v,
+                Err(e) => {
+                    follower_issues.push(e);
+                    continue;
+                }
+            };
+            let Ok(rho) = medium.density_lb_ft3(snap_to_range(medium, t_f)) else {
+                follower_issues.push(Issue::system(
+                    IssueCode::InternalError,
+                    "Internal error (air density out of range). Please report this.",
+                ));
+                continue;
+            };
+            let v_s = medium.volumetric_flow(m_s, rho);
+            let v_f = medium.volumetric_flow(m_f, rho);
+            if (v_f - v_s).abs() <= SERIES_MATCH_VOLUME + ROOM_AIRFLOW_ROUND_OFF {
+                continue;
+            }
+            mismatched.push(comp.id.clone());
+            follower_issues.push(follower_mismatch(graph, f, g, m_s, m_f, v_s, t_f));
+        }
+        if !mismatched.is_empty() {
+            out.push(governor_mismatch(graph, g, m_s, &mismatched));
+        }
+        out.extend(follower_issues);
+    }
+    out
+}
+
+/// The `flow_conflict` of a follower that does not match (67.2.4).
+fn follower_mismatch(
+    graph: &Graph,
+    f: ComponentIdx,
+    g: ComponentIdx,
+    m_s: f64,
+    m_f: f64,
+    v_s: f64,
+    t_f: f64,
+) -> Issue {
+    let (fid, gid) = (&graph.components[f].id, &graph.components[g].id);
+    let ComponentData::Room {
+        setpoint_f,
+        airflow_mode: f_mode,
+        airflow_cfm,
+        ..
+    } = graph.components[f].data
+    else {
+        return Issue::system(
+            IssueCode::InternalError,
+            "Internal error (a follower that is not a room). Please report this.",
+        );
+    };
+    let g_mode = match graph.components[g].data {
+        ComponentData::Room { airflow_mode, .. } => airflow_mode,
+        _ => AirflowMode::Calculated,
+    };
+    let lead = format!(
+        "Room {fid}: it is in series with Room {gid} (transfer air), so both carry the same \
+         air. Room {gid} sets {m_s:.1} lb/hr, which is {v_s:.1} CFM at this room's {t_f:.1} F \
+         supply air, "
+    );
+    let (need, field) = match f_mode {
+        AirflowMode::User => (
+            format!(
+                "but this room's airflow of {:.1} CFM is {m_f:.1} lb/hr.",
+                airflow_cfm.unwrap_or(0.0)
+            ),
+            "parameters.airflow_cfm",
+        ),
+        _ => (
+            format!("but this room needs {m_f:.1} lb/hr to hold its {setpoint_f:.1} F setpoint."),
+            "parameters.airflow_mode",
+        ),
+    };
+    let fix = match (f_mode, g_mode) {
+        (AirflowMode::User, _) => format!(
+            " Flows in series must match: set this room's airflow to {v_s:.1} CFM, set it to \
+             Transfer, or give the difference another path, such as a bypass duct."
+        ),
+        (_, AirflowMode::User) => format!(
+            " Flows in series must match: set this room to Transfer, or to User airflow at \
+             {v_s:.1} CFM, change the airflow of Room {gid}, or give the difference another \
+             path, such as a bypass duct."
+        ),
+        _ => format!(
+            " Flows in series must match: set this room to Transfer, or to User airflow at \
+             {v_s:.1} CFM, or give the difference another path, such as a bypass duct."
+        ),
+    };
+    Issue::on_object(
+        IssueCode::FlowConflict,
+        format!("{lead}{need}{fix}"),
+        fid.clone(),
+        Some(field),
+    )
+    .with_related([gid.clone()])
+}
+
+/// The `flow_conflict` of a governor whose followers do not match (67.2.4).
+fn governor_mismatch(graph: &Graph, g: ComponentIdx, m_s: f64, followers: &[String]) -> Issue {
+    let gid = &graph.components[g].id;
+    let g_user = matches!(
+        graph.components[g].data,
+        ComponentData::Room {
+            airflow_mode: AirflowMode::User,
+            ..
+        }
+    );
+    let names = flow::names_phrase(followers);
+    let (need, those) = if followers.len() == 1 {
+        ("needs", "that room")
+    } else {
+        ("need", "those rooms")
+    };
+    let fix = if g_user {
+        format!("change this room's airflow, set {those} to Transfer,")
+    } else {
+        format!("set {those} to Transfer, or to User airflow with the flow this room sets,")
+    };
+    let field = if g_user {
+        "parameters.airflow_cfm"
+    } else {
+        "parameters.airflow_mode"
+    };
+    Issue::on_object(
+        IssueCode::FlowConflict,
+        format!(
+            "Room {gid}: it sets the air of its duct stream to {m_s:.1} lb/hr, but {names} in \
+             series with it {need} a different flow (transfer air). Flows in series must \
+             match: {fix} or give the difference another path, such as a bypass duct."
+        ),
+        gid.clone(),
+        Some(field),
+    )
+    .with_related(followers.iter().cloned())
 }
 
 /// Result map and warnings of a successful calculation.

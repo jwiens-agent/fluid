@@ -633,6 +633,7 @@ fn issue_code_serializes_to_exactly_the_section_14_4_strings() {
         "coil_water_temp_unusable",
         "coil_no_air_flow",
         "airside_coils_in_series",
+        "room_setpoint_missed",
     ];
     let got: Vec<String> = IssueCode::ALL
         .iter()
@@ -657,7 +658,7 @@ fn issue_code_serializes_to_exactly_the_section_14_4_strings() {
 #[test]
 fn issue_codes_match_the_result_schema_enums_and_severity() {
     // The version 3 result schema lists every code; the version 2 schema lists
-    // every code except the six that only a v3 request can raise (59.3).
+    // every code except the seven that only a v3 request can raise (59.3, 67.4.3).
     let enums = |file: &str| -> (BTreeSet<String>, BTreeSet<String>) {
         let schema = read_json(&schema_dir().join(file));
         let enum_of = |def: &str| -> BTreeSet<String> {
@@ -685,21 +686,25 @@ fn issue_codes_match_the_result_schema_enums_and_severity() {
     assert_eq!(v3_errors, rust_errors);
     assert_eq!(v3_warnings, rust_warnings);
     assert_eq!(rust_errors.len(), 29);
-    assert_eq!(rust_warnings.len(), 3);
-    assert_eq!(IssueCode::ALL.len(), 32);
+    assert_eq!(rust_warnings.len(), 4);
+    assert_eq!(IssueCode::ALL.len(), 33);
     let distinct: BTreeSet<_> = IssueCode::ALL.iter().map(|c| c.as_str()).collect();
-    assert_eq!(distinct.len(), 32);
+    assert_eq!(distinct.len(), 33);
     let v3_only: BTreeSet<String> = IssueCode::V3_ONLY
         .iter()
         .map(|c| c.as_str().to_owned())
         .collect();
-    assert_eq!(v3_only.len(), 6);
+    assert_eq!(v3_only.len(), 7);
     assert_eq!(
         v2_errors,
         rust_errors.difference(&v3_only).cloned().collect()
     );
-    assert_eq!(v2_warnings, rust_warnings);
+    assert_eq!(
+        v2_warnings,
+        rust_warnings.difference(&v3_only).cloned().collect()
+    );
     assert_eq!(v2_errors.len(), 23);
+    assert_eq!(v2_warnings.len(), 3);
 }
 
 // ---------------------------------------------------------------------------

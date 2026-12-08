@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::drawing::AirflowMode;
+
 /// Whether an issue blocks results.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
@@ -84,11 +86,14 @@ pub enum IssueCode {
     CoilNoAirFlow,
     /// (v3) Two or more Air side coils share one water stream.
     AirsideCoilsInSeries,
+    /// (v3, warning) Any room's resulting temperature
+    /// misses its setpoint by more than 0.5 F.
+    RoomSetpointMissed,
 }
 
 impl IssueCode {
     /// Every code, in the order of the table in `docs/SCHEMA.md` section 3.
-    pub const ALL: [IssueCode; 32] = [
+    pub const ALL: [IssueCode; 33] = [
         IssueCode::SchemaViolation,
         IssueCode::UnsupportedVersion,
         IssueCode::EmptySystem,
@@ -121,17 +126,20 @@ impl IssueCode {
         IssueCode::CoilWaterTempUnusable,
         IssueCode::CoilNoAirFlow,
         IssueCode::AirsideCoilsInSeries,
+        IssueCode::RoomSetpointMissed,
     ];
 
-    /// The six codes that exist only in the version 3 result schema
-    /// (`docs/SCHEMA.md` section 8). A v1 or v2 request can never raise one.
-    pub const V3_ONLY: [IssueCode; 6] = [
+    /// The seven codes that exist only in the version 3 result schema
+    /// (`docs/SCHEMA.md` section 8): six errors and one warning. A v1 or v2
+    /// request can never raise one.
+    pub const V3_ONLY: [IssueCode; 7] = [
         IssueCode::SetpointWrongSide,
         IssueCode::RoomDtTooSmall,
         IssueCode::CoilCapacityExceeded,
         IssueCode::CoilWaterTempUnusable,
         IssueCode::CoilNoAirFlow,
         IssueCode::AirsideCoilsInSeries,
+        IssueCode::RoomSetpointMissed,
     ];
 
     /// The snake_case string used on the wire.
@@ -169,6 +177,7 @@ impl IssueCode {
             IssueCode::CoilWaterTempUnusable => "coil_water_temp_unusable",
             IssueCode::CoilNoAirFlow => "coil_no_air_flow",
             IssueCode::AirsideCoilsInSeries => "airside_coils_in_series",
+            IssueCode::RoomSetpointMissed => "room_setpoint_missed",
         }
     }
 
@@ -177,7 +186,8 @@ impl IssueCode {
         match self {
             IssueCode::ModeConflict
             | IssueCode::SourceLoadReversed
-            | IssueCode::SeriesDtAdjusted => Severity::Warning,
+            | IssueCode::SeriesDtAdjusted
+            | IssueCode::RoomSetpointMissed => Severity::Warning,
             _ => Severity::Error,
         }
     }
@@ -412,6 +422,9 @@ pub struct RoomResult {
     pub return_temp_f: f64,
     /// Room load, BTU/hr.
     pub load_btu_hr: f64,
+    /// The effective airflow mode. In User airflow and Transfer modes
+    /// `return_temp_f` is the resulting room temperature (R21.5).
+    pub airflow_mode: AirflowMode,
 }
 
 /// Result of a duct junction (v3).

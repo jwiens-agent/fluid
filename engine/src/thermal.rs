@@ -132,7 +132,7 @@ pub fn solve_thermal(graph: &Graph, flow: &FlowSolution) -> Result<ThermalSoluti
                 let advice = match medium {
                     Medium::Water => "Change the supply temperature, load or dT",
                     Medium::Air => {
-                        "Change a leaving air temperature, a room load or a room setpoint"
+                        "Change a leaving air temperature, or a room's load, setpoint or airflow"
                     }
                 };
                 issues.push(Issue::on_object(
