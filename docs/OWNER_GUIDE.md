@@ -1242,8 +1242,8 @@ Then click the **Inspector** tab on the right if it is not already showing.
    (The field stores each valid number as you type, so use a value that is out
    of range from the first key. Typing `130` would store 13 °C on the way.)
 5. Open Preferences, choose **IP** and click **Close**. Expected: the invalid
-   `-5` is dropped, B1 shows `176` and C1's dT shows `18` (the values you committed, in IP),
-   and Calculate is enabled. Nothing was changed by the switch itself.
+   `-5` is dropped, B1 shows `176` and, after you select coil C1 (upper or lower part of its box),
+   its dT shows `18` (the values you committed, in IP), and Calculate is enabled. Nothing was changed by the switch itself.
 
 
 ## 18. Phase 3.1 and 3.2 traceability: P3.1-1 to P3.1-3 and P3.2-1 to P3.2-8
