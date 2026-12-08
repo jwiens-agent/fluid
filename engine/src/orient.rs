@@ -20,6 +20,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use crate::drawing::AirflowMode;
 use crate::flow::ZERO_FLOW_FACTOR;
 use crate::graph::{ComponentData, ComponentIdx, JunctionIdx, ObjectRef, PipeIdx, Vertex};
 use crate::linalg;
@@ -36,6 +37,11 @@ use crate::result::{Issue, IssueCode};
 /// size matter; the iteration re-orients with the real flows if a duct has to
 /// run the other way.
 const ROOM_PROXY_DT_F: f64 = 20.0;
+
+/// Proxy flow of a User airflow room, BTU/hr per (CFM·F): 60 min/hr ×
+/// 0.075 lb/ft³ × 0.24 BTU/(lb·F). With a CFM it gives the same Q/ΔT scale as
+/// a Calculated room's `Q / ROOM_PROXY_DT_F` (`docs/PLAN.md` 67.3).
+const USER_AIRFLOW_PROXY: f64 = 1.08;
 
 /// `Water`/`Air` with a capital, for the start of a sentence.
 fn fluid_cap(medium: Medium) -> &'static str {
@@ -932,7 +938,17 @@ impl Topology {
                 ComponentData::Coil {
                     load_btu_hr, dt_f, ..
                 } => load_btu_hr / dt_f,
-                ComponentData::Room { load_btu_hr, .. } => load_btu_hr / ROOM_PROXY_DT_F,
+                ComponentData::Room {
+                    load_btu_hr,
+                    airflow_mode,
+                    airflow_cfm,
+                    ..
+                } => match airflow_mode {
+                    // A Transfer room is not a load: it has no proxy flow.
+                    AirflowMode::Transfer => 0.0,
+                    AirflowMode::User => USER_AIRFLOW_PROXY * airflow_cfm.unwrap_or(0.0),
+                    AirflowMode::Calculated => load_btu_hr / ROOM_PROXY_DT_F,
+                },
                 _ => 0.0,
             })
             .collect()
@@ -1122,6 +1138,18 @@ impl Topology {
                     .iter()
                     .map(|&(_, c, _)| net.components[c].id.clone())
                     .collect();
+                // A source stream whose members are all Transfer rooms (no
+                // coil air outlet) gets the Transfer wording (67.3).
+                let transfer_only = stream
+                    .comps
+                    .iter()
+                    .all(|&(_, c, _)| net.components[c].data.is_transfer());
+                let mut transfer_rooms: Vec<String> = stream
+                    .comps
+                    .iter()
+                    .map(|&(_, c, _)| net.components[c].id.clone())
+                    .collect();
+                transfer_rooms.sort_unstable();
                 for p in self.pipes_by_id(stream) {
                     let message = match medium {
                         Medium::Water => format!(
@@ -1129,6 +1157,14 @@ impl Topology {
                              through a boiler or chiller. Reconnect the source so the \
                              coils are fed from its `out` port.",
                             net.links[p].id, -f
+                        ),
+                        Medium::Air if transfer_only && !transfer_rooms.is_empty() => format!(
+                            "Duct {}: the flow balance needs {:.3} lb/hr to run backwards \
+                             through {} in Transfer mode. Reconnect the ducts so the air \
+                             enters each room at its `in` port.",
+                            net.links[p].id,
+                            -f,
+                            crate::flow::names_phrase(&transfer_rooms)
                         ),
                         Medium::Air => format!(
                             "Duct {}: the flow balance needs {:.3} lb/hr to run backwards \

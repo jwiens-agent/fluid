@@ -752,13 +752,16 @@ fn temperature_out_of_range_uses_the_air_range_and_words() {
         "R2",
         None,
         "Room R2: the air leaving it would be outside the supported -99.67 to 302 F range \
-         (duct D3). Change a leaving air temperature, a room load or a room setpoint so every \
-         temperature stays within -99.67 to 302 F.",
+         (duct D3). Change a leaving air temperature, or a room's load, setpoint or airflow so \
+         every temperature stays within -99.67 to 302 F.",
     );
 }
 
 #[test]
-fn rooms_in_series_that_need_different_flows_are_a_flow_conflict_in_air_words() {
+fn rooms_in_series_whose_second_room_is_on_the_wrong_side_get_the_series_wording() {
+    // RC-V7 (docs/PLAN.md 67.6): R2's supply air is R1's 75 F return air, which
+    // is warmer than R2's 72 F setpoint. T6's interim flow_conflict is gone
+    // (67.4.6).
     let mut v = fixture("rc-r1.json");
     push(&mut v, "rooms", a_room("R2", "cooling", 12_000.0, 72.0));
     v["ducts"] = json!([
@@ -769,14 +772,14 @@ fn rooms_in_series_that_need_different_flows_are_a_flow_conflict_in_air_words() 
     let e = only_error(&v);
     assert_issue(
         &e,
-        IssueCode::FlowConflict,
+        IssueCode::SetpointWrongSide,
         "R2",
-        None,
-        "Room R2 is in series with Room R1, but needs 2937.8 lb/hr while Room R1 sets 4994.2 \
-         lb/hr (more than 0.5% apart). Give them matching loads and setpoints, or put them in \
-         parallel branches.",
+        Some("parameters.setpoint_f"),
+        "Room R2: it is set to cooling at 72.0 F, but the supply air reaching it is 75.0 F, \
+         which is warmer than the room. Its supply air is the return air of Room R1 (rooms in \
+         series), so set this room to Transfer or User airflow, or change the setpoints.",
     );
-    assert_eq!(e.related_ids, ["R1"]);
+    assert!(e.related_ids.is_empty());
 }
 
 #[test]

@@ -613,9 +613,22 @@ Files: `schema/system-description.v3.schema.json` (request),
   be above `nominal.entering_air_temp_f`; in cooling, below
   (`invalid_parameter`, field `parameters.nominal`).
 - **Room** (`rooms[]`): `id`, optional `name`, `color` and `connectors`,
-  `position`, and `parameters { mode, load_btu_hr (> 0), setpoint_f (−99.67…302) }`.
+  `position`, and `parameters { mode, load_btu_hr (> 0), setpoint_f (−99.67…302),
+  airflow_mode?, airflow_cfm? }`.
   It has no `type` field: the array says what it is. Ports: `in` is supply air,
   `out` is return air.
+
+  | Field | Rule |
+  |---|---|
+  | `airflow_mode` (**optional**) | `"calculated"`, `"user"` or `"transfer"`; `null` is invalid. Absent means `"calculated"` (the room needs the flow that brings its return air to its setpoint). `"user"`: the room's flow is `airflow_cfm`. `"transfer"`: the room fixes no flow and takes the flow of its duct stream. The app removes the field when the mode is Calculated. |
+  | `airflow_cfm` (**optional**) | number > 0; `null` is invalid. CFM at the room's supply-air temperature. Used only when `airflow_mode` is `"user"`. On a Calculated or Transfer room the engine checks that it is > 0 and otherwise ignores it. The app removes it on every mode change, so the field starts empty when a room is switched to User airflow. |
+
+  The room `parameters` object stays closed. The schema has no `if`/`then`:
+  "user mode without `airflow_cfm`" is the engine's `invalid_parameter` (field
+  `parameters.airflow_cfm`), so a drawing that has just been switched to User
+  airflow still passes the app's schema check.
+  These fields were added to version 3 before v2 Phase 1 shipped. Files without
+  them are unchanged (PLAN 67.4.5).
 - **Duct junction** (`duct_nodes[]`): the v2 junction shape.
 - **Duct** (`ducts[]`): the v2 pipe shape (`id`, optional `name` and `color`,
   optional `a`/`b` ends, `route`), with the same route invariants G1 to G3.
@@ -633,7 +646,7 @@ those of section 2. `results[id]` adds:
 | `kind` | Fields |
 |---|---|
 | `coil` | the v2 fields; plus `air_side` if and only if it is an Air side coil |
-| `room` | `mass_flow_lb_hr`, `cfm` (at supply temperature), `supply_temp_f`, `return_temp_f`, `load_btu_hr` |
+| `room` | `mass_flow_lb_hr`, `cfm` (at supply temperature, the flow of its duct stream), `supply_temp_f`, `return_temp_f` (the resulting room temperature in User airflow and Transfer modes), `load_btu_hr`, `airflow_mode` (the effective mode, always present) |
 | `duct_junction` | `mass_flow_lb_hr`, `temp_f` |
 | `duct` | `direction` (`a_to_b`/`b_to_a`), `mass_flow_lb_hr`, `cfm` (at the duct temperature), `temp_f` |
 
@@ -643,32 +656,95 @@ number is a raw `f64` in IP units. The air solve (V2.1-T6) computes the `room`,
 `duct_junction` and `duct` values; they reach a response when the water stage
 (V2.1-T7) lets a drawing with Air side coils succeed (see 8.5).
 
-### 8.3 Issue codes: six new errors (32 codes in all: 29 errors, 3 warnings)
+### 8.3 Issue codes: seven new codes (33 codes in all: 29 errors, 4 warnings)
 
 | Code | Attached to | Raised when |
 |---|---|---|
-| `setpoint_wrong_side` | room (`parameters.setpoint_f`) or Air side coil (`parameters.leaving_air_temp_f`) | room: the supply air is not below (cooling) or above (heating) the setpoint; coil: the leaving-air setpoint is not below (cooling) or above (heating) the entering air |
-| `room_dt_too_small` | room | \|T_room − T_supply\| < 0.1 F |
+| `setpoint_wrong_side` | room (`parameters.setpoint_f`) or Air side coil (`parameters.leaving_air_temp_f`) | room: the supply air is not below (cooling) or above (heating) the setpoint, or, for a Calculated room after Transfer rooms, no airflow brings its return air to the setpoint (the lead-in form); coil: the leaving-air setpoint is not below (cooling) or above (heating) the entering air |
+| `room_dt_too_small` | room | \|T_room − T_supply\| < 0.1 F (for a Calculated room after Transfer rooms: the setpoint is within 0.1 F of the air before them) |
 | `coil_capacity_exceeded` | Air side coil | the setpoint cannot be reached even at the coil's maximum water flow (`max_water_gpm`, or 2 × the nominal water flow when absent) |
 | `coil_water_temp_unusable` | Air side coil (`related_ids`: upstream sources) | the entering water is not warmer (heating) or colder (cooling) than the setpoint |
 | `coil_no_air_flow` | Air side coil (`related_ids`: the ducts involved) | no duct on either air port, or no room on its air loop |
 | `airside_coils_in_series` | each Air side coil of the stream (`related_ids`: the others) | two or more Air side coils share one water stream |
+| `room_setpoint_missed` (**warning**) | User airflow room (`parameters.airflow_cfm`) or Transfer room (`parameters.airflow_mode`) | the resulting room temperature misses the setpoint by more than 0.5 F (0.28 K). The numbers are still shown |
 
-All six are errors. The six codes are in the v3 result schema only. The v2
-result schema and its 26 codes are unchanged, because a v1 or v2 request can
-never raise a new code. `IssueCode::ALL` lists 32 codes; the contract test
-checks that the v3 enum equals `ALL` and the v2 enum equals `ALL` minus the six.
-No engine path raises these six codes yet: V2.1-T6 and V2.1-T7 do, and add
-their fixtures. Messages (PLAN 58; wording marked *T6/T7* is not fixed yet):
+Two existing codes also have a new use (no new code): `flow_conflict` on every
+room involved when flow-setting rooms in one duct stream need flows more than
+0.5 CFM apart (field `parameters.airflow_mode` on a Calculated room,
+`parameters.airflow_cfm` on a User airflow room), and `flow_undetermined` on
+each Transfer room of a duct stream whose flow no Calculated or User airflow
+room sets (field `parameters.airflow_mode`, `related_ids` the ducts of the
+stream). `invalid_parameter` also covers `airflow_cfm` ≤ 0 or not finite, and
+User airflow with no `airflow_cfm` (field `parameters.airflow_cfm`).
+
+Six are errors and `room_setpoint_missed` is a warning. All seven are in the v3
+result schema only. The v2 result schema and its 26 codes (23 errors and 3
+warnings) are unchanged, because a v1 or v2 request can never raise a new code.
+`IssueCode::ALL` lists 33 codes; the contract test checks that the v3 enums
+equal `ALL` and the v2 enums equal `ALL` minus the seven `V3_ONLY` codes.
+V2.1-T6 and V2.1-T15 raise the room and air codes; V2.1-T7 raises the water
+ones. Messages (PLAN 58 and 67; wording marked *T6/T7* is not fixed yet):
 
 | Code | Message |
 |---|---|
-| `setpoint_wrong_side` | "Coil C1: it is set to heating with a leaving air temperature of 60.0 F, but the air entering it is already 72.0 F. …" (the end of the sentence and the room wording: *T6/T7*) |
-| `room_dt_too_small` | *T6*. Its temperature difference is introduced by `within `. |
+| `setpoint_wrong_side` | "Coil C1: it is set to heating with a leaving air temperature of 60.0 F, but the air entering it is already 72.0 F. …" (the end of the sentence: *T7*). Room: "Room R2: it is set to cooling at 72.0 F, but the supply air reaching it is 75.0 F, which is warmer than the room. Its supply air is the return air of Room R1 (rooms in series), so set this room to Transfer or User airflow, or change the setpoints." Lead-in form: "Room R2: it is set to cooling at 75.0 F, but no airflow can bring it there. The air is 55.0 F before Room R1 (Transfer, upstream of it), and together with this room they cool the air by a net 6000 BTU/hr. Set this room to User airflow, or change the loads or setpoints." |
+| `room_dt_too_small` | "Room R2: its setpoint of 72.05 F is within 0.1 F of the supply air reaching it (72.00 F), so it would need an enormous air flow. …" Its temperature difference is introduced by `within `. |
 | `coil_capacity_exceeded` | "Coil C1: even at its maximum water flow of 20.00 GPM (2 × nominal) it can only heat the air to 116.1 F, short of its 120.0 F leaving air temperature. Raise the supply water temperature, increase the nominal capacity or the maximum water flow, or lower the setpoint." Cooling: "… cool the air to X F, above its Y F leaving air temperature." With `max_water_gpm` set, the flow reads e.g. "15.00 GPM (set on the coil)". |
 | `coil_water_temp_unusable` | "Coil C2: its entering water is 58.0 F, which cannot cool the air to its 55.0 F leaving air temperature. Lower the chilled water temperature or raise the leaving air temperature." |
 | `coil_no_air_flow` | *T6* |
 | `airside_coils_in_series` | "Coil C2: it is in series with Air side coil C1 on the water side. Air side coils in series are not supported yet; put them in parallel." |
+| `room_setpoint_missed` | "Room R2: with its airflow of 1313.0 CFM it reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise its airflow or lower the supply air temperature." Transfer: "Room R2: in Transfer mode it takes 1312.6 CFM from its duct stream and reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream or lower the supply air temperature." |
+
+### 8.3.1 Rooms in series (transfer air) and airflow mode
+
+Owner decisions of 2026-12-08 (SPEC R19.3, R21.2–R21.6; PLAN 67). Rooms may sit
+in series on one duct stream (transfer air): a room's supply air is the
+return air of the room before it. Each room has an **airflow mode**:
+
+| Mode | The room's flow | Return air |
+|---|---|---|
+| `calculated` (default) | m = Q / (cp · \|T_set − T_in\|): the flow that brings the return air to the setpoint | the setpoint |
+| `user` | m = `airflow_cfm` × ρ(T_in) × 60, with T_in the room's supply-air temperature | the resulting room temperature, T_in ± Q / (m · cp) |
+| `transfer` | none: it takes the flow of its duct stream, from the other rooms in it | the resulting room temperature |
+
+- **Governor and followers.** The first Calculated or User airflow room of a
+  stream in flow order is its **governor** and fixes the stream's flow. Every
+  later one is a **follower** and carries that flow. A Transfer room is neither:
+  it carries the stream's flow wherever it sits. Rooms in parallel branches each
+  govern their own branch.
+- **Match rule.** After the iteration has settled, each follower's own demand is
+  evaluated at its real supply temperature and compared with the stream flow,
+  both as CFM at the follower's supply-air temperature. They match when they
+  differ by at most **0.5 CFM**. A mismatch is a `flow_conflict` on the governor
+  (naming the followers) and on each follower (naming the governor), with the
+  flow that would match, for example: "Room R2: it is in series with Room R1
+  (transfer air), so both carry the same air. Room R1 sets 5875.5 lb/hr, which is
+  1312.6 CFM at this room's 72.0 F supply air, but this room needs 5549.1 lb/hr to
+  hold its 75.0 F setpoint. Flows in series must match: set this room to
+  Transfer, or to User airflow at 1312.6 CFM, or give the difference another
+  path, such as a bypass duct." Within 0.5 CFM the stream carries the governor's
+  flow, so a User airflow follower may report a `cfm` up to 0.5 CFM away from
+  what was typed.
+- **Lead-in.** Transfer rooms just upstream of a Calculated governor are solved
+  with it in one energy balance, m = (q_governor + Σ q_transfer) / (h(T_set) −
+  h(T_e)), with T_e the air temperature before the first of them. The two lead-in
+  errors are the `setpoint_wrong_side` and `room_dt_too_small` forms above.
+- **A stream no room sets.** A Transfer room on a duct stream whose flow nothing
+  sets (a closed duct loop, or a branch, whose rooms are all Transfer) is a
+  `flow_undetermined` on each such room: "Room R1: it is in Transfer mode, so it
+  takes the air of its duct stream, but no room in Calculated or User airflow mode
+  sets the flow of that stream. Set this room, or another room in series with it,
+  to Calculated or User airflow." The other `flow_undetermined` issues of the same
+  calculation are dropped while it is reported. A Transfer room whose flow the
+  junction balance fixes (for example on a common return) is not an error.
+- **The setpoint warning.** A User airflow or Transfer room whose resulting
+  temperature misses its setpoint by more than **0.5 F** gets the
+  `room_setpoint_missed` warning; the numbers are still shown. A Calculated room
+  never gets it.
+- **Water is untouched.** Direct load coils in series keep the v1 rule (0.5 % on
+  every pass, the v1 `flow_conflict` text and `series_dt_adjusted`).
+- **Room result.** `airflow_mode` is the effective mode and `cfm` is the stream
+  flow at the room's supply temperature.
 
 ### 8.4 Versions on each side
 
@@ -752,3 +828,15 @@ errors of V2.1-T6 (`setpoint_wrong_side`, `room_dt_too_small`,
 (`engine/tests/airside_network.rs`), so no fixture is added to `engine-invalid/`
 for them; `coil_capacity_exceeded`, `coil_water_temp_unusable` and
 `airside_coils_in_series` need the water stage.
+
+**Rooms in series and airflow modes (V2.1-T15).** The reference cases of
+PLAN 67.6 (hand-worked values in `docs/reference/series_rooms_ref.out.txt`):
+
+| Directory | Files |
+|---|---|
+| `valid/` | `rc-v1-series-pair.json` (a Calculated room then a matching User airflow room), `rc-v4-setpoint-miss.json` (the `room_setpoint_missed` warning), `rc-v5-parallel-user.json` (a User airflow room in a branch), `rc-v8-series-calculated-match.json` (two Calculated rooms that match at their real inlets), `rc-v9-series-transfer.json` (a Transfer room after the governor), `rc-v10-transfer-lead-in.json` (a Transfer room before a Calculated governor), `rc-v13-transfer-return-main.json` (a Transfer room on the common return). Each ends in the interim error on its one coil until V2.1-T7 |
+| `engine-invalid/` | `rc-v2-series-calculated-mismatch.json` and `rc-v3-series-user-mismatch.json` (`flow_conflict` on both rooms), `room-user-airflow-missing.json` (`invalid_parameter`), `rc-v11-transfer-lead-in-wrong-side.json` (`setpoint_wrong_side`, lead-in form), `rc-v12-all-transfer-ring.json` and `rc-v14-transfer-branch.json` (`flow_undetermined` on the Transfer rooms) |
+| `invalid/` | `room-airflow-cfm-zero.json` (parses; the engine reports it), `room-airflow-cfm-null.json`, `room-airflow-mode-null.json`, `room-airflow-mode-unknown.json` (`"auto"`) (structural) |
+
+`results/air-kinds-shape.result.json` now carries `"airflow_mode": "calculated"` on its room. The end-to-end
+result fixtures for RC-V1, RC-V4 and RC-V9 come with V2.1-T7.

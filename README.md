@@ -157,7 +157,7 @@ owner guide; the P2-1 to P2-12 traceability table is section 14.
 
 Third-party licence notices (the Modelica Buildings Library and Modelica Standard Library equations ported into the engine): [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Engine layout (V2.1-T5, V2.1-T6)
+## Engine layout (V2.1-T5, V2.1-T6, V2.1-T15)
 
 The engine solves one medium-neutral network, `engine/src/net.rs`, with the
 working fluid (`Medium::Water` or `Medium::Air`) carried on
@@ -174,3 +174,14 @@ setpoint). The coupled water solve is V2.1-T7, so a drawing with an Air side
 coil still ends in the interim error on that coil. The air reference cases are
 `schema/examples/v3/valid/rc-r1.json`, `rc-r2.json` and `rc-n.json`, tested in
 `engine/tests/airside_network.rs`.
+
+Since V2.1-T15 a room has an **airflow mode** (`parameters.airflow_mode`:
+`calculated` (the default), `user` with `airflow_cfm`, or `transfer`) and rooms
+may sit in series on one duct stream (transfer air). The first Calculated or
+User airflow room of a stream sets its flow; later ones must match it within
+0.5 CFM (`flow_conflict` otherwise), and a Transfer room takes the stream's
+flow. A User airflow or Transfer room that misses its setpoint by more than
+0.5 F gets the `room_setpoint_missed` warning. The rules are in
+`docs/SCHEMA.md` 8.3.1 and `docs/PLAN.md` section 67, and the reference cases
+RC-V1 … RC-V15 are tested in `engine/tests/series_rooms.rs`. The app UI does
+not show the modes yet (V2.1-T11).

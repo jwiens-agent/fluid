@@ -19,6 +19,7 @@
 
 use std::collections::HashMap;
 
+use crate::drawing::AirflowMode;
 use crate::medium::Medium;
 use crate::model::CoilMode;
 use crate::net::ComponentKind;
@@ -89,7 +90,8 @@ pub enum ComponentData {
         /// Leaving-air setpoint, F.
         setpoint_f: f64,
     },
-    /// A room: an air load (V2.1-T6). No builder creates it yet.
+    /// A room: an air load in Calculated or User airflow mode, or a pass-through
+    /// in Transfer mode (V2.1-T6, V2.1-T15).
     Room {
         /// Load, BTU/hr (> 0).
         load_btu_hr: f64,
@@ -97,7 +99,23 @@ pub enum ComponentData {
         setpoint_f: f64,
         /// Heating or cooling.
         mode: CoilMode,
+        /// How the room gets its flow. Carried as entered.
+        airflow_mode: AirflowMode,
+        /// The entered airflow, CFM at the supply temperature, as entered in
+        /// any mode (the input check sees a bad value whatever the mode).
+        airflow_cfm: Option<f64>,
     },
+}
+
+/// How loads in one stream must agree on their flow (`docs/PLAN.md` L36).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeriesRule {
+    /// Later loads in a stream must agree with the governor within a relative
+    /// tolerance on every pass (water coils, the v1 rule).
+    WithinTolerance,
+    /// Later loads carry the governor's flow, and their own demand is checked
+    /// once at convergence (rooms in series, transfer air).
+    MustMatch,
 }
 
 impl ComponentData {
@@ -111,12 +129,37 @@ impl ComponentData {
         ComponentData::CoilAirOutlet { setpoint_f }
     }
 
-    /// A room.
+    /// A room in Calculated airflow mode.
     pub fn room(load_btu_hr: f64, setpoint_f: f64, mode: CoilMode) -> Self {
         ComponentData::Room {
             load_btu_hr,
             setpoint_f,
             mode,
+            airflow_mode: AirflowMode::Calculated,
+            airflow_cfm: None,
+        }
+    }
+
+    /// A room in User airflow mode with an airflow in CFM at its supply
+    /// temperature.
+    pub fn room_user(load_btu_hr: f64, setpoint_f: f64, mode: CoilMode, cfm: f64) -> Self {
+        ComponentData::Room {
+            load_btu_hr,
+            setpoint_f,
+            mode,
+            airflow_mode: AirflowMode::User,
+            airflow_cfm: Some(cfm),
+        }
+    }
+
+    /// A room in Transfer mode: it fixes no flow.
+    pub fn room_transfer(load_btu_hr: f64, setpoint_f: f64, mode: CoilMode) -> Self {
+        ComponentData::Room {
+            load_btu_hr,
+            setpoint_f,
+            mode,
+            airflow_mode: AirflowMode::Transfer,
+            airflow_cfm: None,
         }
     }
 
@@ -142,14 +185,36 @@ impl ComponentData {
         )
     }
 
-    /// Role: takes a flow set by its own rule (coil, rated coil, room).
+    /// Role: fixes the flow of its stream by its own rule (coil, rated coil,
+    /// and a room in Calculated or User airflow mode). A room in Transfer mode
+    /// is not a load: it takes the flow of its stream (L44).
     pub fn is_load(&self) -> bool {
+        match self {
+            ComponentData::Coil { .. } | ComponentData::RatedCoil { .. } => true,
+            ComponentData::Room { airflow_mode, .. } => *airflow_mode != AirflowMode::Transfer,
+            _ => false,
+        }
+    }
+
+    /// Role: a room in Transfer mode.
+    pub fn is_transfer(&self) -> bool {
         matches!(
             self,
-            ComponentData::Coil { .. }
-                | ComponentData::RatedCoil { .. }
-                | ComponentData::Room { .. }
+            ComponentData::Room {
+                airflow_mode: AirflowMode::Transfer,
+                ..
+            }
         )
+    }
+
+    /// How a load's stream mates must agree with it (L36). Water loads keep
+    /// the v1 tolerance rule; flow-setting rooms must match.
+    pub fn series_rule(&self) -> SeriesRule {
+        if matches!(self, ComponentData::Room { .. }) && self.is_load() {
+            SeriesRule::MustMatch
+        } else {
+            SeriesRule::WithinTolerance
+        }
     }
 
     /// The load of a load whose size is an input (`None` for a rated coil,

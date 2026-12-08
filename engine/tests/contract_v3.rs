@@ -10,7 +10,9 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use fluid_engine::drawing::{CoilParams, Component, Configuration, Drawing, parse_drawing};
+use fluid_engine::drawing::{
+    AirflowMode, CoilParams, Component, Configuration, Drawing, parse_drawing,
+};
 use fluid_engine::result::{
     AirSideCoilResult, AirSideResult, CalculationResult, ComponentResult, Direction,
     DuctJunctionResult, DuctResult, IssueCode, ObjectResult, RoomResult, Severity, Status,
@@ -115,6 +117,7 @@ const VALUE_INVALID: &[&str] = &[
     "max-water-gpm-negative.json",
     "max-water-gpm-zero.json",
     "room-load-zero.json",
+    "room-airflow-cfm-zero.json",
 ];
 
 fn coil_params<'a>(d: &'a mut Value, id: &str) -> &'a mut Value {
@@ -362,6 +365,7 @@ fn result_schema_accepts_a_built_result_of_every_new_kind_and_v2_rejects_them() 
             supply_temp_f: 55.0,
             return_temp_f: 75.0,
             load_btu_hr: 24000.0,
+            airflow_mode: AirflowMode::Calculated,
         }),
     );
     results.insert(
@@ -520,8 +524,8 @@ fn max_water_gpm_below_nominal_is_an_input_error_and_equal_is_allowed() {
 // -------------------------------------------------------------- AC2: codes
 
 #[test]
-fn the_six_new_codes_are_v3_only_errors_at_the_end_of_all() {
-    assert_eq!(IssueCode::ALL.len(), 32);
+fn the_seven_new_codes_are_v3_only_at_the_end_of_all() {
+    assert_eq!(IssueCode::ALL.len(), 33);
     let new = [
         "setpoint_wrong_side",
         "room_dt_too_small",
@@ -529,6 +533,7 @@ fn the_six_new_codes_are_v3_only_errors_at_the_end_of_all() {
         "coil_water_temp_unusable",
         "coil_no_air_flow",
         "airside_coils_in_series",
+        "room_setpoint_missed",
     ];
     let tail: Vec<&str> = IssueCode::ALL[26..].iter().map(|c| c.as_str()).collect();
     assert_eq!(tail, new);
@@ -539,8 +544,14 @@ fn the_six_new_codes_are_v3_only_errors_at_the_end_of_all() {
             .collect::<Vec<_>>(),
         new
     );
+    // Six errors, then the one warning (67.4.3).
     for c in IssueCode::V3_ONLY {
-        assert_eq!(c.severity(), Severity::Error);
+        let want = if c == IssueCode::RoomSetpointMissed {
+            Severity::Warning
+        } else {
+            Severity::Error
+        };
+        assert_eq!(c.severity(), want, "{}", c.as_str());
         assert!(IssueCode::ALL.contains(&c));
         let back: IssueCode = serde_json::from_value(json!(c.as_str())).unwrap();
         assert_eq!(back, c);
@@ -553,7 +564,7 @@ fn the_six_new_codes_are_v3_only_errors_at_the_end_of_all() {
         .iter()
         .filter(|c| c.severity() == Severity::Warning)
         .count();
-    assert_eq!((errors, warnings), (29, 3));
+    assert_eq!((errors, warnings), (29, 4));
 }
 
 #[test]
@@ -561,11 +572,21 @@ fn the_v3_result_schema_accepts_each_new_code_and_the_v2_schema_refuses_it() {
     let v3 = result_schema();
     let v2 = validator("calculation-result.v2.schema.json");
     for code in IssueCode::V3_ONLY {
+        let issue = json!({"code": code.as_str(), "message": "m", "object_id": "C1",
+            "field": null, "related_ids": []});
+        let other = json!({"code": "invalid_parameter", "message": "m",
+            "object_id": null, "field": null, "related_ids": []});
+        // An error goes in `errors` of an invalid result; the warning goes in
+        // `warnings` of an ok result (67.4.3).
+        let is_warning = code.severity() == Severity::Warning;
         let doc = |version: u64| {
-            json!({"version": version, "status": "invalid", "results": {},
-                "errors": [{"code": code.as_str(), "message": "m", "object_id": "C1",
-                            "field": null, "related_ids": []}],
-                "warnings": []})
+            if is_warning {
+                json!({"version": version, "status": "ok", "results": {},
+                    "errors": [], "warnings": [issue.clone()]})
+            } else {
+                json!({"version": version, "status": "invalid", "results": {},
+                    "errors": [issue.clone()], "warnings": []})
+            }
         };
         assert!(v3.is_valid(&doc(3)), "{}", code.as_str());
         assert!(
@@ -573,15 +594,21 @@ fn the_v3_result_schema_accepts_each_new_code_and_the_v2_schema_refuses_it() {
             "{} must not be a v2 code",
             code.as_str()
         );
-        // A new code is an error, never a warning.
-        let mut as_warning = doc(3);
-        as_warning["warnings"] = as_warning["errors"].clone();
-        as_warning["errors"] = json!([{"code": "invalid_parameter", "message": "m",
-            "object_id": null, "field": null, "related_ids": []}]);
+        // The new code has one severity only: it cannot sit in the other list.
+        let mut swapped = doc(3);
+        if is_warning {
+            swapped["status"] = json!("invalid");
+            swapped["errors"] = swapped["warnings"].clone();
+            swapped["warnings"] = json!([]);
+        } else {
+            swapped["warnings"] = swapped["errors"].clone();
+            swapped["errors"] = json!([other]);
+        }
         assert!(
-            !v3.is_valid(&as_warning),
-            "{} is not a warning",
-            code.as_str()
+            !v3.is_valid(&swapped),
+            "{} is only a {}",
+            code.as_str(),
+            if is_warning { "warning" } else { "error" }
         );
     }
 }
@@ -849,6 +876,42 @@ fn the_engine_invalid_fixtures_report_the_documented_issues() {
                 IssueCode::InvalidParameter,
                 "C1",
                 Some("parameters.nominal"),
+            ),
+            // The six fixtures of V2.1-T15 (67.4.4).
+            "room-user-airflow-missing.json" => has(
+                IssueCode::InvalidParameter,
+                "R2",
+                Some("parameters.airflow_cfm"),
+            ),
+            "rc-v2-series-calculated-mismatch.json" | "rc-v3-series-user-mismatch.json" => {
+                has(
+                    IssueCode::FlowConflict,
+                    "R1",
+                    Some("parameters.airflow_mode"),
+                ) && r.errors.iter().any(|e| {
+                    e.code == IssueCode::FlowConflict && e.object_id.as_deref() == Some("R2")
+                })
+            }
+            "rc-v11-transfer-lead-in-wrong-side.json" => has(
+                IssueCode::SetpointWrongSide,
+                "R2",
+                Some("parameters.setpoint_f"),
+            ),
+            "rc-v12-all-transfer-ring.json" => {
+                has(
+                    IssueCode::FlowUndetermined,
+                    "R1",
+                    Some("parameters.airflow_mode"),
+                ) && has(
+                    IssueCode::FlowUndetermined,
+                    "R2",
+                    Some("parameters.airflow_mode"),
+                )
+            }
+            "rc-v14-transfer-branch.json" => has(
+                IssueCode::FlowUndetermined,
+                "R2",
+                Some("parameters.airflow_mode"),
             ),
             "duplicate-id-across-networks.json" => has(IssueCode::DuplicateId, "P1", Some("id")),
             "duct-end-at-chiller.json" => has(IssueCode::InvalidPort, "D1", Some("a")),

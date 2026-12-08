@@ -291,7 +291,17 @@
               "type": "number",
               "exclusiveMinimum": 0
             },
-            "setpoint_f": { "$ref": "#/$defs/airTemp" }
+            "setpoint_f": { "$ref": "#/$defs/airTemp" },
+            "airflow_mode": {
+              "description": "How the room gets its air flow. Absent means calculated. calculated: the room needs the flow that brings its return air to its setpoint. user: the room's flow is airflow_cfm at its supply-air temperature. transfer: the room fixes no flow and takes the flow of its duct stream.",
+              "type": "string",
+              "enum": ["calculated", "user", "transfer"]
+            },
+            "airflow_cfm": {
+              "description": "Airflow in CFM at the room's supply-air temperature. Must be greater than 0. Used only when airflow_mode is user; the engine reports a user room that has none.",
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
           }
         }
       }

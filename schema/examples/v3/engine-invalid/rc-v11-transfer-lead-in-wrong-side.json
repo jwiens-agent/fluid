@@ -1,0 +1,186 @@
+{
+  "version": 3,
+  "components": [
+    {
+      "id": "CH1",
+      "type": "chiller",
+      "name": "Chiller 1",
+      "position": {
+        "x": 4,
+        "y": 8
+      },
+      "parameters": {
+        "supply_temp_f": 44
+      }
+    },
+    {
+      "id": "C1",
+      "type": "coil",
+      "name": "AHU-1 CW coil",
+      "position": {
+        "x": 24,
+        "y": 8
+      },
+      "airside": {
+        "position": {
+          "x": 24,
+          "y": 4
+        }
+      },
+      "parameters": {
+        "coil_type": "air_side",
+        "mode": "cooling",
+        "leaving_air_temp_f": 55,
+        "nominal": {
+          "capacity_btu_hr": 60000,
+          "water_gpm": 12,
+          "air_cfm": 2500,
+          "entering_water_temp_f": 44,
+          "entering_air_temp_f": 78
+        },
+        "configuration": "counter_flow",
+        "r_nominal": 0.6666666666666666,
+        "n_w": 0.85,
+        "n_a": 0.8
+      }
+    }
+  ],
+  "nodes": [],
+  "pipes": [
+    {
+      "id": "P1",
+      "a": {
+        "id": "CH1",
+        "port": "out"
+      },
+      "b": {
+        "id": "C1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 6,
+          "y": 8
+        },
+        {
+          "x": 22,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "a": {
+        "id": "C1",
+        "port": "out"
+      },
+      "b": {
+        "id": "CH1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 26,
+          "y": 8
+        },
+        {
+          "x": 2,
+          "y": 8
+        }
+      ]
+    }
+  ],
+  "rooms": [
+    {
+      "id": "R1",
+      "position": {
+        "x": 48,
+        "y": 4
+      },
+      "parameters": {
+        "mode": "heating",
+        "load_btu_hr": 10000,
+        "setpoint_f": 70,
+        "airflow_mode": "transfer"
+      }
+    },
+    {
+      "id": "R2",
+      "position": {
+        "x": 58,
+        "y": 4
+      },
+      "parameters": {
+        "mode": "cooling",
+        "load_btu_hr": 4000,
+        "setpoint_f": 75
+      }
+    }
+  ],
+  "duct_nodes": [],
+  "ducts": [
+    {
+      "id": "D1",
+      "a": {
+        "id": "C1",
+        "port": "out"
+      },
+      "b": {
+        "id": "R1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 26,
+          "y": 4
+        },
+        {
+          "x": 46,
+          "y": 4
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "a": {
+        "id": "R1",
+        "port": "out"
+      },
+      "b": {
+        "id": "R2",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 50,
+          "y": 4
+        },
+        {
+          "x": 56,
+          "y": 4
+        }
+      ]
+    },
+    {
+      "id": "D3",
+      "a": {
+        "id": "R2",
+        "port": "out"
+      },
+      "b": {
+        "id": "C1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 60,
+          "y": 4
+        },
+        {
+          "x": 22,
+          "y": 4
+        }
+      ]
+    }
+  ]
+}

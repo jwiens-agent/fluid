@@ -294,6 +294,70 @@ pub struct RoomParameters {
     pub load_btu_hr: f64,
     /// Room temperature setpoint, F (−99.67…302).
     pub setpoint_f: f64,
+    /// Airflow mode (`docs/PLAN.md` 67.4.1). Absent means Calculated; an
+    /// explicit `null` is refused.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub airflow_mode: Option<AirflowMode>,
+    /// Airflow in CFM at the room's supply-air temperature (> 0). Used only
+    /// in User airflow mode; the engine checks it in any mode. An explicit
+    /// `null` is refused.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub airflow_cfm: Option<f64>,
+}
+
+impl RoomParameters {
+    /// The effective airflow mode: an absent `airflow_mode` is Calculated.
+    pub fn airflow_mode(&self) -> AirflowMode {
+        self.airflow_mode.unwrap_or(AirflowMode::Calculated)
+    }
+}
+
+/// How a room gets its air flow (`docs/PLAN.md` 67, R21.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AirflowMode {
+    /// The room needs the flow that brings its return air to its setpoint.
+    Calculated,
+    /// The room's flow is its `airflow_cfm` at its supply-air temperature.
+    User,
+    /// The room fixes no flow and takes the flow of its duct stream.
+    Transfer,
+}
+
+impl<'de> Deserialize<'de> for AirflowMode {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        const NAMES: &[&str] = &["calculated", "user", "transfer"];
+        struct V;
+        impl Visitor<'_> for V {
+            type Value = AirflowMode;
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("an airflow mode string (\"calculated\", \"user\" or \"transfer\")")
+            }
+            fn visit_str<E: de::Error>(self, s: &str) -> Result<AirflowMode, E> {
+                match s {
+                    "calculated" => Ok(AirflowMode::Calculated),
+                    "user" => Ok(AirflowMode::User),
+                    "transfer" => Ok(AirflowMode::Transfer),
+                    _ => Err(E::unknown_variant(s, NAMES)),
+                }
+            }
+            fn visit_borrowed_str<E: de::Error>(self, s: &str) -> Result<AirflowMode, E> {
+                self.visit_str(s)
+            }
+            fn visit_string<E: de::Error>(self, s: String) -> Result<AirflowMode, E> {
+                self.visit_str(&s)
+            }
+        }
+        deserializer.deserialize_str(V)
+    }
 }
 
 // ---------------------------------------------------------------------------

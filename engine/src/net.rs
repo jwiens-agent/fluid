@@ -28,7 +28,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::drawing::{self, CoilParams, Drawing};
+use crate::drawing::{self, AirflowMode, CoilParams, Drawing};
 use crate::graph::{ComponentData, ObjectRef};
 use crate::medium::Medium;
 use crate::model::{self, Port, v1};
@@ -365,7 +365,13 @@ impl Network {
             let p = &r.parameters;
             net.add_component(
                 &r.id,
-                ComponentData::room(p.load_btu_hr, p.setpoint_f, p.mode),
+                ComponentData::Room {
+                    load_btu_hr: p.load_btu_hr,
+                    setpoint_f: p.setpoint_f,
+                    mode: p.mode,
+                    airflow_mode: p.airflow_mode(),
+                    airflow_cfm: p.airflow_cfm,
+                },
             );
         }
         for j in &d.duct_nodes {
@@ -508,8 +514,29 @@ impl Network {
                 ComponentData::Room {
                     load_btu_hr,
                     setpoint_f,
+                    airflow_mode,
+                    airflow_cfm,
                     ..
                 } => {
+                    if let Some(cfm) = airflow_cfm
+                        && !(cfm.is_finite() && cfm > 0.0)
+                    {
+                        bad(
+                            "parameters.airflow_cfm",
+                            format!(
+                                "airflow must be a number greater than 0 CFM (got {cfm}). \
+                                 Enter a positive airflow."
+                            ),
+                        );
+                    }
+                    if airflow_mode == AirflowMode::User && airflow_cfm.is_none() {
+                        bad(
+                            "parameters.airflow_cfm",
+                            "it is set to User airflow but has no airflow. Enter its airflow, \
+                             or set it to Calculated or Transfer."
+                                .to_owned(),
+                        );
+                    }
                     if !(load_btu_hr.is_finite() && load_btu_hr > 0.0) {
                         bad(
                             "parameters.load_btu_hr",

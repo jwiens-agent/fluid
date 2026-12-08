@@ -27,7 +27,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::drawing::{self, CoilParams, Drawing};
+use crate::drawing::{self, AirflowMode, CoilParams, Drawing};
 use crate::flow::FlowSolution;
 use crate::graph::{ComponentData, ComponentIdx, Graph};
 use crate::medium::Medium;
@@ -68,6 +68,8 @@ pub struct AirSolution {
     pub results: BTreeMap<String, ObjectResult>,
     /// The air side of every Air side coil, by id.
     pub coils: BTreeMap<String, CoilAir>,
+    /// The air warnings (`room_setpoint_missed`, 67.2.6), in room-id order.
+    pub warnings: Vec<Issue>,
 }
 
 /// Calculates a version 3 drawing that has Airside objects, with a
@@ -136,6 +138,7 @@ pub fn solve_air_with_max_iter(d: &Drawing, max_iter: usize) -> Result<AirSoluti
         return Ok(AirSolution {
             results: BTreeMap::new(),
             coils: BTreeMap::new(),
+            warnings: Vec::new(),
         });
     };
 
@@ -320,21 +323,40 @@ fn build_solution(s: &SolvedNetwork) -> Result<AirSolution, Vec<Issue>> {
     };
     let mut results = BTreeMap::new();
     let mut coils = BTreeMap::new();
+    let mut warnings: Vec<Issue> = Vec::new();
     for (c, comp) in g.components.iter().enumerate() {
         let m = s.flows.component_flow[c];
         let t_in = s.temps.pipe_temp[comp.in_pipe];
         let t_out = s.temps.pipe_temp[comp.out_pipe];
         match comp.data {
-            ComponentData::Room { load_btu_hr, .. } => {
+            ComponentData::Room {
+                load_btu_hr,
+                setpoint_f,
+                mode,
+                airflow_mode,
+                airflow_cfm,
+            } => {
+                let room_cfm = cfm(m, t_in)?;
+                if let Some(w) = setpoint_warning(
+                    &comp.id,
+                    airflow_mode,
+                    airflow_cfm,
+                    (setpoint_f, mode),
+                    (t_in, t_out),
+                    room_cfm,
+                ) {
+                    warnings.push(w);
+                }
                 results.insert(
                     comp.id.clone(),
                     ObjectResult::Room(RoomResult {
                         mass_flow_lb_hr: m,
                         // At the supply temperature (R21.5).
-                        cfm: cfm(m, t_in)?,
+                        cfm: room_cfm,
                         supply_temp_f: t_in,
                         return_temp_f: t_out,
                         load_btu_hr,
+                        airflow_mode,
                     }),
                 );
             }
@@ -388,7 +410,79 @@ fn build_solution(s: &SolvedNetwork) -> Result<AirSolution, Vec<Issue>> {
             }),
         );
     }
-    Ok(AirSolution { results, coils })
+    // The graph's components are in id order; the warnings follow room-id
+    // order whatever the record order was.
+    warnings.sort_by(|a, b| a.object_id.cmp(&b.object_id));
+    Ok(AirSolution {
+        results,
+        coils,
+        warnings,
+    })
+}
+
+/// The `room_setpoint_missed` warning of a User airflow or Transfer room whose
+/// resulting temperature misses its setpoint by more than 0.5 F (67.2.6).
+fn setpoint_warning(
+    id: &str,
+    airflow_mode: AirflowMode,
+    airflow_cfm: Option<f64>,
+    (setpoint_f, mode): (f64, CoilMode),
+    (t_in, t_ret): (f64, f64),
+    room_cfm: f64,
+) -> Option<Issue> {
+    if airflow_mode == AirflowMode::Calculated
+        || (t_ret - setpoint_f).abs()
+            <= solve::ROOM_SETPOINT_WARNING_F + solve::ROOM_AIRFLOW_ROUND_OFF
+    {
+        return None;
+    }
+    let (lead, field, its_airflow) = match airflow_mode {
+        AirflowMode::User => (
+            format!(
+                "Room {id}: with its airflow of {:.1} CFM it reaches {t_ret:.1} F, ",
+                airflow_cfm.unwrap_or(room_cfm)
+            ),
+            "parameters.airflow_cfm",
+            "its airflow",
+        ),
+        _ => (
+            format!(
+                "Room {id}: in Transfer mode it takes {room_cfm:.1} CFM from its duct stream \
+                 and reaches {t_ret:.1} F, "
+            ),
+            "parameters.airflow_mode",
+            "the airflow of its duct stream",
+        ),
+    };
+    let above = t_ret > setpoint_f;
+    let fix = match (mode, above) {
+        (CoilMode::Cooling, true) if t_in < setpoint_f => format!(
+            "To reach the setpoint, raise {its_airflow} or lower the supply air temperature."
+        ),
+        (CoilMode::Cooling, true) => format!(
+            "The supply air reaching it is already {t_in:.1} F, so lower the supply air \
+             temperature below the setpoint."
+        ),
+        (CoilMode::Cooling, false) => format!(
+            "To reach the setpoint, lower {its_airflow} or raise the supply air temperature."
+        ),
+        (CoilMode::Heating, false) if t_in > setpoint_f => format!(
+            "To reach the setpoint, raise {its_airflow} or raise the supply air temperature."
+        ),
+        (CoilMode::Heating, false) => format!(
+            "The supply air reaching it is already {t_in:.1} F, so raise the supply air \
+             temperature above the setpoint."
+        ),
+        (CoilMode::Heating, true) => format!(
+            "To reach the setpoint, lower {its_airflow} or lower the supply air temperature."
+        ),
+    };
+    Some(Issue::on_object(
+        IssueCode::RoomSetpointMissed,
+        format!("{lead}not its {setpoint_f:.1} F setpoint. {fix}"),
+        id,
+        Some(field),
+    ))
 }
 
 /// After the air solve: heating needs the leaving air temperature above the
@@ -463,8 +557,65 @@ fn no_air_flow_unfed(id: &str) -> Issue {
 /// A `flow_undetermined` or `zero_flow` stream that passes through an Air side
 /// coil and no room is replaced by one `coil_no_air_flow` on that coil, with
 /// the ducts of the stream as `related_ids`. Every other issue is kept.
+///
+/// First, 67.2.9: a `flow_undetermined` on a duct whose stream has Transfer
+/// rooms is replaced by one `flow_undetermined` on each Transfer room of that
+/// stream, and then every other `flow_undetermined` of the list is dropped
+/// (they are the same open split seen from the other side).
 fn map_air_flow_issues(topo: &Topology, issues: Vec<Issue>) -> Vec<Issue> {
     let net = topo.network();
+    let stream_of = |issue: &Issue| {
+        issue
+            .object_id
+            .as_deref()
+            .and_then(|id| topo.stream_of_link(id))
+    };
+    let transfer_rooms = |comps: &[ComponentIdx]| -> Vec<ComponentIdx> {
+        let mut rooms: Vec<ComponentIdx> = comps
+            .iter()
+            .copied()
+            .filter(|&c| net.components[c].data.is_transfer())
+            .collect();
+        rooms.sort_by(|&a, &b| net.components[a].id.cmp(&net.components[b].id));
+        rooms
+    };
+    let replaced = issues.iter().any(|i| {
+        i.code == IssueCode::FlowUndetermined
+            && stream_of(i).is_some_and(|(_, comps)| !transfer_rooms(&comps).is_empty())
+    });
+    if replaced {
+        let mut out = Vec::with_capacity(issues.len());
+        let mut reported: BTreeSet<ComponentIdx> = BTreeSet::new();
+        for issue in issues {
+            if issue.code != IssueCode::FlowUndetermined {
+                out.push(issue);
+                continue;
+            }
+            let Some((ducts, comps)) = stream_of(&issue) else {
+                continue;
+            };
+            for r in transfer_rooms(&comps) {
+                if reported.insert(r) {
+                    let id = net.components[r].id.as_str();
+                    out.push(
+                        Issue::on_object(
+                            IssueCode::FlowUndetermined,
+                            format!(
+                                "Room {id}: it is in Transfer mode, so it takes the air of its \
+                                 duct stream, but no room in Calculated or User airflow mode \
+                                 sets the flow of that stream. Set this room, or another room \
+                                 in series with it, to Calculated or User airflow."
+                            ),
+                            id,
+                            Some("parameters.airflow_mode"),
+                        )
+                        .with_related(ducts.clone()),
+                    );
+                }
+            }
+        }
+        return out;
+    }
     let mut out = Vec::with_capacity(issues.len());
     let mut reported: BTreeSet<String> = BTreeSet::new();
     for issue in issues {

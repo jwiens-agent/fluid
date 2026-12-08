@@ -33,7 +33,8 @@
       "cfm": 1080.03097,
       "supply_temp_f": 55.0,
       "return_temp_f": 75.0,
-      "load_btu_hr": 24000.0
+      "load_btu_hr": 24000.0,
+      "airflow_mode": "calculated"
     },
     "DJ1": {
       "kind": "duct_junction",
