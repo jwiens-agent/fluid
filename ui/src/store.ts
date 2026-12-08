@@ -36,6 +36,10 @@ import {
   setColor as setColorOp,
   updateParameters as updateParametersOp,
   updateParametersMany as updateParametersManyOp,
+  setAirSideField as setAirSideFieldOp,
+  setCoilType as setCoilTypeOp,
+  setRoomAirflow as setRoomAirflowOp,
+  setRoomAirflowMode as setRoomAirflowModeOp,
   type ParameterPatch,
 } from './model/ops'
 import { click as pipeToolClick, escape as pipeToolEscape, type PipeDraft } from './model/pipeTool'
@@ -45,7 +49,15 @@ import {
   type MoveSelectedResult,
   type SegmentRef,
 } from './model/routing'
-import type { CalculationResult, Color, ComponentType, GridPoint, SystemDescription } from './model/schema'
+import type {
+  AirflowMode,
+  CalculationResult,
+  CoilType,
+  Color,
+  ComponentType,
+  GridPoint,
+  SystemDescription,
+} from './model/schema'
 import { SCHEMA_VERSION } from './model/schema'
 import { applyViewDoc, viewDoc, type View, type ViewComponent, type ViewDoc } from './model/views'
 import {
@@ -144,6 +156,14 @@ export interface EditorStore {
   setConnectorLayout: (ids: string[], change: LayoutChange) => void
   updateParametersMany: (ids: string[], patch: ParameterPatch, coalesceKey?: string) => void
   updateParameters: (id: string, patch: ParameterPatch, coalesceKey?: string) => void
+  /** V2.1-T11: set or remove one Air side coil field (`['nominal', key]` or `[key]`). One undo step. */
+  setAirSideField: (ids: string[], path: readonly [string] | readonly ['nominal', string], value: number | undefined) => void
+  /** V2.1-T11: change the airflow mode of rooms (67.5). One undo step; none when no room changes. */
+  setRoomAirflowMode: (ids: string[], mode: AirflowMode) => void
+  /** V2.1-T11: set or clear Airflow of rooms in User airflow mode. One undo step. */
+  setRoomAirflow: (ids: string[], cfm: number | undefined) => void
+  /** V2.1-T11: change the type of coils (60.3). One undo step; ducts on a coil that becomes Direct load get open ends. */
+  setCoilType: (ids: string[], type: CoilType) => void
   rename: (id: string, name: string, coalesceKey?: string) => void
   setColor: (ids: string[], color: string | null) => void
   moveSelection: (delta: GridPoint) => void
@@ -313,6 +333,15 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
 
   updateParametersMany: (ids, patch, coalesceKey) =>
     set((s) => applyDoc(s, editView(s, (d) => updateParametersManyOp(d, ids, patch)), coalesceKey)),
+
+  setAirSideField: (ids, path, value) => set((s) => applyDoc(s, editView(s, (d) => setAirSideFieldOp(d, ids, path, value)))),
+
+  setRoomAirflowMode: (ids, mode) => set((s) => applyDoc(s, editView(s, (d) => setRoomAirflowModeOp(d, ids, mode)))),
+
+  setRoomAirflow: (ids, cfm) => set((s) => applyDoc(s, editView(s, (d) => setRoomAirflowOp(d, ids, cfm)))),
+
+  // Ducts live in the full document, so the type change works on it, not on the shown view.
+  setCoilType: (ids, type) => set((s) => applyDoc(s, setCoilTypeOp(s.doc, ids, type))),
 
   updateParameters: (id, patch, coalesceKey) =>
     set((s) => applyDoc(s, editView(s, (d) => updateParametersOp(d, id, patch)), coalesceKey)),

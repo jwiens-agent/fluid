@@ -20,3 +20,8 @@
 .connector-picture .picture-box { fill: none; stroke: var(--node-outline, currentColor); stroke-width: 3; }
 .connector-picture .picture-marker { fill: var(--node-outline, currentColor); stroke: var(--canvas-bg, transparent); stroke-width: 1; }
 .connector-picture .picture-dot { fill: var(--text-muted, currentColor); }
+.field-hint { color: var(--text-muted); font-size: 0.8rem; }
+.inspector-group { display: flex; flex-direction: column; gap: 0.6rem; margin: 0; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px; }
+.inspector-group legend { padding: 0 0.3rem; font-size: 0.85rem; }
+.inspector-advanced { display: flex; flex-direction: column; gap: 0.6rem; }
+.inspector-advanced > summary { cursor: pointer; margin-bottom: 0.4rem; }
