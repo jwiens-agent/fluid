@@ -102,6 +102,16 @@ downloads `fluid-drawing.json` and **Open file…** loads one back. A drawing
 saved by the v1 release (`fluid.drawing.v1`) is converted when the app starts and no v2 drawing is saved yet;
 the old entry is never changed, so `release/v1` still opens it.
 
+## Editing values in the Inspector
+
+Typed fields (names, supply temperature, load, design dT) save only when you
+press **Enter** or leave the field (click the canvas, another field, a tab,
+the toolbar or **Calculate**). Until then the text is a draft: the drawing and
+the undo history do not change. **Esc** inside a field puts the stored value
+back. An out-of-range value is not saved; its message stays and **Calculate**
+stays greyed out until it is fixed. Dropdowns and checkboxes still apply at
+once.
+
 ## Tests and lint (same as CI)
 
 From the repo root:

@@ -4,9 +4,8 @@
  * Each field shows the shared value, or an empty "mixed" field. One committed
  * edit sets the value on every selected component as one undo step
  * (`updateParametersMany`); invalid drafts are never committed and keep
- * Calculate disabled (v1 draft rule). Name and id are not shown.
+ * Calculate disabled (commit on Enter or blur only, `useDraftField`). Name and id are not shown.
  */
-import { useEffect, useState } from 'react'
 import { useFluidStore } from '../store'
 import type { Component, CoilMode, SystemDescription } from '../model/schema'
 import { deleteSelectionGuarded } from '../canvas/deleteGuard'
@@ -14,6 +13,7 @@ import { ColorRow } from './ColorRow'
 import { ConnectorsGroup } from './ConnectorsGroup'
 import { usePrefs } from '../prefs/prefs'
 import { UNIT_LABEL, inputText, type Quantity } from '../units/units'
+import { useDraftField } from './useDraftField'
 import { fieldKey, validateField, type NumericField } from './validation'
 import './inspector.css'
 
@@ -41,37 +41,24 @@ interface MultiNumberFieldProps {
 }
 
 function MultiNumberField({ ids, field, label, values }: MultiNumberFieldProps) {
-  const setFieldValidity = useFluidStore((s) => s.setFieldValidity)
   const updateMany = useFluidStore((s) => s.updateParametersMany)
-  const endCoalesce = useFluidStore((s) => s.endCoalesce)
   const units = usePrefs((s) => s.units)
   const mixed = values.some((v) => v !== values[0])
-  const [draft, setDraft] = useState(mixed ? '' : inputText(QUANTITY[field], values[0], units))
-  const [error, setError] = useState<string | null>(null)
   const key = fieldKey(`multi:${ids.join(',')}`, field)
   const inputId = `inspector-${key}`
-
-  // Drop this field's error when it goes away (selection change, unmount).
-  useEffect(() => () => useFluidStore.getState().setFieldValidity(key, null), [key])
-
-  const onChange = (text: string) => {
-    setDraft(text)
-    if (mixed && text.trim() === '') {
+  const { error, inputProps } = useDraftField<number>({
+    key,
+    stored: mixed ? '' : inputText(QUANTITY[field], values[0], units),
+    parse: (text) => {
       // Untouched mixed field: "leave as is", not invalid.
-      setError(null)
-      setFieldValidity(key, null)
-      return
-    }
-    const r = validateField(field, text, units)
-    if ('value' in r) {
-      setError(null)
-      setFieldValidity(key, null)
-      if (values.some((v) => v !== r.value)) updateMany(ids, { [field]: r.value }, `${ids.join(',')}.${field}`)
-    } else {
-      setError(r.message)
-      setFieldValidity(key, r.message)
-    }
-  }
+      if (mixed && text.trim() === '') return { kind: 'skip' }
+      const r = validateField(field, text, units)
+      return 'value' in r ? { kind: 'ok', value: r.value } : { kind: 'bad', message: r.message }
+    },
+    apply: (v) => {
+      if (values.some((x) => x !== v)) updateMany(ids, { [field]: v })
+    },
+  })
 
   return (
     <div className="inspector-field">
@@ -80,12 +67,10 @@ function MultiNumberField({ ids, field, label, values }: MultiNumberFieldProps) 
         id={inputId}
         type="text"
         inputMode="decimal"
-        value={draft}
         placeholder={mixed ? 'mixed' : undefined}
         aria-invalid={error !== null}
         aria-describedby={error ? `${inputId}-error` : undefined}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={endCoalesce}
+        {...inputProps}
       />
       {error && (
         <div id={`${inputId}-error`} role="alert" className="field-error">
