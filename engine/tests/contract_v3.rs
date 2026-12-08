@@ -70,10 +70,26 @@ fn names(fx: &[(String, String, Value)]) -> BTreeSet<String> {
     fx.iter().map(|f| f.0.clone()).collect()
 }
 
+/// Relative tolerance for numbers on Windows only, the same rule and value as
+/// `golden.rs` (the Windows C runtime rounds the last bits differently).
+const WINDOWS_TOLERANCE_REL: f64 = 1e-12;
+
+/// Number equality: exact, except on Windows where `WINDOWS_TOLERANCE_REL` applies.
+fn numbers_eq(x: f64, y: f64) -> bool {
+    if cfg!(windows) {
+        (y - x).abs() <= WINDOWS_TOLERANCE_REL * x.abs().max(y.abs()).max(1.0)
+    } else {
+        x == y
+    }
+}
+
 /// JSON equality that treats `100` and `100.0` as the same number.
 fn json_eq(a: &Value, b: &Value) -> bool {
     match (a, b) {
-        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        (Value::Number(x), Value::Number(y)) => match (x.as_f64(), y.as_f64()) {
+            (Some(p), Some(q)) => numbers_eq(p, q),
+            _ => x == y,
+        },
         (Value::Array(x), Value::Array(y)) => {
             x.len() == y.len() && x.iter().zip(y).all(|(p, q)| json_eq(p, q))
         }
@@ -682,11 +698,16 @@ fn the_water_only_v3_path_matches_the_golden_files_apart_from_the_version() {
             let key = format!("{}__{}", dir.replace('/', "__"), name);
             let golden = fs::read_to_string(golden_dir.join(&key))
                 .unwrap_or_else(|e| panic!("golden {key}: {e}"));
-            assert_eq!(
-                got.replacen("\"version\": 3", "\"version\": 2", 1),
-                golden,
-                "{key}"
-            );
+            let got = got.replacen("\"version\": 3", "\"version\": 2", 1);
+            if cfg!(windows) {
+                // Byte equality is pinned by golden.rs; here the numbers may
+                // differ in the last bits on Windows.
+                let g: Value = serde_json::from_str(&golden).unwrap();
+                let a: Value = serde_json::from_str(&got).unwrap();
+                assert!(json_eq(&g, &a), "{key}");
+            } else {
+                assert_eq!(got, golden, "{key}");
+            }
         }
     }
 }
