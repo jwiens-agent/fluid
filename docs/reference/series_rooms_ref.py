@@ -5,6 +5,7 @@ Hand calculation from the PLAN 55.3 air properties (Buildings.Media.Air as dry
 air: constant cp; density from density_pTX at 101,325 Pa, X_w = 0) and the
 PLAN 67 rules. Standard library only, independent of the engine code.
 Run: python3 series_rooms_ref.py > series_rooms_ref.out.txt
+RC-V16...RC-V20 were added by the T15 round-1 plan amendment (PLAN 67.10).
 
 Every case uses one Air side coil C1 (cooling, leaving air 55 F) and the
 ducts named in each case. "Ring" means D1 C1.out -> R1.in, D2 R1.out -> R2.in,
@@ -355,3 +356,113 @@ show("R1 miss |T_ret - 72| F", abs(t1 - 72.0),
      "{:.6f}  " + ("WARNING" if abs(t1 - 72.0) > WARN_F + 1e-9 else "none"))
 show("C1 load, BTU/hr", m * CP * (t2 - T_SUP))
 show("substitution factor (T_in - 55) / T_in absolute", (t1 - T_SUP) / (t1 + 459.67))
+
+# ---------------------------------------------------------------- RC-V16
+# Split-return layout (PLAN 67.6): D1 DJ1 -> C1.in, D2 C1.out -> R1.in,
+# D3 R1.out -> DJ2, D4 DJ2 -> R2.in, D5 R2.out -> DJ1, D6 DJ2 -> R3.in,
+# D7 R3.out -> DJ1. Streams: DJ1 -> C1 -> R1 -> DJ2 (R1 governs),
+# DJ2 -> R2 -> DJ1 (R2 governs), DJ2 -> R3 -> DJ1 (no flow-fixing element).
+print()
+print("RC-V16 Transfer room on a branch the junction balance sets, forward (split-return")
+print("      layout): R1 Calculated cooling 12000 @ 65; R2 Calculated cooling 16000 @ 85;")
+print("      R3 Transfer cooling 1000 @ 68 (the PR #83 reviewer's case)")
+m1 = calc_room(12000.0, 65.0, T_SUP)
+m2 = calc_room(16000.0, 85.0, 65.0)
+m3 = m1 - m2
+t3 = ret(1000.0, m3, 65.0, "cooling")
+t_mix = (m2 * 85.0 + m3 * t3) / m1
+show("orientation proxies Q/20: R1, R2, R3 = R1 - R2", 12000.0 / 20.0,
+     "{:.1f}" + f", {16000.0 / 20.0:.1f}, {12000.0 / 20.0 - 16000.0 / 20.0:.1f} (negative)")
+show("pass 1 at the 55 F seed: R2, R3 = R1 - R2, lb/hr", calc_room(16000.0, 85.0, T_SUP),
+     "{:.6f}" + f", {m1 - calc_room(16000.0, 85.0, T_SUP):.6f} (forward)")
+show("R1 mass flow (= C1), lb/hr", m1)
+show("R2 mass flow (supply = R1 return 65 F), lb/hr", m2)
+show("R3 mass flow = R1 - R2 (forward), lb/hr", m3)
+show("R3 supply, F", 65.0)
+show("R3 result cfm (at 65 F)", cfm(m3, 65.0))
+show("R3 return, F", t3)
+show("R3 miss |T_ret - 68| F (<= 0.5 + 1e-9: no warning)", abs(t3 - 68.0))
+show("DJ1 mix = C1 entering air, F", t_mix)
+show("C1 load, BTU/hr", m1 * CP * (t_mix - T_SUP))
+show("C1 cfm at its entering air", cfm(m1, t_mix))
+
+# ---------------------------------------------------------------- RC-V17
+print()
+print("RC-V17 a room that asks for more air than reaches it (owner's example, R19.5;")
+print("      split-return layout): RC-V16 with R2 Calculated cooling 30000 @ 85")
+m1 = calc_room(12000.0, 65.0, T_SUP)
+m2_seed = calc_room(30000.0, 85.0, T_SUP)
+m2 = calc_room(30000.0, 85.0, 65.0)
+show("pass 1 at the 55 F seed: R2, R3 = R1 - R2, lb/hr", m2_seed,
+     "{:.6f}" + f", {m1 - m2_seed:.6f} (forward)")
+show("pass 2 (R2 supply = R1 return 65 F): R2, lb/hr", m2)
+show("R3 = R1 - R2 (negative: backwards), lb/hr", m1 - m2)
+print("  issues: reverse_flow on D6 then D7, related [R3], no other issue:")
+for d in ("D6", "D7"):
+    print(f"    Duct {d}: the real flows need {m2 - m1:.3f} lb/hr to run backwards through "
+          f"Room R3 (out port to in port). At duct junction DJ2, where this duct's stream "
+          f"starts, the other ducts take {m2:.3f} lb/hr out but bring only {m1:.3f} lb/hr "
+          f"in, and the difference can only come back through this stream. Reverse flow "
+          f"through a component is not allowed: lower the flow taken out at DJ2, or give "
+          f"DJ2 another supply.")
+
+# ---------------------------------------------------------------- RC-V18
+print()
+print("RC-V18 a Calculated follower that matches within 0.5 CFM but misses its setpoint")
+print("      (ring; Q2 (b)): R1 Calculated cooling 180 @ 72; R2 Calculated cooling 220 @ 92")
+m_s = calc_room(180.0, 72.0, T_SUP)
+v_s = cfm(m_s, 72.0)
+for q2 in (220.0, 215.0):
+    m_2 = calc_room(q2, 92.0, 72.0)
+    t2 = ret(q2, m_s, 72.0, "cooling")
+    warn = abs(t2 - 92.0) > WARN_F + 1e-9
+    show(f"R2 load {q2:.0f}: need CFM, |V_2 - V_s|, return F", cfm(m_2, 72.0),
+         "{:.6f}" + f", {abs(cfm(m_2, 72.0) - v_s):.6f} (match), {t2:.8f}"
+         + f"  miss {abs(t2 - 92.0):.6f}  {'WARNING' if warn else 'none'}")
+show("stream m_s (R1 = R2 = C1), lb/hr", m_s)
+show("V_s = R2 result cfm (at 72 F)", v_s)
+t2 = ret(220.0, m_s, 72.0, "cooling")
+show("C1 load with R2 220, BTU/hr", m_s * CP * (t2 - T_SUP))
+print("  warning R2 (room_setpoint_missed, field parameters.airflow_mode, related [R1]):")
+print(f"    Room R2: it carries {v_s:.1f} CFM, the flow Room R1 sets, and reaches {t2:.1f} F, "
+      f"not its 92.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream "
+      f"or lower the supply air temperature.")
+
+# ---------------------------------------------------------------- RC-V19
+# Parallel-then-return layout: D1 C1.out -> DJ1, D2 DJ1 -> R1.in, D3 R1.out -> DJ2,
+# D4 DJ1 -> R3.in, D5 R3.out -> DJ2, D6 DJ2 -> R2.in, D7 R2.out -> C1.in.
+print()
+print("RC-V19 KNOWN LIMITATION (67.8, V2.1-T16): a forward Transfer branch that the seeded")
+print("      first pass shows backwards. Layout D1 C1.out -> DJ1, D2 DJ1 -> R1.in,")
+print("      D3 R1.out -> DJ2, D4 DJ1 -> R3.in, D5 R3.out -> DJ2, D6 DJ2 -> R2.in,")
+print("      D7 R2.out -> C1.in; R1 Calculated cooling 12000 @ 65; R3 Transfer cooling")
+print("      2000 @ 62; R2 Calculated cooling 16000 @ 75")
+m1 = calc_room(12000.0, 65.0, T_SUP)
+m2_seed = calc_room(16000.0, 75.0, T_SUP)
+# Converged: R2's supply is the DJ2 mix of R1 (65 F) and R3; energy balance over
+# everything between the coil and R2's outlet gives m2 cp (75 - 55) = 12000+2000+16000.
+m2 = (12000.0 + 2000.0 + 16000.0) / (CP * (75.0 - T_SUP))
+m3 = m2 - m1
+t3 = ret(2000.0, m3, T_SUP, "cooling")
+t_mix = (m1 * 65.0 + m3 * t3) / m2
+show("proxies Q/20: R3 = R2 - R1", 16000.0 / 20.0 - 12000.0 / 20.0, "{:.1f} (forward)")
+show("pass 1 at the 55 F seed: R3 = R2 - R1, lb/hr", m2_seed - m1, "{:.6f} (backwards)")
+show("converged R2 (= C1), lb/hr", m2)
+show("converged R3 = R2 - R1 (forward), lb/hr", m3)
+show("R3 return, F", t3)
+show("R3 miss |T_ret - 62| F (no warning)", abs(t3 - 62.0))
+show("R2 supply (DJ2 mix), F", t_mix)
+show("R2 own rule at that supply, lb/hr (= R2)", calc_room(16000.0, 75.0, t_mix))
+show("C1 load, BTU/hr", m2 * CP * (75.0 - T_SUP))
+print("  physically ok. With the T15 round-1 design, pass 1 reports reverse_flow on D4, D5;")
+print("  V2.1-T16 must make it ok.")
+
+# ---------------------------------------------------------------- RC-V20
+print()
+print("RC-V20 KNOWN LIMITATION (67.8, Q-V2.1-14): equal room loads cancel the proxies.")
+print("      RC-V16 with R2 Calculated cooling 12000 @ 85")
+m1 = calc_room(12000.0, 65.0, T_SUP)
+m2 = calc_room(12000.0, 85.0, 65.0)
+show("proxies Q/20: R3 = R1 - R2", 12000.0 / 20.0 - 12000.0 / 20.0, "{:.1f} (zero_flow, 15.1)")
+show("real R3 = R1 - R2 (forward), lb/hr", m1 - m2)
+show("R3 return, F", ret(1000.0, m1 - m2, 65.0, "cooling"))
