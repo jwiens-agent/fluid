@@ -1187,9 +1187,9 @@ before you press any key. The same applies to 17.7.
     its box) and press **Right** once; C1 moves one square. Open the **JSON**
     tab and look at C1's position. Open Preferences, set **Decimal places** to
     2 and click **Close**. Expected: the JSON text is exactly the same. Click
-    C1 again and press Ctrl/Cmd+Z: C1 moves back one square, and Decimal
-    places stays at 2 (the preference is not undone). Set Decimal places back
-    to **Standard**.
+    C1 again and press Ctrl/Cmd+Z: C1 moves back one square. Open Preferences:
+    **Decimal places** is still 2 (the preference is not undone). Set it back
+    to **Standard** and click **Close**.
 
 ### 17.7 Units: IP and SI
 
@@ -1224,20 +1224,25 @@ than 0 in both systems. A message about a wrong value stops Calculate until
 you fix it, as before.
 
 Try it (engine API and UI running as in 17.1, `ac5-parallel-coils.json` open
-and calculated as in step 1 of 17.6):
+as in step 1 of 17.6). If you continue straight from 17.6, the reload in step
+13 cleared the results: click **Calculate** now and wait for `Calculated`.
+Then click the **Inspector** tab on the right if it is not already showing.
 
 1. Open Preferences, choose **SI** under **Unit system**, close the dialog.
    Expected: the cards and labels show `kg/s`, `L/s` and `°C` (for coil C1
    about `0.377 kg/s`, `0.389 L/s` and `82.2 → 71.1 °C`), with no IP units.
 2. Select the boiler B1. Expected: the field reads `Supply temperature (°C)`
-   with `82.2222`. Type `80` in it. Expected: the **JSON** tab shows `176` for
-   B1's `supply_temp_f`.
+   with `82.2222`. Replace the value with `80`. Open the **JSON** tab: it shows
+   `176` for B1's `supply_temp_f`. Click the **Inspector** tab again.
 3. Select coil C1. Expected: `Load (kW)` shows `17.5843` and `Design dT (K)`
-   shows `11.1111`. Type `10` in Design dT: the JSON shows `18` for `dt_f`.
-4. Select B1 and type `130` as the supply temperature. Expected: the message
-   `Must be between 0 and 121.1 °C.` and **Calculate** is greyed out.
+   shows `11.1111`. Replace the Design dT value with `10`. Open the **JSON**
+   tab: it shows `18` for C1's `dt_f`. Click the **Inspector** tab again.
+4. Select B1 and replace the supply temperature with `-5`. Expected: the
+   message `Must be between 0 and 121.1 °C.` and **Calculate** is greyed out.
+   (The field stores each valid number as you type, so use a value that is out
+   of range from the first key. Typing `130` would store 13 °C on the way.)
 5. Open Preferences, choose **IP** and click **Close**. Expected: the invalid
-   `130` is dropped, B1 shows `176` and C1's dT shows `18` (the values you committed, in IP),
+   `-5` is dropped, B1 shows `176` and C1's dT shows `18` (the values you committed, in IP),
    and Calculate is enabled. Nothing was changed by the switch itself.
 
 
