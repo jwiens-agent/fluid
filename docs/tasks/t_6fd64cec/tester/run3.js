@@ -1,0 +1,21 @@
+const { chromium } = require('/tmp/pw/node_modules/playwright');
+const fs=require('fs');
+const OUT='/root/fluid-t9/docs/tasks/t_6fd64cec/tester/';
+const R=[]; const say=(...a)=>{const s=a.join(' ');console.log(s);R.push(s)};
+(async()=>{
+ const b = await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:850}}); const p = await ctx.newPage();
+ const errs=[]; p.on('pageerror',e=>errs.push(String(e)));
+ const dlg=[]; let act='accept'; p.on('dialog',async d=>{dlg.push(d.type()+': '+d.message()); act==='accept'?await d.accept():await d.dismiss();});
+ await p.goto('http://localhost:5173'); await p.waitForTimeout(800);
+ const shot=n=>p.screenshot({path:OUT+n+'.png'});
+ const openDlg=async()=>{await p.click('.prefs-button'); await p.waitForTimeout(250);};
+ const closeDlg=async()=>{await p.click('[role=dialog] >> text=Close'); await p.waitForTimeout(250);};
+ const nodes=()=>p.evaluate(()=>[...document.querySelectorAll('.component-node')].map(n=>(n.getAttribute('data-testid')||'')+'@'+n.getBoundingClientRect().x.toFixed(0)));
+ await p.setInputFiles('input[type=file]','/root/fluid-t9/schema/examples/v2/valid/ac5-parallel-coils.json'); await p.waitForTimeout(800);
+ await p.click('.calculate-button'); await p.waitForTimeout(1500);
+ say('nodes',JSON.stringify(await nodes()));
+ await openDlg(); say('dialog layout html:',await p.evaluate(()=>{const d=document.querySelector('[role=dialog]');const i=d.innerText.indexOf('Default connector');return d.innerText.slice(i,i+300).replace(/\n/g,' / ')}));
+ say('dialog controls:',await p.evaluate(()=>[...document.querySelectorAll('[role=dialog] button,[role=dialog] [aria-label]')].map(e=>e.tagName+':'+(e.getAttribute('aria-label')||e.textContent.trim())).join(' ; ')));
+ await closeDlg();
+ await b.close();
+})();

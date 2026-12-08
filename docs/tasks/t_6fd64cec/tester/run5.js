@@ -1,0 +1,38 @@
+const { chromium } = require('/tmp/pw/node_modules/playwright');
+const fs=require('fs');
+const OUT='/root/fluid-t9/docs/tasks/t_6fd64cec/tester/';
+const R=[]; const say=(...a)=>{const s=a.join(' ');console.log(s);R.push(s)};
+(async()=>{
+ const b = await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:850}}); const p = await ctx.newPage();
+ const errs=[]; p.on('pageerror',e=>errs.push(String(e)));
+ p.on('dialog',d=>d.accept());
+ await p.goto('http://localhost:5173'); await p.waitForTimeout(800);
+ const openDlg=async()=>{await p.click('.prefs-button'); await p.waitForTimeout(250);};
+ const closeDlg=async()=>{await p.click('[role=dialog] >> text=Close'); await p.waitForTimeout(250);};
+ const clickNode=async id=>{const bb=await p.locator('[data-testid=node-'+id+']').boundingBox(); await p.mouse.click(bb.x+bb.width*.5,bb.y+bb.height*.2); await p.waitForTimeout(250);};
+ const insp=()=>p.evaluate(()=>document.querySelector('aside,.inspector,[class*=inspector]')?.innerText.replace(/\n/g,' | ').slice(0,600));
+ const json=async()=>{await p.click('button.tab:has-text("JSON")'); await p.waitForTimeout(200); const t=await p.evaluate(()=>document.querySelector('pre,textarea,[class*=json]')?.textContent||''); await p.click('button.tab:has-text("Inspector")'); await p.waitForTimeout(150); return t;};
+ const cards=()=>p.evaluate(()=>[...document.querySelectorAll('.result-card, .pipe-label')].map(n=>n.textContent.trim()));
+ await p.setInputFiles('input[type=file]','/root/fluid-t9/schema/examples/v2/valid/ac5-parallel-coils.json'); await p.waitForTimeout(800);
+ await p.click('.calculate-button'); await p.waitForTimeout(1500);
+ // 17.6 step 5 coil
+ await clickNode('C1'); say('17.6.5 coil inspector:',await insp());
+ const j0=await json();
+ await openDlg(); await p.locator('[role=dialog] input[type=radio]').nth(1).check(); await closeDlg();
+ say('17.7.1 SI cards:',JSON.stringify((await cards()).slice(0,8)));
+ const allc=(await cards()).join(' '); say('17.7.1 IP units present:',/lb\/hr|GPM| F\b/.test(allc)); await p.screenshot({path:OUT+'si-cards.png'}); say('SIBODY',JSON.stringify(await p.evaluate(()=>(document.body.textContent.match(/[0-9.]+ kg\/s[^a-zA-Z]*L\/s[^a-zA-Z]*°C/g)||[]).slice(0,6))));
+ await clickNode('B1'); say('17.7.2 B1 inspector:',await insp());
+ const f=p.getByLabel('Supply temperature (°C)'); say('17.7.2 value',await f.inputValue());
+ await f.fill('80'); await f.press('Tab'); await p.waitForTimeout(300);
+ let j=await json(); say('17.7.2 JSON supply_temp_f in B1:',JSON.stringify(j.match(/"supply_temp_f":\s*[\d.]+/g)));
+ await clickNode('C1'); say('17.7.3 C1:',await insp());
+ const l=p.getByLabel('Load (kW)'), d=p.getByLabel('Design dT (K)'); say('17.7.3 load',await l.inputValue(),'dT',await d.inputValue());
+ await d.fill('10'); await d.press('Tab'); await p.waitForTimeout(300); j=await json(); say('17.7.3 JSON dt_f:',JSON.stringify(j.match(/"dt_f":\s*[\d.]+/g)));
+ await clickNode('B1'); const f2=p.getByLabel('Supply temperature (°C)'); await f2.fill('130'); await p.waitForTimeout(300);
+ say('17.7.4 message text:',(await p.evaluate(()=>document.body.innerText.match(/Must be between[^\n]*/g)))?.join(' || '),'calculate disabled:',await p.locator('.calculate-button').isDisabled());
+ await openDlg(); await p.locator('[role=dialog] input[type=radio]').nth(0).check(); await closeDlg();
+ await clickNode('B1'); say('17.7.5 B1 after IP:',await insp()); j=await json(); say('17.7.5 JSON supply/dt:',JSON.stringify(j.match(/"(supply_temp_f|dt_f)":\s*[\d.]+/g)),'calculate disabled:',await p.locator('.calculate-button').isDisabled());
+ await clickNode('C1'); say('17.7.5 C1 after IP:',await insp());
+ say('errors',JSON.stringify(errs));
+ await b.close(); fs.writeFileSync(OUT+'run5-log.txt',R.join('\n'));
+})();
