@@ -73,7 +73,8 @@ fn enthalpy_round_trip() {
 // AC2: range edges for every function.
 #[test]
 fn range_edges() {
-    let fns: [(&str, fn(f64) -> Result<f64, OutOfRange>); 3] = [
+    type AirFn = fn(f64) -> Result<f64, OutOfRange>;
+    let fns: [(&str, AirFn); 3] = [
         ("h", air::enthalpy_btu_lb),
         ("cp", air::cp_btu_lb_f),
         ("rho", air::density_lb_ft3),
