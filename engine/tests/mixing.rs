@@ -120,6 +120,7 @@ fn assert_conservation(json_text: &str, res: &CalculationResult, what: &str) {
                     CoilMode::Cooling => coils -= load_btu_hr,
                 }
             }
+            _ => unreachable!("water-only test: air kinds are never built here"),
         }
     }
     let scale = coils.abs().max(1.0);

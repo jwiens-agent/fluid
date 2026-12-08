@@ -14,6 +14,7 @@ pub mod graph;
 pub mod linalg;
 pub mod medium;
 pub mod model;
+pub mod net;
 pub mod orient;
 pub mod result;
 pub mod solve;
@@ -233,7 +234,7 @@ fn sorted_component_order(desc: &SystemDescription) -> Vec<usize> {
 
 /// Names the sources of the stream on every `reverse_flow` issue on a pipe of
 /// a source stream (section 14.4).
-fn name_sources(topo: &orient::Topology<'_>, mut issues: Vec<Issue>) -> Vec<Issue> {
+fn name_sources(topo: &orient::Topology, mut issues: Vec<Issue>) -> Vec<Issue> {
     for issue in &mut issues {
         if issue.code == IssueCode::ReverseFlow
             && issue.related_ids.is_empty()

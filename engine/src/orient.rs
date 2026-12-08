@@ -21,11 +21,11 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::flow::ZERO_FLOW_FACTOR;
-use crate::graph::{ComponentIdx, JunctionIdx, ObjectRef, PipeIdx, Vertex};
+use crate::graph::{ComponentData, ComponentIdx, JunctionIdx, ObjectRef, PipeIdx, Vertex};
 use crate::linalg;
-use crate::model::{Component, Pipe, PipeEnd, Port, SystemDescription};
+use crate::model::{Port, SystemDescription};
+use crate::net::{NetEnd, NetLink, Network, port_name};
 use crate::result::{Issue, IssueCode};
-use crate::water::{T_MAX_F, T_MIN_F};
 
 /// Index of the `a` end of a pipe.
 const A: usize = 0;
@@ -34,25 +34,6 @@ const B: usize = 1;
 
 fn field_name(end: usize) -> &'static str {
     if end == A { "a" } else { "b" }
-}
-
-fn port_name(p: Port) -> &'static str {
-    match p {
-        Port::In => "in",
-        Port::Out => "out",
-    }
-}
-
-fn component_label(c: &Component) -> String {
-    match c {
-        Component::Boiler(s) => format!("Boiler {}", s.id),
-        Component::Chiller(s) => format!("Chiller {}", s.id),
-        Component::Coil(s) => format!("Coil {}", s.id),
-    }
-}
-
-fn is_coil(c: &Component) -> bool {
-    matches!(c, Component::Coil(_))
 }
 
 /// What a stream is, which decides what is known about its flow.
@@ -89,8 +70,8 @@ struct Stream {
 
 /// A document that passed stages 1 and 2: resolved pipe ends and the streams.
 #[derive(Debug)]
-pub(crate) struct Topology<'a> {
-    desc: &'a SystemDescription,
+pub(crate) struct Topology {
+    net: Network,
     /// Resolved ends of every pipe: `[a, b]`.
     ends: Vec<[Vertex; 2]>,
     streams: Vec<Stream>,
@@ -130,21 +111,30 @@ struct Connections {
 
 /// Runs stages 1 and 2. Returns the [`Topology`] when no stage produced an
 /// error, otherwise every error of the first stage that did.
-pub(crate) fn analyze(desc: &SystemDescription) -> Result<Topology<'_>, Vec<Issue>> {
+pub(crate) fn analyze(desc: &SystemDescription) -> Result<Topology, Vec<Issue>> {
     let mut issues = Vec::new();
     if !matches!(desc.version, 1 | 2) {
         issues.push(crate::unsupported_version(desc.version));
     }
-    if desc.components.is_empty() {
+    analyze_network(Network::water_from_v2(desc), issues)
+}
+
+/// [`analyze`] on a medium-neutral network, after any document-level
+/// `issues`.
+pub(crate) fn analyze_network(
+    net: Network,
+    mut issues: Vec<Issue>,
+) -> Result<Topology, Vec<Issue>> {
+    if net.components.is_empty() {
         issues.push(Issue::system(
             IssueCode::EmptySystem,
             "The system has no components. Add at least one boiler or chiller and one coil.",
         ));
     }
-    let index = check_ids(desc, &mut issues);
-    check_parameters(desc, &mut issues);
-    let conn = check_pipes(desc, &index, &mut issues);
-    check_ports(desc, &conn, &mut issues);
+    let index = net.check_ids(&mut issues);
+    net.check_parameters(&mut issues);
+    let conn = check_pipes(&net, &index, &mut issues);
+    check_ports(&net, &conn, &mut issues);
     if !issues.is_empty() {
         return Err(issues);
     }
@@ -157,13 +147,13 @@ pub(crate) fn analyze(desc: &SystemDescription) -> Result<Topology<'_>, Vec<Issu
         .map(|e| [e[A].expect("resolved end"), e[B].expect("resolved end")])
         .collect();
     let mut topo = Topology {
-        desc,
+        stream_of: vec![usize::MAX; net.links.len()],
+        net,
         ends,
         streams: Vec::new(),
-        stream_of: vec![usize::MAX; desc.pipes.len()],
         node_pipes: conn.node_pipes,
     };
-    let comp_pipe: Vec<[PipeIdx; 2]> = (0..desc.components.len())
+    let comp_pipe: Vec<[PipeIdx; 2]> = (0..topo.net.components.len())
         .map(|c| [conn.comp_in[c][0], conn.comp_out[c][0]])
         .collect();
     topo.check_sources(&mut issues);
@@ -180,123 +170,21 @@ pub(crate) fn analyze(desc: &SystemDescription) -> Result<Topology<'_>, Vec<Issu
 // Stage 1: document checks.
 // ---------------------------------------------------------------------------
 
-fn object_label(desc: &SystemDescription, r: ObjectRef) -> String {
-    match r {
-        ObjectRef::Component(i) => component_label(&desc.components[i]),
-        ObjectRef::Junction(i) => format!("Junction {}", desc.nodes[i].id),
-        ObjectRef::Pipe(i) => format!("Pipe {}", desc.pipes[i].id),
-    }
-}
-
-/// Ids must be unique across components, junctions and pipes together.
-/// Returns the id lookup (first occurrence wins).
-fn check_ids<'a>(
-    desc: &'a SystemDescription,
-    issues: &mut Vec<Issue>,
-) -> HashMap<&'a str, ObjectRef> {
-    let mut index: HashMap<&str, ObjectRef> = HashMap::new();
-    let all = desc
-        .components
-        .iter()
-        .enumerate()
-        .map(|(i, c)| (c.id(), ObjectRef::Component(i)))
-        .chain(
-            desc.nodes
-                .iter()
-                .enumerate()
-                .map(|(i, n)| (n.id.as_str(), ObjectRef::Junction(i))),
-        )
-        .chain(
-            desc.pipes
-                .iter()
-                .enumerate()
-                .map(|(i, p)| (p.id.as_str(), ObjectRef::Pipe(i))),
-        );
-    for (id, r) in all {
-        match index.get(id) {
-            None => {
-                index.insert(id, r);
-            }
-            Some(&first) => issues.push(Issue::on_object(
-                IssueCode::DuplicateId,
-                format!(
-                    "{} uses the id `{id}`, which already belongs to {}. \
-                     Give every component, junction and pipe its own id.",
-                    object_label(desc, r),
-                    object_label(desc, first)
-                ),
-                id,
-                Some("id"),
-            )),
-        }
-    }
-    index
-}
-
-fn check_parameters(desc: &SystemDescription, issues: &mut Vec<Issue>) {
-    for c in &desc.components {
-        let label = component_label(c);
-        match c {
-            Component::Boiler(s) | Component::Chiller(s) => {
-                let t = s.parameters.supply_temp_f;
-                if !(t.is_finite() && (T_MIN_F..=T_MAX_F).contains(&t)) {
-                    issues.push(Issue::on_object(
-                        IssueCode::InvalidParameter,
-                        format!(
-                            "{label}: supply temperature must be a number from {T_MIN_F} to \
-                             {T_MAX_F} F (got {t}). Set a temperature in that range."
-                        ),
-                        &s.id,
-                        Some("parameters.supply_temp_f"),
-                    ));
-                }
-            }
-            Component::Coil(s) => {
-                let p = &s.parameters;
-                if !(p.load_btu_hr.is_finite() && p.load_btu_hr > 0.0) {
-                    issues.push(Issue::on_object(
-                        IssueCode::InvalidParameter,
-                        format!(
-                            "{label}: load must be a number greater than 0 BTU/hr (got {}). \
-                             Enter a positive load.",
-                            p.load_btu_hr
-                        ),
-                        &s.id,
-                        Some("parameters.load_btu_hr"),
-                    ));
-                }
-                if !(p.dt_f.is_finite() && p.dt_f > 0.0) {
-                    issues.push(Issue::on_object(
-                        IssueCode::InvalidParameter,
-                        format!(
-                            "{label}: design dT must be a number greater than 0 F (got {}). \
-                             Enter a positive dT.",
-                            p.dt_f
-                        ),
-                        &s.id,
-                        Some("parameters.dt_f"),
-                    ));
-                }
-            }
-        }
-    }
-}
-
 /// Resolves both ends of every pipe and records the valid ones.
 fn check_pipes(
-    desc: &SystemDescription,
+    net: &Network,
     index: &HashMap<&str, ObjectRef>,
     issues: &mut Vec<Issue>,
 ) -> Connections {
     let mut conn = Connections {
-        comp_in: vec![Vec::new(); desc.components.len()],
-        comp_out: vec![Vec::new(); desc.components.len()],
-        node_pipes: vec![Vec::new(); desc.nodes.len()],
-        ends: vec![[None, None]; desc.pipes.len()],
-        links: vec![[None, None]; desc.pipes.len()],
+        comp_in: vec![Vec::new(); net.components.len()],
+        comp_out: vec![Vec::new(); net.components.len()],
+        node_pipes: vec![Vec::new(); net.junctions.len()],
+        ends: vec![[None, None]; net.links.len()],
+        links: vec![[None, None]; net.links.len()],
         open_touched: Vec::new(),
     };
-    for (i, pipe) in desc.pipes.iter().enumerate() {
+    for (i, pipe) in net.links.iter().enumerate() {
         let a = resolve_end(index, pipe, A, issues);
         let b = resolve_end(index, pipe, B, issues);
         let has_open = [&a, &b].iter().any(|r| matches!(r, Resolved::Open));
@@ -346,13 +234,13 @@ fn check_pipes(
 /// exists and the port rules hold; otherwise reports one issue.
 fn resolve_end(
     index: &HashMap<&str, ObjectRef>,
-    pipe: &Pipe,
+    pipe: &NetLink,
     end: usize,
     issues: &mut Vec<Issue>,
 ) -> Resolved {
     let field = field_name(end);
     let label = format!("Pipe {}", pipe.id);
-    let ep: &PipeEnd = match if end == A { &pipe.a } else { &pipe.b } {
+    let ep: &NetEnd = match if end == A { &pipe.a } else { &pipe.b } {
         Some(ep) => ep,
         None => {
             issues.push(Issue::on_object(
@@ -428,13 +316,13 @@ fn resolve_end(
 /// objects in the same connected part (joined through pipes; open and
 /// unresolved ends join nothing) as a pipe with an open end. Unrelated parts
 /// are still checked.
-fn check_ports(desc: &SystemDescription, conn: &Connections, issues: &mut Vec<Issue>) {
-    let nc = desc.components.len();
+fn check_ports(net: &Network, conn: &Connections, issues: &mut Vec<Issue>) {
+    let nc = net.components.len();
     let vidx = |v: Vertex| match v {
         Vertex::Component(c) => c,
         Vertex::Junction(j) => nc + j,
     };
-    let mut parent: Vec<usize> = (0..nc + desc.nodes.len()).collect();
+    let mut parent: Vec<usize> = (0..nc + net.junctions.len()).collect();
     fn find(parent: &mut [usize], mut x: usize) -> usize {
         while parent[x] != x {
             parent[x] = parent[parent[x]];
@@ -458,11 +346,11 @@ fn check_ports(desc: &SystemDescription, conn: &Connections, issues: &mut Vec<Is
         touched[r]
     };
     let pipe_ids =
-        |ps: &[PipeIdx]| -> Vec<String> { ps.iter().map(|&p| desc.pipes[p].id.clone()).collect() };
-    for (c, comp) in desc.components.iter().enumerate() {
-        let label = component_label(comp);
-        let id = comp.id();
-        let is_source = !is_coil(comp);
+        |ps: &[PipeIdx]| -> Vec<String> { ps.iter().map(|&p| net.links[p].id.clone()).collect() };
+    for (c, comp) in net.components.iter().enumerate() {
+        let label = net.component_label(c);
+        let id = comp.id.as_str();
+        let is_source = comp.data.is_source();
         for (port, pipes) in [(Port::In, &conn.comp_in[c]), (Port::Out, &conn.comp_out[c])] {
             let name = port_name(port);
             let field = format!("ports.{name}");
@@ -498,7 +386,7 @@ fn check_ports(desc: &SystemDescription, conn: &Connections, issues: &mut Vec<Is
             }
         }
     }
-    for (j, node) in desc.nodes.iter().enumerate() {
+    for (j, node) in net.junctions.iter().enumerate() {
         if conn.node_pipes[j].len() < 2 && !near_open_end(Vertex::Junction(j)) {
             let pipes: Vec<PipeIdx> = conn.node_pipes[j].iter().map(|&(p, _)| p).collect();
             issues.push(
@@ -523,11 +411,11 @@ fn check_ports(desc: &SystemDescription, conn: &Connections, issues: &mut Vec<Is
 // Stage 2: topology checks.
 // ---------------------------------------------------------------------------
 
-impl Topology<'_> {
+impl Topology {
     fn vertex_id(&self, v: Vertex) -> &str {
         match v {
-            Vertex::Component(c) => self.desc.components[c].id(),
-            Vertex::Junction(j) => &self.desc.nodes[j].id,
+            Vertex::Component(c) => &self.net.components[c].id,
+            Vertex::Junction(j) => &self.net.junctions[j].id,
         }
     }
 
@@ -538,8 +426,8 @@ impl Topology<'_> {
     /// Every object in a connected part with no boiler or chiller gets
     /// `no_source` (section 15.3: connectivity is enough).
     fn check_sources(&self, issues: &mut Vec<Issue>) {
-        let nc = self.desc.components.len();
-        let nj = self.desc.nodes.len();
+        let nc = self.net.components.len();
+        let nj = self.net.junctions.len();
         let vidx = |v: Vertex| match v {
             Vertex::Component(c) => c,
             Vertex::Junction(j) => nc + j,
@@ -557,8 +445,8 @@ impl Topology<'_> {
             parent[ra] = rb;
         }
         let mut has_source = vec![false; nc + nj];
-        for (c, comp) in self.desc.components.iter().enumerate() {
-            if !is_coil(comp) {
+        for (c, comp) in self.net.components.iter().enumerate() {
+            if comp.data.is_source() {
                 let r = find(&mut parent, c);
                 has_source[r] = true;
             }
@@ -567,21 +455,21 @@ impl Topology<'_> {
             let r = find(&mut parent, vidx(v));
             !has_source[r]
         };
-        for (c, comp) in self.desc.components.iter().enumerate() {
+        for (c, comp) in self.net.components.iter().enumerate() {
             if sourceless(Vertex::Component(c)) {
                 issues.push(Issue::on_object(
                     IssueCode::NoSource,
                     format!(
                         "{}: no boiler or chiller is connected to it. Connect its pipes, \
                          through pipes and junctions, to a boiler or chiller.",
-                        component_label(comp)
+                        self.net.component_label(c)
                     ),
-                    comp.id(),
+                    &comp.id,
                     None,
                 ));
             }
         }
-        for (j, node) in self.desc.nodes.iter().enumerate() {
+        for (j, node) in self.net.junctions.iter().enumerate() {
             if sourceless(Vertex::Junction(j)) {
                 issues.push(Issue::on_object(
                     IssueCode::NoSource,
@@ -595,7 +483,7 @@ impl Topology<'_> {
                 ));
             }
         }
-        for (p, pipe) in self.desc.pipes.iter().enumerate() {
+        for (p, pipe) in self.net.links.iter().enumerate() {
             if sourceless(self.ends[p][A]) {
                 issues.push(Issue::on_object(
                     IssueCode::NoSource,
@@ -614,7 +502,7 @@ impl Topology<'_> {
     /// The far vertex of a walk step, and the port used there.
     fn far(&self, p: PipeIdx, from_end: usize) -> (Vertex, Option<Port>) {
         let e = 1 - from_end;
-        let port = match (&self.desc.pipes[p].a, &self.desc.pipes[p].b, e) {
+        let port = match (&self.net.links[p].a, &self.net.links[p].b, e) {
             (Some(x), _, A) | (_, Some(x), B) => x.port,
             _ => None,
         };
@@ -632,7 +520,7 @@ impl Topology<'_> {
         let (mut p, mut e) = (p0, e0);
         loop {
             walk.push((p, e));
-            if walk.len() > self.desc.pipes.len() {
+            if walk.len() > self.net.links.len() {
                 // Cannot happen for a valid topology; stop rather than loop.
                 return (walk, false, None);
             }
@@ -667,7 +555,7 @@ impl Topology<'_> {
     /// Groups pipes into streams, walks each one, fixes its sense and reports
     /// `direction_conflict`.
     fn build_streams(&mut self, comp_pipe: &[[PipeIdx; 2]], issues: &mut Vec<Issue>) {
-        let np = self.desc.pipes.len();
+        let np = self.net.links.len();
         let mut parent: Vec<usize> = (0..np).collect();
         fn find(parent: &mut [usize], mut x: usize) -> usize {
             while parent[x] != x {
@@ -690,7 +578,7 @@ impl Topology<'_> {
         }
         // Groups ordered by their smallest pipe id.
         let mut order: Vec<PipeIdx> = (0..np).collect();
-        order.sort_by(|&a, &b| self.desc.pipes[a].id.cmp(&self.desc.pipes[b].id));
+        order.sort_by(|&a, &b| self.net.links[a].id.cmp(&self.net.links[b].id));
         let mut group_of_root: HashMap<usize, usize> = HashMap::new();
         let mut groups: Vec<Vec<PipeIdx>> = Vec::new();
         for p in order {
@@ -721,10 +609,10 @@ impl Topology<'_> {
             let (p0, e0) = candidates
                 .iter()
                 .min_by(|x, y| {
-                    self.desc.nodes[x.2]
+                    self.net.junctions[x.2]
                         .id
-                        .cmp(&self.desc.nodes[y.2].id)
-                        .then_with(|| self.desc.pipes[x.0].id.cmp(&self.desc.pipes[y.0].id))
+                        .cmp(&self.net.junctions[y.2].id)
+                        .then_with(|| self.net.links[x.0].id.cmp(&self.net.links[y.0].id))
                 })
                 .map(|&(p, e, _)| (p, e))
                 .unwrap_or_else(|| {
@@ -752,7 +640,7 @@ impl Topology<'_> {
             }
             let kind = if comps
                 .iter()
-                .any(|&(_, c, _)| is_coil(&self.desc.components[c]))
+                .any(|&(_, c, _)| self.net.components[c].data.is_load())
             {
                 Kind::Coil
             } else if comps.is_empty() {
@@ -798,16 +686,13 @@ impl Topology<'_> {
                 let port = if si == 1 { "out" } else { "in" };
                 let (ida, idb) = {
                     let (x, y) = (
-                        self.desc.components[ci].id().to_owned(),
-                        self.desc.components[cj].id().to_owned(),
+                        self.net.components[ci].id.to_owned(),
+                        self.net.components[cj].id.to_owned(),
                     );
                     // Id order, so the answer does not depend on the walk.
                     if x <= y { (x, y) } else { (y, x) }
                 };
-                let (la, lb) = (
-                    component_label(&self.desc.components[ci]),
-                    component_label(&self.desc.components[cj]),
-                );
+                let (la, lb) = (self.net.component_label(ci), self.net.component_label(cj));
                 let help = if port == "out" {
                     "Water leaves a component through its `out` port, so connect an `out` \
                      port to an `in` port."
@@ -816,7 +701,7 @@ impl Topology<'_> {
                      to an `out` port."
                 };
                 for k in steps {
-                    let pid = &self.desc.pipes[stream.walk[k].0].id;
+                    let pid = &self.net.links[stream.walk[k].0].id;
                     conflicts.push(
                         Issue::on_object(
                             IssueCode::DirectionConflict,
@@ -843,8 +728,8 @@ impl Topology<'_> {
     /// Whether the pipe with this id is in a stream with no component (a free
     /// stream, whose flow sense is unknown until the water balance is solved).
     pub(crate) fn is_free_pipe(&self, id: &str) -> bool {
-        self.desc
-            .pipes
+        self.net
+            .links
             .iter()
             .position(|p| p.id == id)
             .is_some_and(|p| self.streams[self.stream_of[p]].kind == Kind::Free)
@@ -853,13 +738,13 @@ impl Topology<'_> {
     /// The boilers and chillers on the stream of the pipe with this id, when
     /// it is a source stream (sources but no coil).
     pub(crate) fn source_stream_sources(&self, id: &str) -> Option<Vec<String>> {
-        let p = self.desc.pipes.iter().position(|p| p.id == id)?;
+        let p = self.net.links.iter().position(|p| p.id == id)?;
         let stream = &self.streams[self.stream_of[p]];
         (stream.kind == Kind::Source).then(|| {
             stream
                 .comps
                 .iter()
-                .map(|&(_, c, _)| self.desc.components[c].id().to_owned())
+                .map(|&(_, c, _)| self.net.components[c].id.to_owned())
                 .collect()
         })
     }
@@ -867,14 +752,14 @@ impl Topology<'_> {
     /// The pipes of a stream in id order, so reports do not depend on the walk.
     fn pipes_by_id(&self, stream: &Stream) -> Vec<PipeIdx> {
         let mut pipes: Vec<PipeIdx> = stream.walk.iter().map(|&(p, _)| p).collect();
-        pipes.sort_by(|&a, &b| self.desc.pipes[a].id.cmp(&self.desc.pipes[b].id));
+        pipes.sort_by(|&a, &b| self.net.links[a].id.cmp(&self.net.links[b].id));
         pipes
     }
 
     /// The end of a pipe the water enters at, when its stream has a fixed
     /// sense.
     fn upstream_ends(&self) -> Vec<Option<usize>> {
-        let mut up = vec![None; self.desc.pipes.len()];
+        let mut up = vec![None; self.net.links.len()];
         for s in &self.streams {
             if let Some(sense) = s.sense {
                 for &(p, e) in &s.walk {
@@ -889,7 +774,7 @@ impl Topology<'_> {
     /// all point into it (or all out of it) cannot balance.
     fn check_one_way_junctions(&self, issues: &mut Vec<Issue>) {
         let up = self.upstream_ends();
-        for (j, node) in self.desc.nodes.iter().enumerate() {
+        for (j, node) in self.net.junctions.iter().enumerate() {
             if !self.is_branching(j) {
                 continue;
             }
@@ -908,7 +793,7 @@ impl Topology<'_> {
             };
             let pipes: Vec<String> = self.node_pipes[j]
                 .iter()
-                .map(|&(p, _)| self.desc.pipes[p].id.clone())
+                .map(|&(p, _)| self.net.links[p].id.clone())
                 .collect();
             issues.push(
                 Issue::on_object(
@@ -934,11 +819,13 @@ impl Topology<'_> {
     /// The proxy flow of every component for the first orientation:
     /// `Q / dT` for a coil (lb/hr with a unit heat capacity), 0 otherwise.
     pub(crate) fn proxy_flows(&self) -> Vec<f64> {
-        self.desc
+        self.net
             .components
             .iter()
-            .map(|c| match c {
-                Component::Coil(k) => k.parameters.load_btu_hr / k.parameters.dt_f,
+            .map(|c| match c.data {
+                ComponentData::Coil {
+                    load_btu_hr, dt_f, ..
+                } => load_btu_hr / dt_f,
                 _ => 0.0,
             })
             .collect()
@@ -948,7 +835,7 @@ impl Topology<'_> {
     /// and returns, for every pipe, the end the water enters at (`0` = `a`,
     /// `1` = `b`).
     pub(crate) fn orient(&self, coil_flow: &[f64]) -> Result<Vec<usize>, Vec<Issue>> {
-        let desc = self.desc;
+        let net = &self.net;
         let streams = &self.streams;
         let ns = streams.len();
 
@@ -962,7 +849,7 @@ impl Topology<'_> {
                 let mut coils = s
                     .comps
                     .iter()
-                    .filter(|&&(_, c, _)| is_coil(&desc.components[c]));
+                    .filter(|&&(_, c, _)| net.components[c].data.is_load());
                 let governor = if s.sense == Some(-1) {
                     coils.next_back()
                 } else {
@@ -976,20 +863,20 @@ impl Topology<'_> {
         for (k, &s) in free.iter().enumerate() {
             column_of[s] = Some(k);
         }
-        let largest = desc
+        let largest = net
             .components
             .iter()
             .enumerate()
-            .filter(|(_, c)| is_coil(c))
+            .filter(|(_, c)| c.data.is_load())
             .map(|(i, _)| coil_flow[i])
             .fold(1.0_f64, f64::max);
         let eps = ZERO_FLOW_FACTOR * largest;
 
         // Rows: branching junctions in id order.
-        let mut rows: Vec<JunctionIdx> = (0..desc.nodes.len())
+        let mut rows: Vec<JunctionIdx> = (0..net.junctions.len())
             .filter(|&j| self.is_branching(j))
             .collect();
-        rows.sort_by(|&a, &b| desc.nodes[a].id.cmp(&desc.nodes[b].id));
+        rows.sort_by(|&a, &b| net.junctions[a].id.cmp(&net.junctions[b].id));
         let row_of: HashMap<JunctionIdx, usize> =
             rows.iter().enumerate().map(|(r, &j)| (j, r)).collect();
         let mut a = vec![vec![0.0; free.len()]; rows.len()];
@@ -1015,8 +902,8 @@ impl Topology<'_> {
                         b[r] -= sign * flow;
                         row_scale[r] += flow.abs();
                         for &(_, c, _) in &stream.comps {
-                            if is_coil(&desc.components[c]) {
-                                row_coils[r].insert(desc.components[c].id());
+                            if net.components[c].data.is_load() {
+                                row_coils[r].insert(net.components[c].id.as_str());
                             }
                         }
                     }
@@ -1039,7 +926,7 @@ impl Topology<'_> {
         }
         let mut conflicts: Vec<(&str, usize)> = conflict_rows
             .iter()
-            .map(|&r| (desc.nodes[rows[r]].id.as_str(), r))
+            .map(|&r| (net.junctions[rows[r]].id.as_str(), r))
             .collect();
         conflicts.sort();
         for (id, r) in conflicts {
@@ -1065,7 +952,7 @@ impl Topology<'_> {
             let mut adjacent: Vec<&str> = [stream.start, stream.end]
                 .into_iter()
                 .flatten()
-                .map(|j| desc.nodes[j].id.as_str())
+                .map(|j| net.junctions[j].id.as_str())
                 .collect();
             adjacent.sort_unstable();
             adjacent.dedup();
@@ -1077,9 +964,9 @@ impl Topology<'_> {
                             "Pipe {}: the flow here is not set by any coil, so the flow split \
                              cannot be determined (parallel sources, a bypass, or a decoupler). \
                              Put a coil in this branch or remove the extra path.",
-                            desc.pipes[p].id
+                            net.links[p].id
                         ),
-                        &desc.pipes[p].id,
+                        &net.links[p].id,
                         None,
                     )
                     .with_related(adjacent.iter().copied()),
@@ -1105,9 +992,9 @@ impl Topology<'_> {
                         format!(
                             "Pipe {}: the solved flow is {:.3} lb/hr, so it carries no flow. \
                              Remove the dead branch or give it a coil.",
-                            desc.pipes[p].id, f
+                            net.links[p].id, f
                         ),
-                        &desc.pipes[p].id,
+                        &net.links[p].id,
                         None,
                     ));
                 }
@@ -1115,7 +1002,7 @@ impl Topology<'_> {
                 let sources: Vec<String> = stream
                     .comps
                     .iter()
-                    .map(|&(_, c, _)| desc.components[c].id().to_owned())
+                    .map(|&(_, c, _)| net.components[c].id.clone())
                     .collect();
                 for p in self.pipes_by_id(stream) {
                     issues.push(
@@ -1125,9 +1012,9 @@ impl Topology<'_> {
                                 "Pipe {}: the flow balance needs {:.3} lb/hr to run backwards \
                                  through a boiler or chiller. Reconnect the source so the \
                                  coils are fed from its `out` port.",
-                                desc.pipes[p].id, -f
+                                net.links[p].id, -f
                             ),
-                            &desc.pipes[p].id,
+                            &net.links[p].id,
                             None,
                         )
                         .with_related(sources.clone()),
@@ -1139,7 +1026,7 @@ impl Topology<'_> {
             return Err(issues);
         }
 
-        let mut upstream = vec![A; desc.pipes.len()];
+        let mut upstream = vec![A; net.links.len()];
         for (s, stream) in streams.iter().enumerate() {
             // +1: the water runs along the walk.
             let along = match stream.sense {

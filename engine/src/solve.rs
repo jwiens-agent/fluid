@@ -16,12 +16,14 @@
 //! Every error ends the calculation with `status: invalid` and empty results
 //! (no partial numbers next to errors). Warnings never block results.
 //!
-//! Only the four US-unit water functions are used, never `region1_si`.
+//! Properties come only from the graph's [`Medium`]; this module holds no
+//! property formula.
 
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::flow::{self, FlowSolution};
 use crate::graph::{ComponentData, ComponentIdx, Graph, PipeIdx, Vertex};
+use crate::medium::Medium;
 use crate::model::CoilMode;
 use crate::model::v1::SystemDescription;
 use crate::result::{
@@ -29,7 +31,7 @@ use crate::result::{
     PipeResult,
 };
 use crate::thermal::{self, ThermalSolution};
-use crate::{units, validate, water};
+use crate::validate;
 
 /// Maximum outer iterations before `not_converged`.
 pub const MAX_ITERATIONS: usize = 50;
@@ -47,13 +49,14 @@ pub const SERIES_DT_WARNING_F: f64 = 0.01;
 /// out-of-range error.
 pub const T_ROUND_OFF_F: f64 = 1e-7;
 
-/// Snaps `t` to the supported 32–250 F range when it is outside by no more
+/// Snaps `t` to the medium's supported range when it is outside by no more
 /// than [`T_ROUND_OFF_F`].
-fn snap_to_range(t: f64) -> f64 {
-    if t < 32.0 && 32.0 - t <= T_ROUND_OFF_F {
-        32.0
-    } else if t > 250.0 && t - 250.0 <= T_ROUND_OFF_F {
-        250.0
+fn snap_to_range(medium: Medium, t: f64) -> f64 {
+    let (lo, hi) = (medium.t_min_f(), medium.t_max_f());
+    if t < lo && lo - t <= T_ROUND_OFF_F {
+        lo
+    } else if t > hi && t - hi <= T_ROUND_OFF_F {
+        hi
     } else {
         t
     }
@@ -79,10 +82,12 @@ pub fn calculate_with_max_iter(desc: &SystemDescription, max_iter: usize) -> Cal
     }
 }
 
-/// The mass flow (lb/hr) a coil needs: `Q / |h(T_in) − h(T_in ∓ dT)|`.
+/// The mass flow (lb/hr) a load needs. This is the only place that knows each
+/// load's flow rule. A direct-load coil needs `Q / |h(T_in) − h(T_in ∓ dT)|`;
+/// rated coils and rooms get their rules in V2.1-T6 and T7.
 ///
 /// `temperature_out_of_range` on the coil when the outlet (or the inlet)
-/// would leave 32–250 F.
+/// would leave the medium's range.
 fn required_flow(graph: &Graph, coil: ComponentIdx, t_in: f64) -> Result<f64, Issue> {
     let comp = &graph.components[coil];
     let ComponentData::Coil {
@@ -99,26 +104,34 @@ fn required_flow(graph: &Graph, coil: ComponentIdx, t_in: f64) -> Result<f64, Is
             ),
         ));
     };
-    let t_in = snap_to_range(t_in);
-    let t_out = snap_to_range(match mode {
-        CoilMode::Heating => t_in - dt_f,
-        CoilMode::Cooling => t_in + dt_f,
-    });
+    let medium = graph.medium;
+    let t_in = snap_to_range(medium, t_in);
+    let t_out = snap_to_range(
+        medium,
+        match mode {
+            CoilMode::Heating => t_in - dt_f,
+            CoilMode::Cooling => t_in + dt_f,
+        },
+    );
     let out_of_range = || {
         Issue::on_object(
             IssueCode::TemperatureOutOfRange,
             format!(
                 "Coil {}: with an inlet of {:.1} F and a dT of {} F the outlet would be {:.1} F, \
-                 outside the supported 32 to 250 F range. Lower the dT or change the supply \
+                 outside the supported {} range. Lower the dT or change the supply \
                  temperature.",
-                comp.id, t_in, dt_f, t_out
+                comp.id,
+                t_in,
+                dt_f,
+                t_out,
+                medium.range_text()
             ),
             comp.id.clone(),
             None,
         )
     };
-    let h_in = water::enthalpy_btu_lb(t_in).map_err(|_| out_of_range())?;
-    let h_out = water::enthalpy_btu_lb(t_out).map_err(|_| out_of_range())?;
+    let h_in = medium.enthalpy_btu_lb(t_in).map_err(|_| out_of_range())?;
+    let h_out = medium.enthalpy_btu_lb(t_out).map_err(|_| out_of_range())?;
     let dh = (h_in - h_out).abs();
     let m = load_btu_hr / dh;
     if m.is_finite() && m > 0.0 {
@@ -156,15 +169,14 @@ fn seed_temperature(graph: &Graph, coil: ComponentIdx) -> Option<f64> {
         let mut next: Vec<PipeIdx> = Vec::new();
         for &p in &level {
             match graph.pipes[p].from {
-                Vertex::Component(c) => match graph.components[c].data {
-                    ComponentData::Boiler { supply_temp_f }
-                    | ComponentData::Chiller { supply_temp_f } => {
+                Vertex::Component(c) => match graph.components[c].data.source_temp_f() {
+                    Some(supply_temp_f) => {
                         if best.is_none_or(|(b, _)| graph.components[c].id < graph.components[b].id)
                         {
                             best = Some((c, supply_temp_f));
                         }
                     }
-                    ComponentData::Coil { .. } => next.push(graph.components[c].in_pipe),
+                    None => next.push(graph.components[c].in_pipe),
                 },
                 Vertex::Junction(j) => next.extend(graph.junctions[j].inlets.iter().copied()),
             }
@@ -254,7 +266,7 @@ fn iterate(
         // the orientation was solved with, so its first pass agrees with it.
         m.copy_from_slice(start);
     } else {
-        for c in graph.coils() {
+        for c in graph.loads() {
             let Some(t0) = seed_temperature(graph, c) else {
                 return Err(internal("a coil has no upstream source").into());
             };
@@ -276,7 +288,7 @@ fn iterate(
         let temps = thermal::solve_thermal(graph, &flows)?;
         let mut next = m.clone();
         let mut worst = 0.0_f64;
-        for c in graph.coils() {
+        for c in graph.loads() {
             let t_in = temps.pipe_temp[graph.components[c].in_pipe];
             match required_flow(graph, c, t_in) {
                 Ok(v) => {
@@ -314,8 +326,11 @@ fn build(
     temps: &ThermalSolution,
 ) -> Result<Built, Vec<Issue>> {
     let gpm = |m: f64, t: f64| -> Result<f64, Vec<Issue>> {
-        let rho = water::density_lb_ft3(t).map_err(|_| internal("density out of range"))?;
-        Ok(units::gpm_from_mass_flow(m, rho))
+        let rho = graph
+            .medium
+            .density_lb_ft3(t)
+            .map_err(|_| internal("density out of range"))?;
+        Ok(graph.medium.volumetric_flow(m, rho))
     };
     let mut results = BTreeMap::new();
     let mut warnings = Vec::new();
@@ -430,6 +445,12 @@ fn build(
                         );
                     }
                 }
+            }
+            // Air kinds are built by the air solver (V2.1-T6/T7), never here.
+            ComponentData::RatedCoil { .. }
+            | ComponentData::CoilAirOutlet { .. }
+            | ComponentData::Room { .. } => {
+                return Err(internal("this component has no water result"));
             }
         }
     }

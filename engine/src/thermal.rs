@@ -20,14 +20,14 @@
 //! the matrix is non-singular (an absorbing Markov chain). A singular matrix
 //! is therefore reported as `internal_error`.
 //!
-//! Only the US-unit functions of [`crate::water`] are used.
+//! Properties come only from the graph's [`crate::medium::Medium`].
 
 use crate::flow::FlowSolution;
-use crate::graph::{ComponentData, Graph, Vertex};
+use crate::graph::{Graph, Vertex};
 use crate::linalg;
 use crate::model::CoilMode;
+use crate::net::{fluid_word, junction_word, link_word};
 use crate::result::{Issue, IssueCode};
-use crate::water;
 
 /// Enthalpies that miss the 32/250 F limits by no more than this (BTU/lb) are
 /// round-off from the linear solve, and are clamped to the limit.
@@ -67,26 +67,26 @@ pub fn solve_thermal(graph: &Graph, flow: &FlowSolution) -> Result<ThermalSoluti
         match pipe.from {
             Vertex::Component(c) => {
                 let comp = &graph.components[c];
-                match comp.data {
-                    ComponentData::Boiler { supply_temp_f }
-                    | ComponentData::Chiller { supply_temp_f } => {
-                        b[p] = water::enthalpy_btu_lb(supply_temp_f)
-                            .map_err(|_| internal("source supply temperature out of range"))?;
+                if let Some(t) = comp.data.source_temp_f() {
+                    b[p] = graph
+                        .medium
+                        .enthalpy_btu_lb(t)
+                        .map_err(|_| internal("source supply temperature out of range"))?;
+                } else if let (Some(load_btu_hr), Some(mode)) =
+                    (comp.data.load_btu_hr(), comp.data.mode())
+                {
+                    let m = flow.component_flow[c];
+                    if !(m.is_finite() && m > 0.0) {
+                        return Err(internal("non-positive coil flow"));
                     }
-                    ComponentData::Coil {
-                        load_btu_hr, mode, ..
-                    } => {
-                        let m = flow.component_flow[c];
-                        if !(m.is_finite() && m > 0.0) {
-                            return Err(internal("non-positive coil flow"));
-                        }
-                        a[p][comp.in_pipe] -= 1.0;
-                        let dh = load_btu_hr / m;
-                        b[p] = match mode {
-                            CoilMode::Heating => -dh,
-                            CoilMode::Cooling => dh,
-                        };
-                    }
+                    a[p][comp.in_pipe] -= 1.0;
+                    let dh = load_btu_hr / m;
+                    b[p] = match mode {
+                        CoilMode::Heating => -dh,
+                        CoilMode::Cooling => dh,
+                    };
+                } else {
+                    return Err(internal("a load without a heat input"));
                 }
             }
             Vertex::Junction(j) => {
@@ -104,8 +104,13 @@ pub fn solve_thermal(graph: &Graph, flow: &FlowSolution) -> Result<ThermalSoluti
 
     let mut pipe_h = linalg::solve_unique(&a, &b).map_err(|_| internal("singular system"))?;
 
-    let h_lo = water::enthalpy_btu_lb(water::T_MIN_F).map_err(|_| internal("property range"))?;
-    let h_hi = water::enthalpy_btu_lb(water::T_MAX_F).map_err(|_| internal("property range"))?;
+    let medium = graph.medium;
+    let h_lo = medium
+        .enthalpy_btu_lb(medium.t_min_f())
+        .map_err(|_| internal("property range"))?;
+    let h_hi = medium
+        .enthalpy_btu_lb(medium.t_max_f())
+        .map_err(|_| internal("property range"))?;
     let mut issues = Vec::new();
     let mut pipe_temp = vec![0.0; n];
     for p in 0..n {
@@ -115,25 +120,24 @@ pub fn solve_thermal(graph: &Graph, flow: &FlowSolution) -> Result<ThermalSoluti
         } else if h.is_finite() && h > h_hi && h - h_hi <= H_ROUND_OFF {
             pipe_h[p] = h_hi;
         }
-        match water::temperature_from_enthalpy_f(pipe_h[p]) {
+        match medium.temperature_from_enthalpy_f(pipe_h[p]) {
             Ok(t) => pipe_temp[p] = t,
             Err(_) => {
                 let producer = graph.vertex_id(graph.pipes[p].from);
                 let what = match graph.pipes[p].from {
-                    Vertex::Component(c) => match graph.components[c].data {
-                        ComponentData::Boiler { .. } => "Boiler",
-                        ComponentData::Chiller { .. } => "Chiller",
-                        ComponentData::Coil { .. } => "Coil",
-                    },
-                    Vertex::Junction(_) => "Junction",
+                    Vertex::Component(c) => graph.components[c].data.kind().name(),
+                    Vertex::Junction(_) => junction_word(medium),
                 };
                 issues.push(Issue::on_object(
                     IssueCode::TemperatureOutOfRange,
                     format!(
-                        "{what} {producer}: the water leaving it would be outside the supported \
-                         32 to 250 F range (pipe {}). Change the supply temperature, load or dT \
-                         so every temperature stays within 32 to 250 F.",
-                        graph.pipes[p].id
+                        "{what} {producer}: the {fluid} leaving it would be outside the supported \
+                         {range} range ({} {}). Change the supply temperature, load or dT \
+                         so every temperature stays within {range}.",
+                        link_word(medium).to_lowercase(),
+                        graph.pipes[p].id,
+                        fluid = fluid_word(medium),
+                        range = medium.range_text()
                     ),
                     producer.to_owned(),
                     None,
