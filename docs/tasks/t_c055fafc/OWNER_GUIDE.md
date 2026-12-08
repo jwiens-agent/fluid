@@ -27,13 +27,13 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: no output from the first two; the third ends with every `test result: ok`, 417 tests in total (10 of them new, in `engine/tests/net_core.rs`).
+Expected: no output from the first two; the third ends with every `test result: ok`, 421 tests in total (14 of them new, in `engine/tests/net_core.rs`).
 
 ## Manual checks
 
 1. **Goldens unchanged.** `git diff origin/main...HEAD --stat -- engine/tests/golden engine/tests/golden.rs` prints nothing.
 2. **Only expected test edits.** `git diff origin/main...HEAD --stat -- engine/tests api/tests` shows the new `net_core.rs` and one added line in each of the three tests above.
-3. **Air network by hand.** `cargo test -p fluid-engine --test net_core air_network_mass` passes. By hand: 55 F supply air, two cooling loads of 24000 BTU/hr (dT 20 F) and 9000 BTU/hr (dT 12 F) need 4994.19 and 3121.37 lb/hr; the mixed return is 71.92 F; and 8115.57 lb/hr x 0.24028 x (71.92 - 55) = 33000 BTU/hr, the sum of the two loads.
+3. **Air network by hand.** `cargo test -p fluid-engine --test net_core air_network_mass` passes. By hand: 55 F supply air, two cooling loads of 24000 BTU/hr (dT 20 F) and 12000 BTU/hr (dT 17 F) need 4994.19 and 2937.76 lb/hr (7931.96 in total); the mixed return is 73.89 F; and 7931.96 lb/hr x 0.24028 x (73.89 - 55) = 36000 BTU/hr, the sum of the two loads.
 4. **The app still works.** Start the engine (`cargo run -p fluid-api`) and the UI as in the README Quickstart, open a saved drawing and calculate: the numbers are the same as before this change.
 5. **Water formulas live in one place.** `grep -rn "water::" engine/src` outside `water.rs` shows only `medium.rs` (and one re-export line in `air.rs`).
 

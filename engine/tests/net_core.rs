@@ -119,8 +119,8 @@ const SUPPLY_F: f64 = 55.0;
 // Direct-load-style loads (Q, dT), both cooling (the air gains heat).
 const Q1: f64 = 24_000.0;
 const DT1: f64 = 20.0;
-const Q2: f64 = 9_000.0;
-const DT2: f64 = 12.0;
+const Q2: f64 = 12_000.0;
+const DT2: f64 = 17.0;
 
 /// `AO.out → J1 → (L1, L2) → J2 → AO.in`: one coil air outlet feeds two loads
 /// in parallel and takes the mixed air back.
@@ -188,8 +188,18 @@ fn air_network_mass_and_energy_balance_match_the_hand_calculation() {
     let m_total = m1 + m2;
     let t_mixed = (m1 * (SUPPLY_F + DT1) + m2 * (SUPPLY_F + DT2)) / m_total;
 
+    // RC-N literals (PLAN line 4237), 1e-6 relative.
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-6 * b.abs();
+    assert!(near(m1, 4994.194831), "{m1}");
+    assert!(near(m2, 2937.761665), "{m2}");
+    assert!(near(m_total, 7931.956496), "{m_total}");
+    assert!(near(t_mixed, 73.88888889), "{t_mixed}");
+
     let flow = solve_flows(&g, &flows(&g, &[("L1", m1), ("L2", m2)])).unwrap();
     let pipe = |id: &str| g.pipe_index(id).unwrap();
+    for id in ["D0", "D5"] {
+        assert!(near(flow.pipe_flow[pipe(id)], 7931.956496), "{id}");
+    }
 
     // Mass balance: the source carries the sum, each junction conserves it.
     assert!((flow.pipe_flow[pipe("D0")] - m_total).abs() < 1e-9 * m_total);
@@ -353,4 +363,91 @@ fn water_is_called_only_from_medium_rs() {
             );
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Review round 1: the load role in flow.rs, and the water part of a drawing.
+// ---------------------------------------------------------------------------
+
+/// `AO.out → R1.in`, `R1.out → AO.in`: a directed air ring with one room.
+fn room_ring() -> Network {
+    let mut net = Network::new(Medium::Air);
+    net.add_component("AO", ComponentData::coil_air_outlet(SUPPLY_F))
+        .add_component("R1", ComponentData::room(24_000.0, 75.0, CoilMode::Cooling))
+        .add_link(
+            "D0",
+            NetEnd::port("AO", Port::Out),
+            NetEnd::port("R1", Port::In),
+        )
+        .add_link(
+            "D1",
+            NetEnd::port("R1", Port::Out),
+            NetEnd::port("AO", Port::In),
+        );
+    net
+}
+
+#[test]
+fn a_room_is_a_load_for_the_flow_solver() {
+    let g = validate_network(&room_ring()).unwrap();
+    assert_eq!(g.loads().count(), 1);
+    let m = 4994.194831;
+    let flow = solve_flows(&g, &flows(&g, &[("R1", m)])).unwrap();
+    for id in ["D0", "D1"] {
+        let f = flow.pipe_flow[g.pipe_index(id).unwrap()];
+        assert!((f - m).abs() <= 1e-12 * m, "{id}: {f}");
+    }
+}
+
+#[test]
+fn a_room_with_zero_flow_is_an_internal_error_naming_the_room() {
+    let g = validate_network(&room_ring()).unwrap();
+    let issues = solve_flows(&g, &flows(&g, &[("R1", 0.0)])).unwrap_err();
+    assert!(issues.iter().all(|i| i.code == IssueCode::InternalError));
+    assert!(
+        issues.iter().any(|i| i.message.contains("Room R1")),
+        "{issues:?}"
+    );
+}
+
+fn water_only_text() -> String {
+    fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/examples/v3/valid/water-only.json"),
+    )
+    .unwrap()
+}
+
+#[test]
+fn water_from_drawing_projects_the_water_part_of_a_mixed_drawing() {
+    let text = water_only_text();
+    let plain = fluid_engine::drawing::parse_drawing(&text).unwrap();
+    let base = Network::water_from_drawing(&plain).expect("water-only drawing");
+    assert_eq!(base.medium, Medium::Water);
+
+    let mixed_text = text
+        .replace(
+            "\"rooms\": []",
+            r#""rooms": [{"id":"R1","position":{"x":48,"y":0},"parameters":{"mode":"cooling","load_btu_hr":24000,"setpoint_f":75}}]"#,
+        )
+        .replace(
+            "\"duct_nodes\": []",
+            r#""duct_nodes": [{"id":"DJ1","position":{"x":36,"y":4}}]"#,
+        )
+        .replace(
+            "\"ducts\": []",
+            r#""ducts": [{"id":"D1","a":{"id":"C1","port":"out"},"b":{"id":"DJ1"},"route":[{"x":26,"y":4},{"x":36,"y":4}]}]"#,
+        );
+    let mixed = fluid_engine::drawing::parse_drawing(&mixed_text).unwrap();
+    assert!(!mixed.rooms.is_empty() && !mixed.duct_nodes.is_empty() && !mixed.ducts.is_empty());
+    assert_eq!(Network::water_from_drawing(&mixed), Some(base));
+}
+
+#[test]
+fn water_from_drawing_is_none_for_an_air_side_coil() {
+    let text = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/examples/v3/valid/rc-s.json"),
+    )
+    .unwrap();
+    let d = fluid_engine::drawing::parse_drawing(&text).unwrap();
+    assert!(Network::water_from_drawing(&d).is_none());
 }

@@ -174,7 +174,7 @@ fn build_streams(graph: &Graph) -> Result<(Vec<Stream>, Vec<usize>), Issue> {
             }
             match graph.pipes[cur].to {
                 Vertex::Component(c) => {
-                    if graph.components[c].is_coil() {
+                    if graph.components[c].is_load() {
                         coils.push(c);
                     }
                     cur = graph.components[c].out_pipe;
@@ -211,7 +211,7 @@ pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec
         )]);
     }
     let bad_inputs: Vec<Issue> = graph
-        .coils()
+        .loads()
         .filter(|&c| !(coil_flow[c].is_finite() && coil_flow[c] > 0.0))
         .map(|c| {
             Issue::system(
@@ -229,7 +229,7 @@ pub fn solve_flows(graph: &Graph, coil_flow: &[f64]) -> Result<FlowSolution, Vec
     }
 
     let (streams, stream_of_pipe) = build_streams(graph).map_err(|i| vec![i])?;
-    let largest = graph.coils().map(|c| coil_flow[c]).fold(1.0_f64, f64::max);
+    let largest = graph.loads().map(|c| coil_flow[c]).fold(1.0_f64, f64::max);
     let eps = ZERO_FLOW_FACTOR * largest;
 
     let mut issues = Vec::new();

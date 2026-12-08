@@ -36,8 +36,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: fmt and clippy print nothing; **417 tests pass, 0 fail** (407 before this card + 10 new in `net_core.rs`). Count with:
-`cargo test --workspace 2>&1 | grep "test result" | awk '{p+=$4; f+=$6} END {print p, f}'` -> `417 0`.
+Expected: fmt and clippy print nothing; **421 tests pass, 0 fail** (407 before this card + 14 new in `net_core.rs`). Count with:
+`cargo test --workspace 2>&1 | grep "test result" | awk '{p+=$4; f+=$6} END {print p, f}'` -> `421 0`.
 
 ## Test cases
 
@@ -61,10 +61,10 @@ Expected: only `engine/src/medium.rs` lines, plus `engine/src/air.rs:16` (`pub u
 No property formula outside medium/water/air: `grep -rln "powf\|1004\|1006\|IAPWS\|region1" engine/src` lists only `water.rs`, `air.rs` and `drycoil.rs` (the separate dry-coil model, unchanged).
 
 ### TC4 (AC3a): hand-built air network, balance by hand
-`cargo test -p fluid-engine --test net_core air_network_mass_and_energy_balance_match_the_hand_calculation` passes. Recompute by hand: one `CoilAirOutlet` at 55 F feeds two cooling loads in parallel (L1 Q=24000 BTU/hr dT=20 F; L2 Q=9000 BTU/hr dT=12 F), cp = 0.240278972 BTU/(lb F).
-- m1 = 24000/(0.240278972*20) = 4994.19 lb/hr; m2 = 9000/(0.240278972*12) = 3121.37 lb/hr; total 8115.57 lb/hr (pipes D0 and D5).
-- L1 leaves at 75 F, L2 at 67 F; return (D5) = (4994.19*75 + 3121.37*67)/8115.57 = 71.9231 F.
-- Energy: 8115.57 * 0.240278972 * (71.9231 - 55) = 33000 BTU/hr = Q1 + Q2.
+`cargo test -p fluid-engine --test net_core air_network_mass_and_energy_balance_match_the_hand_calculation` passes. Recompute by hand: one `CoilAirOutlet` at 55 F feeds two cooling loads in parallel (L1 Q=24000 BTU/hr dT=20 F; L2 Q=12000 BTU/hr dT=17 F, the RC-N inputs), cp = 0.240278972 BTU/(lb F).
+- m1 = 24000/(0.240278972*20) = 4994.19 lb/hr; m2 = 12000/(0.240278972*17) = 2937.76 lb/hr; total 7931.96 lb/hr (pipes D0 and D5).
+- L1 leaves at 75 F, L2 at 72 F; return (D5) = (4994.19*75 + 2937.76*72)/7931.96 = 73.8889 F.
+- Energy: 7931.96 * 0.240278972 * (73.8889 - 55) = 36000 BTU/hr = Q1 + Q2.
 
 ### TC5 (AC3b): same water network through net and through the old entry point
 `cargo test -p fluid-engine --test net_core every_valid_v1_fixture_gives_the_same_graph_and_result_through_net` and `invalid_water_documents_give_the_same_issues_through_net` pass.
@@ -94,3 +94,11 @@ Expected: each response equals the corresponding golden in `engine/tests/golden/
 ## Note for the tester
 
 No `[skip ci]` is used on the commit that matters; confirm `headRefOid` equals your final local HEAD and quote the finished job conclusions of `ci` and `portability (windows)` on that sha.
+
+## Round 1 additions (architect changes 1-3)
+- `a_room_is_a_load_for_the_flow_solver`: air ring AO -> R1 -> AO, R1 flow 4994.194831, both ducts carry it (1e-12 relative). `flow.rs` now uses the load role, so a Room counts.
+- `a_room_with_zero_flow_is_an_internal_error_naming_the_room`: same ring, flow 0 gives `internal_error` naming `Room R1`.
+- `water_from_drawing_projects_the_water_part_of_a_mixed_drawing`: `water-only.json` gives `Some`; adding a room, a duct junction and a duct gives an equal network.
+- `water_from_drawing_is_none_for_an_air_side_coil`: `rc-s.json` gives `None`.
+- AC3a now checks the RC-N literals: 4994.194831, 2937.761665, 7931.956496 lb/hr, 73.88888889 F, 36000 BTU/hr.
+Command: `cargo test -p fluid-engine --test net_core` -> 14 passed. Full suite: 421 passed, 0 failed.

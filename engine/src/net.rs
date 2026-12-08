@@ -258,11 +258,15 @@ impl Network {
         }
     }
 
-    /// The water part of a version 3 drawing, or `None` when the drawing has
-    /// a part the water network cannot represent yet (see
-    /// [`Drawing::to_v2`]).
+    /// The water part of a version 3 drawing. Rooms, duct junctions and ducts
+    /// are ignored (they are the air part). Returns `None` only when a coil
+    /// has Air side parameters: the air system builder makes those, not this.
     pub fn water_from_drawing(d: &Drawing) -> Option<Self> {
-        d.to_v2().map(|v2| Self::water_from_v2(&v2))
+        let mut water = d.clone();
+        water.rooms.clear();
+        water.duct_nodes.clear();
+        water.ducts.clear();
+        water.to_v2().map(|v2| Self::water_from_v2(&v2))
     }
 
     /// The word for a link in messages: `Pipe` (water) or `Duct` (air).
