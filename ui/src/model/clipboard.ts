@@ -60,9 +60,10 @@ export function pasteComponents(
   for (const c of clipboard) {
     const id = nextId(c.type, used)
     used.push(id)
-    added.push(makeComponent({ ...c, id, position: { x: c.position.x + dx, y: c.position.y + dy } }))
+    added.push(makeComponent({ ...c, airside: undefined, id, position: { x: c.position.x + dx, y: c.position.y + dy } }))
   }
   const next: SystemDescription = {
+    ...doc,
     version: doc.version,
     components: [...doc.components, ...added],
     nodes: doc.nodes,

@@ -41,6 +41,17 @@ function clone<T>(x: T): T {
 
 const requestSchema = readJson(`${schemaDir}/system-description.v2.schema.json`)
 const resultSchema = readJson(`${schemaDir}/calculation-result.v2.schema.json`)
+const requestSchemaV3 = readJson(`${schemaDir}/system-description.v3.schema.json`)
+const resultSchemaV3 = readJson(`${schemaDir}/calculation-result.v3.schema.json`)
+/** The six codes added in v3 (not in the v2 result schema). */
+const V3_NEW_CODES = [
+  'setpoint_wrong_side',
+  'room_dt_too_small',
+  'coil_capacity_exceeded',
+  'coil_water_temp_unusable',
+  'coil_no_air_flow',
+  'airside_coils_in_series',
+]
 
 function compile(schema: unknown) {
   // Strict mode on: an unknown keyword or a loose schema fails loudly.
@@ -106,12 +117,16 @@ describe('v2 schemas compile', () => {
     expect(typeof validateResult).toBe('function')
   })
 
-  it('SCHEMA_VERSION is 2 and matches the schema const', () => {
-    expect(SCHEMA_VERSION).toBe(2)
+  it('the v2 schemas keep version const 2; SCHEMA_VERSION is 3 and matches the v3 schema const', () => {
     const v = (requestSchema as { properties: { version: { const: number } } }).properties.version
-    expect(v.const).toBe(SCHEMA_VERSION)
+    expect(v.const).toBe(2)
     const rv = (resultSchema as { properties: { version: { const: number } } }).properties.version
-    expect(rv.const).toBe(SCHEMA_VERSION)
+    expect(rv.const).toBe(2)
+    expect(SCHEMA_VERSION).toBe(3)
+    const v3 = (requestSchemaV3 as { properties: { version: { const: number } } }).properties.version
+    expect(v3.const).toBe(SCHEMA_VERSION)
+    const rv3 = (resultSchemaV3 as { properties: { version: { const: number } } }).properties.version
+    expect(rv3.const).toBe(SCHEMA_VERSION)
   })
 })
 
@@ -171,7 +186,7 @@ describe('v2 request fixtures against the schema (AC1)', () => {
     const ok = validateRequest(doc)
     expect(validateRequest.errors ?? []).toEqual([])
     expect(ok).toBe(true)
-    expect((doc as SystemDescription).version).toBe(SCHEMA_VERSION)
+    expect((doc as unknown as { version: number }).version).toBe(2)
   })
 
   it.each(fixtures('engine-invalid'))('engine-invalid/%s passes the schema', (_name, doc) => {
@@ -466,18 +481,28 @@ describe('issue codes (AC3)', () => {
   const errorEnum = defs.errorIssue.allOf[1].properties.code.enum
   const warningEnum = defs.warningIssue.allOf[1].properties.code.enum
 
-  it('TS error codes equal the v2 schema error enum', () => {
-    expect([...ERROR_CODES]).toEqual(errorEnum)
+  const defs3 = (resultSchemaV3 as { $defs: Record<string, Def> }).$defs
+  const errorEnum3 = defs3.errorIssue.allOf[1].properties.code.enum
+  const warningEnum3 = defs3.warningIssue.allOf[1].properties.code.enum
+
+  it('TS error codes equal the v3 schema error enum', () => {
+    expect([...ERROR_CODES]).toEqual(errorEnum3)
   })
 
-  it('TS warning codes equal the v2 schema warning enum', () => {
-    expect([...WARNING_CODES]).toEqual(warningEnum)
+  it('TS warning codes equal the v3 schema warning enum', () => {
+    expect([...WARNING_CODES]).toEqual(warningEnum3)
   })
 
-  it('has 23 error codes, 3 warning codes and 26 distinct codes in all', () => {
-    expect(ERROR_CODES).toHaveLength(23)
+  it('the TS error codes minus the six v3 codes equal the v2 schema error enum', () => {
+    expect([...ERROR_CODES].filter((c) => !V3_NEW_CODES.includes(c))).toEqual(errorEnum)
+    expect(errorEnum3.filter((c) => !errorEnum.includes(c)).sort()).toEqual([...V3_NEW_CODES].sort())
+    expect(warningEnum3).toEqual(warningEnum)
+  })
+
+  it('has 29 error codes, 3 warning codes and 32 distinct codes in all', () => {
+    expect(ERROR_CODES).toHaveLength(29)
     expect(WARNING_CODES).toHaveLength(3)
-    expect(new Set([...ERROR_CODES, ...WARNING_CODES]).size).toBe(26)
+    expect(new Set([...ERROR_CODES, ...WARNING_CODES]).size).toBe(32)
   })
 
   it('adds exactly the three new codes to the v1 list', () => {

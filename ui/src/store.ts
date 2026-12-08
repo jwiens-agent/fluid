@@ -87,6 +87,9 @@ export const EMPTY_DOC: SystemDescription = {
   components: [],
   nodes: [],
   pipes: [],
+  rooms: [],
+  duct_nodes: [],
+  ducts: [],
 }
 
 export interface EditorStore {

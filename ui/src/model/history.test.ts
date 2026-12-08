@@ -4,7 +4,7 @@ import type { SystemDescription } from './schema'
 
 /** A document that differs by one junction's x, so every snapshot is distinct. */
 const docN = (n: number): SystemDescription => ({
-  version: 2,
+  version: 3, rooms: [], duct_nodes: [], ducts: [],
   components: [],
   nodes: [{ id: 'J1', position: { x: n, y: 0 } }],
   pipes: [],

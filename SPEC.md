@@ -392,7 +392,7 @@ In v1 the coil load is typed in directly and the water dT is a fixed input. A re
 2. **Air properties** follow `Buildings.Media.Air` used as dry air: constant cp, ideal-gas density at 101,325 Pa, sensible only (humidity ignored). The architect documents the exact constants, the valid temperature range and the source.
 3. In the air network, the v1 roles map directly:
    - a coil's air outlet fixes the leaving temperature, as a source does on the water side;
-   - a room fixes its own mass flow from its load, as a v1 coil does;
+   - a room in **Calculated** airflow mode fixes its own mass flow from its load, as a v1 coil does. A room in **User airflow** mode has its flow set by the user, and it applies its load to the air flowing through it (R21.3);
    - duct junctions mix and split exactly as pipe junctions do.
 
 ### R20. Airside view
@@ -409,19 +409,28 @@ In v1 the coil load is typed in directly and the water dT is a fixed input. A re
    - name;
    - mode, heating or cooling;
    - sensible load (BTU/hr in IP, kW in SI, > 0);
-   - room temperature setpoint (F in IP, °C in SI).
-3. **Calculation** (steady-state MixingVolume, well mixed):
-   - air mass flow m = Q / (cp · |T_room − T_supply|), where T_supply is the temperature of the air arriving at the room after any duct mixing;
-   - return air leaves at the room setpoint.
+   - room temperature setpoint (F in IP, °C in SI);
+   - **airflow mode**, Calculated (the default) or User airflow;
+   - **airflow** (CFM in IP, L/s in SI, > 0, at the room's supply-air temperature), used only in User airflow mode.
+3. **Calculation** (steady-state MixingVolume, well mixed). T_supply is the temperature of the air arriving at the room, after any duct mixing and after any room upstream of it (R21.6).
+   - **Calculated mode:** air mass flow m = Q / (cp · |T_setpoint − T_supply|). Return air leaves at the setpoint.
+   - **User airflow mode:** m is the user's airflow converted to mass flow at T_supply. The room applies its load to that air, whatever its position in the duct stream: T_return = T_supply − Q / (m · cp) in cooling mode and T_supply + Q / (m · cp) in heating mode. T_return is the resulting room temperature. The setpoint is still the target: if T_return misses it, the room gets a **warning** and its numbers are still shown. The architect documents the warning threshold.
 4. **Errors (per object):**
-   - cooling mode with supply air not below the setpoint, or heating mode with supply air not above it;
-   - |T_room − T_supply| too small to give a finite flow;
-   - a room with no path to a coil.
+   - cooling mode with supply air not below the setpoint, or heating mode with supply air not above it (Calculated mode);
+   - |T_setpoint − T_supply| too small to give a finite flow (Calculated mode);
+   - a room with no path to a coil;
+   - an airflow mismatch in a duct stream (R21.6).
 5. **Results:**
    - mass flow (lb/hr, kg/s);
    - volumetric flow (CFM, L/s), at the supply temperature;
-   - supply and return temperatures;
-   - load.
+   - supply and return temperatures (in User airflow mode the return temperature is the resulting room temperature);
+   - load;
+   - the airflow mode, and the setpoint warning when there is one.
+6. **Rooms in series (transfer air)** are fully supported (owner decision, 2026-12-08). The return air of one room may be ducted straight to the supply of another, with no coil between them. The engine treats a room like any other heat gain or loss on the stream: it applies its load to the air flowing through it, wherever it appears in the loop.
+   - Every room in one duct stream carries the same air mass flow. Flows must match: the only allowed difference is numerical rounding. A flow that does not match must be handled by another path in the drawing, for example a bypass duct (or relief air, in v2 Phase 2).
+   - If two or more rooms in one stream are in Calculated mode and need different flows, each of them gets an error that names the others and tells the user to set one of them to User airflow.
+   - If a room in User airflow mode sits in a stream whose flow is fixed differently (by a Calculated room or by another User airflow room), each room involved gets a per-room error naming the conflict.
+   - Rooms in parallel keep working as before. A User airflow room in a branch fixes that branch's flow.
 
 ### R22. Coil: rated dry coil (Modelica port)
 1. A coil has a **type**, either **Direct load** or **Air side**.
@@ -513,6 +522,11 @@ In v1 the coil load is typed in directly and the water dT is a fixed input. A re
   - Air side coils in series;
   - non-convergence.
 - **V2.1-8.** The Inspector, result cards, Show results, decimal places and SI units work for rooms, ducts and Air side coils as they do for today's objects.
+- **V2.1-10.** Rooms in series and User airflow, each matching a hand calculation within 0.5%:
+  - **Matching pair:** a Calculated room feeding a User airflow room whose airflow matches gives both rooms' numbers. The downstream room's resulting temperature is T_in ± Q/(m·cp), with a warning if it misses its setpoint.
+  - **Two Calculated rooms needing different flows:** an error on each room.
+  - **Mismatched User airflow:** an error naming the conflict.
+  - **Parallel User airflow room:** fixes its branch flow.
 - **V2.1-9.** Engine unit tests cover air properties, rooms, the coil port and the coupled solve. UI tests cover the Airside view, schema migration and serialization. The tester does real-browser checks. CI (`ci` and `portability (windows)`) is green. The owner guide and the Modelica attribution are updated.
 
 ## Constraints

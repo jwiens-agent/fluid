@@ -118,6 +118,7 @@ export function setConnectorLayout(
     return nw ? makeComponent({ ...c, connectors: canonicalConnectors(nw) }) : c
   })
   const next: SystemDescription = {
+    ...doc,
     version: doc.version,
     components,
     nodes: doc.nodes,

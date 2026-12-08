@@ -79,7 +79,7 @@ object). An unknown field is a structural error.
 
 | Field | Rule |
 |---|---|
-| `id` | String matching `^[A-Za-z][A-Za-z0-9_-]{0,63}$`. Unique across components, nodes and pipes together (the schema cannot express cross-array uniqueness; the engine reports `duplicate_id`). The UI generates `B<n>` boiler, `CH<n>` chiller, `C<n>` coil, `J<n>` junction, `P<n>` pipe, with `n` = 1 + the highest number in use for that prefix. |
+| `id` | String matching `^[A-Za-z][A-Za-z0-9_-]{0,63}$`. Unique across components, nodes and pipes together (the schema cannot express cross-array uniqueness; the engine reports `duplicate_id`). The UI generates `B<n>` boiler, `CH<n>` chiller, `C<n>` coil, `J<n>` junction, `P<n>` pipe, with `n` = 1 + the highest number in use for that prefix. The engine checks the pattern when it parses the document (V2.1-T14), for object ids and for the ids in pipe ends. An id that does not match is one `schema_violation` (HTTP 422), see 1.8. |
 | `name` | Optional display label, at most 64 characters. Allowed on components, junctions and pipes. The engine ignores it. |
 | `color` | Optional, `^#[0-9a-f]{6}$` (lowercase `#rrggbb`). Allowed on components and pipes, **not** on junctions. Absent means the theme default. The engine ignores it (it checks only that it is a string; the schema checks the pattern). |
 
@@ -206,7 +206,7 @@ calculate them.
 
 | Kind | Examples | What the engine does |
 |---|---|---|
-| **Structural** | Not JSON; trailing text or a second JSON value after the document; a JSON array where an object is required; an explicit `null` for `name`, `port`, `a` or `b`; a missing or mistyped field; an unknown field (including a v1 `from`/`to` in a v2 document); an unknown `type`; a port name other than `in`/`out`; a non-integral or out-of-range `version` or coordinate | `parse_system` rejects the whole document with **one** system-level `schema_violation` issue. The message includes the JSON path. HTTP 422. |
+| **Structural** | Not JSON; trailing text or a second JSON value after the document; a JSON array where an object is required; an explicit `null` for `name`, `port`, `a` or `b`; a missing or mistyped field; an unknown field (including a v1 `from`/`to` in a v2 document); an unknown `type`; a port name other than `in`/`out`; an object id or end id that does not match the id pattern (1.2); a non-integral or out-of-range `version` or coordinate | `parse_system` rejects the whole document with **one** system-level `schema_violation` issue. The message includes the JSON path. HTTP 422. |
 | **Value** | A number out of range (`dt_f` 0, negative load, supply 300 F); bad references; bad ports; open ends; bad topology; `version` 3 or -1 | The document parses. Validation returns per-object issues. HTTP 200 with `status: "invalid"`. |
 
 The JSON Schema also encodes the value constraints (`exclusiveMinimum`,
@@ -214,7 +214,21 @@ The JSON Schema also encodes the value constraints (`exclusiveMinimum`,
 documentation and for the UI's tests. The schema is therefore *stricter* than
 the parser: for example `dt_f: 0` fails the schema but parses, and the engine
 reports it as `invalid_parameter` on that coil. The schema's coordinate range
-and colour pattern are likewise UI-only checks.
+and colour pattern are likewise UI-only checks. The id pattern is not UI-only:
+results are keyed by id, so the engine enforces it (1.2).
+
+**The id rule and its message (V2.1-T14).** An id is 1 to 64 ASCII characters:
+a letter, then letters, digits, `_` or `-`. A trailing newline, a non-ASCII
+letter and a 65th character are all refused. Only the first bad id, in document
+order, is reported. The bad id appears only in the message (quoted with Rust
+escapes, cut to its first 64 characters with `... (N characters)` when longer);
+it is never an `object_id`, a `related_ids` entry or a result key. For a
+component the path stops at `components[N]`, as for every component field. Example,
+`ac5-parallel-coils.json` with coil `C1` renamed `1C1`:
+
+```
+The system description is not valid at `components[1]`: invalid id "1C1": an id must start with a letter (A-Z or a-z) followed by at most 63 letters, digits, underscores or hyphens at line 30 column 4. Fix that field and try again.
+```
 
 Parser rules that match the schema:
 
@@ -268,6 +282,9 @@ The body of every API response has this shape, including 422 and 413 (a single
 | `results` | object keyed by object id | On success: one entry for every component, junction and pipe. With `"invalid"` it is `{}`: no partial numbers are ever returned next to errors. |
 | `errors` | array of issue | Empty when `status` is `"ok"`, non-empty when `"invalid"`. Only error codes (section 3). |
 | `warnings` | array of issue | Never block results. Only warning codes (section 3). |
+
+Every key of `results` matches the id pattern, because the engine refuses any
+other id (1.2).
 
 The result schema enforces: `ok` implies `errors` is empty; `invalid` implies
 `results` is `{}` and `errors` is non-empty.
@@ -497,6 +514,8 @@ routes or colours. The v1 files are `schema/system-description.v1.schema.json`,
 `schema/calculation-result.v1.schema.json` and the fixtures in
 `schema/examples/valid`, `invalid` and `results`. They stay valid for v1
 documents, and the v1 TS request types are in `ui/src/model/schemaV1.ts`.
+The ids of v1 components, nodes and pipes and the ids in `from`/`to` follow the
+same rule (1.2), and give the same `schema_violation`.
 
 How v1 maps to v2:
 
@@ -557,7 +576,9 @@ Files: `schema/system-description.v3.schema.json` (request),
   as in v2.
 - **Ids** are unique across all six arrays (`duplicate_id`). The prefixes `R`
   (rooms), `DJ` (duct junctions) and `D` (ducts) are a UI convention, not a
-  schema rule.
+  schema rule. Every id, and every id in a pipe or duct end, must match the
+  pattern of 1.2. The engine refuses one that does not with one
+  `schema_violation` (HTTP 422, `version: 3` envelope).
 - **Coil.** The v2 coil plus:
   - `airside: { position: GridPoint, connectors?: Connectors }`, **required**
     on every coil: its Airside placement and air-port layout;
@@ -664,7 +685,9 @@ This holds for any well-formed body that the version 2 or the version 3 types
 can read: a v2-shaped document gets it in a `version: 2` envelope (with any
 other validation issues, as before), and a v3-shaped one in a `version: 3`
 envelope, with no other issue. A body that neither can read stays one
-`schema_violation` (HTTP 422), for example a v1-shaped document (with
+`schema_violation` (HTTP 422); so does a body with an id that does not match
+the pattern, whatever its version (a version 4 body then gets the `version: 2`
+envelope). The first kind is, for example, a v1-shaped document (with
 `from`/`to`) labelled 4.
 
 ### 8.5 Interim calculation (until V2.1-T7)

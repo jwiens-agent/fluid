@@ -97,10 +97,14 @@ $env:FLUID_API_URL="http://127.0.0.1:9000"; npm.cmd run dev
 In Windows `cmd`, put `set FLUID_ADDR=127.0.0.1:9000` on its own line first.
 
 Your drawing is saved automatically in the browser (`localStorage`, key
-`fluid.drawing.v2`). **New drawing** in the toolbar clears it. **Save to file**
-downloads `fluid-drawing.json` and **Open file…** loads one back. A drawing
-saved by the v1 release (`fluid.drawing.v1`) is converted when the app starts and no v2 drawing is saved yet;
-the old entry is never changed, so `release/v1` still opens it.
+`fluid.drawing.v3`). **New drawing** in the toolbar clears it. **Save to file**
+downloads `fluid-drawing.json` (always file version 3) and **Open file…** loads
+one back. A drawing from an earlier release is converted when the app starts:
+`fluid.drawing.v3` is read first, then `fluid.drawing.v2`, then `fluid.drawing.v1`,
+and only `fluid.drawing.v3` is ever written (on your first edit). The older
+entries are never changed, so an older build still opens its own drawing. Files
+of version 1, 2 and 3 can be opened; files are always saved as version 3, and an
+older build cannot open a version 3 file.
 
 ## Editing values in the Inspector
 
