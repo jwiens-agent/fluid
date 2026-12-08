@@ -13,11 +13,20 @@
  * Optional keys are omitted, never set to undefined or null.
  */
 import { canonicalConnectors, DEFAULT_LAYOUT, type Layout } from './connectors'
-import { defaultParameters, defaultRoomParameters } from './defaults'
+import {
+  defaultAirSideParameters,
+  defaultDirectLoadParameters,
+  defaultParameters,
+  defaultRoomParameters,
+} from './defaults'
 import { nextId } from './ids'
 import { idKind, reopens, takenIds } from './lens'
 import type {
+  AirflowMode,
+  AirSideParameters,
   AirsidePlacement,
+  CoilType,
+  RoomParameters,
   DirectLoadParameters,
   Color,
   CoilParameters,
@@ -38,7 +47,10 @@ export const MAX_NAME_LENGTH = 64
 const COLOR_RE = /^#[0-9a-f]{6}$/
 
 /** A partial edit of a component's parameters. */
-export type ParameterPatch = Partial<SourceParameters> & Partial<DirectLoadParameters>
+export type ParameterPatch = Partial<SourceParameters> &
+  Partial<DirectLoadParameters> &
+  Partial<Pick<AirSideParameters, 'leaving_air_temp_f' | 'configuration' | 'r_nominal' | 'n_w' | 'n_a'>> &
+  Partial<RoomParameters>
 
 /** `+ 0` turns -0 into 0. */
 const nz = (v: number): number => v + 0
@@ -314,4 +326,125 @@ export function setColor(doc: SystemDescription, ids: Iterable<string>, color: C
   if (components === doc.components && pipes === doc.pipes) return doc
   const result = withDoc(doc, { components, pipes })
   return reopens(result) ? result : doc
+}
+
+// ---------------------------------------------------------------- V2.1-T11
+
+/** A room as the Airside view document holds it (`type: 'room'`, PLAN 60.1). */
+const isRoomComponent = (c: { type: string }): boolean => c.type === 'room'
+
+/** Replace components of a view (or full) document by id; same document when nothing is replaced or the result does not reopen. */
+function replaceComponents(doc: SystemDescription, edit: (c: Component) => Component | null): SystemDescription {
+  let changed = false
+  const components = doc.components.map((c) => {
+    const e = edit(c)
+    if (e === null) return c
+    changed = true
+    return e
+  })
+  if (!changed) return doc
+  const out = withDoc(doc, { components })
+  return reopens(out) ? out : doc
+}
+
+const rebuild = (c: Component, parameters: unknown): Component =>
+  makeComponent({ ...c, parameters: parameters as Component['parameters'] })
+
+/** `holder` with `key` set to `value`, or removed when `value` is undefined; null when nothing changes. */
+function withKey(holder: Record<string, unknown>, key: string, value: number | undefined): Record<string, unknown> | null {
+  if (holder[key] === value) return null
+  const next = { ...holder }
+  if (value === undefined) delete next[key]
+  else next[key] = value
+  return next
+}
+
+/**
+ * Set, or remove (`undefined`), one Air side coil parameter at `path` (a key of the parameters, or
+ * `['nominal', key]`) on every listed Air side coil (PLAN 60.3). Other components are untouched.
+ * Removing `max_water_gpm` gives back the default. Same document when nothing changes.
+ */
+export function setAirSideField(
+  doc: SystemDescription,
+  ids: Iterable<string>,
+  path: readonly [string] | readonly ['nominal', string],
+  value: number | undefined,
+): SystemDescription {
+  const target = new Set(ids)
+  return replaceComponents(doc, (c) => {
+    if (!target.has(c.id) || c.type !== 'coil' || c.parameters.coil_type !== 'air_side') return null
+    const params = c.parameters as unknown as Record<string, unknown>
+    if (path.length === 1) {
+      const next = withKey(params, path[0], value)
+      return next === null ? null : rebuild(c, next)
+    }
+    if (value === undefined) return null // nominal fields are required
+    const nominal = withKey(params.nominal as Record<string, unknown>, path[1], value)
+    return nominal === null ? null : rebuild(c, { ...params, nominal })
+  })
+}
+
+/**
+ * Switch the airflow mode of every listed room whose mode differs (PLAN 67.5, R21.2). The switch
+ * always removes `airflow_cfm`, so Airflow starts empty. To Calculated it removes `airflow_mode`
+ * too (absent is Calculated). A room already in the mode is untouched; the same document when no
+ * room changes.
+ */
+export function setRoomAirflowMode(doc: SystemDescription, ids: Iterable<string>, mode: AirflowMode): SystemDescription {
+  const target = new Set(ids)
+  return replaceComponents(doc, (c) => {
+    if (!target.has(c.id) || !isRoomComponent(c)) return null
+    const params = c.parameters as unknown as RoomParameters
+    if ((params.airflow_mode ?? 'calculated') === mode) return null
+    const rest: Record<string, unknown> = { ...params }
+    delete rest.airflow_mode
+    delete rest.airflow_cfm
+    return rebuild(c, mode === 'calculated' ? rest : { ...rest, airflow_mode: mode })
+  })
+}
+
+/**
+ * Set or remove (`undefined`) `airflow_cfm` on every listed room in User airflow mode. A room in
+ * another mode is untouched (a stale draft must not write a value the mode does not use).
+ */
+export function setRoomAirflow(doc: SystemDescription, ids: Iterable<string>, cfm: number | undefined): SystemDescription {
+  const target = new Set(ids)
+  return replaceComponents(doc, (c) => {
+    if (!target.has(c.id) || !isRoomComponent(c)) return null
+    const params = c.parameters as unknown as RoomParameters
+    if (params.airflow_mode !== 'user') return null
+    const next = withKey(params as unknown as Record<string, unknown>, 'airflow_cfm', cfm)
+    return next === null ? null : rebuild(c, next)
+  })
+}
+
+/**
+ * Change the coil type of every listed coil that is not already of `type` (PLAN 60.3, Q-V2.1-5).
+ * Works on the FULL document, because ducts live in it whichever view is shown.
+ *  - to Air side: the 60.6 defaults for the coil's current mode;
+ *  - to Direct load: today's defaults with the mode kept, and every duct end on that coil becomes
+ *    an open end (the duct keeps its route).
+ * Same document when nothing changes or the result would not reopen.
+ */
+export function setCoilType(doc: SystemDescription, ids: Iterable<string>, type: CoilType): SystemDescription {
+  const target = new Set(ids)
+  const changed = new Set<string>()
+  const components = doc.components.map((c) => {
+    if (!target.has(c.id) || c.type !== 'coil' || c.parameters.coil_type === type) return c
+    changed.add(c.id)
+    const mode = c.parameters.mode
+    return rebuild(c, type === 'air_side' ? defaultAirSideParameters(mode) : defaultDirectLoadParameters(mode))
+  })
+  if (changed.size === 0) return doc
+  let ducts = doc.ducts
+  if (type === 'direct_load') {
+    const onCoil = (e: PipeEnd | undefined): boolean => e !== undefined && changed.has(e.id)
+    ducts = doc.ducts.map((d) =>
+      onCoil(d.a) || onCoil(d.b)
+        ? makePipe({ ...d, a: onCoil(d.a) ? undefined : d.a, b: onCoil(d.b) ? undefined : d.b })
+        : d,
+    )
+  }
+  const out: SystemDescription = { ...doc, components, ducts }
+  return reopens(out) ? out : doc
 }

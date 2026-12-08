@@ -116,6 +116,19 @@ back. An out-of-range value is not saved; its message stays and **Calculate**
 stays greyed out until it is fixed. Dropdowns and checkboxes still apply at
 once.
 
+## Rooms and Air side coils in the Inspector
+
+Select a **room** (Airside view) to set its Mode, Sensible load, Room setpoint
+and **Airflow mode**: Calculated (the room sets its own flow), User airflow (you
+type the Airflow, which starts empty) or Transfer (the room takes the flow of
+its duct stream). Select a **coil** in either view to choose its **Coil type**:
+Direct load or Air side. Air side shows the leaving air temperature, the
+nominal condition, the configuration and, under Advanced, r_nominal, n_w, n_a
+and the Maximum water flow (empty means 2 × the nominal water flow). Changing a
+coil to Direct load keeps its ducts but opens their ends on that coil. All of
+these fields follow the Enter-or-leave rule above. Two or more rooms edit
+together; so do two or more Direct load coils.
+
 ## Tests and lint (same as CI)
 
 From the repo root:
