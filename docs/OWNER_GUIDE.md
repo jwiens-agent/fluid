@@ -1817,7 +1817,7 @@ press **Calculate** again when a step says so.
    all and type `30000` but do **not** press Enter. *Expected:* nothing else
    changes (the drawing's undo history is untouched). Press **Esc**: the field
    goes back to `24000`. Type `30000` again and press **Enter**. Click the
-   Inspector heading (outside any field), then press **Ctrl+Z** (Cmd+Z on a
+   **Inspector** tab (outside any field), then press **Ctrl+Z** (Cmd+Z on a
    Mac). *Expected:* the load is `24000` again, as one undo step.
 
 #### Part B: rooms in series and the airflow modes
@@ -1853,10 +1853,11 @@ press **Calculate** again when a step says so.
 11. **A stream nothing sets.** Open
     `schema/examples/v3/engine-invalid/rc-v12-all-transfer-ring.json`, click
     **Airside**, **Calculate**. *Expected:* invalid, with two `flow_undetermined`
-    errors, one on `R1` and one on `R2`, each reading "Room R1: it is in Transfer
+    errors, one on `R1` and one on `R2`; the `R1` message reads "Room R1: it is in Transfer
     mode, so it takes the air of its duct stream, but no room in Calculated or
     User airflow mode sets the flow of that stream. Set this room, or another
-    room in series with it, to Calculated or User airflow." Select `R1`, set
+    room in series with it, to Calculated or User airflow." (The `R2` message is the same but starts
+    "Room R2:".) Select `R1`, set
     **Airflow mode** to **Calculated**, press **Calculate**: it solves (a Calculated
     room sets the flow; `R2` stays Transfer).
 
@@ -1938,7 +1939,9 @@ press **Calculate** again when a step says so.
 22. **One history, two views.** In the Airside view place a second **Room**
     anywhere (`R2`). Click **Water**, click an empty spot of the canvas, press
     **Ctrl+Z**. Click **Airside**: `R2` is gone. Press **Ctrl+Shift+Z**: it is
-    back. Switching views by itself never added an undo step.
+    back. Switching views by itself never added an undo step. Finally click
+    `R2` and press **Delete** to remove it again, so the drawing is the one of
+    step 21 (an unconnected room would make Calculate report errors).
 23. **Delete everywhere.** In the Airside view click `C1` and press **Delete**
     (accept the confirmation if one appears). *Expected:* the coil and its two
     ducts are gone; click **Water**: the coil and both pipes are gone too. Press
