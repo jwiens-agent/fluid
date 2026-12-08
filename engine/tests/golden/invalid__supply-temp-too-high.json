@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "invalid_parameter",
+      "message": "Boiler B1: supply temperature must be a number from 32 to 250 F (got 300). Set a temperature in that range.",
+      "object_id": "B1",
+      "field": "parameters.supply_temp_f",
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}

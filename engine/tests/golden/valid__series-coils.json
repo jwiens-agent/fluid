@@ -1,0 +1,63 @@
+{
+  "version": 2,
+  "status": "ok",
+  "results": {
+    "B1": {
+      "kind": "boiler",
+      "mass_flow_lb_hr": 2996.003734542674,
+      "gpm": 6.165125268239689,
+      "inlet_temp_f": 149.98606657473013,
+      "outlet_temp_f": 179.99999999999991,
+      "load_btu_hr": 90000.0
+    },
+    "C1": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 2996.003734542674,
+      "gpm": 6.165125268239689,
+      "inlet_temp_f": 179.99999999999991,
+      "outlet_temp_f": 159.9999999999999,
+      "load_btu_hr": 60000.0
+    },
+    "C2": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 2996.003734542674,
+      "gpm": 6.122638656018967,
+      "inlet_temp_f": 159.9999999999999,
+      "outlet_temp_f": 149.98606657473013,
+      "load_btu_hr": 30000.0
+    },
+    "P1": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 2996.003734542674,
+      "gpm": 6.165125268239689,
+      "temp_f": 179.99999999999991
+    },
+    "P2": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 2996.003734542674,
+      "gpm": 6.122638656018967,
+      "temp_f": 159.9999999999999
+    },
+    "P3": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 2996.003734542674,
+      "gpm": 6.103120733684863,
+      "temp_f": 149.98606657473013
+    }
+  },
+  "errors": [],
+  "warnings": [
+    {
+      "code": "series_dt_adjusted",
+      "message": "Coil C2: it shares its flow with an upstream coil, so its actual dT is 10.01 F instead of the 10 F entered.",
+      "object_id": "C2",
+      "field": "parameters.dt_f",
+      "related_ids": [
+        "C1"
+      ]
+    }
+  ]
+}

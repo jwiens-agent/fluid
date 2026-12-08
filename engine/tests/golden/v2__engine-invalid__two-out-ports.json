@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "direction_conflict",
+      "message": "Pipe P1: it joins the `out` port of Boiler B1 to the `out` port of Coil C1, so no water can flow through it. Water leaves a component through its `out` port, so connect an `out` port to an `in` port.",
+      "object_id": "P1",
+      "field": null,
+      "related_ids": [
+        "B1",
+        "C1"
+      ]
+    },
+    {
+      "code": "direction_conflict",
+      "message": "Pipe P2: it joins the `in` port of Coil C1 to the `in` port of Boiler B1, so no water can flow through it. Water enters a component through its `in` port, so connect an `in` port to an `out` port.",
+      "object_id": "P2",
+      "field": null,
+      "related_ids": [
+        "B1",
+        "C1"
+      ]
+    }
+  ],
+  "warnings": []
+}

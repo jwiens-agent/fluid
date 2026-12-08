@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "node_no_outlet",
+      "message": "Junction J1: every pipe on it only receives water (judging by the ports at the far ends), so it cannot balance. Reconnect one of its pipes to the other kind of port.",
+      "object_id": "J1",
+      "field": null,
+      "related_ids": [
+        "P1",
+        "P2",
+        "P3"
+      ]
+    },
+    {
+      "code": "node_no_inlet",
+      "message": "Junction J2: every pipe on it only sends water out (judging by the ports at the far ends), so it cannot balance. Reconnect one of its pipes to the other kind of port.",
+      "object_id": "J2",
+      "field": null,
+      "related_ids": [
+        "P4",
+        "P5",
+        "P6"
+      ]
+    }
+  ],
+  "warnings": []
+}

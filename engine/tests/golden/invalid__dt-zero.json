@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "invalid_parameter",
+      "message": "Coil C1: design dT must be a number greater than 0 F (got 0). Enter a positive dT.",
+      "object_id": "C1",
+      "field": "parameters.dt_f",
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}

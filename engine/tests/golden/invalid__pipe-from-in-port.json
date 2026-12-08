@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "port_multiple_pipes",
+      "message": "Boiler B1: the `in` port (return) has 2 pipes. A component port takes exactly one pipe; use a junction to branch.",
+      "object_id": "B1",
+      "field": "ports.in",
+      "related_ids": [
+        "P1",
+        "P2"
+      ]
+    },
+    {
+      "code": "port_unconnected",
+      "message": "Boiler B1: the `out` port (supply) has no pipe. Connect a pipe to it, or delete the component.",
+      "object_id": "B1",
+      "field": "ports.out",
+      "related_ids": []
+    }
+  ],
+  "warnings": []
+}

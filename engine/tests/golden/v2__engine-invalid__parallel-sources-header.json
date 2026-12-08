@@ -1,0 +1,48 @@
+{
+  "version": 2,
+  "status": "invalid",
+  "results": {},
+  "errors": [
+    {
+      "code": "flow_undetermined",
+      "message": "Pipe P1: the flow here is not set by any coil, so the flow split cannot be determined (parallel sources, a bypass, or a decoupler). Put a coil in this branch or remove the extra path.",
+      "object_id": "P1",
+      "field": null,
+      "related_ids": [
+        "J1",
+        "J2"
+      ]
+    },
+    {
+      "code": "flow_undetermined",
+      "message": "Pipe P5: the flow here is not set by any coil, so the flow split cannot be determined (parallel sources, a bypass, or a decoupler). Put a coil in this branch or remove the extra path.",
+      "object_id": "P5",
+      "field": null,
+      "related_ids": [
+        "J1",
+        "J2"
+      ]
+    },
+    {
+      "code": "flow_undetermined",
+      "message": "Pipe P2: the flow here is not set by any coil, so the flow split cannot be determined (parallel sources, a bypass, or a decoupler). Put a coil in this branch or remove the extra path.",
+      "object_id": "P2",
+      "field": null,
+      "related_ids": [
+        "J1",
+        "J2"
+      ]
+    },
+    {
+      "code": "flow_undetermined",
+      "message": "Pipe P6: the flow here is not set by any coil, so the flow split cannot be determined (parallel sources, a bypass, or a decoupler). Put a coil in this branch or remove the extra path.",
+      "object_id": "P6",
+      "field": null,
+      "related_ids": [
+        "J1",
+        "J2"
+      ]
+    }
+  ],
+  "warnings": []
+}
