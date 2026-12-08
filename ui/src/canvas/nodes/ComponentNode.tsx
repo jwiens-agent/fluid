@@ -15,6 +15,7 @@ import { resultLines, useDisplayOptions } from '../../results/format'
 import { issueClass, issueTooltip, useObjectResult } from '../../results/issues'
 import type { FlowNode } from '../nodes'
 import { layoutOf } from '../../model/connectors'
+import { useFluidStore } from '../../store'
 import { ConnectorMarkers } from './ConnectorMarkers'
 import '../canvas.css'
 
@@ -23,24 +24,30 @@ export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
   const showResults = usePrefs((s) => s.showResults)
   const cardValues = usePrefs((s) => s.cardValues)
   const opts = useDisplayOptions()
+  const view = useFluidStore((s) => s.view)
   if (data.kind !== 'component') return null
   const c = data.component
   const lines = result && showResults ? resultLines(result, opts, cardValues) : []
   const outline = issueClass(issues)
+  // Airside view (PLAN 60.2): a Direct load coil has no air ports, so it is dimmed, says so, and has no markers.
+  const directAirside =
+    view === 'airside' && c.type === 'coil' && (c.parameters as { coil_type?: string }).coil_type !== 'air_side'
+  const typeLabel = c.type === 'room' ? 'Room' : c.type
   const style = c.color ? ({ '--component-color': c.color } as React.CSSProperties) : undefined
   return (
     <>
       <div
-        className={`component-node ${c.type}${c.color ? ' colored' : ''}${data.selected ? ' selected' : ''}${outline ? ` ${outline}` : ''}`}
+        className={`component-node ${c.type}${directAirside ? ' coil-direct-airside' : ''}${c.color ? ' colored' : ''}${data.selected ? ' selected' : ''}${outline ? ` ${outline}` : ''}`}
         style={style}
         data-testid={`node-${id}`}
         data-node-id={id}
         title={issueTooltip(issues)}
       >
-        <ConnectorMarkers layout={layoutOf(c)} />
+        {!directAirside && <ConnectorMarkers layout={layoutOf(c)} />}
         <span className="node-label">
-          <span className="node-type">{c.type}</span>
+          <span className="node-type">{typeLabel}</span>
           <span className="node-name">{c.name || id}</span>
+          {directAirside && <span className="node-note">Direct load</span>}
         </span>
       </div>
       {lines.length > 0 && (

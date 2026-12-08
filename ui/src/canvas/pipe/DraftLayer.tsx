@@ -21,9 +21,10 @@ export function DraftLayer() {
   const tool = useFluidStore((s) => s.tool)
   const pointer = useFluidStore((s) => s.pointer)
   const doc = useFluidStore(selectViewDoc)
+  const view = useFluidStore((s) => s.view)
   if (tool.kind !== 'pipe') return null
   const draft: PipeDraft | null = tool.draft
-  const target = pointer ? classify(doc, pointer) : null
+  const target = pointer ? classify(doc, pointer, view) : null
 
   let preview: GridPoint[] = []
   if (draft && pointer) {

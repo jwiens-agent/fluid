@@ -162,12 +162,14 @@ interface PipeViewProps {
   gaps?: Map<number, number[]>
   /** Crossings on each segment of this pipe, either role (keeps the arrow clear of them). */
   marks?: Map<number, number[]>
+  /** Airside view: draw the pipe as a duct (a casing and a core, PLAN 60.2). */
+  duct?: boolean
 }
 
 /** Visible overlays use butt caps so the whole `CROSSING_GAP` stays open at a break. */
 const BUTT = { strokeLinecap: 'butt' } as const
 
-const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }: PipeViewProps) {
+const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks, duct }: PipeViewProps) {
   const calc = useShownResult()
   const showResults = usePrefs((s) => s.showResults)
   const cardValues = usePrefs((s) => s.cardValues)
@@ -187,7 +189,7 @@ const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }:
   }, [issues, ends])
   const label = result && showResults && result.kind === 'pipe' ? pipeLabel(result, opts, cardValues) : ''
   const gapped = strokePath(pipe.route, gaps)
-  const stroke = pipe.color ?? 'var(--pipe-default)'
+  const stroke = pipe.color ?? (duct ? 'var(--duct-fill)' : 'var(--pipe-default)')
   const spot = useMemo(() => (result ? arrowSpot(pipe.route, marks) : null), [result, pipe.route, marks])
   const at = spot
   // Direction along the segment the arrow sits on, as drawn (a to b); flipped when the engine says b_to_a.
@@ -223,7 +225,19 @@ const PipeView = memo(function PipeView({ pipe, selected, active, gaps, marks }:
             />
           ),
       )}
-      <path className="pipe-path" d={strokePath(pipe.route, gaps)} style={{ stroke }} data-color={pipe.color ?? ''} />
+      {duct ? (
+        <>
+          <path className="duct duct-casing" d={strokePath(pipe.route, gaps)} />
+          <path
+            className="pipe-path duct duct-core"
+            d={strokePath(pipe.route, gaps)}
+            style={pipe.color ? { stroke } : undefined}
+            data-color={pipe.color ?? ''}
+          />
+        </>
+      ) : (
+        <path className="pipe-path" d={strokePath(pipe.route, gaps)} style={{ stroke }} data-color={pipe.color ?? ''} />
+      )}
       {segments(pipe.route).map((s, _i, all) => {
         // A square cap on the hit path of a segment that ends in an open end makes the whole
         // cap hoverable (a butt cap stops at the end point, the cap's centre).
@@ -285,6 +299,7 @@ export function PipeLayer() {
   const objects = useFluidStore(selectedObjectIds)
   const segments = useFluidStore(selectShownSegments)
   const selected = useMemo(() => new Set(objects), [objects])
+  const duct = useFluidStore((s) => s.view) === 'airside'
   const gaps = useMemo(() => gapMap(doc), [doc])
   const marks = useMemo(() => markMap(doc), [doc])
   const active = useMemo(() => {
@@ -304,6 +319,7 @@ export function PipeLayer() {
           gaps={gaps.get(p.id)}
           marks={marks.get(p.id)}
           active={active.get(p.id) ?? NO_ACTIVE}
+          duct={duct}
         />
       ))}
     </svg>

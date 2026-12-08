@@ -8,6 +8,7 @@ import type { NodeProps } from '@xyflow/react'
 import { usePrefs } from '../../prefs/prefs'
 import { resultLines, useDisplayOptions } from '../../results/format'
 import { issueClass, issueTooltip, useObjectResult } from '../../results/issues'
+import { useFluidStore } from '../../store'
 import type { FlowNode } from '../nodes'
 import '../canvas.css'
 
@@ -16,12 +17,13 @@ export function JunctionNode({ id, data }: NodeProps<FlowNode>) {
   const showResults = usePrefs((s) => s.showResults)
   const cardValues = usePrefs((s) => s.cardValues)
   const opts = useDisplayOptions()
+  const duct = useFluidStore((s) => s.view) === 'airside'
   const lines = result && showResults ? resultLines(result, opts, cardValues) : []
   const outline = issueClass(issues)
   return (
     <>
       <div
-        className={`junction-node${data.selected ? ' selected' : ''}${outline ? ` ${outline}` : ''}`}
+        className={`junction-node${duct ? ' duct-junction' : ''}${data.selected ? ' selected' : ''}${outline ? ` ${outline}` : ''}`}
         data-testid={`node-${id}`}
         data-node-id={id}
         title={issueTooltip(issues)}
