@@ -855,19 +855,24 @@ fn version_4_is_unsupported_with_the_new_text() {
         doc["version"] = json!(v);
         let r = calculate_json(&doc.to_string());
         assert_eq!(r.status, Status::Invalid, "{v}");
-        let unsupported: Vec<_> = r
-            .errors
-            .iter()
-            .filter(|e| e.code == IssueCode::UnsupportedVersion)
-            .collect();
-        // A v3-shaped document labelled 4 is read with the v2 types, which
-        // refuse its extra arrays, so the structural error comes first; a
-        // v2-shaped one reaches the version check.
-        assert!(unsupported.is_empty() || unsupported[0].message.contains("versions 1, 2 and 3"));
+        assert_eq!(r.errors.len(), 1, "{v}: {:?}", r.errors);
+        assert_eq!(r.errors[0].code, IssueCode::UnsupportedVersion, "{v}");
+        assert_eq!(r.errors[0].object_id, None, "{v}");
+        assert_eq!(
+            r.errors[0].message,
+            format!(
+                "This engine understands system description versions 1, 2 and 3, but the \
+                 document says version {v}. Set `version` to 3."
+            ),
+            "{v}"
+        );
+        assert_eq!(r.version, 3, "{v}");
     }
+    // (a) the v2 shape labelled 4 stays in a version 2 envelope.
     let (_, mut doc) = fixture("v2/valid/single-loop.json");
     doc["version"] = json!(4);
     let r = calculate_json(&doc.to_string());
+    assert_eq!(r.version, 2);
     assert_eq!(r.errors.len(), 1);
     assert_eq!(r.errors[0].code, IssueCode::UnsupportedVersion);
     assert_eq!(r.errors[0].object_id, None);
@@ -876,6 +881,36 @@ fn version_4_is_unsupported_with_the_new_text() {
         "This engine understands system description versions 1, 2 and 3, but the document says \
          version 4. Set `version` to 3."
     );
+    // (b) a v1-shaped document labelled 4 is neither readable: one schema_violation.
+    let (_, mut doc) = fixture("valid/single-loop.json");
+    doc["version"] = json!(4);
+    let r = calculate_json(&doc.to_string());
+    assert_eq!(r.errors.len(), 1);
+    assert_eq!(r.errors[0].code, IssueCode::SchemaViolation);
+    assert!(
+        r.errors[0].message.contains("pipes[0].from"),
+        "{:?}",
+        r.errors
+    );
+    // (c) trailing text after a v3-shaped version-4 document stays one schema_violation, not unsupported_version.
+    let (_, mut doc) = fixture("v3/valid/water-only.json");
+    doc["version"] = json!(4);
+    let r = calculate_json(&format!("{doc} x"));
+    assert_eq!(r.errors.len(), 1);
+    assert_eq!(r.errors[0].code, IssueCode::SchemaViolation);
+    // The v2 error is kept unchanged (item 1): the trailing text is never reached.
+    assert!(
+        r.errors[0].message.contains("unknown field `airside`"),
+        "{:?}",
+        r.errors
+    );
+    // (d) an unknown field in a v3-shaped version-4 document stays a schema_violation.
+    let (_, mut doc) = fixture("v3/valid/rc-s.json");
+    doc["version"] = json!(4);
+    doc["rooms"][0]["parameters"]["setpint_f"] = json!(70);
+    let r = calculate_json(&doc.to_string());
+    assert_eq!(r.errors.len(), 1);
+    assert_eq!(r.errors[0].code, IssueCode::SchemaViolation);
 }
 
 #[test]

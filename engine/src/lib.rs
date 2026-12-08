@@ -370,6 +370,24 @@ pub fn calculate_json(json: &str) -> CalculationResult {
     }
     match parse_system(json) {
         Ok(desc) => calculate(&desc),
-        Err(issue) => CalculationResult::invalid(vec![issue], Vec::new()),
+        Err(issue) => {
+            // A well-formed v3-shaped document labelled with another integral
+            // version (4, 0, -1, 99 ...) cannot be read by the v2 types. Read
+            // it with the v3 types so the answer is `unsupported_version`
+            // (schema section 8.4); a body neither can read keeps the v2 error.
+            let other_version = matches!(
+                probe_version(json),
+                Some(v) if v != v1::SCHEMA_VERSION
+                    && v != model::SCHEMA_VERSION
+                    && v != drawing::SCHEMA_VERSION
+            );
+            if issue.code == IssueCode::SchemaViolation
+                && other_version
+                && let Ok(d) = parse_drawing(json)
+            {
+                return drawing::calculate_drawing(&d);
+            }
+            CalculationResult::invalid(vec![issue], Vec::new())
+        }
     }
 }

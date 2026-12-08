@@ -39,7 +39,8 @@ With the new codes there are 32 in total: 29 errors and 3 warnings.
 - The v2 result schema keeps its 26 codes. A v1 or v2 request can never produce a new code.
 - Migration: a v2 drawing turned into v3 (every coil becomes `direct_load`, three empty air lists, nothing else touched) gives the **same numbers and issues**, only with `version: 3` on the result. A test checks this for every v1 and v2 fixture.
 - Only one number changes in the API: `GET /api/v1/health` now says `schema_version: 3` (the newest request version accepted; it was 2).
-- A document with `version: 4` (any version other than 1, 2 or 3) is `unsupported_version`: "This engine understands system description versions 1, 2 and 3, but the document says version 4. Set `version` to 3."
+- A document with `version: 4` (any version other than 1, 2 or 3) is `unsupported_version`: "This engine understands system description versions 1, 2 and 3, but the document says version 4. Set `version` to 3." A v2-shaped document gets it in a `version: 2` result; a v3-shaped one in a `version: 3` result (HTTP 200). A body neither shape can read (for example a v1-shaped one labelled 4) stays one `schema_violation`.
+- Golden comparisons are byte-exact on Linux and macOS. On Windows only, floats are compared with a 1e-12 relative tolerance (`golden.rs` and `contract_v3.rs`).
 
 ## What a v3 drawing with a room returns for now (the interim)
 
@@ -55,7 +56,7 @@ With the new codes there are 32 in total: 29 errors and 3 warnings.
 
 From the repo folder on this branch (`feat/v2-1-t4-contract-v3`):
 
-1. `cargo test --workspace` should end with 361 tests passed and none failed.
+1. `cargo test --workspace` should end with 367 tests passed and none failed.
 2. Start the API: `cargo run -p fluid-api` (listens on 127.0.0.1:8080). In another terminal:
    - `curl -s localhost:8080/api/v1/health` shows `"schema_version":3`.
    - `curl -s -X POST --data-binary @schema/examples/v3/valid/water-only.json localhost:8080/api/v1/calculate` shows `"version":3`, `"status":"ok"` and the same numbers as the v2 single loop.
@@ -71,7 +72,8 @@ From the repo folder on this branch (`feat/v2-1-t4-contract-v3`):
 | Post `schema/examples/v3/invalid/max-water-gpm-zero.json` | HTTP 200, `invalid`, an `invalid_parameter` on C1, field `parameters.max_water_gpm` |
 | Post `schema/examples/v3/engine-invalid/max-water-below-nominal.json` | `invalid_parameter` on C1: "Coil C1: its maximum water flow of 11.00 GPM is below its nominal water flow of 12.00 GPM. Enter at least the nominal flow, or clear the field to use 2 × nominal." |
 | Post `schema/examples/v3/invalid/missing-rooms.json` | HTTP 422, one `schema_violation`, result `version: 3` |
-| Change `"version": 2` to `4` in a v2 fixture and post it | `unsupported_version` with "versions 1, 2 and 3" |
+| Change `"version": 2` to `4` in `v2/valid/single-loop.json` and post it | HTTP 200, result `version: 2`, one `unsupported_version` with "versions 1, 2 and 3" |
+| Change `"version": 3` to `4` in `v3/valid/water-only.json` and post it | HTTP 200, result `version: 3`, one `unsupported_version` with "versions 1, 2 and 3" |
 
 ## Files worth reading, in order
 
@@ -87,7 +89,7 @@ From the repo folder on this branch (`feat/v2-1-t4-contract-v3`):
 ## Known limits and things not tested
 
 - **No air calculation yet.** Everything in the "interim" section above. The six new codes and the air result kinds are defined and tested in the schema and types, but no code path raises or fills them yet. `results/air-kinds-shape.result.json` is a shape example whose numbers are illustrative, not engine output.
-- **`engine/src/solve.rs` was touched** (one match arm for the new result kinds) although it is not in the T4 file list: adding result kinds forces that match to be exhaustive. No behaviour changed.
-- **`api/tests/http.rs` line 150 test** (`domain_errors_are_200_invalid`) also used version 3 as its "unsupported version" example. The plan's section 59.6 lists only line 74 of that file, so this edit is **outside the listed lines**; it has to change (version 3 is now valid) and it is in a file the card allows. Flagged so you can see it.
+- **`engine/src/solve.rs` was touched** (exception granted by the architect; one match arm for the new result kinds) although it is not in the T4 file list: adding result kinds forces that match to be exhaustive. No behaviour changed.
+- **`api/tests/http.rs` line 150 test** (exception granted by the architect; `domain_errors_are_200_invalid`) also used version 3 as its "unsupported version" example. The plan's section 59.6 lists only line 74 of that file, so this edit is **outside the listed lines**; it has to change (version 3 is now valid) and it is in a file the card allows. Flagged so you can see it.
 - **Not run in this card:** the UI (T8 onwards) and CI on GitHub; the tester does the live API check (AC7) and CI.
 - Error messages quote the plan. The three that say "wording written in T6/T7" are not fixed yet.

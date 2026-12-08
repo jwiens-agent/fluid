@@ -636,8 +636,17 @@ All six are errors. The six codes are in the v3 result schema only. The v2
 result schema and its 26 codes are unchanged, because a v1 or v2 request can
 never raise a new code. `IssueCode::ALL` lists 32 codes; the contract test
 checks that the v3 enum equals `ALL` and the v2 enum equals `ALL` minus the six.
-No engine path raises these six codes yet: V2.1-T6 and V2.1-T7 do. Their
-messages are written there, with their fixtures.
+No engine path raises these six codes yet: V2.1-T6 and V2.1-T7 do, and add
+their fixtures. Messages (PLAN 58; wording marked *T6/T7* is not fixed yet):
+
+| Code | Message |
+|---|---|
+| `setpoint_wrong_side` | "Coil C1: it is set to heating with a leaving air temperature of 60.0 F, but the air entering it is already 72.0 F. …" (the end of the sentence and the room wording: *T6/T7*) |
+| `room_dt_too_small` | *T6*. Its temperature difference is introduced by `within `. |
+| `coil_capacity_exceeded` | "Coil C1: even at its maximum water flow of 20.00 GPM (2 × nominal) it can only heat the air to 116.1 F, short of its 120.0 F leaving air temperature. Raise the supply water temperature, increase the nominal capacity or the maximum water flow, or lower the setpoint." Cooling: "… cool the air to X F, above its Y F leaving air temperature." With `max_water_gpm` set, the flow reads e.g. "15.00 GPM (set on the coil)". |
+| `coil_water_temp_unusable` | "Coil C2: its entering water is 58.0 F, which cannot cool the air to its 55.0 F leaving air temperature. Lower the chilled water temperature or raise the leaving air temperature." |
+| `coil_no_air_flow` | *T6* |
+| `airside_coils_in_series` | "Coil C2: it is in series with Air side coil C1 on the water side. Air side coils in series are not supported yet; put them in parallel." |
 
 ### 8.4 Versions on each side
 
@@ -649,6 +658,13 @@ messages are written there, with their fixtures.
 Any other `version` (for example 4) is `unsupported_version`: "This engine
 understands system description versions 1, 2 and 3, but the document says
 version 4. Set `version` to 3."
+
+This holds for any well-formed body that the version 2 or the version 3 types
+can read: a v2-shaped document gets it in a `version: 2` envelope (with any
+other validation issues, as before), and a v3-shaped one in a `version: 3`
+envelope, with no other issue. A body that neither can read stays one
+`schema_violation` (HTTP 422), for example a v1-shaped document (with
+`from`/`to`) labelled 4.
 
 ### 8.5 Interim calculation (until V2.1-T7)
 

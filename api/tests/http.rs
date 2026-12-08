@@ -423,4 +423,12 @@ async fn v3_structural_error_is_422_and_version_4_is_200_unsupported() {
     assert_eq!(resp.status(), StatusCode::OK);
     let v: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
     assert_eq!(v["errors"][0]["code"], "unsupported_version");
+
+    // A v3-shaped document labelled 4 is also 200 unsupported_version, in a v3 envelope.
+    let v3 = v3_fixture("valid", "water-only.json").replacen("\"version\": 3", "\"version\": 4", 1);
+    let resp = send(post(v3)).await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let v: serde_json::Value = serde_json::from_slice(&body_bytes(resp).await).unwrap();
+    assert_eq!(v["version"], 3);
+    assert_eq!(v["errors"][0]["code"], "unsupported_version");
 }
