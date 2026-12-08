@@ -18,7 +18,7 @@ function base(): SystemDescription {
     type: 'coil',
     position: { x: 10, y: 10 },
     airside: { position: { x: 10, y: 30 } },
-    parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
+    parameters: { coil_type: 'air_side', mode: 'heating', leaving_air_temp_f: 100, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 180, entering_air_temp_f: 60 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
   }
   return {
     ...EMPTY_DOC,
