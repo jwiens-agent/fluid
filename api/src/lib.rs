@@ -17,8 +17,8 @@ use fluid_engine::result::{CalculationResult, Issue, IssueCode};
 /// Largest accepted request body: 1 MB.
 pub const MAX_BODY_BYTES: usize = 1024 * 1024;
 
-/// Version of the response schema reported by the health route.
-pub const SCHEMA_VERSION: u32 = 2;
+/// Newest request schema version accepted, reported by the health route.
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// Builds the application router.
 pub fn app() -> Router {
@@ -28,7 +28,7 @@ pub fn app() -> Router {
     )
 }
 
-/// `GET /api/v1/health`: `{"status":"ok","engine_version":"..","schema_version":1}`.
+/// `GET /api/v1/health`: `{"status":"ok","engine_version":"..","schema_version":3}`.
 async fn health() -> Response {
     // Built by hand so the api crate needs no serde dependency. The version
     // string comes from Cargo and only contains digits, dots and `-+` tags.

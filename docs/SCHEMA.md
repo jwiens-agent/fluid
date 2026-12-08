@@ -1,7 +1,7 @@
 # System description schema and result contract (version 2)
 
 This is the human-readable description of the contract between the UI and the
-calculation engine. **Version 2 is the current contract.** Version 1 is
+calculation engine. **Version 2 is the water-only contract; version 3 (section 8) adds the Airside drawing and is the newest request version.** Version 1 is
 described briefly in section 7, with its mapping to version 2. The
 machine-readable source of truth is:
 
@@ -529,3 +529,182 @@ or junction); `position` is any number (pixels); there are no `route` or
 `color` fields; the error enum has 20 codes (no `pipe_open_end`,
 `junction_dead_end` or `direction_conflict`); pipe results have no `direction`;
 and the result `version` is 1.
+
+## 8. Version 3
+
+Version 3 adds the Airside drawing next to the water drawing. The v1 and v2
+text above stays as history and is still the contract for v1 and v2 requests.
+Plan references are to `docs/PLAN.md` section 59 (V2.1-T4).
+
+Files: `schema/system-description.v3.schema.json` (request),
+`schema/calculation-result.v3.schema.json` (result), `schema/examples/v3/`
+(fixtures). Rust: `engine/src/drawing.rs` (`Drawing`, `parse_drawing`,
+`Drawing::from_v2`), `engine/src/result.rs` (codes and result kinds).
+
+### 8.1 Request
+
+```json
+{
+  "version": 3,
+  "components": [ ... ], "nodes": [ ... ], "pipes": [ ... ],
+  "rooms": [ ... ], "duct_nodes": [ ... ], "ducts": [ ... ]
+}
+```
+
+- **Top level.** `version` is 3. `components`, `nodes` and `pipes` are the v2
+  water network, except for the coil changes below. `rooms`, `duct_nodes` and
+  `ducts` are **required** arrays (possibly empty). Unknown fields are refused,
+  as in v2.
+- **Ids** are unique across all six arrays (`duplicate_id`). The prefixes `R`
+  (rooms), `DJ` (duct junctions) and `D` (ducts) are a UI convention, not a
+  schema rule.
+- **Coil.** The v2 coil plus:
+  - `airside: { position: GridPoint, connectors?: Connectors }`, **required**
+    on every coil: its Airside placement and air-port layout;
+  - `parameters`, one of two closed shapes selected by `coil_type`:
+    - `"direct_load"`: `load_btu_hr` (> 0), `dt_f` (> 0), `mode`. The v2 fields
+      and rules, plus `coil_type`.
+    - `"air_side"`: every field below is required **except** `max_water_gpm`.
+
+    | Field | Rule |
+    |---|---|
+    | `mode` | `heating` or `cooling` |
+    | `leaving_air_temp_f` | −99.67…302 F |
+    | `nominal.capacity_btu_hr`, `nominal.water_gpm`, `nominal.air_cfm` | each > 0 |
+    | `nominal.entering_water_temp_f` | 32…250 F |
+    | `nominal.entering_air_temp_f` | −99.67…302 F |
+    | `configuration` | `parallel_flow`, `counter_flow`, `cross_flow_unmixed`, `cross_flow_water_mixed_air_unmixed`, `cross_flow_water_unmixed_air_mixed` |
+    | `r_nominal`, `n_w`, `n_a` | 0 < value ≤ 1 |
+    | `max_water_gpm` (**optional**) | number > 0; `null` is invalid |
+
+- **Maximum water flow (`max_water_gpm`).** An optional absolute flow in GPM,
+  on the same basis as `nominal.water_gpm`. Absent means the default of
+  2 × `nominal.water_gpm`: the UI never writes the default into the file, so a
+  coil that never set it keeps following its nominal flow. The schema checks
+  `> 0` (0, a negative number and `null` are refused). The engine adds the
+  rule JSON Schema cannot express: `max_water_gpm ≥ nominal.water_gpm`
+  (`invalid_parameter`, field `parameters.max_water_gpm`, "Coil C1: its maximum
+  water flow of 8.00 GPM is below its nominal water flow of 10.00 GPM. Enter at
+  least the nominal flow, or clear the field to use 2 × nominal."). Equal is
+  allowed. In the engine the field is `Option<f64>`: omitted is `None`, `null`
+  is a `schema_violation`.
+- **Direction rule (engine).** In heating, `nominal.entering_water_temp_f` must
+  be above `nominal.entering_air_temp_f`; in cooling, below
+  (`invalid_parameter`, field `parameters.nominal`).
+- **Room** (`rooms[]`): `id`, optional `name`, `color` and `connectors`,
+  `position`, and `parameters { mode, load_btu_hr (> 0), setpoint_f (−99.67…302) }`.
+  It has no `type` field: the array says what it is. Ports: `in` is supply air,
+  `out` is return air.
+- **Duct junction** (`duct_nodes[]`): the v2 junction shape.
+- **Duct** (`ducts[]`): the v2 pipe shape (`id`, optional `name` and `color`,
+  optional `a`/`b` ends, `route`), with the same route invariants G1 to G3.
+- **Ends.** A pipe end may name only a boiler, chiller, coil or water junction.
+  A duct end may name only a room, a coil or a duct junction. A wrong-network
+  end is `invalid_port` (the id exists but has no port on that network). Port
+  names stay `in` and `out` on both networks; the array the pipe or duct is in
+  says which network is meant.
+
+### 8.2 Result
+
+`version` is 3 for a v3 request. The status, issue and top-level rules are
+those of section 2. `results[id]` adds:
+
+| `kind` | Fields |
+|---|---|
+| `coil` | the v2 fields; plus `air_side` if and only if it is an Air side coil |
+| `room` | `mass_flow_lb_hr`, `cfm` (at supply temperature), `supply_temp_f`, `return_temp_f`, `load_btu_hr` |
+| `duct_junction` | `mass_flow_lb_hr`, `temp_f` |
+| `duct` | `direction` (`a_to_b`/`b_to_a`), `mass_flow_lb_hr`, `cfm` (at the duct temperature), `temp_f` |
+
+`air_side` holds `air_mass_flow_lb_hr`, `air_cfm`, `entering_air_temp_f`,
+`leaving_air_temp_f`, `water_dt_f`, `effectiveness` and `ua_btu_hr_f`. Every
+number is a raw `f64` in IP units. No engine path produces the new kinds yet
+(see 8.5).
+
+### 8.3 Issue codes: six new errors (32 codes in all: 29 errors, 3 warnings)
+
+| Code | Attached to | Raised when |
+|---|---|---|
+| `setpoint_wrong_side` | room (`parameters.setpoint_f`) or Air side coil (`parameters.leaving_air_temp_f`) | room: the supply air is not below (cooling) or above (heating) the setpoint; coil: the leaving-air setpoint is not below (cooling) or above (heating) the entering air |
+| `room_dt_too_small` | room | \|T_room − T_supply\| < 0.1 F |
+| `coil_capacity_exceeded` | Air side coil | the setpoint cannot be reached even at the coil's maximum water flow (`max_water_gpm`, or 2 × the nominal water flow when absent) |
+| `coil_water_temp_unusable` | Air side coil (`related_ids`: upstream sources) | the entering water is not warmer (heating) or colder (cooling) than the setpoint |
+| `coil_no_air_flow` | Air side coil (`related_ids`: the ducts involved) | no duct on either air port, or no room on its air loop |
+| `airside_coils_in_series` | each Air side coil of the stream (`related_ids`: the others) | two or more Air side coils share one water stream |
+
+All six are errors. The six codes are in the v3 result schema only. The v2
+result schema and its 26 codes are unchanged, because a v1 or v2 request can
+never raise a new code. `IssueCode::ALL` lists 32 codes; the contract test
+checks that the v3 enum equals `ALL` and the v2 enum equals `ALL` minus the six.
+No engine path raises these six codes yet: V2.1-T6 and V2.1-T7 do, and add
+their fixtures. Messages (PLAN 58; wording marked *T6/T7* is not fixed yet):
+
+| Code | Message |
+|---|---|
+| `setpoint_wrong_side` | "Coil C1: it is set to heating with a leaving air temperature of 60.0 F, but the air entering it is already 72.0 F. …" (the end of the sentence and the room wording: *T6/T7*) |
+| `room_dt_too_small` | *T6*. Its temperature difference is introduced by `within `. |
+| `coil_capacity_exceeded` | "Coil C1: even at its maximum water flow of 20.00 GPM (2 × nominal) it can only heat the air to 116.1 F, short of its 120.0 F leaving air temperature. Raise the supply water temperature, increase the nominal capacity or the maximum water flow, or lower the setpoint." Cooling: "… cool the air to X F, above its Y F leaving air temperature." With `max_water_gpm` set, the flow reads e.g. "15.00 GPM (set on the coil)". |
+| `coil_water_temp_unusable` | "Coil C2: its entering water is 58.0 F, which cannot cool the air to its 55.0 F leaving air temperature. Lower the chilled water temperature or raise the leaving air temperature." |
+| `coil_no_air_flow` | *T6* |
+| `airside_coils_in_series` | "Coil C2: it is in series with Air side coil C1 on the water side. Air side coils in series are not supported yet; put them in parallel." |
+
+### 8.4 Versions on each side
+
+| | v1 request | v2 request | v3 request |
+|---|---|---|---|
+| engine | accepted (converted), result `version: 2`, unchanged | accepted, result `version: 2`, unchanged | accepted, result `version: 3` |
+| `GET /api/v1/health` `schema_version` | 3 (the newest request version accepted; it was 2) | | |
+
+Any other `version` (for example 4) is `unsupported_version`: "This engine
+understands system description versions 1, 2 and 3, but the document says
+version 4. Set `version` to 3."
+
+This holds for any well-formed body that the version 2 or the version 3 types
+can read: a v2-shaped document gets it in a `version: 2` envelope (with any
+other validation issues, as before), and a v3-shaped one in a `version: 3`
+envelope, with no other issue. A body that neither can read stays one
+`schema_violation` (HTTP 422), for example a v1-shaped document (with
+`from`/`to`) labelled 4.
+
+### 8.5 Interim calculation (until V2.1-T7)
+
+The Airside calculation is not built yet.
+
+- A v3 document with **no Airside object** (no room, no duct, no duct junction,
+  and every coil `direct_load`) calculates through today's water path. The
+  result is the v2 result with `version: 3`: same status, issues and numbers,
+  bit for bit.
+- A v3 document with **any room, duct, duct junction or Air side coil** is
+  `invalid`, with no results. Each such object gets one `invalid_parameter`
+  whose message ends "the Airside calculation is not available in this build
+  yet. Remove the Airside objects to calculate the water side." (an Air side
+  coil: "Coil C1: it is an Air side coil, but …", field
+  `parameters.coil_type`). The interim also reports `duplicate_id` across the
+  six arrays, `invalid_port` for a wrong-network end, and the `invalid_parameter`
+  field rules of 8.1 for Air side coils and rooms.
+
+### 8.6 Migration v2 → v3 (`Drawing::from_v2`; the UI uses the same rule)
+
+1. `version: 3`.
+2. Every coil gets `parameters.coil_type: "direct_load"` (its other parameters
+   are unchanged) and `airside: { position: <its water position> }`, with no air
+   `connectors`.
+3. `rooms`, `duct_nodes` and `ducts` are added as `[]`.
+4. Nothing else changes: same ids, order, names, colours, connectors and routes.
+
+The contract test checks that for every v1 and v2 request fixture that parses,
+the water-only v3 path (`from_v2`, then calculate) gives the same status, the
+same issues and bit-identical values as the v1/v2 path, in a `version: 3`
+envelope, and the same text as the golden files with `version` changed.
+
+### 8.7 Fixtures (`schema/examples/v3/`)
+
+| Directory | Meaning |
+|---|---|
+| `valid/` | pass the schema. `water-only.json` and `ac5-parallel-coils.json` (migrated v2) calculate to `ok`; `rc-s.json` (two Air side coils, three rooms) and `rc-s-max-water.json` (the same with `max_water_gpm: 20` on C1) return the interim error |
+| `engine-invalid/` | pass the schema; the engine reports an error: `max_water_gpm` below nominal, water on the wrong side of the air, a duplicate id across networks, a duct end on a chiller, a pipe end on a room, no source |
+| `invalid/` | fail the schema: missing `rooms`/`duct_nodes`/`ducts`, a coil without `airside`, an unknown or missing `coil_type`, `max_water_gpm` 0, −1 and `null`, a room with a `type`, a duct with a bad port, and so on. `max-water-gpm-null.json` and similar are structural (`schema_violation`); `max-water-gpm-zero.json` and similar parse and are reported per object |
+| `results/` | pass the result schema: `water-only.result.json` (the real engine result), `interim-airside-not-available.result.json` (the real interim result for `rc-s.json`), `air-kinds-shape.result.json` (shape example for the new kinds; the numbers are illustrative, not engine output) |
+
+Engine-invalid fixtures for the six new codes arrive with V2.1-T6 and T7,
+because the codes cannot be raised until the air calculation exists.

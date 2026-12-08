@@ -94,12 +94,12 @@ fn the_working_loop_solves() {
 #[test]
 fn unsupported_version_is_a_system_error() {
     let mut d = loop_doc();
-    d["version"] = json!(3);
+    d["version"] = json!(4);
     let r = run(&d);
     only_code(&r, IssueCode::UnsupportedVersion);
     assert_eq!(r.errors.len(), 1);
     assert_eq!(r.errors[0].object_id, None);
-    assert!(r.errors[0].message.contains("versions 1 and 2"));
+    assert!(r.errors[0].message.contains("versions 1, 2 and 3"));
 }
 
 #[test]

@@ -7,6 +7,7 @@
 //! module [`orient`]) and then runs the v1 directed solver.
 
 pub mod air;
+pub mod drawing;
 pub mod drycoil;
 pub mod flow;
 pub mod graph;
@@ -25,28 +26,36 @@ use model::{SystemDescription, v1};
 use result::{CalculationResult, Direction, Issue, IssueCode, ObjectResult};
 use serde::Deserialize;
 
-/// Parses a system description JSON document into a [`SystemDescription`]
-/// (version 2).
+/// Parses a version 1 or version 2 system description JSON document into a
+/// [`SystemDescription`] (version 2).
 ///
 /// `version` is read first, by a lightweight pass that ignores every other
 /// field. If it is `1`, the document is parsed with the v1 types (keeping all
 /// v1 structural rules) and converted: `from` becomes `a`, `to` becomes `b`
 /// and geometry is dropped. Otherwise it is parsed with the v2 types, so a
-/// non-1, non-2 version that parses gives `unsupported_version` from
-/// validation.
+/// version other than 1 or 2 that parses gives `unsupported_version` from
+/// validation. A version 3 document is a [`drawing::Drawing`], not a
+/// [`SystemDescription`]: use [`parse_drawing`] (or [`calculate_json`], which
+/// dispatches on `version`); here it is a `schema_violation`.
 ///
 /// Structural errors (bad JSON, missing/mistyped/unknown fields, unknown
 /// `type`, a fractional coordinate) are reported as a single system-level
 /// `schema_violation` [`Issue`] whose message includes the JSON path. Value
-/// problems (for example `dt_f = 0` or `version = 3`) parse successfully;
+/// problems (for example `dt_f = 0` or `version = 4`) parse successfully;
 /// validation reports them per object.
 pub fn parse_system(json: &str) -> Result<SystemDescription, Issue> {
-    if probe_version(json) == Some(v1::SCHEMA_VERSION) {
-        v1::parse_system(json).map(SystemDescription::from)
-    } else {
-        parse_doc(json)
+    match probe_version(json) {
+        Some(v1::SCHEMA_VERSION) => v1::parse_system(json).map(SystemDescription::from),
+        Some(drawing::SCHEMA_VERSION) => Err(Issue::system(
+            IssueCode::SchemaViolation,
+            "This is a version 3 document, which has rooms and ducts that a version 2 \
+             system description cannot hold. Parse it with `parse_drawing`.",
+        )),
+        _ => parse_doc(json),
     }
 }
+
+pub use drawing::{Drawing, parse_drawing};
 
 /// Reads only `version`. `None` when the document has no readable version
 /// (the full parse then reports the real problem).
@@ -342,17 +351,44 @@ pub(crate) fn unsupported_version(version: i64) -> Issue {
     Issue::system(
         IssueCode::UnsupportedVersion,
         format!(
-            "This engine understands system description versions 1 and 2, but the document \
-             says version {version}. Set `version` to 2."
+            "This engine understands system description versions 1, 2 and 3, but the document \
+             says version {version}. Set `version` to 3."
         ),
     )
 }
 
-/// Convenience wrapper: parse then calculate in one call. A structural parse
-/// failure becomes an `invalid` result with the single `schema_violation`.
+/// Convenience wrapper: parse then calculate in one call, dispatching on
+/// `version`. Versions 1 and 2 give a `version: 2` result, byte for byte as
+/// before; version 3 gives a `version: 3` result (see [`drawing`] for the
+/// interim rules). A structural parse failure becomes an `invalid` result
+/// with the single `schema_violation`.
 pub fn calculate_json(json: &str) -> CalculationResult {
+    if probe_version(json) == Some(drawing::SCHEMA_VERSION) {
+        return match parse_drawing(json) {
+            Ok(d) => drawing::calculate_drawing(&d),
+            Err(issue) => CalculationResult::invalid(vec![issue], Vec::new()).with_version(3),
+        };
+    }
     match parse_system(json) {
         Ok(desc) => calculate(&desc),
-        Err(issue) => CalculationResult::invalid(vec![issue], Vec::new()),
+        Err(issue) => {
+            // A well-formed v3-shaped document labelled with another integral
+            // version (4, 0, -1, 99 ...) cannot be read by the v2 types. Read
+            // it with the v3 types so the answer is `unsupported_version`
+            // (schema section 8.4); a body neither can read keeps the v2 error.
+            let other_version = matches!(
+                probe_version(json),
+                Some(v) if v != v1::SCHEMA_VERSION
+                    && v != model::SCHEMA_VERSION
+                    && v != drawing::SCHEMA_VERSION
+            );
+            if issue.code == IssueCode::SchemaViolation
+                && other_version
+                && let Ok(d) = parse_drawing(json)
+            {
+                return drawing::calculate_drawing(&d);
+            }
+            CalculationResult::invalid(vec![issue], Vec::new())
+        }
     }
 }

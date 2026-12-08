@@ -72,11 +72,23 @@ pub enum IssueCode {
     SourceLoadReversed,
     /// A series coil's actual dT differs from its input.
     SeriesDtAdjusted,
+    /// (v3) A room or Air side coil setpoint is on the wrong side of the air.
+    SetpointWrongSide,
+    /// (v3) A room's air temperature difference is below 0.1 F.
+    RoomDtTooSmall,
+    /// (v3) An Air side coil cannot reach its setpoint at its maximum water flow.
+    CoilCapacityExceeded,
+    /// (v3) An Air side coil's entering water cannot reach its setpoint.
+    CoilWaterTempUnusable,
+    /// (v3) An Air side coil has no air flow (no duct, or no room on its loop).
+    CoilNoAirFlow,
+    /// (v3) Two or more Air side coils share one water stream.
+    AirsideCoilsInSeries,
 }
 
 impl IssueCode {
     /// Every code, in the order of the table in `docs/SCHEMA.md` section 3.
-    pub const ALL: [IssueCode; 26] = [
+    pub const ALL: [IssueCode; 32] = [
         IssueCode::SchemaViolation,
         IssueCode::UnsupportedVersion,
         IssueCode::EmptySystem,
@@ -103,6 +115,23 @@ impl IssueCode {
         IssueCode::ModeConflict,
         IssueCode::SourceLoadReversed,
         IssueCode::SeriesDtAdjusted,
+        IssueCode::SetpointWrongSide,
+        IssueCode::RoomDtTooSmall,
+        IssueCode::CoilCapacityExceeded,
+        IssueCode::CoilWaterTempUnusable,
+        IssueCode::CoilNoAirFlow,
+        IssueCode::AirsideCoilsInSeries,
+    ];
+
+    /// The six codes that exist only in the version 3 result schema
+    /// (`docs/SCHEMA.md` section 8). A v1 or v2 request can never raise one.
+    pub const V3_ONLY: [IssueCode; 6] = [
+        IssueCode::SetpointWrongSide,
+        IssueCode::RoomDtTooSmall,
+        IssueCode::CoilCapacityExceeded,
+        IssueCode::CoilWaterTempUnusable,
+        IssueCode::CoilNoAirFlow,
+        IssueCode::AirsideCoilsInSeries,
     ];
 
     /// The snake_case string used on the wire.
@@ -134,6 +163,12 @@ impl IssueCode {
             IssueCode::ModeConflict => "mode_conflict",
             IssueCode::SourceLoadReversed => "source_load_reversed",
             IssueCode::SeriesDtAdjusted => "series_dt_adjusted",
+            IssueCode::SetpointWrongSide => "setpoint_wrong_side",
+            IssueCode::RoomDtTooSmall => "room_dt_too_small",
+            IssueCode::CoilCapacityExceeded => "coil_capacity_exceeded",
+            IssueCode::CoilWaterTempUnusable => "coil_water_temp_unusable",
+            IssueCode::CoilNoAirFlow => "coil_no_air_flow",
+            IssueCode::AirsideCoilsInSeries => "airside_coils_in_series",
         }
     }
 
@@ -263,8 +298,12 @@ pub struct PipeResult {
 }
 
 /// One entry of the `results` map; `kind` selects the variant.
+///
+/// A v3 Air side coil is its own variant ([`ObjectResult::AirSideCoil`]) and
+/// serializes with `kind: "coil"`. Reading a `coil` object back gives
+/// `AirSideCoil` when it has an `air_side` block and `Coil` when it has none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", from = "ObjectResultWire")]
 pub enum ObjectResult {
     /// Boiler result.
     Boiler(ComponentResult),
@@ -276,6 +315,125 @@ pub enum ObjectResult {
     Junction(JunctionResult),
     /// Pipe result.
     Pipe(PipeResult),
+    /// (v3) Result of an Air side coil: the water side of a coil plus the
+    /// `air_side` block. Serialized with `kind: "coil"`.
+    #[serde(rename = "coil")]
+    AirSideCoil(AirSideCoilResult),
+    /// (v3) Result of a room.
+    Room(RoomResult),
+    /// (v3) Result of a duct junction.
+    DuctJunction(DuctJunctionResult),
+    /// (v3) Result of a duct.
+    Duct(DuctResult),
+}
+
+/// Reading form of [`ObjectResult`]: a `coil` with an optional `air_side`.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ObjectResultWire {
+    Boiler(ComponentResult),
+    Chiller(ComponentResult),
+    Coil(CoilWire),
+    Junction(JunctionResult),
+    Pipe(PipeResult),
+    Room(RoomResult),
+    DuctJunction(DuctJunctionResult),
+    Duct(DuctResult),
+}
+
+#[derive(Deserialize)]
+struct CoilWire {
+    #[serde(flatten)]
+    water: ComponentResult,
+    air_side: Option<AirSideResult>,
+}
+
+impl From<ObjectResultWire> for ObjectResult {
+    fn from(w: ObjectResultWire) -> Self {
+        match w {
+            ObjectResultWire::Boiler(c) => ObjectResult::Boiler(c),
+            ObjectResultWire::Chiller(c) => ObjectResult::Chiller(c),
+            ObjectResultWire::Coil(CoilWire {
+                water,
+                air_side: None,
+            }) => ObjectResult::Coil(water),
+            ObjectResultWire::Coil(CoilWire {
+                water,
+                air_side: Some(air_side),
+            }) => ObjectResult::AirSideCoil(AirSideCoilResult { water, air_side }),
+            ObjectResultWire::Junction(j) => ObjectResult::Junction(j),
+            ObjectResultWire::Pipe(p) => ObjectResult::Pipe(p),
+            ObjectResultWire::Room(r) => ObjectResult::Room(r),
+            ObjectResultWire::DuctJunction(j) => ObjectResult::DuctJunction(j),
+            ObjectResultWire::Duct(d) => ObjectResult::Duct(d),
+        }
+    }
+}
+
+/// The `air_side` block of an Air side coil result (v3, `docs/PLAN.md` 58.5).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AirSideResult {
+    /// Air mass flow, lb/hr.
+    pub air_mass_flow_lb_hr: f64,
+    /// Air volume flow at the entering air temperature, CFM.
+    pub air_cfm: f64,
+    /// Entering air temperature, F.
+    pub entering_air_temp_f: f64,
+    /// Leaving air temperature, F (equal to the setpoint).
+    pub leaving_air_temp_f: f64,
+    /// Water temperature change across the coil, F (positive).
+    pub water_dt_f: f64,
+    /// Heat exchanger effectiveness, dimensionless.
+    pub effectiveness: f64,
+    /// Overall conductance UA, BTU/hr·F.
+    pub ua_btu_hr_f: f64,
+}
+
+/// Result of an Air side coil: the v2 coil fields plus `air_side`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AirSideCoilResult {
+    /// The water side, exactly as for a Direct load coil.
+    #[serde(flatten)]
+    pub water: ComponentResult,
+    /// The air side.
+    pub air_side: AirSideResult,
+}
+
+/// Result of a room (v3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RoomResult {
+    /// Supply air mass flow, lb/hr.
+    pub mass_flow_lb_hr: f64,
+    /// Supply air volume flow at the supply temperature, CFM.
+    pub cfm: f64,
+    /// Supply air temperature, F.
+    pub supply_temp_f: f64,
+    /// Return air temperature, F.
+    pub return_temp_f: f64,
+    /// Room load, BTU/hr.
+    pub load_btu_hr: f64,
+}
+
+/// Result of a duct junction (v3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DuctJunctionResult {
+    /// Total throughput, lb/hr.
+    pub mass_flow_lb_hr: f64,
+    /// Mixed air temperature, F.
+    pub temp_f: f64,
+}
+
+/// Result of a duct (v3).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DuctResult {
+    /// Which way the air runs relative to the request's `a`/`b` ends.
+    pub direction: Direction,
+    /// Mass flow, lb/hr.
+    pub mass_flow_lb_hr: f64,
+    /// Volume flow at the duct temperature, CFM.
+    pub cfm: f64,
+    /// Air temperature in the duct, F.
+    pub temp_f: f64,
 }
 
 /// The full response of a calculation (version 2). The body of every API
@@ -304,6 +462,12 @@ impl CalculationResult {
             errors: Vec::new(),
             warnings,
         }
+    }
+
+    /// The same result with the envelope `version` set (3 for a v3 request).
+    pub fn with_version(mut self, version: u64) -> Self {
+        self.version = version;
+        self
     }
 
     /// A failed result: no results, the given errors, and any warnings.

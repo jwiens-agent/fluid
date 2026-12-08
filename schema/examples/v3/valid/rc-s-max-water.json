@@ -1,0 +1,471 @@
+{
+  "version": 3,
+  "components": [
+    {
+      "id": "CH1",
+      "type": "chiller",
+      "name": "Chiller 1",
+      "position": {
+        "x": 4,
+        "y": 8
+      },
+      "parameters": {
+        "supply_temp_f": 44
+      }
+    },
+    {
+      "id": "C1",
+      "type": "coil",
+      "name": "AHU-1 CW coil",
+      "position": {
+        "x": 24,
+        "y": 4
+      },
+      "airside": {
+        "position": {
+          "x": 24,
+          "y": 4
+        }
+      },
+      "parameters": {
+        "coil_type": "air_side",
+        "mode": "cooling",
+        "leaving_air_temp_f": 55,
+        "nominal": {
+          "capacity_btu_hr": 60000,
+          "water_gpm": 12,
+          "air_cfm": 2500,
+          "entering_water_temp_f": 44,
+          "entering_air_temp_f": 78
+        },
+        "configuration": "counter_flow",
+        "r_nominal": 0.6666666666666666,
+        "n_w": 0.85,
+        "n_a": 0.8,
+        "max_water_gpm": 20
+      }
+    },
+    {
+      "id": "C2",
+      "type": "coil",
+      "name": "AHU-2 CW coil",
+      "position": {
+        "x": 24,
+        "y": 14
+      },
+      "airside": {
+        "position": {
+          "x": 24,
+          "y": 14
+        }
+      },
+      "parameters": {
+        "coil_type": "air_side",
+        "mode": "cooling",
+        "leaving_air_temp_f": 56,
+        "nominal": {
+          "capacity_btu_hr": 40000,
+          "water_gpm": 8,
+          "air_cfm": 1800,
+          "entering_water_temp_f": 44,
+          "entering_air_temp_f": 78
+        },
+        "configuration": "cross_flow_unmixed",
+        "r_nominal": 0.6666666666666666,
+        "n_w": 0.85,
+        "n_a": 0.8
+      }
+    }
+  ],
+  "nodes": [
+    {
+      "id": "J1",
+      "position": {
+        "x": 12,
+        "y": 8
+      }
+    },
+    {
+      "id": "J2",
+      "position": {
+        "x": 32,
+        "y": 8
+      }
+    }
+  ],
+  "pipes": [
+    {
+      "id": "P1",
+      "a": {
+        "id": "CH1",
+        "port": "out"
+      },
+      "b": {
+        "id": "J1"
+      },
+      "route": [
+        {
+          "x": 6,
+          "y": 8
+        },
+        {
+          "x": 12,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "a": {
+        "id": "J1"
+      },
+      "b": {
+        "id": "C1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 12,
+          "y": 8
+        },
+        {
+          "x": 12,
+          "y": 4
+        },
+        {
+          "x": 22,
+          "y": 4
+        }
+      ]
+    },
+    {
+      "id": "P3",
+      "a": {
+        "id": "J1"
+      },
+      "b": {
+        "id": "C2",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 12,
+          "y": 8
+        },
+        {
+          "x": 12,
+          "y": 14
+        },
+        {
+          "x": 22,
+          "y": 14
+        }
+      ]
+    },
+    {
+      "id": "P4",
+      "a": {
+        "id": "C1",
+        "port": "out"
+      },
+      "b": {
+        "id": "J2"
+      },
+      "route": [
+        {
+          "x": 26,
+          "y": 4
+        },
+        {
+          "x": 32,
+          "y": 4
+        },
+        {
+          "x": 32,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "id": "P5",
+      "a": {
+        "id": "C2",
+        "port": "out"
+      },
+      "b": {
+        "id": "J2"
+      },
+      "route": [
+        {
+          "x": 26,
+          "y": 14
+        },
+        {
+          "x": 32,
+          "y": 14
+        },
+        {
+          "x": 32,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "id": "P6",
+      "a": {
+        "id": "J2"
+      },
+      "b": {
+        "id": "CH1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 32,
+          "y": 8
+        },
+        {
+          "x": 2,
+          "y": 8
+        }
+      ]
+    }
+  ],
+  "rooms": [
+    {
+      "id": "R1",
+      "name": "Office",
+      "position": {
+        "x": 48,
+        "y": 0
+      },
+      "parameters": {
+        "mode": "cooling",
+        "load_btu_hr": 24000,
+        "setpoint_f": 75
+      }
+    },
+    {
+      "id": "R2",
+      "name": "Conference",
+      "position": {
+        "x": 48,
+        "y": 8
+      },
+      "parameters": {
+        "mode": "cooling",
+        "load_btu_hr": 12000,
+        "setpoint_f": 72
+      }
+    },
+    {
+      "id": "R3",
+      "name": "Lab",
+      "position": {
+        "x": 48,
+        "y": 18
+      },
+      "parameters": {
+        "mode": "cooling",
+        "load_btu_hr": 20000,
+        "setpoint_f": 74
+      }
+    }
+  ],
+  "duct_nodes": [
+    {
+      "id": "DJ1",
+      "position": {
+        "x": 36,
+        "y": 4
+      }
+    },
+    {
+      "id": "DJ2",
+      "position": {
+        "x": 42,
+        "y": 4
+      }
+    }
+  ],
+  "ducts": [
+    {
+      "id": "D1",
+      "a": {
+        "id": "C1",
+        "port": "out"
+      },
+      "b": {
+        "id": "DJ1"
+      },
+      "route": [
+        {
+          "x": 26,
+          "y": 4
+        },
+        {
+          "x": 36,
+          "y": 4
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "a": {
+        "id": "DJ1"
+      },
+      "b": {
+        "id": "R1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 36,
+          "y": 4
+        },
+        {
+          "x": 36,
+          "y": 0
+        },
+        {
+          "x": 46,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "D3",
+      "a": {
+        "id": "DJ1"
+      },
+      "b": {
+        "id": "R2",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 36,
+          "y": 4
+        },
+        {
+          "x": 36,
+          "y": 8
+        },
+        {
+          "x": 46,
+          "y": 8
+        }
+      ]
+    },
+    {
+      "id": "D4",
+      "a": {
+        "id": "R1",
+        "port": "out"
+      },
+      "b": {
+        "id": "DJ2"
+      },
+      "route": [
+        {
+          "x": 50,
+          "y": 0
+        },
+        {
+          "x": 42,
+          "y": 0
+        },
+        {
+          "x": 42,
+          "y": 4
+        }
+      ]
+    },
+    {
+      "id": "D5",
+      "a": {
+        "id": "R2",
+        "port": "out"
+      },
+      "b": {
+        "id": "DJ2"
+      },
+      "route": [
+        {
+          "x": 50,
+          "y": 8
+        },
+        {
+          "x": 42,
+          "y": 8
+        },
+        {
+          "x": 42,
+          "y": 4
+        }
+      ]
+    },
+    {
+      "id": "D6",
+      "a": {
+        "id": "DJ2"
+      },
+      "b": {
+        "id": "C1",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 42,
+          "y": 4
+        },
+        {
+          "x": 22,
+          "y": 4
+        }
+      ]
+    },
+    {
+      "id": "D7",
+      "a": {
+        "id": "C2",
+        "port": "out"
+      },
+      "b": {
+        "id": "R3",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 26,
+          "y": 14
+        },
+        {
+          "x": 46,
+          "y": 18
+        }
+      ]
+    },
+    {
+      "id": "D8",
+      "a": {
+        "id": "R3",
+        "port": "out"
+      },
+      "b": {
+        "id": "C2",
+        "port": "in"
+      },
+      "route": [
+        {
+          "x": 50,
+          "y": 18
+        },
+        {
+          "x": 22,
+          "y": 14
+        }
+      ]
+    }
+  ]
+}

@@ -985,7 +985,7 @@ fn every_message_names_the_object_and_says_how_to_fix_it() {
         // each of these is invalid in a different way
         {
             let mut d = single_loop();
-            d["version"] = json!(3);
+            d["version"] = json!(4);
             d
         },
         doc(vec![], vec![], vec![]),

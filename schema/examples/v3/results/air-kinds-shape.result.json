@@ -1,0 +1,65 @@
+{
+  "version": 3,
+  "status": "ok",
+  "results": {
+    "CH1": {
+      "kind": "chiller",
+      "mass_flow_lb_hr": 5229.450536,
+      "gpm": 10.4,
+      "inlet_temp_f": 54.6869554,
+      "outlet_temp_f": 44.0,
+      "load_btu_hr": 56000.0
+    },
+    "C1": {
+      "kind": "coil",
+      "mass_flow_lb_hr": 3334.001759,
+      "gpm": 6.658111723,
+      "inlet_temp_f": 44.0,
+      "outlet_temp_f": 54.77612021,
+      "load_btu_hr": 36000.0,
+      "air_side": {
+        "air_mass_flow_lb_hr": 7931.956496,
+        "air_cfm": 1778.3,
+        "entering_air_temp_f": 73.88888889,
+        "leaving_air_temp_f": 55.0,
+        "water_dt_f": 10.77612021,
+        "effectiveness": 0.6319702602,
+        "ua_btu_hr_f": 2450.603788
+      }
+    },
+    "R1": {
+      "kind": "room",
+      "mass_flow_lb_hr": 4994.194831,
+      "cfm": 1080.03097,
+      "supply_temp_f": 55.0,
+      "return_temp_f": 75.0,
+      "load_btu_hr": 24000.0
+    },
+    "DJ1": {
+      "kind": "duct_junction",
+      "mass_flow_lb_hr": 7931.956496,
+      "temp_f": 55.0
+    },
+    "D1": {
+      "kind": "duct",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 7931.956496,
+      "cfm": 1715.343305,
+      "temp_f": 55.0
+    },
+    "J1": {
+      "kind": "junction",
+      "mass_flow_lb_hr": 5229.450536,
+      "temp_f": 44.0
+    },
+    "P1": {
+      "kind": "pipe",
+      "direction": "a_to_b",
+      "mass_flow_lb_hr": 5229.450536,
+      "gpm": 10.4,
+      "temp_f": 44.0
+    }
+  },
+  "errors": [],
+  "warnings": []
+}
