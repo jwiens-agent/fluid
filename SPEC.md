@@ -563,7 +563,7 @@ In v1 the coil load is typed in directly and the water dT is a fixed input. A re
 
 # v2 Phase 1.1: review amendments (coil placement, shared component base, selection and copy)
 
-Owner's hands-on review of v2 Phase 1 (2026-12-11). Coils could not be connected on the air side in practice, which blocks testing the calculation, so this phase comes first in the build order. It is UI and drawing-model work. The engine's calculation rules do not change. The schema may change only where the architect finds it necessary, for example so a coil can exist without a position in one view. Everything above still applies unless this section changes it.
+Owner's hands-on review of v2 Phase 1 (2026-12-11). Coils could not be connected on the air side in practice, which blocks testing the calculation, so this phase comes first in the build order. It is mostly UI and drawing-model work. One part changes the engine and the schema: heating and cooling modes are removed, and loads become signed (R31). Results for existing drawings must not change. Other schema changes are allowed only where the architect finds them necessary, for example so a coil can exist without a position in one view. Everything above still applies unless this section changes it.
 
 ## Problem
 - New coils are Direct load by default. A Direct load coil has no air connectors, but it still appears dimmed in the Airside view, so a newly placed coil looks broken there and ducts cannot be connected to it.
@@ -573,11 +573,15 @@ Owner's hands-on review of v2 Phase 1 (2026-12-11). Coils could not be connected
 - Nudging or dragging a pipe or duct segment leaves an attached junction where it is.
 - Copy and paste take components only. Selected pipes and ducts are not copied. This was the Phase 2 rule (R2), and the owner now wants it changed.
 - Box selection does not pick up pipes and ducts, and it has no window or crossing choice.
+- Moving a component drags and re-routes its pipes and ducts. This is complex and often not what the user wants.
+- Coils and rooms carry a heating/cooling **mode**, although the physics already follows from the temperatures and the sign of the load.
 
 ## Goals
 1. A coil can be created in either view, and connecting it on the air side works without first changing its type.
 2. Every component type is built on one shared component base with connector controls built in.
 3. Selection, moving and copy/paste treat pipes, ducts and junctions as normal parts of the drawing.
+4. A connection is purely geometric: a pipe or duct end and a connector on the same grid point are connected.
+5. No component has a heating/cooling mode. The direction of heat transfer follows from signed loads and temperatures.
 
 ## Requirements
 
@@ -609,7 +613,7 @@ Owner's hands-on review of v2 Phase 1 (2026-12-11). Coils could not be connected
    - colour and multi-edit (R13).
 
    A type adds only its own fields and its engine role. The reviewer checks that there is no second copy of the connector, layout or selection code for any type. This is the UI counterpart of the general network principle in R19.4.
-2. **Rooms get the R12 Connectors group.** This covers Switch in/out, the arrangement and the sides, with the same pictures, defaults, pipe-section (here duct-section) removal rule, notice and undo behaviour.
+2. **Rooms get the R12 Connectors group.** This covers Switch in/out, the arrangement and the sides, with the same pictures, defaults and undo behaviour. Under R30, a layout change no longer deletes pipe or duct sections. Pipes and ducts stay where they are, and an end that is no longer on a connector becomes an open end. This replaces R12's section-removal rule and its notice, for every component type.
 3. **Coils have a separate connector layout in each view.** The Water layout positions the water connectors, and the Airside layout positions the air connectors. The two are independent, as the coil's positions in the two views are.
 4. **Type dropdown.** The Inspector has a **Type** dropdown for a placed component. It offers the types that belong in the current view:
    - Water view: boiler, chiller, coil;
@@ -627,6 +631,35 @@ Owner's hands-on review of v2 Phase 1 (2026-12-11). Coils could not be connected
    - A room or boiler/chiller that becomes a coil is unplaced in the other view (R25.4).
    - A coil that stops being a coil is removed from the other view, and its pipes or ducts there get open ends.
    - Multi-select editing of the type follows R13: it is offered when all selected components are of one type, and it applies to all of them in one undo step.
+
+### R30. Connections are geometric; moving a component leaves its pipes and ducts in place
+1. **Connection rule.** A pipe or duct end is connected to a connector exactly when the end and the connector are on the same canvas grid point, and the connector belongs to the right medium (water connectors for pipes, air connectors for ducts). No other link is needed. This holds however the two came together: drawing, moving a component, moving a segment, pasting, undo, or a connector layout or type change.
+2. **Moving a component** by drag or nudge moves only the component. Its pipes and ducts stay where they are. An end left behind becomes an open end and shows as an error by the existing rule. A component moved so that a connector lands on a pipe or duct end connects to it. One drag or arrow press is one undo step. This replaces Phase 2 R5's re-routing of attached pipes and the "attached pipes follow" rule of R4 for components.
+3. **Junctions are part of the pipe or duct network.** Dragging or nudging a junction still carries its pipes or ducts with it, as today. Segment moves keep the R5 and R10 rules, including the jog that keeps an end on a connector, and R27.
+4. A connector touching a pipe or duct anywhere other than at its end is not a connection. Landing a pipe end on the middle of another pipe still creates a junction (Phase 2, unchanged).
+5. Drawings saved before this phase open with the same connections they had. The architect decides whether connections are stored or derived from geometry on load, and keeps the engine's input unchanged in meaning.
+
+### R31. No heating/cooling mode; signed loads
+1. **Coils have no mode.** A coil receives water at some temperature and air at some temperature, and the direction of heat transfer follows from them.
+   - **Air side coil:**
+     - The leaving-air setpoint compared with the entering air temperature decides whether the coil cools (setpoint below) or heats (setpoint above).
+     - The R22.4 error "setpoint on the wrong side for the mode" is replaced by "the entering water cannot move the air towards the setpoint". For example, the water is warmer than the setpoint when the air must be cooled.
+     - The architect defines the zero-duty case, where the entering air equals the setpoint.
+   - **Direct load coil:** its load is a **signed** number (R31.3) instead of a magnitude plus a mode. Design dT stays a positive magnitude.
+2. **Rooms have no mode.** A room's sensible load is a **signed** number (R31.3).
+   - **Calculated:** the sign must agree with the supply air. A load that heats the room needs supply air below the setpoint, and a load that cools it needs supply air above. If it doesn't agree, the room gets the existing wrong-side error, reworded without "mode". A zero load is an error in Calculated mode, because no flow can be derived.
+   - **User airflow and Transfer:** a zero load is allowed, and the air passes through unchanged.
+3. **Sign convention:** a positive load is heat **added to the fluid flowing through** the component, and a negative load is heat removed from it. This follows the owner's principle in R19.4.
+   - **Room:** positive = heat gain to the room, a cooling load, which warms the air. Negative = heat loss, a heating load.
+   - **Direct load coil:** positive = heat added to the water (a cooling coil). Negative = heat taken from the water (a heating coil).
+4. **Results** show the derived duty (heating, cooling or none) for each coil and room, so the user still sees what the component is doing.
+5. **Compatibility.** Older drawings open with the mode converted to a sign:
+   - room: cooling → +Q, heating → −Q;
+   - Direct load coil: cooling → +Q, heating → −Q;
+   - Air side coil: the mode is dropped.
+
+   Their calculation results are unchanged, and the golden files and contract tests hold, apart from the removed mode field where the architect documents it. This needs a new system schema version.
+6. **UI.** The Inspector has no Mode field on any component. The load field accepts negative values and explains the sign in its help text. Multi-edit (R13) follows the same rules.
 
 ### R27. Junctions move with a moved segment
 1. When a pipe or duct segment is moved sideways by a **drag or an arrow-key nudge**, a junction at either end of that segment moves with it by the same amount.
@@ -662,11 +695,19 @@ Owner's hands-on review of v2 Phase 1 (2026-12-11). Coils could not be connected
 - **V2.1.1-6.** Dragging or nudging a segment that ends on a junction moves the junction with it. Its other pipes or ducts follow, and routes stay connected, horizontal and vertical. Each move is one undo step.
 - **V2.1.1-7.** A single click selects a pipe or duct. Left-to-right box selection selects only fully enclosed objects and segments, and right-to-left selects everything touched, in both views.
 - **V2.1.1-8.** Copying a selection of components, junctions and pipes or ducts and pasting it reproduces the group with internal connections intact and open ends where the originals connected outside the group. Cut and paste behave the same way. Cross-view pastes skip what doesn't belong, with a notice.
+- **V2.1.1-11.** Dragging or nudging a component leaves its pipes and ducts in place, with open ends where it left them. Moving it so that a connector lands on a pipe or duct end connects it, and Calculate uses that connection. Junction drags still carry their pipes and ducts. A connector layout change leaves pipes in place, with open ends where the connector moved away. Each move is one undo step.
+- **V2.1.1-12.** No component shows a Mode field.
+  - A room with a negative load heats, and one with a positive load cools.
+  - A Direct load coil with a negative load heats the air and cools the water, and one with a positive load does the opposite.
+  - An Air side coil cools or heats depending on its setpoint and entering air.
+  - The wrong-sign and wrong-water cases give per-object errors.
+  - Older drawings convert to signed loads and give identical numbers.
 - **V2.1.1-9.** Existing v1, v2 and v3 drawings open and calculate unchanged (the golden files and the contract tests stay green). Air side coils keep their Airside positions.
 - **V2.1.1-10.** Unit tests cover placement state, the tab, the type change, the junction move, the box selection kinds and copy/paste with pipes and ducts. The tester checks V2.1.1-1 to V2.1.1-9 in a real browser. CI (`ci` and `portability (windows)`) is green. The owner guide is updated.
 
 ## Constraints
-- No change to the engine's calculation rules or results. Any schema change keeps older drawings loading unchanged.
+- No change to calculation results for existing drawings. The only engine change is R31: mode removal and signed loads. Any schema change keeps older drawings loading unchanged.
+- R31 touches the same engine files as V2.1-T18b. The architect orders the two so they never run at the same time.
 - All earlier constraints apply.
 
 ## Out of scope for v2 Phase 1.1
@@ -675,10 +716,17 @@ Owner's hands-on review of v2 Phase 1 (2026-12-11). Coils could not be connected
 - The engine redesign V2.1-T18, which runs separately in the engine lane.
 
 ## Open questions (v2 Phase 1.1)
-None. Decided with the owner (2026-12-11):
+Decided with the owner (2026-12-11):
 - New coils are Air side, and Direct load coils do not appear in the Airside view.
 - Coils can be created in either view and wait unplaced in the other view's "Coils (n)" tab.
 - The Type dropdown works within the current view.
 - Junctions move with a dragged or nudged segment.
 - Copy includes the selected pipes and ducts, and a single click or a box selection selects them.
 - Left-to-right box selection is window (fully enclosed) and right-to-left is crossing (touched).
+- Connections are purely geometric, and moving a component leaves its pipes and ducts in place.
+- No heating/cooling mode on coils or rooms. Loads are signed.
+
+Proposed by the product manager and open for the owner's confirmation in the PR review:
+- The sign convention of R31.3, where positive means heat added to the fluid.
+- Junction drags still carry their pipes and ducts (R30.3).
+- A zero room load is an error in Calculated mode only (R31.2).
