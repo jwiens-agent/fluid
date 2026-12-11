@@ -554,6 +554,16 @@ In v1 the coil load is typed in directly and the water dT is a fixed input. A re
 - Outside air into the system, with relief of the excess.
 - A user setting to **allow or disallow reverse flow** (owner, 2026-12-08), relevant once relief openings exist: air may physically flow backwards through an opening. Disallowed, reverse flow stays an error as in R19.5. Allowed, the engine solves it, but still flags it as an abnormal condition with a clear warning and explanation. The v2 Phase 1 engine must not be built in a way that prevents this.
 
+- **Autosize and Simulate (owner, 2026-12-11).** The calculation splits into two buttons.
+  - **Autosize** is what today's Calculate effectively tries to do. It uses the inputs of the rooms and the equipment to set the inputs of the coils.
+    - Each coil has a checkbox to turn autosizing off, so its inputs stay user-editable.
+    - The **design supply air temperature** is set in the room, one value for heating and one for cooling. It sets the leaving-air temperature (SAT) of the coil closest to that room. Every other temperature in the system is found node by node.
+    - On the water side, a coil's entering water temperature comes from the equipment's supply water temperature (SWT), its leaving water temperature from the equipment's design dT, and its GPM from the coil model.
+  - **Simulate** is the more complex process for given, sized equipment. It comes later; we are not ready for it yet.
+- **Controls (owner, 2026-12-11).** The engine must understand that a coil may be **on or off**, depending on what the room (or another component) is calling for.
+  - The owner's base test system always starts with an air side of one cooling coil (CC), one heating coil (HC) and one room, connected in that order.
+  - Example: when the room's load is negative (heating), the room calls for its airflow at the design heating SAT, for example 95 F. The CC knows its EWT is 44 F, which would move the entering air further from 95 F, not closer, so the CC stays off and the HC delivers the heat.
+
 ## Open questions (v2 Phase 1)
 1. **Default coil type for new coils:** Direct load (the spec default) or Air side. The owner confirms this at plan review. **Answered 2026-12-11: Air side (v2 Phase 1.1, R25.1).**
 2. **Maximum water flow:** the limit used to decide that a coil "cannot reach its setpoint" (R22.4). The architect proposes a multiple of nominal, or another basis.
