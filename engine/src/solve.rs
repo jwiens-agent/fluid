@@ -437,6 +437,10 @@ fn saturated_coil_issues(graph: &Graph, temps: &ThermalSolution) -> Vec<Issue> {
     out
 }
 
+thread_local! {
+    pub(crate) static CLAMP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// The flow rule of a room (section 56): the air must leave at the room
 /// setpoint, so `m = Q / |h(T_room) − h(T_in)|` with `T_in` the supply air.
 ///
@@ -456,6 +460,16 @@ fn room_flow(
     series_up: Option<&str>,
 ) -> Result<f64, Issue> {
     let t_in = snap_to_range(medium, t_in);
+    // Spike (rule 2 variant): at a transient pass a refusing room is evaluated
+    // at the nearest supply its rule accepts.
+    let t_in = if CLAMP.with(|c| c.get()) {
+        match mode {
+            CoilMode::Cooling => t_in.min(setpoint_f - ROOM_MIN_DT_F - 1e-6),
+            CoilMode::Heating => t_in.max(setpoint_f + ROOM_MIN_DT_F + 1e-6),
+        }
+    } else {
+        t_in
+    };
     let h = |t: f64| {
         medium.enthalpy_btu_lb(t).map_err(|_| {
             Issue::on_object(
@@ -998,6 +1012,16 @@ fn iterate(
         plan.carry(&mut m);
         last_change = change;
     }
+    Err(pass_limit_issue_abs(graph, max_iter, &last_change).into())
+}
+
+/// The `not_converged` of an iteration that reached the pass limit; `last_change`
+/// is the last pass's relative change of each load.
+fn pass_limit_issue_abs(
+    graph: &Graph,
+    max_iter: usize,
+    last_change: &[(ComponentIdx, f64)],
+) -> Vec<Issue> {
     // With Air side coils the object is the coil with the largest change in
     // the last pass (water, 58.3); on the air network it is the room (T6). The
     // other loads still above the tolerance are related to it.
@@ -1048,16 +1072,169 @@ fn iterate(
                 ),
             ),
         };
-        return Err(vec![issue].into());
+        return vec![issue];
     }
-    Err(vec![Issue::system(
+    vec![Issue::system(
         IssueCode::NotConverged,
         format!(
             "The calculation did not settle after {max_iter} iterations. Check for loops where \
              mixed temperatures feed back into the coil flows, and simplify the arrangement."
         ),
     )]
-    .into())
+}
+
+// ---------------------------------------------------------------------------
+// Pass-level API of the shared stage-4 loop (`stage4.rs`, 67.10.13).
+// ---------------------------------------------------------------------------
+
+/// What the loop keeps for one directed graph: its series plan.
+pub(crate) struct Prepared {
+    plan: SeriesPlan,
+}
+
+impl Prepared {
+    pub(crate) fn new(graph: &Graph) -> Result<Self, Vec<Issue>> {
+        Ok(Prepared {
+            plan: SeriesPlan::new(graph)?,
+        })
+    }
+
+    /// The seed step's flows (the iteration's first `m`).
+    pub(crate) fn seed(&self, graph: &Graph) -> Result<Vec<f64>, Vec<Issue>> {
+        self.plan.seed_flows(graph)
+    }
+}
+
+/// One pass of the outer iteration on a directed graph.
+pub(crate) struct PassResult {
+    pub(crate) flows: FlowSolution,
+    pub(crate) temps: ThermalSolution,
+    /// Each load's flow rule at this pass's supply: the flow it asks for, or
+    /// the last flow kept when its rule refuses the supply (rule 2).
+    pub(crate) wanted: Vec<f64>,
+    /// Signed relative change of each load's flow, `(wanted − m) / m`; zero for
+    /// a load whose rule refused the pass's supply.
+    pub(crate) signed: Vec<(ComponentIdx, f64)>,
+    /// Largest `|signed|`.
+    pub(crate) worst: f64,
+    /// The rule errors of loads that kept their last flow (rule 2).
+    pub(crate) refused: Vec<Issue>,
+}
+
+/// Why a pass gave no result.
+pub(crate) enum PassFailure {
+    /// The flow solve needed a pipe to run backwards.
+    Reverse,
+    /// Any other error.
+    Other(Vec<Issue>),
+}
+
+/// Runs one pass at the load flows `m`.
+pub(crate) fn run_pass(
+    graph: &Graph,
+    prepared: &Prepared,
+    m: &[f64],
+) -> Result<PassResult, PassFailure> {
+    let plan = &prepared.plan;
+    let flows = flow::solve_flows(graph, m).map_err(|issues| {
+        if issues.iter().any(|i| i.code == IssueCode::ReverseFlow) {
+            PassFailure::Reverse
+        } else {
+            PassFailure::Other(issues)
+        }
+    })?;
+    let temps = thermal::solve_thermal(graph, &flows).map_err(PassFailure::Other)?;
+    let mut wanted = m.to_vec();
+    let mut signed = Vec::new();
+    let mut worst = 0.0_f64;
+    let mut refused = Vec::new();
+    let clamp = std::env::var("FLUID_SPIKE_REFUSE").is_ok_and(|s| s == "clamp")
+        || std::env::var("FLUID_SPIKE_REFUSE").is_err();
+    for c in graph.loads().filter(|&c| plan.deferred[c].is_none()) {
+        match plan.flow(graph, c, |p| temps.pipe_temp[p]) {
+            Ok(v) => {
+                let d = (v - m[c]) / m[c];
+                worst = worst.max(d.abs());
+                signed.push((c, d));
+                wanted[c] = v;
+            }
+            Err(e) => {
+                refused.push(e);
+                // Variant: the flow at the nearest accepted supply, which the
+                // load then keeps until the supply moves back.
+                CLAMP.with(|k| k.set(clamp));
+                let v = if clamp {
+                    plan.flow(graph, c, |p| temps.pipe_temp[p]).ok()
+                } else {
+                    None
+                };
+                CLAMP.with(|k| k.set(false));
+                match v {
+                    Some(v) => {
+                        let d = (v - m[c]) / m[c];
+                        worst = worst.max(d.abs());
+                        signed.push((c, d));
+                        wanted[c] = v;
+                    }
+                    None => signed.push((c, 0.0)),
+                }
+            }
+        }
+    }
+    plan.carry(&mut wanted);
+    Ok(PassResult {
+        flows,
+        temps,
+        wanted,
+        signed,
+        worst,
+        refused,
+    })
+}
+
+/// The next `m`: `wanted`, or `m` moved by `alpha` of the way to it.
+pub(crate) fn next_flows(prepared: &Prepared, m: &[f64], p: &PassResult, alpha: f64) -> Vec<f64> {
+    if alpha >= 1.0 {
+        return p.wanted.clone();
+    }
+    let mut next = m.to_vec();
+    for &(c, _) in &p.signed {
+        next[c] = m[c] + alpha * (p.wanted[c] - m[c]);
+    }
+    prepared.plan.carry(&mut next);
+    next
+}
+
+/// The checks at a settled state, in the order of rule 2 (67.10.13): the rule
+/// errors of loads that kept their flow, saturated coils (L16), followers.
+pub(crate) fn settled_checks(
+    graph: &Graph,
+    prepared: &Prepared,
+    p: &PassResult,
+) -> Result<(), Vec<Issue>> {
+    if !p.refused.is_empty() {
+        return Err(p.refused.clone());
+    }
+    let saturated = saturated_coil_issues(graph, &p.temps);
+    if !saturated.is_empty() {
+        return Err(saturated);
+    }
+    let followers = check_followers(graph, &prepared.plan, &p.flows, &p.temps);
+    if !followers.is_empty() {
+        return Err(followers);
+    }
+    Ok(())
+}
+
+/// The `not_converged` of a run that reached the pass limit; `signed` is the
+/// last pass's change of each load.
+pub(crate) fn pass_limit_issue(
+    graph: &Graph,
+    max_iter: usize,
+    signed: &[(ComponentIdx, f64)],
+) -> Vec<Issue> {
+    let last_change: Vec<(ComponentIdx, f64)> = signed.iter().map(|&(c, d)| (c, d.abs())).collect();
+    pass_limit_issue_abs(graph, max_iter, &last_change)
 }
 
 /// The id of the room just upstream of the load `c` on its stream, when the

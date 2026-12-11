@@ -86,6 +86,41 @@ struct Stream {
     sense: Option<i8>,
 }
 
+/// How [`Topology::orient_mode`] treats a sensed stream (`docs/PLAN.md`
+/// 67.10.2, 67.10.11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// The first orientation, on proxy flows: a sensed stream enters stage 4
+    /// in its drawn sense whatever its flow.
+    First,
+    /// A later orientation on real flows: a sensed stream whose flow runs
+    /// against its sense is `reverse_flow` (R19.5).
+    Judged,
+    /// Stage 4's re-orientation: open and sensed streams take the direction
+    /// of their real flow, and a sensed stream running against its drawn
+    /// sense is reversed.
+    Follow,
+}
+
+/// The result of an orientation: the end every link is entered at, and the
+/// components of the sensed streams that run against their drawn sense.
+#[derive(Debug, Clone)]
+pub(crate) struct Oriented {
+    /// For every link, the end the fluid enters at (`0` = `a`, `1` = `b`).
+    pub(crate) upstream: Vec<usize>,
+    /// For every component, whether it sits on a sensed stream that runs
+    /// against its drawn sense. A directed builder swaps the `in` and `out`
+    /// ports of these components (R19.4: a property of the role, not the kind).
+    pub(crate) reversed: Vec<bool>,
+}
+
+impl Oriented {
+    /// Whether any sensed stream is reversed.
+    pub(crate) fn any_reversed(&self) -> bool {
+        self.reversed.iter().any(|&r| r)
+    }
+}
+
 /// What stage 3 knows of a load that gets a proxy: the pass-through elements
 /// just upstream of it (its lead-in), in flow order. Empty for most loads.
 #[derive(Debug, Clone)]
@@ -1222,6 +1257,28 @@ impl Topology {
     /// pass) a sensed stream whose flow runs against its sense is
     /// `reverse_flow` (R19.5), with the one text of 67.10.3.
     pub(crate) fn orient(&self, coil_flow: &[f64], judge: bool) -> Result<Vec<usize>, Vec<Issue>> {
+        let mode = if judge { Mode::Judged } else { Mode::First };
+        self.orient_mode(coil_flow, mode).map(|o| o.upstream)
+    }
+
+    /// The first orientation, on proxy flows (`judge = false`).
+    pub(crate) fn orient_first(&self, coil_flow: &[f64]) -> Result<Oriented, Vec<Issue>> {
+        self.orient_mode(coil_flow, Mode::First)
+    }
+
+    /// The judged orientation on real flows (`judge = true`): T15's verdict,
+    /// and the verdict at convergence (67.10.11).
+    pub(crate) fn orient_judged(&self, coil_flow: &[f64]) -> Result<Oriented, Vec<Issue>> {
+        self.orient_mode(coil_flow, Mode::Judged)
+    }
+
+    /// Follow mode (67.10.11): open streams and sensed streams take the
+    /// direction of their real flow. The zero rule is unchanged.
+    pub(crate) fn orient_follow(&self, coil_flow: &[f64]) -> Result<Oriented, Vec<Issue>> {
+        self.orient_mode(coil_flow, Mode::Follow)
+    }
+
+    fn orient_mode(&self, coil_flow: &[f64], mode: Mode) -> Result<Oriented, Vec<Issue>> {
         let net = &self.net;
         let streams = &self.streams;
         let ns = streams.len();
@@ -1392,7 +1449,7 @@ impl Topology {
                         None,
                     ));
                 }
-            } else if judge && f < 0.0 && stream.kind == Kind::Source {
+            } else if mode == Mode::Judged && f < 0.0 && stream.kind == Kind::Source {
                 issues.extend(self.reverse_flow_issues(s, &flows));
             }
         }
@@ -1401,17 +1458,26 @@ impl Topology {
         }
 
         let mut upstream = vec![A; net.links.len()];
+        let mut reversed = vec![false; net.components.len()];
         for (s, stream) in streams.iter().enumerate() {
+            // A sensed stream runs against its drawn sense only in follow
+            // mode, when its real flow is negative.
+            let against = mode == Mode::Follow && stream.kind == Kind::Source && flows[s] < 0.0;
             // +1: the water runs along the walk.
             let along = match stream.sense {
-                Some(sense) => sense == 1,
+                Some(sense) => (sense == 1) != against,
                 None => flows[s] > 0.0,
             };
+            if against {
+                for &(_, c, _) in &stream.comps {
+                    reversed[c] = true;
+                }
+            }
             for &(p, e) in &stream.walk {
                 upstream[p] = if along { e } else { 1 - e };
             }
         }
-        Ok(upstream)
+        Ok(Oriented { upstream, reversed })
     }
 
     /// One `reverse_flow` per link of the sensed stream `s`, whose real flow

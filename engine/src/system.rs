@@ -39,20 +39,18 @@ use crate::drycoil::{self, NominalError, RatedCoil};
 use crate::flow::FlowSolution;
 use crate::graph::{ComponentData, ComponentIdx, Graph, RatedLoad};
 use crate::medium::Medium;
-use crate::model::CoilMode;
+use crate::model::{CoilMode, Port};
 use crate::net::{AirNetwork, NetComponent, NetEnd, NetJunction, NetLink, Network};
 use crate::orient::{self, Topology};
 use crate::result::{
     CalculationResult, Direction, DuctJunctionResult, DuctResult, Issue, IssueCode, ObjectResult,
     RoomResult,
 };
-use crate::solve::{self, Iterated};
+use crate::solve;
+use crate::stage4;
 use crate::thermal::ThermalSolution;
 use crate::units;
 use crate::validate;
-
-/// Most re-orientations after the first orientation (as in `lib.rs`).
-const MAX_REORIENTATIONS: usize = 2;
 
 /// What the air solve found out about one Air side coil's air side. The
 /// water side is solved by the coupled stage that follows.
@@ -422,58 +420,13 @@ struct SolvedNetwork {
 }
 
 /// Orients every link, validates the directed network and runs the outer
-/// iteration, re-orienting when a pass needs a link to run backwards. This is
-/// `lib.rs`'s `calculate_traced` for a network that is not a version 2 water
-/// system: the air network, and the water network coupled to Air side coils.
+/// iteration. The loop is `stage4::run`, shared with the water solve
+/// (`lib.rs`, `calculate_traced`); this is the network's directed builder.
 fn solve_network(topo: &Topology, max_iter: usize) -> Result<SolvedNetwork, Vec<Issue>> {
     let net = topo.network();
     let mut order: Vec<ComponentIdx> = (0..net.components.len()).collect();
     order.sort_by(|&a, &b| net.components[a].id.cmp(&net.components[b].id));
-    let mut coil_flow = topo.proxy_flows()?;
-    let mut judge = false;
-    let mut warm_start: Option<Vec<f64>> = None;
-    for attempt in 0..=MAX_REORIENTATIONS {
-        let upstream = topo.orient(&coil_flow, judge)?;
-        let directed = directed_network(net, &upstream, &order);
-        let graph = validate::validate_network(&directed)
-            .map_err(|issues| internal_error(net.medium, &issues))?;
-        match solve::iterate_or_reverse(&graph, max_iter, warm_start.as_deref()) {
-            Iterated::Done(flows, temps) => {
-                return Ok(SolvedNetwork {
-                    graph,
-                    flows,
-                    temps,
-                    upstream,
-                    link_index: net
-                        .links
-                        .iter()
-                        .enumerate()
-                        .map(|(i, l)| (l.id.clone(), i))
-                        .collect(),
-                });
-            }
-            Iterated::Failed(issues) => return Err(issues),
-            Iterated::Reversed {
-                issues: _,
-                coil_flow: m,
-            } => {
-                // Stage 4 never reports its own `reverse_flow`: every one a
-                // user sees comes from stage 3 on real flows (67.10.2).
-                for (s, &c) in order.iter().enumerate() {
-                    coil_flow[c] = m[s];
-                }
-                judge = true;
-                if attempt == MAX_REORIENTATIONS {
-                    // The limit is reached: one last judged run on the failing
-                    // pass's flows. Its issues are returned if it has any.
-                    topo.orient(&coil_flow, true)?;
-                    break;
-                }
-                warm_start = Some(m);
-            }
-        }
-    }
-    Err(vec![Issue::system(
+    let not_converged = Issue::system(
         IssueCode::NotConverged,
         match net.medium {
             Medium::Air => {
@@ -487,7 +440,24 @@ fn solve_network(topo: &Topology, max_iter: usize) -> Result<SolvedNetwork, Vec<
                  flow, and simplify the arrangement."
             }
         },
-    )])
+    );
+    let (outcome, _) = stage4::run(topo, &order, max_iter, not_converged, |o| {
+        let directed = directed_network_reversed(net, &o.upstream, &o.reversed, &order);
+        validate::validate_network(&directed).map_err(|issues| internal_error(net.medium, &issues))
+    });
+    let settled = outcome?;
+    Ok(SolvedNetwork {
+        graph: settled.graph,
+        flows: settled.flows,
+        temps: settled.temps,
+        upstream: settled.oriented.upstream,
+        link_index: net
+            .links
+            .iter()
+            .enumerate()
+            .map(|(i, l)| (l.id.clone(), i))
+            .collect(),
+    })
 }
 
 fn internal_error(medium: Medium, issues: &[Issue]) -> Vec<Issue> {
@@ -502,19 +472,51 @@ fn internal_error(medium: Medium, issues: &[Issue]) -> Vec<Issue> {
     )]
 }
 
+/// [`directed_network_reversed`] with no stream reversed.
+#[cfg(test)]
+fn directed_network(net: &Network, upstream: &[usize], comp_order: &[ComponentIdx]) -> Network {
+    directed_network_reversed(
+        net,
+        upstream,
+        &vec![false; net.components.len()],
+        comp_order,
+    )
+}
+
 /// The directed form the core solver consumes: components, junctions and
 /// links in id order (so the result cannot depend on the order of the
-/// records), each link running from its upstream end to the other.
-fn directed_network(net: &Network, upstream: &[usize], comp_order: &[ComponentIdx]) -> Network {
+/// records), each link running from its upstream end to the other. A component
+/// of a reversed sensed stream (`reversed[c]`, by position in `net`) has its
+/// `in` and `out` ports swapped wherever a link meets it (67.10.11).
+fn directed_network_reversed(
+    net: &Network,
+    upstream: &[usize],
+    reversed: &[bool],
+    comp_order: &[ComponentIdx],
+) -> Network {
+    let reversed_ids: BTreeSet<&str> = net
+        .components
+        .iter()
+        .zip(reversed)
+        .filter(|&(_, &r)| r)
+        .map(|(c, _)| c.id.as_str())
+        .collect();
     let mut junction_order: Vec<usize> = (0..net.junctions.len()).collect();
     junction_order.sort_by(|&a, &b| net.junctions[a].id.cmp(&net.junctions[b].id));
     let mut link_order: Vec<usize> = (0..net.links.len()).collect();
     link_order.sort_by(|&a, &b| net.links[a].id.cmp(&net.links[b].id));
     let end = |e: &Option<NetEnd>| {
-        e.clone().unwrap_or(NetEnd {
+        let mut end = e.clone().unwrap_or(NetEnd {
             id: String::new(),
             port: None,
-        })
+        });
+        if reversed_ids.contains(end.id.as_str()) {
+            end.port = end.port.map(|p| match p {
+                Port::In => Port::Out,
+                Port::Out => Port::In,
+            });
+        }
+        end
     };
     Network {
         medium: net.medium,
