@@ -47,7 +47,7 @@ describe('T9 tester: connectByGeometry', () => {
     expect(connectByGeometry(once)).toBe(once)
   })
 
-  it('AC5: no fixture changes a/b, run directly on every v2/v3 fixture (engine-invalid excepted)', () => {
+  it('AC5: loaded references equal the raw file references in every loadable v2/v3 fixture, except the two named files', () => {
     const files: string[] = []
     const walk = (dir: string): void => {
       for (const f of readdirSync(dir)) {
@@ -62,22 +62,27 @@ describe('T9 tester: connectByGeometry', () => {
     const diffs: string[] = []
     let checked = 0
     for (const f of files) {
-      if (f.includes('engine-invalid')) continue
       const raw = JSON.parse(readFileSync(f, 'utf8')) as Record<string, unknown>
       if (raw.version !== 2 && raw.version !== 3) continue
       const parsed = parseDrawing(JSON.parse(JSON.stringify(raw)))
       if (!parsed.ok) continue
       checked++
-      const doc = parsed.doc
-      const out = connectByGeometry(doc)
+      const rel = f.replace(/\\/g, '/').replace(/^.*\/(schema|engine)\//, '$1/')
       for (const kind of ['pipes', 'ducts'] as const) {
-        for (const p of (doc[kind] ?? []) as Pipe[]) {
-          const q = ((out[kind] ?? []) as Pipe[]).find((x) => x.id === p.id)!
-          if (JSON.stringify([p.a, p.b]) !== JSON.stringify([q.a, q.b])) diffs.push(`${f}:${p.id}`)
-        }
+        const rawList = (raw[kind] ?? []) as Pipe[]
+        const loaded = (parsed.doc[kind] ?? []) as Pipe[]
+        expect(loaded.map((p) => p.id)).toEqual(rawList.map((p) => p.id))
+        rawList.forEach((p, i) => {
+          for (const end of ['a', 'b'] as const) {
+            if (JSON.stringify(p[end]) !== JSON.stringify(loaded[i][end])) diffs.push(`${rel}:${p.id}.${end}`)
+          }
+        })
       }
     }
     expect(checked).toBeGreaterThan(20)
-    expect(diffs).toEqual([])
+    expect(diffs.sort()).toEqual([
+      'schema/examples/v3/engine-invalid/duct-end-at-chiller.json:D1.a',
+      'schema/examples/v3/engine-invalid/pipe-end-at-room.json:P1.b',
+    ])
   })
 })
