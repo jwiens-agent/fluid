@@ -25,3 +25,7 @@ Commands (in `ui/`, TMPDIR under ~/scratch): `npx tsc -b`, `npx eslint .` (both 
 - `portability (windows)`: FAIL. `src/model/kinds.source.test.ts > model/ops.ts has no kind literal`: `expected [ "'room'" ] to deeply equal []` (kinds.source.test.ts:42). Windows 2556 passed / 1 failed.
 - Cause: ops.ts line 173 is a comment containing `'room'`. The test's line-comment strip uses `.split('\n')` and `.*$`; on Windows the checkout has CRLF, so each line ends in `\r`, `.` does not match `\r`, `$` never matches, and the comment is not stripped. Fix in the test: split on `/\r?\n/` (or strip `\r` after reading). Application code is fine.
 - Verdict: rejected until `portability (windows)` is green.
+
+## Re-test (head 4ec3e23, CRLF fix)
+- Local: vitest 2557/2557 pass (`cd ui && npx vitest run`), tsc and eslint clean.
+- Developer's push skipped CI, so this report commit runs CI for the CRLF fix. Result is recorded in the task verdict.
