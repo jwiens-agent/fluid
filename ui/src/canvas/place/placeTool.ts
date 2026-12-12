@@ -3,12 +3,12 @@
  * the object with `addObject` at the clicked grid point; Esc cancels. Also the
  * palette's tool-switching rules. Owned by P2-T11.
  */
-import type { ComponentType } from '../../model/schema'
+import type { KindId } from '../../model/kinds'
 import { usePrefs } from '../../prefs/prefs'
 import { useFluidStore, type Tool } from '../../store'
 import type { PointerHandlers } from '../gestureTypes'
 
-export type PlaceObject = ComponentType | 'junction' | 'room'
+export type PlaceObject = KindId | 'junction'
 /** A palette button: a component, the junction, or the Pipe tool. */
 export type PaletteItem = PlaceObject | 'pipe'
 

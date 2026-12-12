@@ -5,6 +5,7 @@
  */
 import { useEffect } from 'react'
 import { GRID } from '../../model/defaults'
+import { kindOf } from '../../model/kinds'
 import { usePrefs } from '../../prefs/prefs'
 import { useFluidStore } from '../../store'
 import { isEditableTarget } from '../gestures'
@@ -49,7 +50,7 @@ export function GhostLayer() {
         <>
           <ConnectorMarkers layout={defaultLayout} />
           <span className="node-label">
-            <span className="node-type">{tool.object === 'room' ? 'Room' : tool.object}</span>
+            <span className="node-type">{kindOf({ type: tool.object }).typeText}</span>
           </span>
         </>
       )}
