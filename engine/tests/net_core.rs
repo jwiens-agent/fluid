@@ -14,10 +14,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use fluid_engine::flow::solve_flows;
-use fluid_engine::graph::{ComponentData, ComponentIdx, Graph};
+use fluid_engine::graph::{ComponentData, ComponentIdx, Duty, Graph};
 use fluid_engine::medium::Medium;
+use fluid_engine::model::Port;
 use fluid_engine::model::v1::{SystemDescription, parse_system};
-use fluid_engine::model::{CoilMode, Port};
 use fluid_engine::net::{ComponentKind, NetEnd, Network};
 use fluid_engine::result::IssueCode;
 use fluid_engine::solve::{self, MAX_ITERATIONS};
@@ -127,22 +127,8 @@ const DT2: f64 = 17.0;
 fn air_network() -> Network {
     let mut net = Network::new(Medium::Air);
     net.add_component("AO", ComponentData::coil_air_outlet(SUPPLY_F))
-        .add_component(
-            "L1",
-            ComponentData::Coil {
-                load_btu_hr: Q1,
-                dt_f: DT1,
-                mode: CoilMode::Cooling,
-            },
-        )
-        .add_component(
-            "L2",
-            ComponentData::Coil {
-                load_btu_hr: Q2,
-                dt_f: DT2,
-                mode: CoilMode::Cooling,
-            },
-        )
+        .add_component("L1", ComponentData::coil(Q1, DT1))
+        .add_component("L2", ComponentData::coil(Q2, DT2))
         .add_junction("J1")
         .add_junction("J2")
         .add_link("D0", NetEnd::port("AO", Port::Out), NetEnd::junction("J1"))
@@ -233,14 +219,7 @@ fn air_thermal_range_error_uses_the_air_range_and_words() {
     // A heating load that would take the air below -99.67 F.
     let mut net = Network::new(Medium::Air);
     net.add_component("AO", ComponentData::coil_air_outlet(-90.0))
-        .add_component(
-            "L1",
-            ComponentData::Coil {
-                load_btu_hr: 100_000.0,
-                dt_f: 20.0,
-                mode: CoilMode::Heating,
-            },
-        )
+        .add_component("L1", ComponentData::coil(-100_000.0, 20.0))
         .add_link(
             "D0",
             NetEnd::port("AO", Port::Out),
@@ -272,14 +251,10 @@ fn role_helpers_cover_every_component_kind() {
     let chiller = ComponentData::Chiller {
         supply_temp_f: 44.0,
     };
-    let coil = ComponentData::Coil {
-        load_btu_hr: 1000.0,
-        dt_f: 10.0,
-        mode: CoilMode::Heating,
-    };
-    let rated = ComponentData::rated_coil(0, CoilMode::Cooling);
+    let coil = ComponentData::coil(-1000.0, 10.0);
+    let rated = ComponentData::rated_coil(0, Duty::Cooling);
     let outlet = ComponentData::coil_air_outlet(55.0);
-    let room = ComponentData::room(5000.0, 75.0, CoilMode::Heating);
+    let room = ComponentData::room(-5000.0, 75.0);
 
     for (d, source, load, kind) in [
         (boiler, true, false, ComponentKind::Boiler),
@@ -294,14 +269,14 @@ fn role_helpers_cover_every_component_kind() {
         assert_eq!(d.kind(), kind, "{d:?}");
         assert_ne!(source, load);
     }
-    assert_eq!(coil.load_btu_hr(), Some(1000.0));
-    assert_eq!(room.load_btu_hr(), Some(5000.0));
+    assert_eq!(coil.load_btu_hr(), Some(-1000.0));
+    assert_eq!(room.load_btu_hr(), Some(-5000.0));
     assert_eq!(rated.load_btu_hr(), None);
     assert_eq!(boiler.load_btu_hr(), None);
     assert_eq!(boiler.source_temp_f(), Some(180.0));
     assert_eq!(outlet.source_temp_f(), Some(55.0));
     assert_eq!(room.source_temp_f(), None);
-    assert_eq!(room.mode(), Some(CoilMode::Heating));
+    assert_eq!(room.duty(), Some(Duty::Heating));
     assert_eq!(ComponentKind::Room.name(), "Room");
 }
 
@@ -309,7 +284,7 @@ fn role_helpers_cover_every_component_kind() {
 fn new_variants_are_checked_with_the_air_range_text() {
     let mut net = Network::new(Medium::Air);
     net.add_component("AO", ComponentData::coil_air_outlet(400.0))
-        .add_component("R1", ComponentData::room(-1.0, -200.0, CoilMode::Cooling));
+        .add_component("R1", ComponentData::room(0.0, -200.0));
     let issues = validate_network(&net).unwrap_err();
     let msgs: Vec<&str> = issues
         .iter()
@@ -318,14 +293,14 @@ fn new_variants_are_checked_with_the_air_range_text() {
         .collect();
     assert_eq!(msgs.len(), 3, "{msgs:#?}");
     assert!(msgs[0].starts_with("Coil AO: setpoint must be a number from -99.67 to 302 F"));
-    assert!(msgs[1].starts_with("Room R1: load must be a number greater than 0 BTU/hr"));
+    assert!(msgs[1].starts_with("Room R1: load must not be zero"));
     assert!(msgs[2].starts_with("Room R1: setpoint must be a number from -99.67 to 302 F"));
 }
 
 #[test]
 fn duplicate_ids_use_the_kind_and_link_words_of_the_medium() {
     let mut net = Network::new(Medium::Air);
-    net.add_component("X", ComponentData::room(100.0, 70.0, CoilMode::Cooling))
+    net.add_component("X", ComponentData::room(100.0, 70.0))
         .add_junction("Y")
         .add_link("X", NetEnd::junction("Y"), NetEnd::junction("Y"));
     let issues = validate_network(&net).unwrap_err();
@@ -373,7 +348,7 @@ fn water_is_called_only_from_medium_rs() {
 fn room_ring() -> Network {
     let mut net = Network::new(Medium::Air);
     net.add_component("AO", ComponentData::coil_air_outlet(SUPPLY_F))
-        .add_component("R1", ComponentData::room(24_000.0, 75.0, CoilMode::Cooling))
+        .add_component("R1", ComponentData::room(24_000.0, 75.0))
         .add_link(
             "D0",
             NetEnd::port("AO", Port::Out),

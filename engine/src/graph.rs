@@ -22,8 +22,34 @@ use std::collections::HashMap;
 use crate::drawing::AirflowMode;
 use crate::drycoil::RatedCoil;
 use crate::medium::Medium;
-use crate::model::CoilMode;
 use crate::net::ComponentKind;
+
+/// What a load does to its fluid (`docs/PLAN.md` 70.4.1), from the sign of
+/// its load (R31.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Duty {
+    /// Heat leaves the load's fluid side towards the load (negative load): a
+    /// heating coil or a room that loses heat.
+    Heating,
+    /// A positive load: a cooling coil, or a room that gains heat.
+    Cooling,
+    /// A zero load.
+    None,
+}
+
+impl Duty {
+    /// The duty of a signed load: positive is `Cooling`, negative is
+    /// `Heating`, zero (or not a number) is `None`.
+    pub fn of(load_btu_hr: f64) -> Duty {
+        if load_btu_hr > 0.0 {
+            Duty::Cooling
+        } else if load_btu_hr < 0.0 {
+            Duty::Heating
+        } else {
+            Duty::None
+        }
+    }
+}
 
 /// Index into [`Graph::components`].
 pub type ComponentIdx = usize;
@@ -70,12 +96,15 @@ pub enum ComponentData {
     },
     /// Coil.
     Coil {
-        /// Load, BTU/hr (> 0).
+        /// Signed load, BTU/hr (R31.3): positive adds heat to the water,
+        /// negative takes it out. Zero is refused by the input check.
         load_btu_hr: f64,
         /// Design dT, F (> 0).
         dt_f: f64,
-        /// Heating or cooling.
-        mode: CoilMode,
+        /// The legacy formats entered a load that was not a positive number
+        /// (kept as entered in `load_btu_hr`): the input check words it the
+        /// old way (L83).
+        legacy_invalid: bool,
     },
     /// Water side of an Air side coil: a load whose flow comes from the
     /// dry-coil model (V2.1-T7). Its model and its air side live in
@@ -83,8 +112,9 @@ pub enum ComponentData {
     RatedCoil {
         /// Index of the coil's [`RatedLoad`] in the table of its network.
         coil: CoilIdx,
-        /// Heating or cooling.
-        mode: CoilMode,
+        /// The coil's duty (still read from its v3 mode; V2.1.1-T3 derives
+        /// it from the temperatures).
+        duty: Duty,
     },
     /// Air side of an Air side coil: a source whose outlet is the leaving-air
     /// setpoint (V2.1-T6). Built by `Network::air_from_drawing`.
@@ -95,12 +125,13 @@ pub enum ComponentData {
     /// A room: an air load in Calculated or User airflow mode, or a pass-through
     /// in Transfer mode (V2.1-T6, V2.1-T15).
     Room {
-        /// Load, BTU/hr (> 0).
+        /// Signed load, BTU/hr (R31.3): positive is heat into the room
+        /// (its air must cool), negative is heat out of it.
         load_btu_hr: f64,
         /// Room temperature setpoint, F.
         setpoint_f: f64,
-        /// Heating or cooling.
-        mode: CoilMode,
+        /// See [`ComponentData::Coil`].
+        legacy_invalid: bool,
         /// How the room gets its flow. Carried as entered.
         airflow_mode: AirflowMode,
         /// The entered airflow, CFM at the supply temperature, as entered in
@@ -169,8 +200,17 @@ impl PartialEq for RatedLoad {
 
 impl ComponentData {
     /// A rated (Air side) coil's water side.
-    pub fn rated_coil(coil: CoilIdx, mode: CoilMode) -> Self {
-        ComponentData::RatedCoil { coil, mode }
+    pub fn rated_coil(coil: CoilIdx, duty: Duty) -> Self {
+        ComponentData::RatedCoil { coil, duty }
+    }
+
+    /// A Direct load coil with a signed load (positive warms the water).
+    pub fn coil(load_btu_hr: f64, dt_f: f64) -> Self {
+        ComponentData::Coil {
+            load_btu_hr,
+            dt_f,
+            legacy_invalid: false,
+        }
     }
 
     /// A coil's air side, a source at the leaving-air setpoint.
@@ -179,11 +219,11 @@ impl ComponentData {
     }
 
     /// A room in Calculated airflow mode.
-    pub fn room(load_btu_hr: f64, setpoint_f: f64, mode: CoilMode) -> Self {
+    pub fn room(load_btu_hr: f64, setpoint_f: f64) -> Self {
         ComponentData::Room {
             load_btu_hr,
             setpoint_f,
-            mode,
+            legacy_invalid: false,
             airflow_mode: AirflowMode::Calculated,
             airflow_cfm: None,
         }
@@ -191,22 +231,22 @@ impl ComponentData {
 
     /// A room in User airflow mode with an airflow in CFM at its supply
     /// temperature.
-    pub fn room_user(load_btu_hr: f64, setpoint_f: f64, mode: CoilMode, cfm: f64) -> Self {
+    pub fn room_user(load_btu_hr: f64, setpoint_f: f64, cfm: f64) -> Self {
         ComponentData::Room {
             load_btu_hr,
             setpoint_f,
-            mode,
+            legacy_invalid: false,
             airflow_mode: AirflowMode::User,
             airflow_cfm: Some(cfm),
         }
     }
 
     /// A room in Transfer mode: it fixes no flow.
-    pub fn room_transfer(load_btu_hr: f64, setpoint_f: f64, mode: CoilMode) -> Self {
+    pub fn room_transfer(load_btu_hr: f64, setpoint_f: f64) -> Self {
         ComponentData::Room {
             load_btu_hr,
             setpoint_f,
-            mode,
+            legacy_invalid: false,
             airflow_mode: AirflowMode::Transfer,
             airflow_cfm: None,
         }
@@ -342,12 +382,14 @@ impl ComponentData {
         }
     }
 
-    /// Heating or cooling, for a load.
-    pub fn mode(&self) -> Option<CoilMode> {
+    /// The duty of a load: from the sign of a signed load, from the stored
+    /// duty of a rated coil.
+    pub fn duty(&self) -> Option<Duty> {
         match *self {
-            ComponentData::Coil { mode, .. }
-            | ComponentData::RatedCoil { mode, .. }
-            | ComponentData::Room { mode, .. } => Some(mode),
+            ComponentData::Coil { load_btu_hr, .. } | ComponentData::Room { load_btu_hr, .. } => {
+                Some(Duty::of(load_btu_hr))
+            }
+            ComponentData::RatedCoil { duty, .. } => Some(duty),
             _ => None,
         }
     }
@@ -465,14 +507,18 @@ impl Graph {
         }
     }
 
-    /// The heat a load puts into its stream, BTU/hr: its input load, or for a
-    /// rated coil the load its air side needs.
+    /// The heat a load puts into its stream, BTU/hr, signed (positive adds heat):
+    /// its input load, or for a rated coil the load its air side needs with the
+    /// sign of its duty.
     pub fn heat_load_btu_hr(&self, c: ComponentIdx) -> Option<f64> {
         let data = &self.components[c].data;
         data.load_btu_hr().or_else(|| {
             data.rated_index()
                 .and_then(|i| self.rated.get(i))
-                .map(|r| r.q_btu_hr)
+                .map(|r| match data.duty() {
+                    Some(Duty::Heating) => -r.q_btu_hr,
+                    _ => r.q_btu_hr,
+                })
         })
     }
 

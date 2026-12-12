@@ -24,9 +24,11 @@ use std::collections::{BTreeMap, VecDeque};
 use crate::drawing::AirflowMode;
 use crate::drycoil::Rated;
 use crate::flow::{self, FlowSolution};
-use crate::graph::{ComponentData, ComponentIdx, Graph, PipeIdx, RatedLoad, SeriesRule, Vertex};
+use crate::graph::{
+    ComponentData, ComponentIdx, Duty, Graph, PipeIdx, RatedLoad, SeriesRule, Vertex,
+};
 use crate::medium::Medium;
-use crate::model::CoilMode;
+
 use crate::model::v1::SystemDescription;
 use crate::result::{
     AirSideCoilResult, AirSideResult, CalculationResult, ComponentResult, Direction, Issue,
@@ -182,21 +184,15 @@ fn required_flow(
     if let ComponentData::Room {
         load_btu_hr,
         setpoint_f,
-        mode,
         airflow_mode,
         airflow_cfm,
+        ..
     } = *comp.data
     {
         return match (airflow_mode, airflow_cfm) {
-            (AirflowMode::Calculated, _) => room_flow(
-                medium,
-                comp.id,
-                load_btu_hr,
-                setpoint_f,
-                mode,
-                t_in,
-                series_up,
-            ),
+            (AirflowMode::Calculated, _) => {
+                room_flow(medium, comp.id, load_btu_hr, setpoint_f, t_in, series_up)
+            }
             (AirflowMode::User, Some(cfm)) => user_room_flow(medium, comp.id, cfm, t_in),
             // A User airflow room with no airflow was stopped by the input
             // check, and a Transfer room is not a load.
@@ -218,9 +214,7 @@ fn required_flow(
         });
     }
     let ComponentData::Coil {
-        load_btu_hr,
-        dt_f,
-        mode,
+        load_btu_hr, dt_f, ..
     } = *comp.data
     else {
         return Err(Issue::system(
@@ -232,11 +226,13 @@ fn required_flow(
         ));
     };
     let t_in = snap_to_range(medium, t_in);
+    // A positive load adds heat to the water (R31.3).
     let t_out = snap_to_range(
         medium,
-        match mode {
-            CoilMode::Heating => t_in - dt_f,
-            CoilMode::Cooling => t_in + dt_f,
+        if load_btu_hr < 0.0 {
+            t_in - dt_f
+        } else {
+            t_in + dt_f
         },
     );
     let out_of_range = || {
@@ -259,7 +255,7 @@ fn required_flow(
     let h_in = medium.enthalpy_btu_lb(t_in).map_err(|_| out_of_range())?;
     let h_out = medium.enthalpy_btu_lb(t_out).map_err(|_| out_of_range())?;
     let dh = (h_in - h_out).abs();
-    let m = load_btu_hr / dh;
+    let m = load_btu_hr.abs() / dh;
     if m.is_finite() && m > 0.0 {
         Ok(m)
     } else {
@@ -351,9 +347,9 @@ fn saturated_coil_issues(graph: &Graph, temps: &ThermalSolution) -> Vec<Issue> {
     let mut out = Vec::new();
     for c in graph.loads() {
         let comp = &graph.components[c];
-        let (Some(rated), Some(mode)) = (
+        let (Some(rated), Some(duty)) = (
             comp.data.rated_index().and_then(|i| graph.rated.get(i)),
-            comp.data.mode(),
+            comp.data.duty(),
         ) else {
             continue;
         };
@@ -369,14 +365,14 @@ fn saturated_coil_issues(graph: &Graph, temps: &ThermalSolution) -> Vec<Issue> {
             continue;
         };
         let (id, t_set) = (comp.id.as_str(), rated.t_set_f);
-        let (verb, short, raise, lower) = match mode {
-            CoilMode::Heating => (
+        let (verb, short, raise, lower) = match duty {
+            Duty::Heating => (
                 "heat",
                 "short of",
                 "Raise the supply water temperature",
                 "lower the setpoint",
             ),
-            CoilMode::Cooling => (
+            Duty::Cooling | Duty::None => (
                 "cool",
                 "above",
                 "Lower the supply water temperature",
@@ -385,7 +381,7 @@ fn saturated_coil_issues(graph: &Graph, temps: &ThermalSolution) -> Vec<Issue> {
         };
         out.push(match why {
             Saturation::CapacityExceeded { q_max_btu_hr } => {
-                let sign = if mode == CoilMode::Heating { 1.0 } else { -1.0 };
+                let sign = if duty == Duty::Heating { 1.0 } else { -1.0 };
                 let t_best = Medium::Air
                     .enthalpy_btu_lb(rated.t_a_in_f)
                     .and_then(|h| {
@@ -411,12 +407,12 @@ fn saturated_coil_issues(graph: &Graph, temps: &ThermalSolution) -> Vec<Issue> {
                 )
             }
             Saturation::WaterTempUnusable => {
-                let (advice, cannot) = match mode {
-                    CoilMode::Heating => (
+                let (advice, cannot) = match duty {
+                    Duty::Heating => (
                         "Raise the hot water temperature or lower the leaving air temperature.",
                         "heat",
                     ),
-                    CoilMode::Cooling => (
+                    Duty::Cooling | Duty::None => (
                         "Lower the chilled water temperature or raise the leaving air temperature.",
                         "cool",
                     ),
@@ -451,7 +447,6 @@ fn room_flow(
     id: &str,
     load_btu_hr: f64,
     setpoint_f: f64,
-    mode: CoilMode,
     t_in: f64,
     series_up: Option<&str>,
 ) -> Result<f64, Issue> {
@@ -495,21 +490,24 @@ fn room_flow(
             Some("parameters.setpoint_f"),
         ));
     }
-    let (wrong, name, relation, fix) = match mode {
-        CoilMode::Cooling => (
-            t_in > setpoint_f,
-            "cooling",
-            "warmer",
-            "Lower the leaving air temperature of the coil that feeds it below the room setpoint, \
-             or set the room to heating.",
-        ),
-        CoilMode::Heating => (
+    // A positive load adds heat to the room, so its supply air must be below
+    // the setpoint; a negative load needs it above (R31.3).
+    let (wrong, name, relation, fix) = if load_btu_hr < 0.0 {
+        (
             t_in < setpoint_f,
-            "heating",
+            "removes heat, so the supply air must be above",
             "cooler",
             "Raise the leaving air temperature of the coil that feeds it above the room setpoint, \
-             or set the room to cooling.",
-        ),
+             or change the sign of its load.",
+        )
+    } else {
+        (
+            t_in > setpoint_f,
+            "adds heat, so the supply air must be below",
+            "warmer",
+            "Lower the leaving air temperature of the coil that feeds it below the room setpoint, \
+             or change the sign of its load.",
+        )
     };
     if wrong {
         let fix = match series_up {
@@ -522,18 +520,18 @@ fn room_flow(
         return Err(Issue::on_object(
             IssueCode::SetpointWrongSide,
             format!(
-                "Room {id}: it is set to {name} at {setpoint_f:.1} F, but the supply air \
-                 reaching it is {t_in:.1} F, which is {relation} than the room. {fix}"
+                "Room {id}: its load {name} its {setpoint_f:.1} F setpoint, but the supply \
+                 air reaching it is {t_in:.1} F, which is {relation} than the room. {fix}"
             ),
             id,
             Some("parameters.setpoint_f"),
         ));
     }
-    let m = load_btu_hr / (h_room - h_in).abs();
+    let m = load_btu_hr.abs() / (h_room - h_in).abs();
     if m.is_finite() && m > 0.0 {
         Ok(m)
     } else {
-        Err(usable_flow_issue(id, load_btu_hr))
+        Err(usable_flow_issue(id, load_btu_hr.abs()))
     }
 }
 
@@ -598,11 +596,9 @@ fn lead_in_room_flow(
     lead: &[LoadRef<'_>],
     t_e: f64,
 ) -> Result<f64, Issue> {
-    let (Some(setpoint_f), Some(load_btu_hr), Some(mode)) = (
-        comp.data.outlet_setpoint_f(),
-        comp.data.load_btu_hr(),
-        comp.data.mode(),
-    ) else {
+    let (Some(setpoint_f), Some(load_btu_hr)) =
+        (comp.data.outlet_setpoint_f(), comp.data.load_btu_hr())
+    else {
         return Err(Issue::system(
             IssueCode::InternalError,
             "Internal error (a lead-in on a component with no outlet target). Please report this.",
@@ -610,16 +606,12 @@ fn lead_in_room_flow(
     };
     let id = comp.id;
     let t_e = snap_to_range(medium, t_e);
-    let heat = |mode: CoilMode, q: f64| match mode {
-        CoilMode::Cooling => q,
-        CoilMode::Heating => -q,
-    };
-    let (mut q_net, mut q_abs) = (heat(mode, load_btu_hr), load_btu_hr);
+    let (mut q_net, mut q_abs) = (load_btu_hr, load_btu_hr.abs());
     let lead_ids: Vec<String> = lead.iter().map(|r| r.id.to_owned()).collect();
     for r in lead {
-        if let (Some(q), Some(rm)) = (r.data.load_btu_hr(), r.data.mode()) {
-            q_net += heat(rm, q);
-            q_abs += q;
+        if let Some(q) = r.data.load_btu_hr() {
+            q_net += q;
+            q_abs += q.abs();
         }
     }
     let tol = 1e-9 * q_abs;
@@ -649,9 +641,10 @@ fn lead_in_room_flow(
     }
     let dh = h_set - h_e;
     if q_net.abs() <= tol || (q_net > 0.0) != (dh > 0.0) {
-        let name = match mode {
-            CoilMode::Cooling => "cooling",
-            CoilMode::Heating => "heating",
+        let name = if load_btu_hr < 0.0 {
+            "removes heat"
+        } else {
+            "adds heat"
         };
         let effect = if q_net > tol {
             format!("warm the air by a net {q_net:.0} BTU/hr")
@@ -663,8 +656,8 @@ fn lead_in_room_flow(
         return Err(Issue::on_object(
             IssueCode::SetpointWrongSide,
             format!(
-                "Room {id}: it is set to {name} at {setpoint_f:.1} F, but no airflow can bring \
-                 it there. The air is {t_e:.1} F before {lead_text}, and together with this \
+                "Room {id}: its load {name} and its setpoint is {setpoint_f:.1} F, but no \
+                 airflow can bring it there. The air is {t_e:.1} F before {lead_text}, and together with this \
                  room they {effect}. Set this room to User airflow, or change the loads or \
                  setpoints."
             ),
@@ -677,7 +670,7 @@ fn lead_in_room_flow(
     if m.is_finite() && m > 0.0 {
         Ok(m)
     } else {
-        Err(usable_flow_issue(id, load_btu_hr))
+        Err(usable_flow_issue(id, load_btu_hr.abs()))
     }
 }
 
@@ -1254,17 +1247,18 @@ type Built = (BTreeMap<String, ObjectResult>, Vec<Issue>);
 
 /// `mode_conflict` for a coil of either kind: it is set to heating but no
 /// boiler feeds it, or to cooling and no chiller does.
-fn mode_conflict_warning(graph: &Graph, c: ComponentIdx, mode: CoilMode) -> Option<Issue> {
+fn mode_conflict_warning(graph: &Graph, c: ComponentIdx, duty: Duty) -> Option<Issue> {
     let comp = &graph.components[c];
-    let (needed, needed_name) = match mode {
-        CoilMode::Heating => ("boiler", "heating"),
-        CoilMode::Cooling => ("chiller", "cooling"),
+    let (needed, needed_name) = match duty {
+        Duty::Heating => ("boiler", "heating"),
+        Duty::Cooling => ("chiller", "cooling"),
+        Duty::None => return None,
     };
     let has_match = comp.upstream_sources.iter().any(|&s| {
         matches!(
-            (&graph.components[s].data, mode),
-            (ComponentData::Boiler { .. }, CoilMode::Heating)
-                | (ComponentData::Chiller { .. }, CoilMode::Cooling)
+            (&graph.components[s].data, duty),
+            (ComponentData::Boiler { .. }, Duty::Heating)
+                | (ComponentData::Chiller { .. }, Duty::Cooling)
         )
     });
     (!has_match).then(|| {
@@ -1350,9 +1344,7 @@ pub(crate) fn build(
                 );
             }
             ComponentData::Coil {
-                load_btu_hr,
-                dt_f,
-                mode,
+                load_btu_hr, dt_f, ..
             } => {
                 results.insert(
                     comp.id.clone(),
@@ -1361,10 +1353,11 @@ pub(crate) fn build(
                         gpm: gpm(m, t_in)?,
                         inlet_temp_f: t_in,
                         outlet_temp_f: t_out,
-                        load_btu_hr,
+                        // The results of every format so far report the size of the load.
+                        load_btu_hr: load_btu_hr.abs(),
                     }),
                 );
-                warnings.extend(mode_conflict_warning(graph, c, mode));
+                warnings.extend(mode_conflict_warning(graph, c, Duty::of(load_btu_hr)));
                 if flows.series_governor[c].is_some() {
                     let actual = (t_in - t_out).abs();
                     if (actual - dt_f).abs() > SERIES_DT_WARNING_F {
@@ -1391,7 +1384,7 @@ pub(crate) fn build(
             // the converged flows. `mode_conflict` applies as it does to a
             // Direct load coil; `series_dt_adjusted` does not, because the dT
             // of an Air side coil is a result.
-            ComponentData::RatedCoil { mode, .. } => {
+            ComponentData::RatedCoil { duty, .. } => {
                 let Some(rated) = comp.data.rated_index().and_then(|i| graph.rated.get(i)) else {
                     return Err(internal("a rated coil has no rated load"));
                 };
@@ -1423,7 +1416,7 @@ pub(crate) fn build(
                         },
                     }),
                 );
-                warnings.extend(mode_conflict_warning(graph, c, mode));
+                warnings.extend(mode_conflict_warning(graph, c, duty));
             }
             // Air kinds are built by the air solver (V2.1-T6), never here.
             ComponentData::CoilAirOutlet { .. } | ComponentData::Room { .. } => {

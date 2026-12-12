@@ -37,6 +37,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::drawing::{self, AirflowMode, CoilParams, Configuration, Drawing};
 use crate::drycoil::{self, NominalError, RatedCoil};
 use crate::flow::FlowSolution;
+use crate::graph::Duty;
 use crate::graph::{ComponentData, ComponentIdx, Graph, RatedLoad};
 use crate::medium::Medium;
 use crate::model::CoilMode;
@@ -580,16 +581,16 @@ fn build_solution(s: &SolvedNetwork) -> Result<AirSolution, Vec<Issue>> {
             ComponentData::Room {
                 load_btu_hr,
                 setpoint_f,
-                mode,
                 airflow_mode,
                 airflow_cfm,
+                ..
             } => {
                 let room_cfm = cfm(m, t_in)?;
                 if let Some(w) = setpoint_warning(
                     &comp.id,
                     airflow_mode,
                     airflow_cfm,
-                    (setpoint_f, mode),
+                    (setpoint_f, Duty::of(load_btu_hr)),
                     (t_in, t_out),
                     room_cfm,
                     governors[c].map(|gv| g.components[gv].id.as_str()),
@@ -684,7 +685,7 @@ fn setpoint_warning(
     id: &str,
     airflow_mode: AirflowMode,
     airflow_cfm: Option<f64>,
-    (setpoint_f, mode): (f64, CoilMode),
+    (setpoint_f, duty): (f64, Duty),
     (t_in, t_ret): (f64, f64),
     room_cfm: f64,
     governor: Option<&str>,
@@ -725,25 +726,25 @@ fn setpoint_warning(
         ),
     };
     let above = t_ret > setpoint_f;
-    let fix = match (mode, above) {
-        (CoilMode::Cooling, true) if t_in < setpoint_f => format!(
+    let fix = match (duty, above) {
+        (Duty::Cooling | Duty::None, true) if t_in < setpoint_f => format!(
             "To reach the setpoint, raise {its_airflow} or lower the supply air temperature."
         ),
-        (CoilMode::Cooling, true) => format!(
+        (Duty::Cooling | Duty::None, true) => format!(
             "The supply air reaching it is already {t_in:.1} F, so lower the supply air \
              temperature below the setpoint."
         ),
-        (CoilMode::Cooling, false) => format!(
+        (Duty::Cooling | Duty::None, false) => format!(
             "To reach the setpoint, lower {its_airflow} or raise the supply air temperature."
         ),
-        (CoilMode::Heating, false) if t_in > setpoint_f => format!(
+        (Duty::Heating, false) if t_in > setpoint_f => format!(
             "To reach the setpoint, raise {its_airflow} or raise the supply air temperature."
         ),
-        (CoilMode::Heating, false) => format!(
+        (Duty::Heating, false) => format!(
             "The supply air reaching it is already {t_in:.1} F, so raise the supply air \
              temperature above the setpoint."
         ),
-        (CoilMode::Heating, true) => format!(
+        (Duty::Heating, true) => format!(
             "To reach the setpoint, lower {its_airflow} or lower the supply air temperature."
         ),
     };
