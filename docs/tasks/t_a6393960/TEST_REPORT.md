@@ -19,3 +19,9 @@ Commands (in `ui/`, TMPDIR under ~/scratch): `npx tsc -b`, `npx eslint .` (both 
 ## Handoff notes
 - The card says "all eight layouts"; the handoff and tests cover six `sides` values x switched = 12 combinations, which is the full set in the code. Not an issue.
 - No uncovered criteria.
+
+## CI (head eee00e6)
+- `ci`: pass (2m58s). `portability (macos)`: pass (ignored per card).
+- `portability (windows)`: FAIL. `src/model/kinds.source.test.ts > model/ops.ts has no kind literal`: `expected [ "'room'" ] to deeply equal []` (kinds.source.test.ts:42). Windows 2556 passed / 1 failed.
+- Cause: ops.ts line 173 is a comment containing `'room'`. The test's line-comment strip uses `.split('\n')` and `.*$`; on Windows the checkout has CRLF, so each line ends in `\r`, `.` does not match `\r`, `$` never matches, and the comment is not stripped. Fix in the test: split on `/\r?\n/` (or strip `\r` after reading). Application code is fine.
+- Verdict: rejected until `portability (windows)` is green.
