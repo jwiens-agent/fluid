@@ -212,3 +212,8 @@ the drawn sense; if the real flows need it to run backwards, the one
 `docs/SCHEMA.md` 8.3.1 and `docs/PLAN.md` sections 67 and 67.10, and the
 reference cases RC-V1 … RC-V18 are tested in `engine/tests/series_rooms.rs`.
 The app UI does not show the modes yet (V2.1-T11).
+
+Since V2.1.1-T2 the engine works with a signed load on rooms and Direct load
+coils (positive adds heat to the air or water, negative takes it out). v1, v2
+and v3 requests keep their heating/cooling mode in the file; it is turned into
+a sign when the file is read, and their results are unchanged.

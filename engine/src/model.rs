@@ -194,6 +194,31 @@ pub enum CoilMode {
     Cooling,
 }
 
+impl CoilMode {
+    /// The signed internal load of an entered load `entered` (R31.3,
+    /// `docs/PLAN.md` 70.4.1): `+Q` for Cooling (the load adds heat), `-Q` for
+    /// Heating. The second value is `true` when the entered number is not a
+    /// positive finite number (the legacy formats require one); such a value
+    /// is kept as entered so the input check can quote it.
+    pub fn signed_load(self, entered: f64) -> (f64, bool) {
+        if !(entered.is_finite() && entered > 0.0) {
+            return (entered, true);
+        }
+        match self {
+            CoilMode::Cooling => (entered, false),
+            CoilMode::Heating => (-entered, false),
+        }
+    }
+
+    /// The duty this legacy mode names.
+    pub fn duty(self) -> crate::graph::Duty {
+        match self {
+            CoilMode::Cooling => crate::graph::Duty::Cooling,
+            CoilMode::Heating => crate::graph::Duty::Heating,
+        }
+    }
+}
+
 /// A junction (pipe node): no ports, no parameters, no colour.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, remote = "Self")]

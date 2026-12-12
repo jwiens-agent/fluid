@@ -25,7 +25,7 @@ use fluid_engine::drawing::{Drawing, parse_drawing};
 use fluid_engine::flow::solve_flows;
 use fluid_engine::graph::ComponentData;
 use fluid_engine::medium::Medium;
-use fluid_engine::model::{CoilMode, Port};
+use fluid_engine::model::Port;
 use fluid_engine::net::{NetEnd, Network};
 use fluid_engine::result::{
     CalculationResult, Direction, Issue, IssueCode, ObjectResult, RoomResult, Status,
@@ -423,9 +423,9 @@ fn setpoint_wrong_side_for_a_cooling_room() {
         IssueCode::SetpointWrongSide,
         "R1",
         Some("parameters.setpoint_f"),
-        "Room R1: it is set to cooling at 50.0 F, but the supply air reaching it is 55.0 F, \
+        "Room R1: its load adds heat, so the supply air must be below its 50.0 F setpoint, but the supply air reaching it is 55.0 F, \
          which is warmer than the room. Lower the leaving air temperature of the coil that \
-         feeds it below the room setpoint, or set the room to heating.",
+         feeds it below the room setpoint, or change the sign of its load.",
     );
 }
 
@@ -438,9 +438,9 @@ fn setpoint_wrong_side_for_a_heating_room() {
         IssueCode::SetpointWrongSide,
         "R1",
         Some("parameters.setpoint_f"),
-        "Room R1: it is set to heating at 100.0 F, but the supply air reaching it is 95.0 F, \
+        "Room R1: its load removes heat, so the supply air must be above its 100.0 F setpoint, but the supply air reaching it is 95.0 F, \
          which is cooler than the room. Raise the leaving air temperature of the coil that \
-         feeds it above the room setpoint, or set the room to cooling.",
+         feeds it above the room setpoint, or change the sign of its load.",
     );
 }
 
@@ -775,7 +775,7 @@ fn rooms_in_series_whose_second_room_is_on_the_wrong_side_get_the_series_wording
         IssueCode::SetpointWrongSide,
         "R2",
         Some("parameters.setpoint_f"),
-        "Room R2: it is set to cooling at 72.0 F, but the supply air reaching it is 75.0 F, \
+        "Room R2: its load adds heat, so the supply air must be below its 72.0 F setpoint, but the supply air reaching it is 75.0 F, \
          which is warmer than the room. Its supply air is the return air of Room R1 (rooms in \
          series), so set this room to Transfer or User airflow, or change the setpoints.",
     );
@@ -883,8 +883,8 @@ fn a_drawing_with_only_water_objects_never_reaches_the_air_solve() {
 fn rc_n_network() -> Network {
     let mut net = Network::new(Medium::Air);
     net.add_component("C1", ComponentData::coil_air_outlet(55.0))
-        .add_component("R1", ComponentData::room(24_000.0, 75.0, CoilMode::Cooling))
-        .add_component("R2", ComponentData::room(12_000.0, 72.0, CoilMode::Cooling))
+        .add_component("R1", ComponentData::room(24_000.0, 75.0))
+        .add_component("R2", ComponentData::room(12_000.0, 72.0))
         .add_junction("DJ1")
         .add_junction("DJ2")
         .add_link("D1", NetEnd::port("C1", Port::Out), NetEnd::junction("DJ1"))

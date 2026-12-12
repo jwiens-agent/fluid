@@ -23,10 +23,9 @@
 //! Properties come only from the graph's [`crate::medium::Medium`].
 
 use crate::flow::FlowSolution;
-use crate::graph::{Graph, Vertex};
+use crate::graph::{Duty, Graph, Vertex};
 use crate::linalg;
 use crate::medium::Medium;
-use crate::model::CoilMode;
 use crate::net::{fluid_word, junction_word, link_word};
 use crate::result::{Issue, IssueCode};
 use crate::solve::{RatedState, load_ref, rated_state};
@@ -114,20 +113,18 @@ fn solve_enthalpies(
                         .medium
                         .enthalpy_btu_lb(t)
                         .map_err(|_| internal("source supply temperature out of range"))?;
-                } else if let (Some(load_btu_hr), Some(mode)) = (
-                    duty[c].or_else(|| graph.heat_load_btu_hr(c)),
-                    comp.data.mode(),
-                ) {
+                } else if let Some(load_btu_hr) = match duty[c] {
+                    // A saturated rated coil gives a magnitude; its duty is the sign.
+                    Some(q) if comp.data.duty() == Some(Duty::Heating) => Some(-q),
+                    Some(q) => Some(q),
+                    None => graph.heat_load_btu_hr(c),
+                } {
                     let m = flow.component_flow[c];
                     if !(m.is_finite() && m > 0.0) {
                         return Err(internal("non-positive coil flow"));
                     }
                     a[p][comp.in_pipe] -= 1.0;
-                    let dh = load_btu_hr / m;
-                    b[p] = match mode {
-                        CoilMode::Heating => -dh,
-                        CoilMode::Cooling => dh,
-                    };
+                    b[p] = load_btu_hr / m;
                 } else {
                     return Err(internal("a load without a heat input"));
                 }
@@ -177,16 +174,16 @@ fn coil_inlet_temp(graph: &Graph, c: usize, pipe_h: &[f64]) -> Option<f64> {
 fn saturated_duty(graph: &Graph, c: usize, t_w_in: f64, row_flow: f64) -> Option<f64> {
     let comp = &graph.components[c];
     let rated = graph.rated.get(comp.data.rated_index()?)?;
-    let mode = comp.data.mode()?;
+    let duty = comp.data.duty()?;
     let cp_w = graph.medium.cp_btu_lb_f(t_w_in).ok()?;
     // The one flow rule (`solve::rated_state`) decides whether it is saturated.
     match rated_state(graph.medium, load_ref(graph, c), t_w_in) {
         Ok(RatedState::Saturated(_)) => {}
         _ => return None,
     }
-    let wrong_side = match mode {
-        CoilMode::Heating => t_w_in <= rated.t_a_in_f,
-        CoilMode::Cooling => t_w_in >= rated.t_a_in_f,
+    let wrong_side = match duty {
+        Duty::Heating => t_w_in <= rated.t_a_in_f,
+        _ => t_w_in >= rated.t_a_in_f,
     };
     if wrong_side {
         return Some(0.0);
