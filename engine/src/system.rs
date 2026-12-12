@@ -611,7 +611,8 @@ fn build_solution(s: &SolvedNetwork) -> Result<AirSolution, Vec<Issue>> {
                         cfm: room_cfm,
                         supply_temp_f: t_in,
                         return_temp_f: t_out,
-                        load_btu_hr,
+                        // The magnitude: the internal load is signed.
+                        load_btu_hr: load_btu_hr.abs(),
                         airflow_mode,
                     }),
                 );

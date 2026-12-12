@@ -18,11 +18,11 @@ Visible differences, all internal or in error words:
   v4 exists; old formats still reject it with the old text.
 
 ## Run it
-In the sandbox (the Mac has no cargo): `cd engine && cargo test -q`. Expect 543 passed.
+In the sandbox (the Mac has no cargo): `cd engine && cargo test -q`. Expect 550 passed.
 Check `git diff --stat main -- engine/tests/golden schema` is empty.
 
 ## Manual checks
-1. `cargo test -q --test signed_loads`: 10 passed.
+1. `cargo test -q --test signed_loads`: 12 passed.
 2. `grep -n "CoilMode" engine/src/{graph,net,solve,thermal}.rs`: nothing.
 3. `cargo clippy --all-targets -- -D warnings`: clean.
 4. Confirm the PR shows no change under `engine/tests/golden` or `schema/`.

@@ -31,9 +31,11 @@ fn codes(r: &Value, key: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Criterion 1: every request fixture still produces its golden file
-/// byte for byte (strict, no tolerance), and no golden or example result
-/// file differs from what the fixtures give.
+/// Criterion 1: every request fixture that has a golden file still
+/// produces it byte for byte (strict, no tolerance). This covers the golden
+/// v1/v2 fixtures on Linux/macOS only (`golden.rs` covers Windows). v3
+/// coverage is `every_fixture_reports_room_and_direct_load_coil_loads_as_requested`
+/// in `signed_loads.rs`.
 #[test]
 #[cfg(not(windows))] // Windows floats differ in the last digit; golden.rs has the tolerance rule
 fn every_fixture_result_is_byte_identical_to_its_golden_file() {

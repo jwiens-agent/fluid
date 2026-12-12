@@ -282,3 +282,87 @@ fn the_duty_of_a_load_follows_its_sign() {
     assert_eq!(Duty::of(-5.0), Duty::Heating);
     assert_eq!(Duty::of(0.0), Duty::None);
 }
+
+/// Every `.json` file under `dir`, recursively, sorted; result files skipped.
+fn all_requests(dir: &Path, out: &mut Vec<PathBuf>) {
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    entries.sort();
+    for p in entries {
+        let name = p.file_name().unwrap().to_string_lossy().into_owned();
+        if name.starts_with("._") {
+            continue;
+        }
+        if p.is_dir() {
+            if name != "results" {
+                all_requests(&p, out);
+            }
+        } else if name.ends_with(".json") && !name.ends_with(".result.json") {
+            out.push(p);
+        }
+    }
+}
+
+/// Room and Direct load coil results report the magnitude of the load,
+/// which for every shipped fixture is the request's own `load_btu_hr`
+/// (the internal signed value must not leak into the output).
+#[test]
+fn every_fixture_reports_room_and_direct_load_coil_loads_as_requested() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/examples");
+    let mut files = vec![];
+    all_requests(&root.join("v2"), &mut files);
+    for sub in ["valid", "engine-invalid"] {
+        all_requests(&root.join("v3").join(sub), &mut files);
+    }
+    let (mut files_checked, mut loads_checked) = (0, 0);
+    let mut bad = vec![];
+    for f in &files {
+        let req = json_of(f);
+        let out = serde_json::to_value(calculate_json(&req.to_string())).unwrap();
+        let Some(results) = out.get("results").and_then(Value::as_object) else {
+            continue;
+        };
+        files_checked += 1;
+        let comps = req["components"].as_array().into_iter().flatten();
+        let rooms = req["rooms"].as_array().into_iter().flatten();
+        for c in comps.chain(rooms) {
+            let is_room = c.get("type").is_none() && c["parameters"].get("setpoint_f").is_some();
+            let is_direct = c["type"] == "coil" && c["parameters"]["coil_type"] == "direct_load";
+            if !(is_room || is_direct) {
+                continue;
+            }
+            let id = c["id"].as_str().unwrap();
+            let want = &c["parameters"]["load_btu_hr"];
+            let Some(res) = results.get(id) else {
+                continue; // no result for this object
+            };
+            let got = &res["load_btu_hr"];
+            loads_checked += 1;
+            if got.as_f64() != want.as_f64() || got.is_null() {
+                bad.push(format!("{}: {id} got {got} want {want}", f.display()));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "load mismatch: {bad:#?}");
+    assert!(
+        files_checked > 20,
+        "only {files_checked} requests had results"
+    );
+    assert!(loads_checked > 10, "only {loads_checked} loads checked");
+}
+
+#[test]
+fn named_fixtures_keep_their_positive_room_loads() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../schema/examples/v3/valid");
+    for (file, want) in [
+        ("rc-r2.json", 30000.0),
+        ("rc-k-110.json", 96000.0),
+        ("rc-k-max-15.json", 96000.0),
+    ] {
+        let req = json_of(&root.join(file));
+        let out = serde_json::to_value(calculate_json(&req.to_string())).unwrap();
+        assert_eq!(out["results"]["R1"]["load_btu_hr"], json!(want), "{file}");
+    }
+}
