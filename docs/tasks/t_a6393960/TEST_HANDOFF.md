@@ -21,7 +21,7 @@ Baseline on main was 123 files / 2482 tests: this card adds 4 files / 73 tests a
 ## Test cases
 
 ### TC1 Kind registry source test (AC3, 70.2)
-`npx vitest run src/model/kinds.source.test.ts` : all pass (about 29 tests).
+`npx vitest run src/model/kinds.source.test.ts` : 27 tests pass.
 Mutation check (do not commit): add `if (c.type === 'coil') {}` to `ui/src/canvas/nodes/ComponentNode.tsx`; the test for that file fails. Same for `'room'` in `ui/src/inspector/Inspector.tsx`. Revert with `git checkout -- <file>`.
 
 ### TC2 Registry contract
