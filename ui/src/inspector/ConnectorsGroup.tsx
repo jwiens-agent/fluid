@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { useFluidStore } from '../store'
+import { viewDoc } from '../model/views'
 import { arrangementOf, layoutOf, type ConnectorSides, type Layout } from '../model/connectors'
 import type { LayoutChange } from '../model/layout'
 import { ConnectorPicture } from './ConnectorPicture'
@@ -34,9 +35,10 @@ function sidesAfterArrangement(sides: ConnectorSides, arr: 'opposite' | 'same'):
 
 export function ConnectorsGroup({ ids }: { ids: readonly string[] }) {
   const doc = useFluidStore((s) => s.doc)
+  const view = useFluidStore((s) => s.view)
   const setLayout = useFluidStore((s) => s.setConnectorLayout)
   const want = new Set(ids)
-  const layouts: Layout[] = doc.components.filter((c) => want.has(c.id)).map(layoutOf)
+  const layouts: Layout[] = viewDoc(doc, view).components.filter((c) => want.has(c.id)).map(layoutOf)
   const checkRef = useRef<HTMLInputElement>(null)
 
   const allSwitched = layouts.length > 0 && layouts.every((l) => l.switched)

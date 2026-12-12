@@ -15,6 +15,7 @@ import { resultLines, useDisplayOptions } from '../../results/format'
 import { issueClass, issueTooltip, useObjectResult } from '../../results/issues'
 import type { FlowNode } from '../nodes'
 import { layoutOf } from '../../model/connectors'
+import { hasConnectors, kindOf } from '../../model/kinds'
 import { useFluidStore } from '../../store'
 import { ConnectorMarkers } from './ConnectorMarkers'
 import '../canvas.css'
@@ -29,11 +30,11 @@ export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
   const c = data.component
   const outline = issueClass(issues)
   // Airside view (PLAN 60.2): a Direct load coil has no air ports, so it is dimmed, says so, and has no markers.
-  const directAirside =
-    view === 'airside' && c.type === 'coil' && (c.parameters as { coil_type?: string }).coil_type !== 'air_side'
+  const kind = kindOf(c)
+  const directAirside = !hasConnectors(c, view)
   // PLAN 60.5: the dimmed Direct load coil shows no card; an Air side coil shows its air values in the Airside view.
   const lines = result && showResults && !directAirside ? resultLines(result, opts, cardValues, view) : []
-  const typeLabel = c.type === 'room' ? 'Room' : c.type
+  const typeLabel = kind.typeText
   const style = c.color ? ({ '--component-color': c.color } as React.CSSProperties) : undefined
   return (
     <>
@@ -48,7 +49,7 @@ export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
         <span className="node-label">
           <span className="node-type">{typeLabel}</span>
           <span className="node-name">{c.name || id}</span>
-          {directAirside && <span className="node-note">Direct load</span>}
+          {directAirside && kind.noConnectorsNote && <span className="node-note">{kind.noConnectorsNote}</span>}
         </span>
       </div>
       {lines.length > 0 && (

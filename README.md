@@ -132,6 +132,18 @@ coil to Direct load keeps its ducts but opens their ends on that coil. All of
 these fields follow the Enter-or-leave rule above. Two or more rooms edit
 together; so do two or more Direct load coils.
 
+**One component base (V2.1.1-T5).** Boiler, chiller, coil and room are built on
+one registry, `ui/src/model/kinds.ts`. The node, the connector markers, the
+Connectors group, selection, placement, the palette, the Inspector and the
+multi-edit view read it, and a source test (`kinds.source.test.ts`) fails if a
+type literal creeps back into that shared code. A **room** now has the same
+**Connectors** group as a boiler (Switch in/out, the arrangement, the sides),
+with the same pictures, defaults and undo. A coil keeps one layout per view:
+the Water layout moves its water connectors, the Airside layout its air
+connectors, and the two are independent. Changing a layout still cuts the end
+section of a pipe or duct on a connector that moved (V2.1.1-T9 changes that
+rule for every type at once).
+
 ## Tests and lint (same as CI)
 
 From the repo root:
@@ -153,7 +165,7 @@ npm run build
 cd ..
 ```
 
-Expected: 1159 UI tests pass (54 files). The last line returns to the repo root.
+Expected: 2555 UI tests pass (127 files). The last line returns to the repo root.
 On Windows PowerShell type `npm.cmd` instead of `npm`.
 
 The `portability` workflow (`.github/workflows/portability.yml`) runs on every

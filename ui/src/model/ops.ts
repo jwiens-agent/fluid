@@ -16,10 +16,9 @@ import { canonicalConnectors, DEFAULT_LAYOUT, type Layout } from './connectors'
 import {
   defaultAirSideParameters,
   defaultDirectLoadParameters,
-  defaultParameters,
-  defaultRoomParameters,
 } from './defaults'
 import { nextId } from './ids'
+import { isCoil, isCoilOfType, isKindId, isRoom, kindOf, type KindId } from './kinds'
 import { idKind, reopens, takenIds } from './lens'
 import type {
   AirflowMode,
@@ -87,7 +86,7 @@ export function makeComponent(src: {
   out.position = gridPoint(src.position)
   // A v3 coil (it has `coil_type`, or an `airside` was given) always carries
   // `airside`. A coil without `coil_type` is a v2-shaped coil and stays v2.
-  if (src.type === 'coil' && (src.airside !== undefined || 'coil_type' in src.parameters)) {
+  if (isCoil(src) && (src.airside !== undefined || 'coil_type' in src.parameters)) {
     const a: Record<string, unknown> = { position: gridPoint(src.airside?.position ?? src.position) }
     if (src.airside?.connectors !== undefined) {
       const k: Record<string, unknown> = { sides: src.airside.connectors.sides }
@@ -158,7 +157,7 @@ function withDoc(
  */
 export function addObject(
   doc: SystemDescription,
-  object: ComponentType | 'junction' | 'room',
+  object: KindId | 'junction',
   at: GridPoint,
   layout: Layout = DEFAULT_LAYOUT,
 ): { doc: SystemDescription; id: string } | null {
@@ -168,6 +167,7 @@ export function addObject(
     id = nextId(idKind('junction'), usedIds(doc))
     next = withDoc(doc, { nodes: [...doc.nodes, makeJunction({ id, position: at })] })
   } else {
+    if (!isKindId(object)) return null // not a component kind (defensive: the type forbids it)
     id = nextId(object, usedIds(doc))
     const connectors = canonicalConnectors(layout)
     // A room is a view component of the Airside view (`type: 'room'`, PLAN 60.1).
@@ -177,7 +177,7 @@ export function addObject(
       ...(connectors ? { connectors } : {}),
       position: at,
       parameters:
-        object === 'room' ? (defaultRoomParameters() as unknown as SourceParameters) : defaultParameters(object),
+        kindOf({ type: object }).defaults() as unknown as SourceParameters,
     })
     next = withDoc(doc, { components: [...doc.components, comp] })
   }
@@ -330,8 +330,6 @@ export function setColor(doc: SystemDescription, ids: Iterable<string>, color: C
 
 // ---------------------------------------------------------------- V2.1-T11
 
-/** A room as the Airside view document holds it (`type: 'room'`, PLAN 60.1). */
-const isRoomComponent = (c: { type: string }): boolean => c.type === 'room'
 
 /** Replace components of a view (or full) document by id; same document when nothing is replaced or the result does not reopen. */
 function replaceComponents(doc: SystemDescription, edit: (c: Component) => Component | null): SystemDescription {
@@ -372,7 +370,7 @@ export function setAirSideField(
 ): SystemDescription {
   const target = new Set(ids)
   return replaceComponents(doc, (c) => {
-    if (!target.has(c.id) || c.type !== 'coil' || c.parameters.coil_type !== 'air_side') return null
+    if (!target.has(c.id) || !isCoilOfType(c, 'air_side')) return null
     const params = c.parameters as unknown as Record<string, unknown>
     if (path.length === 1) {
       const next = withKey(params, path[0], value)
@@ -393,7 +391,7 @@ export function setAirSideField(
 export function setRoomAirflowMode(doc: SystemDescription, ids: Iterable<string>, mode: AirflowMode): SystemDescription {
   const target = new Set(ids)
   return replaceComponents(doc, (c) => {
-    if (!target.has(c.id) || !isRoomComponent(c)) return null
+    if (!target.has(c.id) || !isRoom(c)) return null
     const params = c.parameters as unknown as RoomParameters
     if ((params.airflow_mode ?? 'calculated') === mode) return null
     const rest: Record<string, unknown> = { ...params }
@@ -410,7 +408,7 @@ export function setRoomAirflowMode(doc: SystemDescription, ids: Iterable<string>
 export function setRoomAirflow(doc: SystemDescription, ids: Iterable<string>, cfm: number | undefined): SystemDescription {
   const target = new Set(ids)
   return replaceComponents(doc, (c) => {
-    if (!target.has(c.id) || !isRoomComponent(c)) return null
+    if (!target.has(c.id) || !isRoom(c)) return null
     const params = c.parameters as unknown as RoomParameters
     if (params.airflow_mode !== 'user') return null
     const next = withKey(params as unknown as Record<string, unknown>, 'airflow_cfm', cfm)
@@ -430,7 +428,7 @@ export function setCoilType(doc: SystemDescription, ids: Iterable<string>, type:
   const target = new Set(ids)
   const changed = new Set<string>()
   const components = doc.components.map((c) => {
-    if (!target.has(c.id) || c.type !== 'coil' || c.parameters.coil_type === type) return c
+    if (!target.has(c.id) || !isCoil(c) || c.parameters.coil_type === type) return c
     changed.add(c.id)
     const mode = c.parameters.mode
     return rebuild(c, type === 'air_side' ? defaultAirSideParameters(mode) : defaultDirectLoadParameters(mode))
