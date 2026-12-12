@@ -32,3 +32,18 @@ Full suite with my file: 548 expected (543 + 5); developer's 543 verified before
 
 ## CI
 See the final section appended after the CI wait.
+
+## Fix round 1 re-test (head 07d4074)
+No new test files; the developer's two new tests were run and checked.
+
+| Case | Result |
+|------|--------|
+| `every_fixture_reports_room_and_direct_load_coil_loads_as_requested` (all v2 + v3 valid/engine-invalid requests with results) | PASS |
+| `named_fixtures_keep_their_positive_room_loads` (rc-r2 R1 30000, rc-k-110 R1 96000, rc-k-max-15 R1 96000) | PASS |
+| Same two tests against 861177f's `system.rs` (scratch worktree) | FAIL as required: R1 got -30000 / -96000 / -96000 |
+| `git diff --stat main -- engine/tests/golden schema` | empty (goldens, schema untouched) |
+| Scope `git diff --stat 861177f 07d4074` | only system.rs, signed_loads*.rs, docs/tasks/t_64b7da31/** |
+| Doc comment on `every_fixture_result_is_byte_identical_to_its_golden_file` | updated as requested |
+
+Commands: `cd engine && cargo test -q` -> 550 passed, 0 failed; `cargo test -q --test signed_loads` -> 12 passed.
+Uncovered criteria: none. Handoff: accurate; counts (550 / 12) match.
