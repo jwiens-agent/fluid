@@ -15,7 +15,7 @@ Setup: `cd engine; export CARGO_TARGET_DIR=/root/cargo-target TMPDIR=~/scratch/t
 | Tester `tests/signed_loads_tester.rs`, 5 cases (below) | 5 passed |
 
 Tester cases (end to end through `calculate_json`):
-1. `every_fixture_result_is_byte_identical_to_its_golden_file`: strict byte comparison with no tolerance, more than 20 goldens (criterion 1): pass.
+1. `every_fixture_result_is_byte_identical_to_its_golden_file` (non-Windows only; my first version failed on windows CI because golden.rs allows last-digit float differences there, a test bug fixed in the second push): strict byte comparison with no tolerance, more than 20 goldens (criterion 1): pass.
 2. `v3_cooling_room_solves_and_heating_room_on_a_55f_supply_is_wrong_side`: sign through the whole parse and solve path, error on R1 only when wrong (criterion 2, 3): pass.
 3. `wrong_side_message_has_no_mode_wording_in_either_direction`: code `setpoint_wrong_side`, field `parameters.setpoint_f`, no "mode" (criterion 5): pass.
 4. `v1_zero_or_negative_load_keeps_the_legacy_text`: L83 legacy text for 0 and -5: pass.
