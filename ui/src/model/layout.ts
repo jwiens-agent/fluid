@@ -1,16 +1,17 @@
 /**
- * Connector layout changes (PLAN section 27.1, SPEC R12). Pure.
+ * Connector layout changes (PLAN section 27.1, SPEC R12, R26.2, 70.3.4). Pure.
  *
- * `setConnectorLayout` changes the layout of components, swaps pipe ends when
- * the roles are switched, and cuts the end section of every pipe attached to a
- * connector that moved. Every result goes through the R-VALID gate
+ * `setConnectorLayout` changes the layout of components. It never removes a
+ * pipe or duct section: every route stays where it is, and the geometric pass
+ * (R30) re-derives which ends are connected, so an end whose connector moved
+ * away becomes an open end. Every result goes through the R-VALID gate
  * (`parseDrawing` after a JSON round trip); a refusal returns the input doc.
  */
-import { reopens } from './lens'
-import { arrangementOf, canonicalConnectors, layoutOf, spotOffset } from './connectors'
+import { reopens, settle } from './lens'
+import { arrangementOf, canonicalConnectors, layoutOf } from './connectors'
 import type { ConnectorSides, Layout } from './connectors'
-import { makeComponent, makePipe } from './ops'
-import type { Component, GridPoint, PipeEnd, PortName, SystemDescription } from './schema'
+import { makeComponent } from './ops'
+import type { Component, SystemDescription } from './schema'
 
 export type LayoutChange =
   | { switched: boolean }
@@ -19,20 +20,10 @@ export type LayoutChange =
 
 export interface LayoutResult {
   doc: SystemDescription
-  /** Pipe segments removed by cutting. */
-  removed: number
   refused: boolean
 }
 
 export const NOTICE_LAYOUT_REFUSED = 'That change would make the drawing invalid.'
-
-/** The message for `removed` cut segments, or null when nothing was cut. */
-export function layoutNotice(removed: number): string | null {
-  if (removed <= 0) return null
-  return removed === 1
-    ? 'Connector layout changed: 1 pipe section removed.'
-    : `Connector layout changed: ${removed} pipe sections removed.`
-}
 
 export function nextLayout(old: Layout, change: LayoutChange): Layout {
   if ('switched' in change) return { sides: old.sides, switched: change.switched }
@@ -44,12 +35,10 @@ export function nextLayout(old: Layout, change: LayoutChange): Layout {
   return { sides, switched: old.switched }
 }
 
-const other = (p: PortName): PortName => (p === 'in' ? 'out' : 'in')
-
 /**
  * Apply a layout change to the components among `ids`. Junctions, pipes and
- * unknown ids are ignored. Returns the same doc reference, `removed = 0` and
- * `refused = false` when nothing changes.
+ * unknown ids are ignored. Returns the same doc reference and `refused = false`
+ * when nothing changes.
  */
 export function setConnectorLayout(
   doc: SystemDescription,
@@ -64,66 +53,13 @@ export function setConnectorLayout(
     const nw = nextLayout(old, change)
     if (nw.sides !== old.sides || nw.switched !== old.switched) layouts.set(c.id, nw)
   }
-  if (layouts.size === 0) return { doc, removed: 0, refused: false }
-
-  const moved = new Set<string>() // "id:port" of connectors whose spot changed
-  const swapped = new Set<string>() // component ids whose roles switched
-  for (const c of doc.components) {
-    const nw = layouts.get(c.id)
-    if (!nw) continue
-    const old = layoutOf(c)
-    if (nw.switched !== old.switched) swapped.add(c.id)
-    if (nw.sides !== old.sides) {
-      for (const p of ['in', 'out'] as const) {
-        const a = spotOffset(old, p)
-        const b = spotOffset(nw, p)
-        if (a.dx !== b.dx || a.dy !== b.dy) moved.add(`${c.id}:${p}`)
-      }
-    }
-  }
-
-  let removed = 0
-  const pipes: SystemDescription['pipes'] = []
-  let pipesChanged = false
-  for (const pipe of doc.pipes) {
-    const isMoved = (e: PipeEnd | undefined): boolean =>
-      e !== undefined && e.port !== undefined && moved.has(`${e.id}:${e.port}`)
-    const swap = (e: PipeEnd | undefined): PipeEnd | undefined =>
-      e !== undefined && e.port !== undefined && swapped.has(e.id) ? { id: e.id, port: other(e.port) } : e
-
-    const cutA = isMoved(pipe.a)
-    const cutB = isMoved(pipe.b)
-    const na = swap(pipe.a)
-    const nb = swap(pipe.b)
-    if (!cutA && !cutB && na === pipe.a && nb === pipe.b) {
-      pipes.push(pipe)
-      continue
-    }
-    pipesChanged = true
-    const n = pipe.route.length - 1
-    const cuts = (cutA ? 1 : 0) + (cutB ? 1 : 0)
-    if (cuts > 0 && n <= cuts) {
-      removed += n
-      continue // the whole pipe goes
-    }
-    let route: GridPoint[] = pipe.route
-    removed += cuts
-    if (cutA) route = route.slice(1)
-    if (cutB) route = route.slice(0, -1)
-    pipes.push(makePipe({ ...pipe, a: cutA ? undefined : na, b: cutB ? undefined : nb, route }))
-  }
+  if (layouts.size === 0) return { doc, refused: false }
 
   const components: Component[] = doc.components.map((c) => {
     const nw = layouts.get(c.id)
     return nw ? makeComponent({ ...c, connectors: canonicalConnectors(nw) }) : c
   })
-  const next: SystemDescription = {
-    ...doc,
-    version: doc.version,
-    components,
-    nodes: doc.nodes,
-    pipes: pipesChanged ? pipes : doc.pipes,
-  }
-  if (!reopens(next)) return { doc, removed: 0, refused: true }
-  return { doc: next, removed, refused: false }
+  const next = settle({ ...doc, version: doc.version, components })
+  if (!reopens(next)) return { doc, refused: true }
+  return { doc: next, refused: false }
 }

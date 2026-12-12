@@ -1,11 +1,11 @@
 /**
- * Pure routing for moving objects and dragging segments (PLAN 16.4 end-follow
- * rule E12, 16.5 segment dragging; `docs/SCHEMA.md` 1.7 G1 to G3). Everything
+ * Pure routing for moving objects and dragging segments (PLAN 16.4, 16.5 segment
+ * dragging, 70.3.3 which ends move; `docs/SCHEMA.md` 1.7 G1 to G3). Everything
  * is in integer grid units. Never mutates its input; returns a new document
  * (or the same one when nothing changes). Every route written is normalized
  * (G2), orthogonal (G1) and attached at its connected ends (G3). No React, no DOM.
  */
-import { reopens } from './lens'
+import { reopens, settle } from './lens'
 import { defaultRoute, normalizeRoute } from './geometry'
 import type { GridPoint, Pipe, SystemDescription } from './schema'
 
@@ -15,7 +15,24 @@ import type { GridPoint, Pipe, SystemDescription } from './schema'
  * Never clamps or partially applies.
  */
 function gated(doc: SystemDescription, next: SystemDescription): SystemDescription {
-  return reopens(next) ? next : doc
+  const settled = settle(next)
+  return reopens(settled) ? settled : doc
+}
+
+/**
+ * The state of a pipe end during a move (70.3.3). A junction moves with its
+ * pipes (R30.3). A component moves alone (R30.2): its pipes stay where they
+ * are, unless the pipe is itself selected, when it travels with it. Which ends
+ * are connected afterwards is derived from geometry by `settle`.
+ */
+function endState(doc: SystemDescription, sel: ReadonlySet<string>) {
+  const isComponent = new Set(doc.components.map((c) => c.id))
+  return (end: Pipe['a'], pipeId: string): EndState => {
+    if (!end) return 'open'
+    if (!sel.has(end.id)) return 'fixed'
+    if (isComponent.has(end.id) && !sel.has(pipeId)) return 'fixed'
+    return 'moving'
+  }
 }
 
 /** A segment of a pipe's route: segment `index` runs from point `index` to `index + 1`. */
@@ -60,9 +77,12 @@ function movePipe(pipe: Pipe, a: EndState, b: EndState, selected: boolean, dx: n
 
 /**
  * Move the selected components and junctions by `delta` and re-route pipes
- * (16.4). `selection` holds ids of components, junctions and pipes. A pipe
- * with no fixed end that is selected or has a moving end translates; a pipe
- * with a moving and a fixed end follows (E12); other pipes are unchanged.
+ * (16.4). `selection` holds ids of components, junctions and pipes. A junction
+ * carries its pipes (R30.3). A component stays at its old spot unless its pipe
+ * is selected too (70.3.3): see `endState`. A pipe whose end moves and whose
+ * other end is fixed follows at the moving end; a pipe with no fixed end that
+ * is selected translates; other pipes are unchanged. Connections are then
+ * derived from geometry by `settle` (R30).
  * An edit that would leave the drawing area (or otherwise fail `parseDrawing`)
  * is refused whole, with no clamping, and returns `doc` unchanged (same reference).
  */
@@ -80,8 +100,13 @@ export function moveObjects(
     moved(c.id) ? { ...c, position: add(c.position, dx, dy) } : c,
   )
   const nodes = doc.nodes.map((n) => (moved(n.id) ? { ...n, position: add(n.position, dx, dy) } : n))
-  const state = (end: Pipe['a']): EndState => (!end ? 'open' : moved(end.id) ? 'moving' : 'fixed')
-  const pipes = doc.pipes.map((p) => movePipe(p, state(p.a), state(p.b), sel.has(p.id), dx, dy))
+  const state = endState(doc, sel)
+  const pipes = doc.pipes.map((p) => movePipe(p, state(p.a, p.id), state(p.b, p.id), sel.has(p.id), dx, dy))
+  const changed =
+    components.some((c, i) => c !== doc.components[i]) ||
+    nodes.some((n, i) => n !== doc.nodes[i]) ||
+    pipes.some((p, i) => p !== doc.pipes[i])
+  if (!changed) return doc
   return gated(doc, { ...doc, components, nodes, pipes })
 }
 
@@ -240,13 +265,13 @@ export function moveSelected(
   }
   const components = doc.components.map((c) => (moved(c.id) ? { ...c, position: add(c.position, dx, dy) } : c))
   const nodes = doc.nodes.map((n) => (moved(n.id) ? { ...n, position: add(n.position, dx, dy) } : n))
-  const state = (end: Pipe['a']): EndState => (!end ? 'open' : moved(end.id) ? 'moving' : 'fixed')
+  const state = endState(doc, sel)
   const remapped = new Map<string, SegmentRef>() // original (pipeId, index) -> remapped ref; absent = dropped
   const rkey = (pipeId: string, index: number): string => `${pipeId}\u0000${index}`
   let changed = components.some((c, i) => c !== doc.components[i]) || nodes.some((n, i) => n !== doc.nodes[i])
   const pipes = doc.pipes.map((pipe) => {
-    const a = state(pipe.a)
-    const b = state(pipe.b)
+    const a = state(pipe.a, pipe.id)
+    const b = state(pipe.b, pipe.id)
     const ks = byPipe.get(pipe.id) ?? []
     const noFixed = a !== 'fixed' && b !== 'fixed'
     let next: Pipe
@@ -265,7 +290,7 @@ export function moveSelected(
     return next
   })
   if (!changed) return { doc, segments: input, refused: false }
-  const out = { ...doc, components, nodes, pipes }
+  const out = settle({ ...doc, components, nodes, pipes })
   if (!reopens(out)) return { doc, segments: input, refused: true }
   // emit in selection insertion order (25.1): unique, dropping collapsed or invalid refs
   const seen = new Set<string>()

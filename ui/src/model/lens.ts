@@ -15,9 +15,10 @@
  * Outside `withLens` they behave exactly as the code they replaced.
  */
 import { parseDrawing } from './checkDrawing'
+import { connectByGeometry } from './connect'
 import type { IdKind } from './ids'
 import type { SystemDescription } from './schema'
-import { applyViewDoc, type View, type ViewDoc } from './views'
+import { applyViewDoc, viewDoc, type View, type ViewDoc } from './views'
 
 interface Active {
   full: SystemDescription
@@ -53,6 +54,20 @@ export function everyId(doc: Partial<SystemDescription>): string[] {
 export function reopens(next: object): boolean {
   const full = active ? applyViewDoc(active.full, active.view, next as ViewDoc) : next
   return parseDrawing(JSON.parse(JSON.stringify(full))).ok
+}
+
+/**
+ * The geometric pass (70.3) on an edited view document: the same document with
+ * every pipe or duct end's `a`/`b` derived from geometry. Looks through the
+ * lens at the full document, so the result is a view document of the same view.
+ * The same reference when nothing changes.
+ */
+export function settle<T extends object>(next: T): T {
+  if (!active) return connectByGeometry(next as unknown as SystemDescription) as unknown as T
+  const full = applyViewDoc(active.full, active.view, next as unknown as ViewDoc)
+  const derived = connectByGeometry(full)
+  if (derived === full) return next
+  return viewDoc(derived, active.view) as unknown as T
 }
 
 /** Every id in use: all of `doc`'s, plus the whole document's while a lens is on (L22). */

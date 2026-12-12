@@ -2094,3 +2094,13 @@ that added sections 19 and 20 changes only files under `docs/`, which both
 workflows ignore (`paths-ignore`), so it runs no CI by design if the workflows
 skip it; its checks are the tester's walk-through of 19.16, the check that every
 file named in these tables exists, and `tests/portability/check_docs_vs_workflow.sh`.
+
+## V2.1.1-T9: connections come from geometry (supersedes the notes above)
+
+From V2.1.1-T9 a pipe or duct end is connected exactly when it lies on the
+same grid point as one matching connector or junction. Dragging or nudging a
+component moves only the component: its pipes and ducts stay where they are,
+with an open end where it left. Dragging a junction still carries its pipes.
+A connector layout change never removes a pipe or duct section, and the
+"Connector layout changed: N pipe sections removed" notice no longer exists.
+See `docs/tasks/t_8511ff06/OWNER_GUIDE.md`.
