@@ -50,7 +50,7 @@ describe.each(fixtures)('property: $name', ({ name, doc }) => {
 
   it('fixture itself satisfies the invariant', () => check(doc))
 
-  it('200 random moves/nudges/drags keep invariants; a/b never change; input not mutated', () => {
+  it('200 random moves/nudges/drags keep invariants; a/b change only by geometry (drags never); input not mutated', () => {
     const rand = rng(seed)
     let d = clone(doc)
     const ids = [...d.components.map((c) => c.id), ...d.nodes.map((n) => n.id)]
@@ -72,11 +72,12 @@ describe.each(fixtures)('property: $name', ({ name, doc }) => {
         const pipe = d.pipes[Math.floor(rand() * d.pipes.length)]
         const index = Math.floor(rand() * (pipe.route.length - 1))
         const off = Math.floor(rand() * 9) - 4
+        const prev = d // L87: moves now open ends, so a segment drag is compared with the state before it
         d = dragSegment(d, { pipeId: pipe.id, index }, off)
         for (const p of d.pipes) {
-          const old = before.pipes.find((q) => q.id === p.id)!
-          expect(p.a).toEqual(old.a)
-          expect(p.b).toEqual(old.b)
+          const old = prev.pipes.find((q) => q.id === p.id)!
+          if (old.a) expect(p.a).toEqual(old.a) // a drag may land an open end on a connector (R30), never cut one
+          if (old.b) expect(p.b).toEqual(old.b)
         }
       }
       expect(d.pipes.map((p) => p.id)).toEqual(before.pipes.map((p) => p.id))

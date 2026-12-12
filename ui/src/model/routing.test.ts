@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { migrateV2 } from './migrate'
 import { parseDrawing } from './checkDrawing'
-import { anchorOf, defaultRoute } from './geometry'
+import { anchorOf } from './geometry'
 import { dragSegment, moveObjects } from './routing'
 import type { GridPoint, SystemDescription } from './schema'
 
@@ -74,32 +74,36 @@ describe('moveObjects: positions', () => {
   })
 })
 
-describe('moveObjects: end follow (E12)', () => {
-  it('single-segment pipe becomes defaultRoute', () => {
-    const m = moveObjects(small(), ['B1'], P(0, 3))
-    expect(route(m, 'P1')).toEqual(defaultRoute(P(6, 8), P(10, 5)))
+// L87: the component end-follow assertions are replaced by R30.2 / 70.3.3: a component moves alone.
+describe('moveObjects: components move alone, junctions carry (R30)', () => {
+  it('a moved component leaves its pipes in place, with the end it left open', () => {
+    const d = small()
+    const m = moveObjects(d, ['B1'], P(0, 3))
+    expect(route(m, 'P1')).toEqual(route(d, 'P1'))
+    expect(m.pipes.find((p) => p.id === 'P1')!.a).toBeUndefined()
+    expect(m.pipes.find((p) => p.id === 'P1')!.b).toEqual({ id: 'C1', port: 'in' })
     invariant(m)
   })
-  it('keeps every bend except the first segment far point (horizontal first segment)', () => {
+  it('every pipe of a moved component stays (ac5-bent)', () => {
     const d = ac5()
-    // P1: (9,11)(10,11)(10,8)(13,8)(13,10): first segment horizontal, so p1 slides in y.
-    const m = moveObjects(d, ['B1'], P(0, 2))
-    expect(route(m, 'P1')).toEqual([P(9, 13), P(10, 13), P(10, 8), P(13, 8), P(13, 10)])
-    // P8 ends at B1 in; b end follows. Reversed route starts (5,11),(5,22): vertical, p1.x slides.
-    expect(route(m, 'P8')).toEqual([P(13, 20), P(15, 20), P(15, 22), P(5, 22), P(5, 13)])
-    invariant(m)
+    for (const delta of [P(0, 2), P(2, 0), P(1, 0)]) {
+      const m = moveObjects(d, ['B1'], delta)
+      for (const p of d.pipes) expect(route(m, p.id)).toEqual(p.route)
+      expect(m.components.find((c) => c.id === 'B1')!.position).toEqual(P(7 + delta.x, 11 + delta.y))
+      invariant(m)
+    }
   })
-  it('vertical first segment slides p1 in x', () => {
-    const m = moveObjects(ac5(), ['B1'], P(2, 0))
-    // P8 reversed: (5,11)->(5,22) vertical, so p1 -> (7,22)... p0 -> (7,11)
-    expect(route(m, 'P8')).toEqual([P(13, 20), P(15, 20), P(15, 22), P(7, 22), P(7, 11)])
-    expect(route(m, 'P1')[0]).toEqual(P(11, 11))
-    invariant(m)
+  it('moving a component away and back reconnects', () => {
+    const d = small()
+    const away = moveObjects(d, ['B1'], P(0, 3))
+    const back = moveObjects(away, ['B1'], P(0, -3))
+    expect(back.pipes).toEqual(d.pipes)
+    invariant(back)
   })
-  it('moving along the first segment collapses it via normalize', () => {
-    // P1 first segment (9,11)->(10,11); dx=1 makes p0 == p1.
-    const m = moveObjects(ac5(), ['B1'], P(1, 0))
-    expect(route(m, 'P1')).toEqual([P(10, 11), P(10, 8), P(13, 8), P(13, 10)])
+  it('moving a junction reshapes its pipes at the end (junction drags carry, R30.3)', () => {
+    const m = moveObjects(ac5(), ['J1'], P(0, 2))
+    expect(route(m, 'P2')[0]).toEqual(P(13, 12))
+    expect(m.pipes.find((p) => p.id === 'P2')!.a).toEqual({ id: 'J1' })
     invariant(m)
   })
   it('a junction end follows as well', () => {
@@ -108,9 +112,19 @@ describe('moveObjects: end follow (E12)', () => {
     expect(route(m, 'P3')[0]).toEqual(P(13, 8))
     invariant(m)
   })
-  it('a pipe whose ends both move translates', () => {
-    const m = moveObjects(ac5(), ['B1', 'J1'], P(1, 1))
-    expect(route(m, 'P1')).toEqual(route(ac5(), 'P1').map((p) => P(p.x + 1, p.y + 1)))
+  it('a pipe between a moved component and a moved junction follows only the junction', () => {
+    const d = ac5()
+    const m = moveObjects(d, ['B1', 'J1'], P(1, 1))
+    expect(m.pipes.find((p) => p.id === 'P1')!.b).toEqual({ id: 'J1' })
+    expect(m.pipes.find((p) => p.id === 'P1')!.a).toBeUndefined()
+    expect(route(m, 'P1')[0]).toEqual(route(d, 'P1')[0])
+    invariant(m)
+  })
+  it('a selected pipe travels with its selected component and stays connected', () => {
+    const d = small()
+    const m = moveObjects(d, ['B1', 'P1', 'C1'], P(0, 3))
+    expect(route(m, 'P1')).toEqual(route(d, 'P1').map((p) => P(p.x, p.y + 3)))
+    expect(m.pipes.find((p) => p.id === 'P1')!.a).toEqual({ id: 'B1', port: 'out' })
     invariant(m)
   })
   it('a pipe between a moving end and an open end translates', () => {
@@ -131,13 +145,6 @@ describe('moveObjects: end follow (E12)', () => {
     const d = ac5()
     const m = moveObjects(d, ['C3'], P(2, 2))
     expect(m.pipes.find((p) => p.id === 'P1')).toBe(d.pipes.find((p) => p.id === 'P1'))
-  })
-  it('coinciding ends fall back to the defaultRoute detour', () => {
-    const d = small()
-    // Move B1 so its out port lands on C1 in: (6,5)+(4,0) = (10,5).
-    const m = moveObjects(d, ['B1'], P(4, 0))
-    expect(route(m, 'P1')).toEqual(defaultRoute(P(10, 5), P(10, 5)))
-    invariant(m)
   })
 })
 
@@ -340,14 +347,14 @@ describe('boundary: unrepresentable edits are refused (R-VALID)', () => {
     }
   }
 
-  it('component whose attached port anchor would pass the limit is refused although its centre stays in range', () => {
+  it('a component whose port anchor passes the limit still moves alone (L87: it no longer drags the pipe end past the limit)', () => {
     const d = boilerDoc(M - 2) // out anchor at x = M
     expect(valid(d)).toBe(true)
-    expect(moveObjects(d, ['B1'], P(1, 0))).toBe(d) // centre M-1 is in range, anchor M+1 is not
-    const ok = moveObjects(boilerDoc(M - 3), ['B1'], P(1, 0)) // one step smaller start: anchor reaches M
-    expect(valid(ok)).toBe(true)
-    expect(ok.components[0].position).toEqual(P(M - 2, 0))
-    expect(ok.pipes[0].route[0]).toEqual(P(M, 0))
+    const m = moveObjects(d, ['B1'], P(1, 0)) // centre M-1; anchor M+1 is not a route end, so it is allowed
+    expect(m).not.toBe(d)
+    expect(m.pipes[0].route).toEqual(d.pipes[0].route)
+    expect(m.pipes[0].a).toBeUndefined()
+    expect(valid(m)).toBe(true)
   })
 
   it('coincident-end detour at the limit is refused; the mirrored layout away from the edge is accepted', () => {

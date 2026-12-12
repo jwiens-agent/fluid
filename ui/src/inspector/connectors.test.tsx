@@ -203,30 +203,33 @@ describe('Connectors group: switch vs side change (P3-5)', () => {
     expect(screen.getByTestId('inspector-ends').textContent).toContain(`${boiler} in`)
   })
 
-  it('a side change cuts only the moved end section, leaves an open end, shows the count, one undo', async () => {
+  it('a side change leaves every route in place, opens the end that lost its connector, shows no notice, one undo (R26.2)', async () => {
     const user = userEvent.setup()
     act(() => st().select(boiler))
     render(<Inspector />)
     const before = pasts()
+    const route = st().doc.pipes[0].route
     await user.click(radio('Vertical'))
     expect(pasts()).toBe(before + 1)
     const p = st().doc.pipes[0]
     expect(p.a).toBeUndefined()
     expect(p.b).toEqual({ id: coil, port: 'in' })
-    expect(p.route).toHaveLength(4)
-    expect(st().notice).toBe('Connector layout changed: 1 pipe section removed.')
+    expect(p.route).toEqual(route)
+    expect(st().notice).toBeNull()
     act(() => st().undo())
     expect(st().doc.pipes[0].a).toEqual({ id: boiler, port: 'out' })
-    expect(st().doc.pipes[0].route).toHaveLength(5)
+    expect(st().doc.pipes[0].route).toEqual(route)
     expect(layoutOfId(boiler).sides).toBe('left-right')
   })
 
-  it('an arrangement change also cuts and shows the notice', async () => {
+  it('an arrangement change also keeps the route, opens the end and shows no notice', async () => {
     const user = userEvent.setup()
     act(() => st().select(coil))
     render(<Inspector />)
+    const route = st().doc.pipes[0].route
     await user.click(radio('Same side'))
-    expect(st().notice).toBe('Connector layout changed: 1 pipe section removed.')
+    expect(st().notice).toBeNull()
+    expect(st().doc.pipes[0].route).toEqual(route)
     expect(st().doc.pipes[0].b).toBeUndefined()
     expect(st().doc.pipes[0].a).toEqual({ id: boiler, port: 'out' })
   })

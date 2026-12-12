@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
 import { CONNECTOR_SIDES, layoutOf, portSpot } from './connectors'
 import type { ConnectorSides } from './connectors'
-import { NOTICE_LAYOUT_REFUSED, layoutNotice, setConnectorLayout } from './layout'
+import { NOTICE_LAYOUT_REFUSED, setConnectorLayout } from './layout'
 import { makeComponent, makePipe } from './ops'
 import type { Component, GridPoint, PortName, SystemDescription } from './schema'
 
@@ -57,12 +57,11 @@ function oneCoilDoc(port: PortName, segs: number, c1: Component): SystemDescript
   }
 }
 
-describe('layoutNotice', () => {
-  it('has the exact texts', () => {
-    expect(layoutNotice(0)).toBeNull()
-    expect(layoutNotice(1)).toBe('Connector layout changed: 1 pipe section removed.')
-    expect(layoutNotice(2)).toBe('Connector layout changed: 2 pipe sections removed.')
-    expect(layoutNotice(11)).toBe('Connector layout changed: 11 pipe sections removed.')
+// L87: the section-removal rule (R12, `layoutNotice`) is replaced by R26.2 / 70.3.4: a layout change
+// never removes a section, so the tests below assert that routes stay and ends open instead.
+describe('notice', () => {
+  it('has the exact refusal text, and no layoutNotice any more', async () => {
+    expect(await import('./layout')).not.toHaveProperty('layoutNotice')
     expect(NOTICE_LAYOUT_REFUSED).toBe('That change would make the drawing invalid.')
   })
 })
@@ -83,7 +82,6 @@ describe('switch', () => {
   it('swaps the pipe port on the component and nothing else', () => {
     const r = setConnectorLayout(doc, ['C1'], { switched: true })
     expect(r.refused).toBe(false)
-    expect(r.removed).toBe(0)
     expect(find(r.doc, 'C1').connectors).toEqual({ sides: 'left-right', switched: true })
     expect(r.doc.pipes[0].a).toEqual({ id: 'C1', port: 'in' })
     expect(r.doc.pipes[0].b).toEqual({ id: 'C2', port: 'in' })
@@ -150,19 +148,16 @@ describe('sides: every ordered pair, in and out, switched or not, 1 to 3 segment
           const r = setConnectorLayout(before, ['C1'], { sides: to })
           const label = `${switched} ${port} ${segs}`
           expect(r.refused, label).toBe(false)
-          expect(r.removed, label).toBe(1)
           expect(sidesOf(find(r.doc, 'C1')), label).toBe(to)
           expect(layoutOf(find(r.doc, 'C1')).switched, label).toBe(switched)
-          if (segs === 1) {
-            expect(r.doc.pipes, label).toEqual([])
-          } else {
-            const p = r.doc.pipes[0]
-            const old = before.pipes[0]
-            expect(p.a, label).toBeUndefined()
-            expect('a' in p, label).toBe(false)
-            expect(p.b, label).toEqual(old.b)
-            expect(p.route, label).toEqual(old.route.slice(1))
-          }
+          // R26.2: no section is removed. The pipe keeps its route; the end the connector left is open.
+          expect(r.doc.pipes, label).toHaveLength(1)
+          const p = r.doc.pipes[0]
+          const old = before.pipes[0]
+          expect(p.route, label).toEqual(old.route)
+          expect(p.a, label).toBeUndefined()
+          expect('a' in p, label).toBe(false)
+          expect(p.b, label).toEqual(old.b)
           expect(find(r.doc, 'C2'), label).toBe(before.components[1])
           mustParse(r.doc)
         }
@@ -174,7 +169,7 @@ describe('sides: every ordered pair, in and out, switched or not, 1 to 3 segment
 describe('sides: edge cases', () => {
   // Both anchors of every layout share an x or a y, so a valid 2-segment self-pipe cannot exist
   // (it would have to fold back on itself and normalization removes that); 1 and 3 segments can.
-  it('self-pipe with 1 and 3 segments', () => {
+  it('self-pipe with 1 and 3 segments keeps its route and opens both ends', () => {
     for (const segs of [1, 3]) {
       const c = coil('C1', 0, 0, { sides: 'top-bottom' })
       const s = portSpot(c, 'out').point
@@ -194,21 +189,15 @@ describe('sides: edge cases', () => {
       }
       mustParse(doc)
       const r = setConnectorLayout(doc, ['C1'], { sides: 'left-right' })
-      if (segs === 1) {
-        expect(r.doc.pipes, `segs ${segs}`).toEqual([])
-        expect(r.removed).toBe(1)
-      } else {
-        expect(r.removed).toBe(2)
-        const p = r.doc.pipes[0]
-        expect(p.a).toBeUndefined()
-        expect(p.b).toBeUndefined()
-        expect(p.route).toEqual(route.slice(1, -1))
-      }
+      const p = r.doc.pipes[0]
+      expect(p.a, `segs ${segs}`).toBeUndefined()
+      expect(p.b, `segs ${segs}`).toBeUndefined()
+      expect(p.route).toEqual(route)
       mustParse(r.doc)
     }
   })
 
-  it('two pipes on one port are both cut', () => {
+  it('two pipes on one port both stay, with open ends', () => {
     const c1 = coil('C1', 0, 0)
     const c2 = coil('C2', 20, -5)
     const c3 = coil('C3', 20, 5)
@@ -223,13 +212,12 @@ describe('sides: edge cases', () => {
     const doc: SystemDescription = { version: 3, rooms: [], duct_nodes: [], ducts: [], components: [c1, c2, c3], nodes: [], pipes: [mk('P1', c2), mk('P2', c3)] }
     mustParse(doc)
     const r = setConnectorLayout(doc, ['C1'], { sides: 'top' })
-    expect(r.removed).toBe(2)
     expect(r.doc.pipes.map((p) => p.a)).toEqual([undefined, undefined])
-    expect(r.doc.pipes.map((p) => p.route.length)).toEqual([2, 2])
+    expect(r.doc.pipes.map((p) => p.route)).toEqual(doc.pipes.map((p) => p.route))
     mustParse(r.doc)
   })
 
-  it('a pipe between two changed components loses both end sections; 2 segments go entirely', () => {
+  it('a pipe between two changed components keeps its whole route with both ends open', () => {
     const c1 = coil('C1', 0, 0)
     const c2 = coil('C2', 10, 0)
     const mk = (route: GridPoint[]): SystemDescription => ({
@@ -240,25 +228,23 @@ describe('sides: edge cases', () => {
     })
     const s = portSpot(c1, 'out').point
     const e = portSpot(c2, 'in').point
-    const three = mk([s, { x: 4, y: 0 }, { x: 4, y: 3 }, { x: 8, y: 3 }, { x: 8, y: 0 }, e])
+    const three = mk([s, { x: 4, y: 0 }, { x: 4, y: 3 }, { x: 8, y: 3 }, e])
     const r3 = setConnectorLayout(three, ['C1', 'C2'], { sides: 'top-bottom' })
-    expect(r3.removed).toBe(2)
     expect(r3.doc.pipes[0].a).toBeUndefined()
     expect(r3.doc.pipes[0].b).toBeUndefined()
-    expect(r3.doc.pipes[0].route).toEqual(three.pipes[0].route.slice(1, -1))
+    expect(r3.doc.pipes[0].route).toEqual(three.pipes[0].route)
     mustParse(r3.doc)
     const two = mk([s, { x: 6, y: 0 }, e])
     const r2 = setConnectorLayout(two, ['C1', 'C2'], { sides: 'top-bottom' })
-    expect(r2.removed).toBe(2)
-    expect(r2.doc.pipes).toEqual([])
-    // Only one of the two changes: one end cut only.
+    expect(r2.doc.pipes).toHaveLength(1)
+    expect(r2.doc.pipes[0].route).toEqual(two.pipes[0].route)
+    // Only one of the two changes: one end open only.
     const r1 = setConnectorLayout(two, ['C1'], { sides: 'top-bottom' })
-    expect(r1.removed).toBe(1)
     expect(r1.doc.pipes[0].a).toBeUndefined()
     expect(r1.doc.pipes[0].b).toEqual({ id: 'C2', port: 'in' })
   })
 
-  it('pipes on other components are untouched and junctions are kept', () => {
+  it('pipes on other components are untouched and junction ends are kept', () => {
     const c1 = coil('C1', 0, 0)
     const c2 = coil('C2', 20, 0)
     const doc: SystemDescription = {
@@ -272,9 +258,11 @@ describe('sides: edge cases', () => {
     }
     mustParse(doc)
     const r = setConnectorLayout(doc, ['C1'], { sides: 'top-bottom' })
-    expect(r.removed).toBe(1)
-    expect(r.doc.pipes).toHaveLength(1)
-    expect(r.doc.pipes[0]).toBe(doc.pipes[1])
+    expect(r.doc.pipes).toHaveLength(2)
+    expect(r.doc.pipes[0].a).toBeUndefined()
+    expect(r.doc.pipes[0].b).toEqual({ id: 'J1' })
+    expect(r.doc.pipes[0].route).toEqual(doc.pipes[0].route)
+    expect(r.doc.pipes[1]).toBe(doc.pipes[1])
     expect(r.doc.nodes).toBe(doc.nodes)
     mustParse(r.doc)
   })
@@ -307,7 +295,6 @@ describe('arrangement', () => {
     const doc: SystemDescription = { version: 3, rooms: [], duct_nodes: [], ducts: [], components: [coil('C1', 0, 0, { sides: from })], nodes: [], pipes: [] }
     const r = setConnectorLayout(doc, ['C1'], { arrangement: arr })
     expect(r.doc).toBe(doc)
-    expect(r.removed).toBe(0)
     expect(r.refused).toBe(false)
   })
 
@@ -335,7 +322,6 @@ describe('no-op, targets, canonical form', () => {
     for (const change of [{ switched: false }, { sides: 'left-right' as const }, { arrangement: 'opposite' as const }]) {
       const r = setConnectorLayout(doc, ['C1', 'B1'], change)
       expect(r.doc).toBe(doc)
-      expect(r.removed).toBe(0)
       expect(r.refused).toBe(false)
     }
   })
@@ -379,7 +365,6 @@ describe('R-VALID', () => {
     const doc: SystemDescription = { version: 3, rooms: [], duct_nodes: [], ducts: [], components: [c], nodes: [], pipes: [] }
     const r = setConnectorLayout(doc, ['C1'], { sides: 'top' })
     expect(r.refused).toBe(true)
-    expect(r.removed).toBe(0)
     expect(r.doc).toBe(doc)
   })
 })

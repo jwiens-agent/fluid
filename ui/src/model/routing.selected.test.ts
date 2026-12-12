@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
+import { portAnchor } from './geometry'
 import { dragSegment, moveObjects, moveSelected, type SegmentRef } from './routing'
 import type { GridPoint, SystemDescription } from './schema'
 
@@ -8,7 +9,6 @@ const P = (x: number, y: number): GridPoint => ({ x, y })
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 const seg = (pipeId: string, index: number): SegmentRef => ({ pipeId, index })
 const route = (d: SystemDescription, id: string): GridPoint[] => d.pipes.find((p) => p.id === id)!.route
-const B1 = { id: 'B1', type: 'boiler', position: P(4, 5), parameters: { supply_temp_f: 180 } } as const
 
 /** Junction-only drawing: `pipes` are [id, a, b, route]; a and b are junction ids or undefined (open). */
 function junctions(
@@ -104,15 +104,15 @@ describe('moveSelected: combined rule, exact routes', () => {
     const r = moveSelected(d, ['J1'], [seg('P', 0)], P(2, 1))
     expect(route(r.doc, 'P')).toEqual([P(2, 1), P(2, 5), P(10, 5), P(10, 10)])
   })
-  it('the 25.4 worked example, and Phase 2 end follow without the selected segment', () => {
-    const d = junctions({ J: P(16, 10) }, [['P', undefined, 'J', [P(6, 5), P(11, 5), P(11, 10), P(16, 10)]]], [B1])
-    d.pipes[0].a = { id: 'B1', port: 'out' }
-    const r = moveSelected(d, ['B1'], [seg('P', 1)], P(1, 1))
+  it('the 25.4 worked example (a junction end), and Phase 2 end follow without the selected segment', () => {
+    const d = junctions({ J: P(16, 10), JB: P(6, 5) }, [['P', undefined, 'J', [P(6, 5), P(11, 5), P(11, 10), P(16, 10)]]])
+    d.pipes[0].a = { id: 'JB' }
+    const r = moveSelected(d, ['JB'], [seg('P', 1)], P(1, 1))
     expect(route(r.doc, 'P')).toEqual([P(7, 6), P(12, 6), P(12, 10), P(16, 10)])
     expect(r.segments).toEqual([seg('P', 1)])
-    const without = moveSelected(d, ['B1'], [], P(1, 1))
+    const without = moveSelected(d, ['JB'], [], P(1, 1))
     expect(route(without.doc, 'P')).toEqual([P(7, 6), P(11, 6), P(11, 10), P(16, 10)])
-    expect(without.doc).toEqual(moveObjects(d, ['B1'], P(1, 1)))
+    expect(without.doc).toEqual(moveObjects(d, ['JB'], P(1, 1)))
   })
   it('a fixed end with its end segment selected gets a jog', () => {
     const r = moveSelected(zig(), [], [seg('P', 0)], P(3, 2))
@@ -144,17 +144,17 @@ describe('moveSelected: combined rule, exact routes', () => {
   })
   it('segments on two pipes together with a component and a junction', () => {
     const d = junctions(
-      { J3: P(11, 10), J4: P(30, 30), J1: P(0, 20), J2: P(10, 30) },
+      { JB: P(6, 5), J3: P(11, 10), J4: P(30, 30), J1: P(0, 20), J2: P(10, 30) },
       [
         ['P1', undefined, 'J3', [P(6, 5), P(11, 5), P(11, 10)]],
         ['P2', 'J1', 'J2', [P(0, 20), P(5, 20), P(5, 30), P(10, 30)]],
       ],
-      [B1],
+
     )
-    d.pipes[0].a = { id: 'B1', port: 'out' }
-    const r = moveSelected(d, ['B1', 'J4'], [seg('P1', 1), seg('P2', 1)], P(2, 1))
+    d.pipes[0].a = { id: 'JB' }
+    const r = moveSelected(d, ['JB', 'J4'], [seg('P1', 1), seg('P2', 1)], P(2, 1))
     expect(r.refused).toBe(false)
-    expect(r.doc.components[0].position).toEqual(P(6, 6))
+    expect(r.doc.nodes.find((n) => n.id === 'JB')!.position).toEqual(P(8, 6))
     expect(r.doc.nodes.find((n) => n.id === 'J4')!.position).toEqual(P(32, 31))
     expect(r.doc.nodes.find((n) => n.id === 'J3')!.position).toEqual(P(11, 10))
     expect(route(r.doc, 'P1')).toEqual([P(8, 6), P(13, 6), P(13, 10), P(11, 10)])
@@ -162,12 +162,12 @@ describe('moveSelected: combined rule, exact routes', () => {
     expect(r.segments).toEqual([seg('P1', 1), seg('P2', 1)])
   })
   it('the single-segment case becomes [p0+d, p1+s0, p1]; without the segment it is the Phase 2 route', () => {
-    const d = junctions({ J: P(12, 5) }, [['P', undefined, 'J', [P(6, 5), P(12, 5)]]], [B1])
-    d.pipes[0].a = { id: 'B1', port: 'out' }
-    const r = moveSelected(d, ['B1'], [seg('P', 0)], P(1, 2))
+    const d = junctions({ J: P(12, 5), JB: P(6, 5) }, [['P', undefined, 'J', [P(6, 5), P(12, 5)]]])
+    d.pipes[0].a = { id: 'JB' }
+    const r = moveSelected(d, ['JB'], [seg('P', 0)], P(1, 2))
     expect(route(r.doc, 'P')).toEqual([P(7, 7), P(12, 7), P(12, 5)])
     expect(r.segments).toEqual([seg('P', 0)])
-    expect(route(moveSelected(d, ['B1'], [], P(1, 2)).doc, 'P')).toEqual(route(moveObjects(d, ['B1'], P(1, 2)), 'P'))
+    expect(route(moveSelected(d, ['JB'], [], P(1, 2)).doc, 'P')).toEqual(route(moveObjects(d, ['JB'], P(1, 2)), 'P'))
   })
   it('returns refs in selection insertion order, not document pipe order (25.1)', () => {
     const d = junctions({}, [
@@ -359,9 +359,22 @@ describe('moveSelected: randomized (fixed seeds)', () => {
       const withRefs = new Set(refs.map((x) => x.pipeId))
       doc.pipes.forEach((p, i) => {
         const out = r.doc.pipes[i]
-        expect(out.a).toEqual(p.a)
-        expect(out.b).toEqual(p.b)
-        const state = (e: typeof p.a): string => (!e ? 'open' : sel.has(e.id) ? 'moving' : 'fixed')
+        // R30: an end is only ever opened (its component moved away, or two objects share its point) or
+        // connected where it now lies on a connector; it never switches to another object.
+        const crowded = (at: GridPoint): boolean => {
+          const ports = r.doc.components.flatMap((c) => [portAnchor(c, 'in'), portAnchor(c, 'out')])
+          const here = [...r.doc.nodes.map((n) => n.position), ...ports].filter((q) => q.x === at.x && q.y === at.y)
+          return here.length > 1 // two objects on one point: the end stays open (R30.4)
+        }
+        for (const [o, e, at] of [
+          [out.a, p.a, out.route[0]],
+          [out.b, p.b, out.route[out.route.length - 1]],
+        ] as const) {
+          if (o && e && !(sel.has(e.id) && doc.components.some((c) => c.id === e.id))) expect(o).toEqual(e)
+          if (e && !o && !crowded(at)) expect(doc.components.some((c) => c.id === e.id) && sel.has(e.id)).toBe(true)
+        }
+        const state = (e: typeof p.a): string =>
+          !e ? 'open' : sel.has(e.id) && (sel.has(p.id) || !doc.components.some((c) => c.id === e.id)) ? 'moving' : 'fixed'
         const a = state(p.a)
         const b = state(p.b)
         const case1 = a !== 'fixed' && b !== 'fixed' && (a === 'moving' || b === 'moving' || sel.has(p.id))
