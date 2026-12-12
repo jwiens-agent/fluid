@@ -4,7 +4,7 @@ Status: proposed by the architect, for owner approval.
 Source of truth for requirements: [SPEC.md](../SPEC.md). This plan says how it gets built.
 Where this plan and SPEC.md disagree, SPEC.md wins and the conflict is a defect in this plan.
 
-> **Six parts.** Part 1 (sections 1–11 and Appendix A) is the v1 plan. All of it was built (T1–T13) and it is kept unchanged as history. **Part 2 (sections 12–21) is the Phase 2 plan** ("editing and pipe drawing", SPEC Phase 2). **Part 3 (sections 22–33) is the Phase 3 plan** ("connector layout and multi-object editing", SPEC Phase 3). **Part 4 (sections 34–41) is the Phase 3.1 plan** ("result text size and visibility", SPEC Phase 3.1). **Part 5 (sections 42–52) is the Phase 3.2 plan** ("user preferences"). **Part 6 (sections 53–65) is the v2 Phase 1 plan** ("air side, sensible only"). Where parts disagree, the later part wins.
+> **Seven parts.** Part 1 (sections 1–11 and Appendix A) is the v1 plan. All of it was built (T1–T13) and it is kept unchanged as history. **Part 2 (sections 12–21) is the Phase 2 plan** ("editing and pipe drawing", SPEC Phase 2). **Part 3 (sections 22–33) is the Phase 3 plan** ("connector layout and multi-object editing", SPEC Phase 3). **Part 4 (sections 34–41) is the Phase 3.1 plan** ("result text size and visibility", SPEC Phase 3.1). **Part 5 (sections 42–52) is the Phase 3.2 plan** ("user preferences"). **Part 6 (sections 53–67) is the v2 Phase 1 plan** ("air side, sensible only"). **Part 7 (sections 68–74) is the v2 Phase 1.1 plan** ("review amendments"). Where parts disagree, the later part wins.
 
 ---
 
@@ -4261,6 +4261,8 @@ V2.1-T18b engine/src/stage4.rs (NEW, the one stage-4 search) with its mod line i
 
 **Amended by 67.10.13 (owner, 2026-12-09, start V2.1-T18):** the engine lane goes on after T7 with **V2.1-T18a** (the spike, docs-only PR) → **V2.1-T18b** (the build, owner approval before merge). T18b waits for T18a's gate and for the owner's answers to Q-V2.1-17 and Q-V2.1-18. No UI card runs beside them on the same files.
 
+**Amended by 63.5 item 12 (owner, 2026-12-11, option A):** V2.1-T18a failed its gate, and V2.1-T18a and V2.1-T18b are parked. The v2 Phase 1 engine lane ends with V2.1-T7. The v2 Phase 1.1 waves are in 71.2.
+
 Hotspots, sequenced by the waves:
 - `engine/src/solve.rs` and `orient.rs`: T5 → T6 → T7;
 - `ComponentNode.tsx` and `PipeLayer.tsx`: T10 → T12;
@@ -4392,6 +4394,16 @@ The owner approved every proposal except number 2, which became an input (L14).
 8. **The general proxy rule and directions at convergence** (owner, 2026-12-08: "recommendations approved for Q14 and 15"). Q-V2.1-14 → (b): every orientation proxy is the load's own flow rule at its seed temperature, with the zero rule kept (67.10.10, new task **V2.1-T17**). Q-V2.1-15 → yes: **V2.1-T16** judges a sensed stream's direction at convergence, with a spike as its first step (67.10.11). Both are owner approval before merge, covered by the blanket approval. Changed: 15.1, 15.2, Q-P2-7 and its risk, 62.1, 62.2, 62.4, the 64 legend and table, V2.1-T7, V2.1-T13, the new V2.1-T16 and V2.1-T17 cards, 65, 67.6 (RC-V19, RC-V20), 67.7, 67.8 and 67.10 (L53–L58, 67.10.5–67.10.8, new 67.10.10 and 67.10.11). `docs/reference/series_rooms_ref.py` prints the T17 proxies and the full RC-V20 result.
 9. **V2.1-T16 dropped after its spike** (owner, 2026-12-08, Q-V2.1-16 → C: "I agree with C too"). G1 failed, and the developer's damped warm start (Option B) passed the gate but not the 576-case sweep. The engine lane goes T15 → T17 → T7. RC-V19 stays a known limitation, which V2.1-T13 lists. The follow-up V2.1-T18 (a placeholder, after T7) judges directions and transient room checks on settled flows only, behind the sweep. The 40 first-attempt oscillations are recorded for it. Changed: 62.1, 62.2, 62.4, the 64 legend and table, V2.1-T7, V2.1-T13, V2.1-T16 (marked dropped), 65, 67.6 (RC-V19), 67.7, 67.8, 67.10 (L59–L63, 67.10.5–67.10.8, 67.10.11) and the new 67.10.12, with the sweep evidence in `docs/tasks/t_caef2464/sweep/`.
 10. **V2.1-T18 written** (owner, 2026-12-09: start it, "yes"; T7 merged at fe17926). The 67.10.12 placeholder becomes two cards, V2.1-T18a (spike, docs-only) and V2.1-T18b (build, owner approval before merge), with the design, the gate and the permanent sweep in 67.10.13. Two owner questions are open: Q-V2.1-17 (two steady states; recommended: the forward state wins) and Q-V2.1-18 (the 40 oscillations; recommended: a relaxation only on detected oscillation). Changed: 62.1, 62.2, 62.4, the 64 legend and table, the new V2.1-T18a and V2.1-T18b cards, 65, 67.6 (RC-V19), 67.7, 67.8, 67.10.1 (L64–L71), A7, A10, 67.10.12 and the new 67.10.13.
+11. **Q-V2.1-17 and Q-V2.1-18 answered** (owner, 2026-12-11):
+    - Q-V2.1-17 → **(a)**: the drawn (forward) state wins.
+    - Q-V2.1-18 → **(b)**: a relaxation that only a detected oscillation turns on.
+
+    L66 and L68 are confirmed as written. The T18a spike was built on these answers (item 12).
+12. **V2.1-T18 parked** (owner, 2026-12-11, Discord, option A). The T18a spike (card t_f8a33a28, `docs/tasks/t_f8a33a28/SPIKE.md` on `spike/v2-1-t18-settled-flows` at a50ea19, never merged) failed its gate.
+    - **Criterion 2.** The best variant still failed 113 of the 327 valid forward drawings. It is the feasible start: one load's flow is doubled until the drawn orientation's flow solve accepts, and the trigger runs at rho 0.3. It gave 214 ok, 75 `reverse_flow` and 36 room errors. Main gives 103 ok. No variant reached 327.
+    - **G10.** With the oscillation trigger on, existing tests failed (`direction.rs`, `coupled.rs`, `series_rooms.rs`, `airside_network.rs`, `contract_v3.rs`). The trigger also fired on systems that converge today, so Q-V2.1-18 (b)'s byte-identical goldens were not met.
+
+    Neither V2.1-T18a nor V2.1-T18b will be built in v2 Phase 1 or Phase 1.1. RC-V19 stays a known limitation (67.6), and it and the spike's findings fold into the v2 Phase 2 engine design. The v2 Phase 1 engine lane ends with V2.1-T7. Part 7 (v2 Phase 1.1) uses the free engine lane for R31 and does not order anything around T18b. Changed: 62.2 (note), the V2.1-T18a and V2.1-T18b cards (status line), 67.10.13 (status line) and Part 7.
 
 ---
 
@@ -5038,6 +5050,8 @@ Legend:
 
 ### V2.1-T18a: Spike: directions and room checks on settled flows (docs-only PR)
 
+> **Status: parked (owner, 2026-12-11).** The spike failed its gate (63.5 item 12) and the card will not be built in v2 Phase 1 or 1.1. The text below is kept as the record of the design that was tried.
+
 - **Depends on:** V2.1-T7 merged (main fe17926). Engine lane, first after T7 (67.7). The owner approved the start on 2026-12-09.
 - **Design:** 67.10.13, with the sweep, the classes and the findings of 67.10.12 and the gates G2–G8 of 67.10.11. The owner questions Q-V2.1-17 and Q-V2.1-18 may still be open: build the spike on the recommended answers, (a) and (b).
 - **Merge rule:** the PR carries `docs/tasks/<card>/**` only and merges on ACCEPT. The probe code stays on a spike branch.
@@ -5058,6 +5072,8 @@ Legend:
 - **Tests required:** none merged; the sweep file is the draft of V2.1-T18b's test.
 
 ### V2.1-T18b: Directions and room checks judged on settled flows (owner approval before merge)
+
+> **Status: parked (owner, 2026-12-11).** T18a failed its gate (63.5 item 12). This card will not be built in v2 Phase 1 or 1.1. RC-V19 folds into the v2 Phase 2 engine design.
 
 - **Depends on:** V2.1-T18a accepted with its gate held, and the owner's answers to Q-V2.1-17 and Q-V2.1-18 (67.10.13). Engine lane after T18a.
 - **Owner approval:** required before merge. It changes which drawings solve (171 S2a drawings and, under Q-V2.1-18 (b), the 40 S2b drawings now give `ok`), changes the messages of four S3 drawings, and restructures the stage-4 loop of both media.
@@ -5694,6 +5710,8 @@ No question is open. One reading of the SPEC is recorded in 67.9 and can be reve
 
 No question is open from 67.10.12. The two-steady-state rule and the oscillation finding go to the owner with the V2.1-T18 cards as Q-V2.1-17 and Q-V2.1-18 below.
 
+**Status (2026-12-11):** the owner answered Q-V2.1-17 → (a) and Q-V2.1-18 → (b) (63.5 item 11). The T18a spike then failed its gate, and V2.1-T18 is parked (63.5 item 12). The questions below are kept as asked.
+
 **Open (asked with 67.10.13, 2026-12-11):**
 - **Q-V2.1-17: when a forward and a reversed steady state both exist, which is the answer?** Recommended: **(a) the drawn (forward) state wins**, because reverse flow is an error only when the real flows force it, and in the sweep a reversed state exists only on a degenerate identity where R1's flow is undetermined. Other options: (b) the reversed state wins; (c) forward wins with a warning. Details in 67.10.13.
 - **Q-V2.1-18: may an oscillation fix change golden digits?** Recommended: **(b) a relaxation that only a detected oscillation turns on**, because every non-oscillating system then stays bit-identical and L3 holds. Other options: (a) leave the 40 drawings as `not_converged`, a listed limitation; (c) damp every pass, which re-records every golden once and slows every system. Details in 67.10.13.
@@ -6194,6 +6212,8 @@ The total is 576. The counts were measured on the spike branch 6dca6b1, whose fi
 
 #### 67.10.13 V2.1-T18: directions and room checks judged on settled flows (design, gate, Q-V2.1-17, Q-V2.1-18)
 
+> **Status: parked (owner, 2026-12-11).** The T18a spike failed its gate (63.5 item 12). This design is kept as input for the v2 Phase 2 engine design.
+
 **Status.** Owner, 2026-12-09: start V2.1-T18 ("yes"). V2.1-T7 is merged (main fe17926), so the precondition of 67.10.12 holds. This section replaces the 67.10.12 placeholder. The work is two cards in 64: **V2.1-T18a** (the spike, a docs-only PR) and **V2.1-T18b** (the build, owner approval before merge). The decisions are L64–L71 (67.10.1). The questions Q-V2.1-17 and Q-V2.1-18 are below and in 67.8.
 
 **Why two cards (L70).** The spike measures at least two direction mechanisms and an oscillation trigger on 576 drawings plus eleven gates. The build then adds one stage-4 loop for two media, five test groups, a fixture and guide edits. Together that is too much for one worker run. The split also puts the measurements in front of the owner before any build code is written. The T16 lesson applies: a gate of single cases passed a mechanism that failed its class.
@@ -6278,3 +6298,645 @@ The spike picks the simplest mechanism that passes the whole gate and records wh
 **The source-text test (L63).** V2.1-T18b moves the stage-4 `orient` calls out of `lib.rs` and `system.rs`. It makes the one edit of T15's `series_rooms.rs` test `the_series_logic_lives_once_and_is_chosen_by_role_not_by_medium` that L63 allows: the `orient(&coil_flow, ` contains-assertion for `lib.rs` and `system.rs` moves to `stage4.rs`. No other T15 assertion changes, and a substring kept in a comment is not accepted.
 
 **What changes with this amendment:** 62.1, 62.2, 62.4, 63.5 (amendment 10), the 64 legend and table, the new V2.1-T18a and V2.1-T18b cards, 65, 67.6 (RC-V19), 67.7, 67.8, 67.10.1 (L64–L71), the audit rows A7 and A10, the 67.10.12 placeholder (marked superseded) and this section. No engine code, test or golden changes.
+
+---
+
+# Part 7: v2 Phase 1.1, review amendments
+
+Source: SPEC.md section "v2 Phase 1.1: review amendments" (R25–R31, acceptance criteria V2.1.1-1 to V2.1.1-12, constraints, out of scope, open questions), merged on main at f76e2a8. The SPEC notes on v2 Phase 2 (autosize, simulate and controls, PR #96) are context only. They get no task here (section 70.6).
+
+The parts of this part:
+
+| Section | Content |
+|---|---|
+| 68 | The picture and the build order |
+| 69 | Decisions, each with a one-line reason |
+| 70 | The design: placement and schema v4 (70.1), the one component base (70.2), geometric connections (70.3), signed loads in the engine (70.4), selection and copy (70.5), and what keeps v2 Phase 2 open (70.6) |
+| 71 | Files, waves, the CI gate and the test strategy |
+| 72 | Risks and open questions for the owner |
+| 73 | Task cards V2.1.1-T1 to V2.1.1-T14 |
+| 74 | Traceability |
+
+Everything in Parts 1–6 still applies unless this part changes it. Units are IP.
+
+**State of the engine lane.** V2.1-T18 is parked (owner, 2026-12-11, option A; see 63.5 item 12). The T18a spike failed its gate. T18a and T18b will not be built in v2 Phase 1 or 1.1. RC-V19 stays a known limitation and folds into the v2 Phase 2 engine design. The engine lane is therefore free, and R31 is not ordered around T18b.
+
+## 68. The picture and the build order
+
+Phase 1.1 is mostly UI and drawing-model work. One change reaches the engine and the saved file: R31 removes the heating/cooling mode and makes loads signed. R25's "unplaced" coil also needs the file to allow a coil without a position in one view. Both file changes go into **one new schema version, v4** (L72).
+
+The owner can't test calculations until a coil connects on the air side, so the plan has two lanes that start together:
+
+- **UI lane.** It starts with V2.1.1-T1:
+  - new coils become Air side;
+  - Direct load coils leave the Airside view;
+  - the Airside palette gets a Coil button.
+
+  This needs no format change, and it unblocks the owner's testing in the first wave. The UI lane then builds the one component base (R26), geometric connections (R30), the junction move (R27) and selection (R28). None of these needs v4.
+- **Engine lane.** It runs R31 in the engine (T2, T3) and then the v4 format (T4). The engine accepts v4 before the UI saves v4.
+- **After T4,** the UI moves to v4 (T6). The parts of R25/R26 that need an unplaced coil follow: the "Coils (n)" tab (T8) and the Type dropdown (T10). Copy and paste (T13) and the guide with the acceptance walk (T14) come last.
+
+```
+UI lane:      T1 ─ T5 ─ T9 ─ T11 ─ T12 ─┐
+engine lane:  T2 ─ T3 ─ T4 ─────── T6 ─ T7 ─ T8 ─ T10 ─ T13 ─ T14
+                                   (T6 waits for T4 and T5)
+```
+
+At most two cards run at once, and the two cards of a wave share no file (71.2).
+
+## 69. Decisions (one-line reasons)
+
+| # | Decision | Reason |
+|---|---|---|
+| L72 | **One new system schema version, v4,** carries both file changes: R25's optional per-view placement and R31's modeless, signed loads. A matching `calculation-result.v4` is the v3 result schema with `version: 4` (70.1.1). | One migration step, one fixture set and one owner approval for the format. T1 removes the testing blocker without any format change, so the tab does not have to wait for a separate format. |
+| L73 | **v4 placement.** A coil's water `position` is optional: absent means unplaced in the Water view. Its `airside` is optional for an Air side coil (absent means unplaced in the Airside view) and not allowed for a Direct load coil. Boilers, chillers and rooms keep a required `position`. | The absent field is the unplaced state, so the file needs no flag that could disagree with the data. |
+| L74 | **A Direct load coil's saved Airside position is dropped** when a v3 drawing opens (R25.6). Switching it to Air side later puts it in the Airside "Coils (n)" tab. | R25.5 wants a Direct load → Air side coil unplaced. A kept position would bring it back placed, and the engine ignores positions, so results cannot change. |
+| L75 | **"One component base" is UI code, not a file change.** A kind registry (`ui/src/model/kinds.ts`) gives each type: its label, id prefix, views, connectors per view, defaults, Inspector fields and engine role. The box, connectors, layouts, hit testing, selection, moving, nudging, colour and multi-edit are written once and read the registry. Rooms stay in the `rooms` array. | R26 is about the code having one copy. Moving rooms into `components` would be a format change that buys nothing for the engine. |
+| L76 | **Connections are stored and derived.** The saved file keeps the pipe and duct end references (`a`, `b`), so the engine's input means the same as before. The UI derives them from geometry (70.3) after every edit and on load. | R30.5: the engine stays unchanged and older files keep their meaning. G3 already guarantees that every stored connected end lies on its connector. |
+| L77 | **A type change always gives a new id** with the new type's prefix (next free number). Pipe and duct ends re-derive from geometry. | The id prefix names the type in results and issues (B, CH, C, R). Under that scheme a kept id would never be allowed (R26.4). |
+| L78 | **"Matching connector" after a type change means a connector of the new type at the same grid point** (the R30 rule). The name, colour, position and connector layout are kept. | One connection rule everywhere (R30.1). There is no table of port renames to keep in step. |
+| L79 | **An Air side coil's duty follows its setpoint and entering air:** setpoint below entering air cools, setpoint above heats. It is judged on the current entering air in every pass. | R31.1, with no stored state that could go stale between passes. |
+| L80 | **Zero duty.** When the entering air equals the coil's leaving-air setpoint (within the engine's existing temperature tolerance), the coil is **off**. It demands zero water flow, the air leaves unchanged and the derived duty is "none". No new issue kind is added. Any water-side consequence of a zero-flow branch follows the existing rules. | This is the "coil off" state that v2 Phase 2 controls need (70.6). The spec asks the architect to define it. |
+| L81 | **The nominal (rating) check no longer needs a direction.** An Air side coil's nominal entering water and entering air must differ. Which of the two is warmer no longer matters. | The rating gives the coil's UA, which is the same in both directions. The mode was the only reason the old check asked for a direction. |
+| L82 | **Results keep today's numbers and signs.** The derived duty is shown by the UI (T7), computed from the inputs and the result temperatures. The result format gets no `duty` field. | Results for existing drawings must not change, and the result goldens stay byte-identical. |
+| L83 | **Older requests keep their exact output.** For v1, v2 and v3 requests the engine converts the mode to a sign at parse (70.4.1). Every existing golden, fixture and contract test gives the same bytes. The only documented exceptions are drawings whose Air side coil mode contradicted its setpoint and entering air (70.4.4). T3 lists each one. | This is SPEC V2.1.1-9 and the R31.5 exception, and it is measured, not assumed. |
+| L84 | **`mode_conflict` stays in the v1/v2/v3 result schemas** and is still emitted for those requests, derived from the duty instead of the mode, with the same field and text. **v4** emits it only for a Direct load coil, on `parameters.load_btu_hr`, worded without "mode". For an Air side coil the case is covered by `coil_water_temp_unusable`. The v4 result schema keeps the code in its enum. | The goldens hold, and R31.1 gives the Air side case its own error. Keeping the enum avoids churn for API users. |
+| L85 | **A zero load** is an `invalid_parameter` error on `parameters.load_btu_hr` for a Direct load coil and for a room in Calculated mode. User airflow and Transfer rooms accept zero, and the air passes through unchanged. | R31.2 (a PM proposal, Q-V2.1.1-4). It uses an existing code, so the result enums don't change. |
+| L86 | **Modeless defaults.** A new Air side coil gets today's cooling set (55 F leaving air; nominal 24000 BTU/hr, 4.8 GPM, 800 CFM, 44 F water, 78 F air; counter flow; r 2/3; n_w 0.85; n_a 0.8). A new room gets +12000 BTU/hr at 75 F. A new Direct load coil gets −10000 BTU/hr with a 20 F dT. | Each keeps today's behaviour for a new object. The owner's base system starts with a cooling coil. Confirm with Q-V2.1.1-2. |
+| L87 | **Existing tests.** A Phase 1.1 card may edit an existing test only where it asserts a rule that Phase 1.1 replaces. The card lists the rule, and the PR lists each edited test with the requirement that replaced it. Any other existing test must pass unedited. | The old "unedited" rule can't hold when the spec replaces behaviour. The list keeps the edits reviewable. |
+| L88 | **Box selection of a pipe or duct.** A window (left to right) selects a pipe or duct when every one of its segments is inside. A crossing (right to left) selects it when any segment touches the box. Selection is always of the whole pipe or duct. The window box is solid and the crossing box dashed, each with `data-box-kind="window"` or `"crossing"`. | The selectable object is the whole pipe (R28.1, R29.1). Confirm with Q-V2.1.1-1. |
+| L89 | **The geometric pass runs over the whole document** (both media) after every committed edit, not only over the current view. | A type change or delete in one view can leave open ends in the other (R26.4). |
+
+## 70. Design
+
+### 70.1 Placement in both views and schema v4
+
+**70.1.1 The v4 request schema** (`schema/system-description.v4.schema.json`) is the v3 schema with these changes and no other:
+
+- `version` is `const 4`.
+- `$defs/mode` is removed. Every parameter object loses `mode`.
+- Direct load `load_btu_hr` is a number with `not: {const: 0}`. Air side coil parameters keep every v3 field except `mode`.
+- Room `load_btu_hr` is a number. Zero is schema-valid, and the engine refuses it in Calculated mode (L85). `dt_f` stays `exclusiveMinimum: 0`.
+- Coil: `required: [id, type, parameters]`. `position` is optional. `airside` is optional and is allowed only when `parameters.coil_type` is `air_side` (`if/then`). `airside.required: [position]` is unchanged.
+- Each description says what the absent field means, and states the sign convention: "positive = heat added to the fluid flowing through" (R31.3).
+
+`calculation-result.v4.schema.json` is the v3 result schema with `version: const 4`. A v4 request's envelope says 4, following the existing pairing (`with_version`). The texts that mention mode change. The code enum is unchanged (L84).
+
+**70.1.2 Migration v3 → v4.** It is done once in the engine (`drawing.rs`, on parse) and once in the UI (`migrate.ts`). Both follow one table:
+
+| v3 | v4 |
+|---|---|
+| room `mode: cooling`, `load_btu_hr: Q` | `load_btu_hr: +Q` |
+| room `mode: heating`, `load_btu_hr: Q` | `load_btu_hr: −Q` |
+| Direct load coil, cooling, Q | `+Q` |
+| Direct load coil, heating, Q | `−Q` |
+| Air side coil `mode` | dropped |
+| Direct load coil `airside` | dropped (L74) |
+| everything else | unchanged |
+
+v1 and v2 chain into it, through v1 → v2 → v3 → v4 in the UI and through the existing `from_v2` in the engine. `from_v2` no longer invents an Airside position. A v2 coil is Direct load, so it has none (L73).
+
+**70.1.3 The lens** (`views.ts`) shows:
+
+- in the Water view, every component with a `position`;
+- in the Airside view, every room and every Air side coil with an `airside`.
+
+Direct load coils never appear in the Airside view. They are not drawn dimmed, and no duct can end on them (R25.2). A v3 duct that ends on a Direct load coil keeps its saved reference until the first edit, when the geometric pass (70.3) opens it, because the coil has no air connectors.
+
+**70.1.4 The "Coils (n)" tab.** The side panel gets a fourth tab, after Inspector / JSON / Issues, with the label `Coils (n)` and the id `panel-coils`.
+
+- **What it lists.** In the Water view: every coil without a `position`. In the Airside view: every Air side coil without an `airside`. The tab is always there. With n = 0 it shows "Every coil is placed in this view."
+- **Selecting.** Selecting a row selects the coil, and the Inspector shows its fields, the same as in either view. Delete (the key or an Inspector button) deletes the coil everywhere.
+- **Placing.** Dragging a row onto the canvas shows the placement ghost with R8 snapping (`placeTool`). The drop sets `position` or `airside.position`. That is one undo step, and n updates. Escape, or a drop outside the canvas, cancels.
+
+**70.1.5 New coils.**
+
+- A coil placed from the Water palette is Air side and gets a `position` but no `airside`.
+- A coil placed from the Airside palette gets an `airside` but no `position`.
+
+Until T8 lands, T1 keeps today's automatic copy so that the drawing stays v3-valid:
+
+- a Water-placed coil gets `airside.position` = `position`;
+- an Airside-placed coil gets `position` = `airside.position`.
+
+T8 removes the copy.
+
+**70.1.6 Coil type changes.**
+
+- **Air side → Direct load** removes `airside`. Its ducts get open ends through the geometric pass.
+- **Direct load → Air side** leaves `airside` absent, so the coil is in the Airside tab.
+
+Each is one undo step.
+
+### 70.2 One component base (R26)
+
+`ui/src/model/kinds.ts` holds one entry per type: `boiler`, `chiller`, `coil`, `room`. Each entry has:
+
+- `label` and `prefix`;
+- `views` (which views it can be placed in: boiler and chiller Water; coil both; room Airside);
+- `connectors(view)` (the connector set per view; a coil has a water set in Water and an air set in Airside, and only when Air side);
+- `defaults()` (L86);
+- `Fields` (its Inspector field group);
+- `role` (the engine role, as a comment-level tag for the reviewer).
+
+The shared code reads the registry and never tests a type literal. This covers `ComponentNode`, `ConnectorMarkers`, `ConnectorsGroup`, `connectors.ts`, `layout.ts`, `selection.ts`, the placement tool, `Inspector` (name, colour, Connectors, then `kind.Fields`) and `SameTypeView`.
+
+**What the base gives rooms.** Rooms get the full R12 Connectors group (switch in/out, the arrangement, the sides) with the same pictures, defaults and undo. A coil's Water layout is `connectors`, and its Airside layout is `airside.connectors`. They are already independent in v3, and the base keeps them separate (R26.3).
+
+**The test of "one copy"** is a source-text test (`ui/src/model/kinds.source.test.ts`). The files above contain none of the literals `'boiler'`, `'chiller'`, `'coil'` or `'room'` used as a type test, and only `kinds.ts` maps a type to connectors, layouts or fields. The reviewer confirms the same by reading the code (V2.1.1-5).
+
+### 70.3 Geometric connections (R30)
+
+**70.3.1 The rule.** `ui/src/model/connect.ts` exports `connectByGeometry(doc): doc`. It is pure and idempotent. For every pipe end it looks at the end's grid point:
+
+- **One water connector of a component placed in the Water view, or one junction (`nodes`):** the end refers to it (`{id, port}` for a connector, `{id}` for a junction).
+- **None, or more than one:** the end has no reference, which makes it an open end. The existing open-end error shows.
+
+Ducts follow the same rule with air connectors (rooms and placed Air side coils) and duct junctions (`duct_nodes`). Only route **ends** count: a connector touching the middle of a route is not a connection (R30.4).
+
+**70.3.2 Where it runs.** It runs:
+
+- in the store's single commit path, after every edit op, over the whole document (L89);
+- in `parseDrawing`, after the existing checks.
+
+Undo and redo restore snapshots that were committed through the pass, so they need no extra call. The saved file keeps the derived `a`/`b`, and the engine reads them as before (L76).
+
+**70.3.3 Moving.**
+
+- **A component** moves alone, by drag or nudge. Its pipes and ducts stay where they are. An end left behind becomes open. A connector that lands on an end connects. This replaces the component end-follow re-routing of Phase 2 R4/R5 in `moveObjects`.
+- **A junction** still carries its pipes and ducts, through the existing end-follow (R30.3).
+- **A mixed selection** translates every selected object, including the whole route of each selected pipe or duct. An unselected pipe attached to a moved junction follows it, and one attached to a moved component stays.
+
+One drag or one arrow press is one undo step.
+
+**70.3.4 A layout or type change** never deletes a section. Pipes and ducts stay, and an end that is no longer on a connector becomes open. `layoutNotice` and the section-removal branch of `setConnectorLayout` go away, for every type (R26.2).
+
+**70.3.5 Compatibility.** Every stored connected end of a loadable v1, v2 or v3 file already lies on its connector, because check G3 refuses anything else. Derivation therefore keeps every stored connection. It can only add one where a stored open end lies exactly on a single matching connector, which the editor never produced, so only a hand-edited file can have it. T9 asserts that derivation changes no reference in any fixture under `schema/examples/**` or `engine/tests/golden/**`.
+
+### 70.4 Signed loads in the engine (R31)
+
+**70.4.1 Internal model.** Rooms and Direct load coils carry a signed `load_btu_hr` (R31.3). `CoilMode` leaves the engine's working types (`graph.rs`, `net.rs`, `solve.rs`, `system.rs`, `thermal.rs`, `drycoil.rs`). A small helper, `Duty::of(load) -> Heating | Cooling | None`, and the Air side rule of L79 replace every mode test.
+
+The legacy request types (the v1/v2 types in `model.rs` and the v3 types in `drawing.rs`) keep a private `LegacyMode` that exists only for serde, and convert to a sign at parse with the 70.1.2 table.
+
+**70.4.2 The mode sites and what replaces them.** Today's sites (main at f266724):
+
+| Site | Today | After |
+|---|---|---|
+| `solve.rs` water dT sign (≈238) | from mode | from the load's sign (Direct load) or from the duty (Air side) |
+| `solve.rs` `heat` closure (≈613) | Cooling → q, Heating → −q | the signed load |
+| `solve.rs` room wrong-side check (≈640–665) | names the mode | positive load needs supply below the setpoint, negative above. The text has no "mode". The code (`setpoint_wrong_side`) and the field are unchanged. |
+| `solve.rs` `mode_conflict_warning` (≈1257) | mode against the source | duty against the source (L84) |
+| `thermal.rs` (≈119–128) | Heating → −dh | the signed value |
+| `system.rs` `heating:` flag (≈261) | Air side `mode` | the duty from L79 |
+| `system.rs` `RoomSetpointMissed` fix texts (≈720–750) | keyed by (mode, above) | keyed by (duty, above) |
+| `system.rs` coil check (≈774–781) | mode | duty |
+| `drawing.rs` nominal check (≈850–870) | "set to {mode}, so its nominal entering water must be…" | "its nominal entering water and entering air must differ" (L81) |
+| `drycoil.rs` (≈340, 362) `CoilWaterTempUnusable` | mode | duty. The text becomes "the entering water (T F) cannot move the air towards the setpoint (S F)" (R31.1). |
+
+**70.4.3 Zero.** The zero load (L85) and the zero duty (L80) follow the decisions above.
+
+**70.4.4 What may change for older requests** (L83). The only allowed change is a v3 drawing whose Air side coil mode contradicted its setpoint and entering air. Such a drawing gave `setpoint_wrong_side` (coil) or `mode_conflict` (Air side) before. Now the coil runs in the direction that the temperatures give, or it reports `coil_water_temp_unusable`. T3 runs every v3 fixture and test, and lists each changed one in its PR with before and after. Every other byte is identical, for all versions.
+
+### 70.5 Selection and copy (R27, R28, R29)
+
+**70.5.1 Junction moves with a segment (R27).** When a dragged or nudged segment is the first or last segment of its route, and that end is on a junction, `dragSegment` moves the junction by the same delta. The junction's other pipes or ducts then follow through the junction end-follow of 70.3.3, with the R5/R10 jogs. Zero-length segments are removed, and nothing connects to what it passes over. A segment end on a component connector keeps the existing jog rule. A move that would make the drawing invalid is refused as a whole, with the existing notice. It is one undo step.
+
+**70.5.2 Selection (R28).**
+
+- A click on a pipe or duct selects the whole pipe or duct. The clicked segment is remembered as the one a following drag moves (R10). Ctrl/Cmd+click adds, and Shift+click removes.
+- Box selection covers components, rooms, junctions, duct junctions, pipes and ducts in the current view only. The box kind follows the drag direction, with the L88 rule and styles. Ctrl/Cmd+drag adds.
+- Selected pipes and ducts take part in Delete, copy, cut and colour.
+
+**70.5.3 Copy, cut and paste (R29).**
+
+- **Copy** takes every selected object: components, rooms, junctions, duct junctions, and whole pipes and ducts.
+- **Paste** gives new ids as today. Ends on copied objects are remapped to the copies. Ends on objects outside the copy lose their reference and keep their geometry. The group lands at the pointer (R2) and becomes the selection. The geometric pass then runs, so a pasted end that lands on an existing connector connects (R30.1).
+- **Paste into a view** keeps only what belongs there:
+  - Water: boilers, chillers, coils, junctions and pipes;
+  - Airside: rooms, Air side coils, duct junctions and ducts.
+
+  The rest is skipped with the notice "N copied objects don't belong in the {Water|Airside} view and were not pasted." This replaces `NOTICE_PASTE_OTHER_VIEW`.
+- **A pasted coil** is placed in the current view and unplaced in the other, because its other-view placement is dropped.
+- **Cut** is copy plus Delete.
+
+One paste is one undo step, and so is one cut.
+
+### 70.6 What keeps v2 Phase 2 open (no tasks)
+
+v2 Phase 2 will bring **Autosize and Simulate** and **controls**. Under Autosize, the room's design supply air temperatures set the nearest coil's leaving air, each coil has a checkbox to turn autosizing off, and the water side is set from the equipment. Under controls, a coil is on or off depending on what the room calls for. Phase 1.1 makes no choice that blocks these:
+
+- **Duty is derived on every pass** from temperatures and signed loads (L79), never stored. A control layer can decide on/off from the room's call, with nothing in the file to keep in step.
+- **"Off" already exists** as the zero-duty state (L80). A coil that is off demands no water and passes the air unchanged.
+- **The signed room load** is exactly the "room calls for heating or cooling" signal of the owner's example.
+- **The kind registry** (L75) is where a per-coil "autosize" checkbox and room design SATs will attach. Rooms and coils keep their own fields, and nothing in the base assumes that the leaving-air setpoint lives on the coil.
+- **v4 changes the format only where Phase 1.1 needs it.** Moving the SAT into the room is a later format version, not a v4 decision.
+- **The T18 settled-flow work is parked, not abandoned.** RC-V19 and the spike's findings go into the Phase 2 engine design (63.5 item 12).
+
+## 71. Files, waves, CI gate and tests
+
+### 71.1 File ownership
+
+| Card | Files (create or edit only these; a card that needs another file flags it on its card) |
+|---|---|
+| T1 | `ui/src/model/defaults.ts`, `ui/src/model/ops.ts` (`makeComponent`), `ui/src/model/views.ts`, `ui/src/canvas/Palette.tsx`, `ui/src/canvas/place/placeTool.ts`, new tests |
+| T2 | `engine/src/{model,drawing,graph,net,solve,system,thermal}.rs`, `engine/tests/signed_loads.rs` (new), existing engine tests under L87 |
+| T3 | `engine/src/{drawing,solve,system,drycoil}.rs`, `engine/tests/airside_duty.rs` (new), existing engine tests under L87 |
+| T4 | `schema/system-description.v4.schema.json` (new), `schema/calculation-result.v4.schema.json` (new), `schema/examples/v4/**` (new), `engine/src/{lib,drawing,validate}.rs`, `api/src/lib.rs` (only if it names versions), `engine/tests/contract_v4.rs` (new), `api/tests/contract_v4_http.rs` (new), `docs/SCHEMA.md` |
+| T5 | `ui/src/model/kinds.ts` (new), `ui/src/canvas/nodes/{ComponentNode,ConnectorMarkers}.tsx`, `ui/src/inspector/{Inspector,SameTypeView,ConnectorsGroup}.tsx`, `ui/src/model/{connectors,selection,ops}.ts`, `ui/src/canvas/Palette.tsx`, `ui/src/canvas/place/{placeTool.ts,GhostLayer.tsx}`, new tests |
+| T6 | `ui/src/model/{schema,migrate,checkDrawing,defaults,ops}.ts`, `ui/src/storage/{persistence,fileio}.ts`, `ui/src/inspector/{AirSideFields,Inspector,SameTypeView}.tsx`, `ui/src/inspector/validation.ts`, `ui/src/model/kinds.ts` (field groups), new tests |
+| T7 | `ui/src/results/{format.ts,ObjectResults.tsx}`, `ui/src/results/duty.ts` (new), new tests |
+| T8 | `ui/src/model/{views,lens,ops,selection}.ts`, `ui/src/store.ts`, `ui/src/App.tsx`, `ui/src/coils/CoilsTab.tsx` (new), `ui/src/canvas/place/{placeTool.ts,GhostLayer.tsx}`, `ui/src/inspector/Inspector.tsx`, new tests |
+| T9 | `ui/src/model/connect.ts` (new), `ui/src/model/{routing,layout,checkDrawing}.ts`, `ui/src/store.ts` (commit path), `ui/src/canvas/gestures.ts`, new tests |
+| T10 | `ui/src/inspector/TypeField.tsx` (new), `ui/src/inspector/{Inspector,SameTypeView}.tsx`, `ui/src/model/{ops,kinds,ids}.ts`, `ui/src/store.ts`, new tests |
+| T11 | `ui/src/model/routing.ts` (`dragSegment`), `ui/src/canvas/select/segmentGestures.ts`, `ui/src/canvas/keyboard.ts`, new tests |
+| T12 | `ui/src/model/selection.ts`, `ui/src/canvas/select/{selectGestures.ts,BoxOverlay.tsx}`, `ui/src/canvas/PipeLayer.tsx` (hit testing), `ui/src/store.ts` (selection state), new tests |
+| T13 | `ui/src/model/clipboard.ts`, `ui/src/store.ts` (copy, cut, paste, notice), new tests |
+| T14 | `docs/OWNER_GUIDE.md`, `docs/tasks/<card>/**` |
+
+"New tests" means new test files beside the module. Tester `*.tester.test.ts(x)` files follow 39.3. Real-browser evidence goes under `docs/tasks/<card>/`.
+
+### 71.2 Waves (at most two cards at once; the two cards of a wave share no file)
+
+| Wave | Cards | Why this order |
+|---|---|---|
+| 1 | V2.1.1-T1 ‖ V2.1.1-T2 | T1 lets the owner connect coils on the air side and test calculations at once, with no format change. T2 opens the engine lane, which T18 no longer holds. |
+| 2 | V2.1.1-T5 ‖ V2.1.1-T3 | The component base needs T1 (`Palette.tsx`, `placeTool.ts`, `ops.ts`). The Air side duty needs T2 (`solve.rs`, `system.rs`, `drawing.rs`). |
+| 3 | V2.1.1-T9 ‖ V2.1.1-T4 | Geometric connections need T5 (the layout and connector code in the base). v4 needs T2 and T3, because it parses straight into the signed model. |
+| 4 | V2.1.1-T11 ‖ V2.1.1-T6 | The junction move needs T9 (`routing.ts`). The UI format move needs T4 (the engine accepts v4) and T5 (Inspector, `kinds.ts`). |
+| 5 | V2.1.1-T12 ‖ V2.1.1-T7 | Selection needs T11 (segment gestures) and T9 (`store.ts`). The duty display needs T6 (modeless types). |
+| 6 | V2.1.1-T8 | The tab needs T6 (optional positions), T9 (placing connects by geometry) and T12 (`store.ts`, `selection.ts`). It is the only file-disjoint candidate left. |
+| 7 | V2.1.1-T10 | The Type dropdown needs T8 (unplaced coils) and T9 (open ends). |
+| 8 | V2.1.1-T13 | Copy and paste need T12 (pipes in the selection), T8 (a pasted coil unplaced in the other view) and T10 (`store.ts`). |
+| 9 | V2.1.1-T14 | The guide and the acceptance walk describe the finished behaviour. |
+
+**Hotspot chains** (sequential owners; never two at once):
+
+| File | Owners, in order |
+|---|---|
+| `ui/src/store.ts` | T9 → T12 → T8 → T10 → T13 |
+| `ui/src/model/ops.ts` | T1 → T5 → T6 → T8 → T10 |
+| `ui/src/inspector/Inspector.tsx` | T5 → T6 → T8 → T10 |
+| `ui/src/model/kinds.ts` | T5 → T6 → T10 |
+| `ui/src/model/routing.ts` | T9 → T11 |
+| `ui/src/model/selection.ts` | T5 → T12 → T8 |
+| `ui/src/canvas/place/placeTool.ts` | T1 → T5 → T8 |
+| `ui/src/model/checkDrawing.ts` | T9 → T6 |
+| `engine/src/drawing.rs`, `solve.rs`, `system.rs` | T2 → T3 → T4 |
+
+If `store.ts` keeps colliding, the card flags `hotspot: ui/src/store.ts` and the architect splits its actions out before the next card.
+
+### 71.3 CI gate
+
+Every code card needs a green `ci` and a green `portability (windows)` on the exact head of its PR. macOS is ignored (owner decision). Docs-only PRs (this plan, T14's guide part) skip CI by `paths-ignore`. No card adds a workflow or a matrix.
+
+### 71.4 Test strategy
+
+- **Goldens and fixtures first.** T2, T3 and T4 run every file under `engine/tests/golden/**` and `schema/examples/**` before and after, and compare bytes (L83). T4 adds `schema/examples/v4/**` as the converted copy of every v3 valid, invalid, engine-invalid and result fixture. Each v4 result equals its v3 result byte for byte, except `"version": 4`.
+- **Pure functions get property tests.** `connectByGeometry`, migration, the lens, the box kinds and paste remapping each get a property test: idempotence, round trip and "derivation keeps fixture references".
+- **Real browser.** The tester checks V2.1.1-1 to V2.1.1-9 in a real browser (Firefox headed under `xvfb-run`, per earlier cards), with evidence under `docs/tasks/<card>/`.
+- **Existing tests** follow L87.
+
+## 72. Risks and open questions (v2 Phase 1.1)
+
+### 72.1 Risks
+
+1. **Duty flipping between passes (L79).** An Air side coil whose entering air sits near its setpoint could switch direction from pass to pass, and fail to converge.
+   - Mitigation: existing drawings keep their direction, because their mode already agreed with the temperatures, or they errored.
+   - T3 adds a test with a coil whose entering air crosses its setpoint during the passes, and requires `not_converged` or a settled answer, never a panic.
+   - If the test shows oscillation on a valid drawing, T3 blocks with the measurements.
+2. **Zero-duty coil in a water loop (L80).** A coil that demands no flow may trigger `zero_flow` on its branch. This is acceptable under "no new error kinds", but it may surprise the owner. T3 records what happens on RC-S with one coil set to zero duty.
+3. **The geometric pass on large drawings.** It runs on every commit. It is linear, with a grid-point map, and T9 times it on a 500-object drawing (< 5 ms in the jsdom test).
+4. **Behaviour tests that must change.** Today's tests for end-follow, section removal, components-only copy and the Direct load default assert rules that Phase 1.1 replaces. L87 keeps these edits listed and limited.
+5. **The `store.ts` hotspot**, with five owners. The chain is serial, and 71.2 has the escape hatch.
+6. **The engine lane's size.** The 194 mode lines are split across T2 (rooms and Direct load) and T3 (Air side), so that each session stays finishable.
+
+### 72.2 Questions for the owner
+
+- **Q-V2.1.1-1: box selection and pipes (L88).** R28.2 says both that a window selects "objects completely inside" and that "a segment is selected when it lies completely inside". Selection, however, is always of the whole pipe (R28.1, R29.1).
+  - **(a) A window selects a pipe or duct only when all its segments are inside, and a crossing selects it when any segment touches. Recommended.** It is the standard CAD reading, and the whole pipe is the object.
+  - (b) A window selects a pipe when any one segment is fully inside. Not recommended: a small box near one end selects a long pipe.
+
+  T12 is built on (a) unless the owner answers otherwise before it starts.
+- **Q-V2.1.1-2: defaults for a new Air side coil (L86).** Without a mode there is one default set.
+  - **(a) Today's cooling set (55 F leaving air). Recommended.** The owner's base test system starts with a cooling coil.
+  - (b) Today's heating set (95 F).
+  - (c) Neutral values that the user must edit. Not recommended: a new coil would not calculate.
+- **Q-V2.1.1-3: the V2.1.1-3 reference case.** No existing engine test has AC5's water side plus two rooms on one Air side coil.
+  - **Recommended:** T4 adds `schema/examples/v4/valid/ac5-two-rooms.json`. It is AC5's water side with C1 as an Air side coil serving RC-N's two rooms (R1, R2). C2 and C3 stay Direct load. Its result is pinned in `schema/examples/v4/results/`, and T14's tester builds the same drawing in the UI and compares Calculate to it.
+  - The alternative is that the owner names an existing case.
+- **Q-V2.1.1-4: the three PM proposals in SPEC (open in its PR review).** The plan builds on all three as proposed:
+  - the R31.3 sign (positive = heat added to the fluid);
+  - junction drags carry their pipes (R30.3);
+  - a zero room load is an error in Calculated mode only (R31.2).
+
+  The owner's approval of T2 confirms the sign and the zero rule. The approval of T9 confirms R30.3.
+
+**Owner approval before merge:** T2, T3 and T4 (engine semantics and the v4 format), T6 (the saved-file format and migration in the UI), and T9 (how a loaded drawing's connections are found, R30.5).
+
+## 73. v2 Phase 1.1 task list
+
+| Card | Name | Lane | Depends on | Owner approval |
+|---|---|---|---|---|
+| V2.1.1-T1 | Coils default to Air side; Airside Coil button | UI | — | no |
+| V2.1.1-T2 | Signed loads for rooms and Direct load coils (engine) | engine | — | **yes** |
+| V2.1.1-T3 | Air side coil duty from temperatures (engine) | engine | T2 | **yes** |
+| V2.1.1-T4 | Schema v4 and the engine accepts it | engine | T3 | **yes** |
+| V2.1.1-T5 | One component base; rooms get Connectors | UI | T1 | no |
+| V2.1.1-T6 | UI on v4: migration, no Mode field, signed loads | UI | T4, T5 | **yes** |
+| V2.1.1-T7 | Results show the derived duty | UI | T6 | no |
+| V2.1.1-T8 | Unplaced coils and the "Coils (n)" tab | UI | T6, T9, T12 | no |
+| V2.1.1-T9 | Geometric connections; components move alone | UI | T5 | **yes** |
+| V2.1.1-T10 | Type dropdown | UI | T8 | no |
+| V2.1.1-T11 | Junctions move with a moved segment | UI | T9 | no |
+| V2.1.1-T12 | Click and box selection of pipes and ducts | UI | T11 | no |
+| V2.1.1-T13 | Copy, cut and paste with pipes, ducts and junctions | UI | T8, T10, T12 | no |
+| V2.1.1-T14 | Owner guide and the Phase 1.1 acceptance walk | docs/test | all | no |
+
+Every code card ends with `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` (engine cards), or with lint, typecheck and `npm test` (UI cards). It also needs green `ci` + `portability (windows)` on the exact head (71.3), and lists its L87 test edits.
+
+### V2.1.1-T1: Coils default to Air side; Airside Coil button
+
+- **Depends on:** nothing. Wave 1, UI lane.
+- **Build:**
+  - `makeComponent` gives a new coil `coil_type: air_side` with today's cooling Air side defaults. The mode is `cooling` while the format is v3, and T6 removes it (L86).
+  - The lens hides Direct load coils in the Airside view (70.1.3).
+  - The Airside palette gets a **Coil** button. The interim copy of 70.1.5 keeps both positions until T8.
+- **Files:** 71.1 T1.
+- **Acceptance criteria:**
+  1. A coil placed from the Water palette is Air side, shows its air connectors in the Airside view, and a duct drawn to an air connector connects (R25.1, R25.3).
+  2. A coil placed from the Airside palette is Air side, is on the Airside canvas under the pointer with R8 snapping, and appears in the Water view at the same grid point (the interim rule).
+  3. A Direct load coil is not on the Airside canvas: there is no node, no dimmed box, and no duct end can snap to it. Switching it to Air side brings it back at its saved Airside position (interim). Switching back hides it, and its ducts show open ends.
+  4. v1 and v2 drawings still open with Direct load coils (R25.1), and every v3 fixture opens and saves unchanged.
+  5. Each placement and each switch is one undo step.
+- **Tests required:** `ui/src/model/coilDefault.test.ts` (criteria 1, 4) and `ui/src/canvas/place/airsideCoil.test.tsx` (2, 3, 5). Under L87, the tests asserting R22.1's Direct load default and R20.2's dimmed coil may be edited.
+
+### V2.1.1-T2: Signed loads for rooms and Direct load coils (engine) (owner approval before merge)
+
+- **Depends on:** nothing. Wave 1, engine lane. T18 is parked (63.5 item 12).
+- **Build:** 70.4.1 and the room and Direct load rows of 70.4.2:
+  - rooms and Direct load coils carry a signed load internally;
+  - v1/v2/v3 convert mode to a sign at parse (`LegacyMode`);
+  - the room wrong-side check and the `RoomSetpointMissed` texts follow the sign;
+  - `mode_conflict` follows the duty (L84);
+  - a zero load gives `invalid_parameter` (L85). It is reachable only through the internal API until v4.
+
+  The Air side coil still reads its v3 mode in this card (T3 removes it).
+- **Files:** 71.1 T2.
+- **Acceptance criteria:**
+  1. **Byte-identical:** every file under `engine/tests/golden/**` and every `schema/examples/{results,v2,v3}/**` result is unchanged. Every existing contract test passes (L83).
+  2. **The sign rule:** a room with internal load +Q warms its air (supply below the setpoint is needed), and one with −Q cools it. A Direct load coil with +Q warms the water, and one with −Q cools it. The leaving temperatures match the hand formula `Q = m·cp·ΔT` within 1e-9 relative error.
+  3. **Legacy conversion:** for each v1, v2 and v3 fixture with a room or a Direct load coil, the parsed internal load equals +Q for cooling and −Q for heating.
+  4. `grep -n "CoilMode" engine/src/{graph,net,solve,thermal}.rs` is empty, and `system.rs` keeps it only on the Air side path (T3).
+  5. The room wrong-side text contains neither "mode" nor "heating mode" nor "cooling mode". Its code and field are unchanged.
+  6. A zero load on a Calculated room and on a Direct load coil gives one `invalid_parameter` on `parameters.load_btu_hr` (internal-API test). A User airflow or Transfer room with zero load passes the air unchanged.
+- **Tests required:** `engine/tests/signed_loads.rs` (criteria 2, 3, 5, 6) and the golden byte comparison (1). Under L87, only assertions on mode-worded texts and on Rust-built internal structs with `CoilMode` may be edited, and each is listed.
+
+### V2.1.1-T3: Air side coil duty from temperatures (engine) (owner approval before merge)
+
+- **Depends on:** V2.1.1-T2. Wave 2, engine lane.
+- **Build:** the Air side rows of 70.4.2:
+  - the duty comes from the setpoint against the entering air on every pass (L79);
+  - zero duty means off (L80);
+  - the nominal check has no direction (L81);
+  - `coil_water_temp_unusable` gets the R31.1 text;
+  - the v3 Air side `mode` is parsed and ignored.
+- **Files:** 71.1 T3.
+- **Acceptance criteria:**
+  1. Byte-identical as in T2.1, except the drawings listed under 70.4.4. The PR lists each one with its before and after, and says why its mode contradicted its temperatures.
+  2. With 44 F entering water, an Air side coil with a 55 F setpoint and 75 F entering air cools, and with 95 F entering air and a 180 F water supply it heats. Swapping the v3 `mode` field on either gives byte-identical results.
+  3. With cooling needed and the entering water warmer than the setpoint (for example 60 F water, a 55 F setpoint, 75 F air), the result is one `coil_water_temp_unusable` on the coil. Its text says that the entering water cannot move the air towards the setpoint, and does not contain "mode".
+  4. Zero duty (entering air equal to the setpoint) gives 0 water flow, leaving air equal to entering air, and no coil issue. RC-S with C1 at zero duty is recorded in the PR (risk 72.1-2).
+  5. The nominal check refuses equal nominal water and air temperatures, and accepts a cooling rating on a heating coil.
+  6. The crossing test of risk 72.1-1 ends in a settled result or `not_converged`, never a panic.
+  7. `grep -rn "CoilMode" engine/src` matches only `LegacyMode` serde types.
+- **Tests required:** `engine/tests/airside_duty.rs` (criteria 2–6) and the byte comparison (1).
+
+### V2.1.1-T4: Schema v4 and the engine accepts it (owner approval before merge)
+
+- **Depends on:** V2.1.1-T3. Wave 3, engine lane.
+- **Build:**
+  - the two v4 schemas (70.1.1);
+  - the engine dispatches `version: 4` to a v4 drawing parse (optional positions, signed loads), with the v3 → v4 conversion of 70.1.2 inside `drawing.rs`;
+  - `unsupported_version` names "versions 1, 2, 3 and 4 … Set `version` to 4";
+  - `schema/examples/v4/**` (71.4), plus `ac5-two-rooms.json` and its result (Q-V2.1.1-3);
+  - `docs/SCHEMA.md` gets a v4 section: the field table, the sign convention, placement absence and the migration table.
+- **Files:** 71.1 T4.
+- **Acceptance criteria:**
+  1. Every v4 example validates against the v4 schema. Every v4 result validates against `calculation-result.v4`.
+  2. For every v3 fixture, converting it to v4 (with a test helper that follows 70.1.2) and calculating gives the v3 result bytes, with only `"version": 3` → `4` changed.
+  3. A v4 coil without `position`, or an Air side coil without `airside`, parses and calculates. Unplaced in Airside gives `coil_no_air_flow`. Unplaced in Water gives the existing water-side errors for a coil with no pipes. A Direct load coil with `airside` is a `schema_violation`.
+  4. A v4 document with any `mode` field is a `schema_violation` naming it.
+  5. A v4 Direct load coil with load 0 is refused by the schema, and the engine agrees (`invalid_parameter`). A v4 Calculated room with load 0 gives `invalid_parameter` on `parameters.load_btu_hr`.
+  6. `version: 5` gives `unsupported_version` with the new text. The v1/v2/v3 unsupported-version goldens follow 70.4.4's listing rule.
+  7. The HTTP contract test posts one v4 drawing and gets an envelope with version 4.
+  8. The id-pattern test of V2.1-T14 (criterion 1) also reads the two v4 schemas.
+- **Tests required:** `engine/tests/contract_v4.rs` (criteria 1–6, 8) and `api/tests/contract_v4_http.rs` (7).
+
+### V2.1.1-T5: One component base; rooms get Connectors
+
+- **Depends on:** V2.1.1-T1. Wave 2, UI lane.
+- **Build:** 70.2:
+  - the kind registry;
+  - the node, markers, connectors, selection, placement, Inspector and SameTypeView read it;
+  - rooms get the full Connectors group.
+
+  The layout-change rule is unchanged here (T9 changes it for all types at once).
+- **Files:** 71.1 T5.
+- **Acceptance criteria:**
+  1. A room's Inspector shows the R12 Connectors group with the same pictures and defaults as a boiler. All eight layouts work on a room with ducts and pass the P3-3 to P3-6 checks. Each change is one undo step (V2.1.1-4).
+  2. A coil's Water and Airside layouts change independently and survive save and reload.
+  3. `kinds.source.test.ts` passes (70.2).
+  4. Every existing UI test passes unedited, except an assertion that a room has no Connectors group (R26.2 replaces that rule; L87).
+- **Tests required:** `ui/src/model/kinds.source.test.ts` (criterion 3), `ui/src/inspector/roomConnectors.test.tsx` (1) and `ui/src/storage/coilLayouts.test.tsx` (2).
+
+### V2.1.1-T6: UI on v4: migration, no Mode field, signed loads (owner approval before merge)
+
+- **Depends on:** V2.1.1-T4 (the engine accepts v4) and V2.1.1-T5. Wave 4, UI lane.
+- **Build:**
+  - the UI types move to v4;
+  - `migrateV3toV4` (70.1.2), chained after v1 → v2 → v3;
+  - `parseDrawing` accepts 1–4 and validates v4 against the v4 schema ("Expected 1, 2, 3 or 4.");
+  - saves are v4, and autosave moves to `fluid.drawing.v4`, reading and migrating the v3 key as the v2 key is read today;
+  - the modeless defaults (L86);
+  - no Mode field anywhere;
+  - the load fields accept negatives, with help texts. Room: "Positive: heat gained by the room, which warms the air (a cooling load). Negative: heat lost, a heating load." Direct load: "Positive: heat added to the water (the coil cools the air). Negative: heat taken from the water (the coil heats the air)."
+  - validation: Direct load non-zero, room any number;
+  - multi-edit (R13) follows.
+
+  The interim mode on new Air side coils from T1 goes away.
+- **Files:** 71.1 T6.
+- **Acceptance criteria:**
+  1. Every v1, v2 and v3 fixture opens, migrates to the 70.1.2 table and calculates with numbers identical to before the migration (V2.1.1-9, V2.1.1-12).
+  2. A migrated Direct load coil has no `airside`. Air side coils keep their Airside positions and connectors.
+  3. No component's Inspector, single or multi-select, shows a Mode field. Typing −5000 into a room load commits −5000. A Direct load coil refuses 0 with the field's error.
+  4. A saved file has `"version": 4`, validates against the v4 schema and reopens identically. An autosaved v3 drawing reopens as v4.
+  5. A new Air side coil, room and Direct load coil get the L86 defaults.
+- **Tests required:** `ui/src/model/migrate.v4.test.ts` (criteria 1, 2), `ui/src/inspector/signedLoads.test.tsx` (3, 5) and `ui/src/storage/persistence.v4.test.tsx` (4). Under L87, assertions on Mode fields, mode defaults and "Expected 1, 2 or 3" may be edited.
+
+### V2.1.1-T7: Results show the derived duty
+
+- **Depends on:** V2.1.1-T6. Wave 5, UI lane.
+- **Build:** `duty.ts` derives the duty for every coil and room (L82):
+  - a room and a Direct load coil by the sign of their load;
+  - an Air side coil from its result entering and leaving air temperatures (leaving below entering = cooling, above = heating, equal = none).
+
+  Result cards show "Duty: Cooling / Heating / None".
+- **Files:** 71.1 T7.
+- **Acceptance criteria:**
+  1. RC-S shows Cooling on C1, C2, R1, R2 and R3, and AC5 shows its Direct load coils' duty by sign.
+  2. A zero-duty Air side coil shows None.
+  3. Nothing else on the cards changes. The existing results tests pass unedited.
+- **Tests required:** `ui/src/results/duty.test.ts` (criteria 1, 2) and the existing tests (3).
+
+### V2.1.1-T8: Unplaced coils and the "Coils (n)" tab
+
+- **Depends on:** V2.1.1-T6, V2.1.1-T9 and V2.1.1-T12. Wave 6, UI lane.
+- **Build:**
+  - 70.1.3 to 70.1.6: the lens by placement, the "Coils (n)" tab, placing from the tab and new coils placed in one view only (T1's interim copy is removed);
+  - type switches between Air side and Direct load;
+  - an unplaced coil selected from the tab shows in the Inspector and can be deleted.
+- **Files:** 71.1 T8.
+- **Acceptance criteria:**
+  1. V2.1.1-1: a coil placed in Water appears in the Airside "Coils (1)" tab, not on the Airside canvas. Dragging it out places it with R8 snapping, the tab shows "Coils (0)" and ducts connect to its air connectors. The same works from Airside to the Water tab.
+  2. V2.1.1-2: Air side → Direct load removes the coil from the Airside canvas and tab, and its ducts show open ends. Direct load → Air side puts it in the Airside tab, unplaced. Each step undoes in one step.
+  3. The tab is always present. With n = 0 it shows the empty message, and n counts only Air side coils in Airside.
+  4. Selecting a tab row shows the coil's fields. Deleting it there removes it from the document, the tab and the other view in one undo step.
+  5. An unplaced coil is calculated. Unplaced in Airside gives `coil_no_air_flow` on it, and unplaced in Water gives the existing water-side errors (R25.4).
+- **Tests required:** `ui/src/coils/coilsTab.test.tsx` (criteria 1, 3, 4), `ui/src/model/placement.test.ts` (2, the lens) and `ui/src/coils/unplacedCalc.test.tsx` (5, with a mocked API response checked against the v4 example). Under L87, assertions on R20.3's automatic Airside position may be edited.
+
+### V2.1.1-T9: Geometric connections; components move alone (owner approval before merge)
+
+- **Depends on:** V2.1.1-T5. Wave 3, UI lane.
+- **Build:** 70.3:
+  - `connectByGeometry`;
+  - the pass in the commit path and in `parseDrawing`;
+  - components move alone, junctions still carry, mixed selections as specified;
+  - a layout change never removes sections (for every type, R26.2), and `layoutNotice` is removed.
+- **Files:** 71.1 T9.
+- **Acceptance criteria:**
+  1. V2.1.1-11:
+     - dragging or nudging a component leaves its pipes and ducts in place, with open ends where it left them;
+     - moving it so that a connector lands on an end connects it, and the next Calculate request carries that end's `a`/`b` reference;
+     - a junction drag carries its pipes;
+     - each move is one undo step.
+  2. A connector layout change on a boiler, a coil (in both views) and a room leaves every pipe or duct in place, with open ends where a connector moved away. No notice is shown.
+  3. A route that passes over a connector without ending there does not connect. A pipe end landing mid-pipe still makes a junction.
+  4. An end on a grid point with two matching connectors stays open.
+  5. Derivation changes no `a`/`b` in any fixture under `schema/examples/**` or `engine/tests/golden/**` (70.3.5).
+  6. `connectByGeometry` is idempotent (property test) and takes < 5 ms on a 500-object drawing in jsdom.
+- **Tests required:** `ui/src/model/connect.test.ts` and `ui/src/model/connect.property.test.ts` (criteria 3–6), and `ui/src/canvas/componentMove.test.tsx` (1, 2). Under L87, the end-follow assertions for components in the `routing*.test.ts` files and the section-removal assertions in the `layout*.test.ts` files may be edited.
+
+### V2.1.1-T10: Type dropdown
+
+- **Depends on:** V2.1.1-T8. Wave 7, UI lane.
+- **Build:** R26.4:
+  - a **Type** dropdown on a placed component, listing the types of the current view (Water: boiler, chiller, coil; Airside: room, coil);
+  - a change gives a new id (L77), keeps the name, colour, position and layout, and applies the new type's defaults;
+  - connections re-derive (L78);
+  - the other-view effects of R26.4;
+  - multi-edit when all selected components are of one type;
+  - one undo step.
+- **Files:** 71.1 T10.
+- **Acceptance criteria:**
+  1. V2.1.1-5: in Water, boiler → coil gives a new `C<n>` id. The coil is Air side and unplaced in the Airside tab, and each pipe on a connector of the same grid point stays connected while the rest open. Coil → chiller removes the coil from the Airside view, and its ducts there open.
+  2. In Airside, room → coil gives a coil that is unplaced in the Water tab. Coil → room removes it from the Water view, and its pipes there open.
+  3. A multi-select of three boilers changes to chillers in one undo step. A mixed selection offers no Type dropdown.
+  4. Undo restores the previous ids, fields and connections exactly (deep equality of the document).
+  5. The dropdown never offers a type from the other view.
+- **Tests required:** `ui/src/inspector/typeField.test.tsx` (criteria 1, 2, 3, 5) and `ui/src/model/changeType.test.ts` (1, 2, 4).
+
+### V2.1.1-T11: Junctions move with a moved segment
+
+- **Depends on:** V2.1.1-T9. Wave 4, UI lane.
+- **Build:** 70.5.1 in `dragSegment`, the segment drag gesture and the arrow-key nudge.
+- **Files:** 71.1 T11.
+- **Acceptance criteria:**
+  1. V2.1.1-6: dragging or nudging an end segment whose end is on a junction moves the junction by the same amount. The junction's other pipes or ducts follow, with jogs. Every route stays horizontal and vertical with no zero-length segment, and each move is one undo step.
+  2. A segment end on a component connector keeps today's jog behaviour (the existing segment tests pass unedited).
+  3. A move that would make the drawing invalid is refused as a whole, with the existing notice, and the document is unchanged.
+  4. This works the same in both views (pipes and ducts).
+- **Tests required:** `ui/src/model/segmentJunction.test.ts` (criteria 1, 3, 4) and the existing `segmentGestures*.test.ts(x)` (2). Under L87, only assertions that a junction stays put may be edited.
+
+### V2.1.1-T12: Click and box selection of pipes and ducts
+
+- **Depends on:** V2.1.1-T11. Wave 5, UI lane.
+- **Build:** 70.5.2, with the L88 box kinds and styles.
+- **Files:** 71.1 T12.
+- **Acceptance criteria:**
+  1. V2.1.1-7: a single click on a pipe or duct selects it, and a following drag moves the clicked segment. Ctrl/Cmd+click adds and Shift+click removes.
+  2. A left-to-right box selects only components, junctions and whole pipes or ducts that are fully inside. A right-to-left box selects everything it touches, including every pipe or duct crossing it. The overlay shows `data-box-kind` with the solid or dashed style.
+  3. Ctrl/Cmd+drag adds to the selection. The box acts on the current view only.
+  4. Delete removes selected pipes and ducts. A colour change applies to them.
+- **Tests required:** `ui/src/canvas/select/boxKinds.test.tsx` (criteria 2, 3) and `ui/src/canvas/select/pipeClick.test.tsx` (1, 4). Under L87, the Phase 3 "box selects components only" assertions may be edited.
+
+### V2.1.1-T13: Copy, cut and paste with pipes, ducts and junctions
+
+- **Depends on:** V2.1.1-T8, V2.1.1-T10 and V2.1.1-T12. Wave 8, UI lane.
+- **Build:** 70.5.3.
+- **Files:** 71.1 T13.
+- **Acceptance criteria:**
+  1. V2.1.1-8: copying two components, a junction and the pipes between them, plus one pipe that runs to an outside component, and pasting, gives copies with new ids. The internal pipes connect to the copies, and the outside pipe has an open end in the paste. The group lands at the pointer and is selected, as one undo step.
+  2. Cut followed by paste gives the same result, and the cut itself is one undo step.
+  3. Pasting a Water selection into the Airside view keeps only coils, as Air side coils. Pipes, boilers and chillers are skipped with "N copied objects don't belong in the Airside view and were not pasted." The reverse also works.
+  4. A pasted coil is placed in the current view and appears in the other view's "Coils (n)" tab.
+  5. A pasted open end that lands on an existing connector connects (R30.1).
+- **Tests required:** `ui/src/model/clipboard.pipes.test.ts` (criteria 1, 2, 5) and `ui/src/model/clipboard.views.test.ts` (3, 4). Under L87, the components-only assertions and the `NOTICE_PASTE_OTHER_VIEW` assertions in `clipboard.test.ts` may be edited.
+
+### V2.1.1-T14: Owner guide and the Phase 1.1 acceptance walk
+
+- **Depends on:** every card above. Wave 9.
+- **Build:**
+  - `docs/OWNER_GUIDE.md` gets a Phase 1.1 section covering:
+    - placing coils in both views and the tab;
+    - the Type dropdown;
+    - geometric connections;
+    - segment and junction moves;
+    - selection kinds;
+    - copy and paste;
+    - signed loads and duty;
+    - the v4 file and migration;
+    - the known limitations, with RC-V19 unchanged and T18 parked.
+  - The guide also gets traceability rows V2.1.1-1 to V2.1.1-12.
+  - The tester walks V2.1.1-1 to V2.1.1-9 in a real browser, including V2.1.1-3 against `ac5-two-rooms` (Q-V2.1.1-3).
+- **Files:** 71.1 T14.
+- **Acceptance criteria:**
+  1. Every guide step is reproducible on main.
+  2. The walk report under `docs/tasks/<card>/` has one screenshot per criterion and the Calculate comparison for V2.1.1-3: the same numbers as the pinned result, to the displayed digits.
+  3. The guide has no Mode field and no "Direct load by default".
+- **Tests required:** the walk report. It is a docs-only PR, so no CI runs.
+
+## 74. Traceability (v2 Phase 1.1)
+
+| Criterion | Cards |
+|---|---|
+| V2.1.1-1 | T1 (Air side default, Airside button), T8 (tab and placement) |
+| V2.1.1-2 | T1 (hidden in Airside), T8 (type switches, unplaced) |
+| V2.1.1-3 | T1, T8 (coils connect in the UI), T4 (`ac5-two-rooms` fixture), T14 (the walk) |
+| V2.1.1-4 | T5 (room Connectors, independent coil layouts), T9 (layout leaves pipes in place) |
+| V2.1.1-5 | T10 (Type dropdown), T5 (one base, source-text test and reviewer check) |
+| V2.1.1-6 | T11 |
+| V2.1.1-7 | T12 |
+| V2.1.1-8 | T13 |
+| V2.1.1-9 | T2, T3, T4 (byte-identical results), T6 (UI migration), T9 (connections kept) |
+| V2.1.1-10 | Every card's tests; T14 (real-browser walk, guide); 71.3 (CI) |
+| V2.1.1-11 | T9 |
+| V2.1.1-12 | T2 (rooms and Direct load), T3 (Air side), T6 (no Mode field, conversion), T7 (duty shown) |
+
+| Requirement | Cards |
+|---|---|
+| R25.1–R25.3 | T1, T8 |
+| R25.4–R25.6 | T8, T6 (L74 drop), T4 (optional positions) |
+| R26.1 | T5 |
+| R26.2 | T5 (group), T9 (no section removal) |
+| R26.3 | T5 |
+| R26.4 | T10 |
+| R27 | T11 |
+| R28 | T12 |
+| R29 | T13 |
+| R30 | T9 (rule, moves, layouts, load), T11 (segments), T13 (paste) |
+| R31.1–R31.3 | T2, T3 |
+| R31.4 | T7 |
+| R31.5 | T4 (v4), T6 (UI migration), T2/T3 (legacy conversion) |
+| R31.6 | T6 |
+| Constraints (results unchanged; T18b ordering) | L83, 71.4; T18 parked (63.5 item 12) |
