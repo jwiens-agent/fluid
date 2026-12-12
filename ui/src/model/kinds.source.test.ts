@@ -29,7 +29,7 @@ const SHARED = [
 function code(file: string): string {
   return readFileSync(join(SRC, file), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
-    .split('\n')
+    .split(/\r?\n/)
     .map((l) => l.replace(/(^|[^:'"`])\/\/.*$/, '$1'))
     .join('\n')
 }
