@@ -18,6 +18,7 @@ function seedCoil() {
   act(() => {
     st().resetDocument(EMPTY_DOC)
     coilId = st().addObject('coil', { x: 0, y: 0 })
+    st().setCoilType([coilId], 'direct_load') // V2.1.1-T1: a new coil is Air side (R25.1)
   })
 }
 

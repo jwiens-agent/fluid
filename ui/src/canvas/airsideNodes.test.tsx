@@ -5,7 +5,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { portAnchor } from '../model/geometry'
-import { classify, NOTICE_DIRECT_LOAD } from '../model/pipeTool'
+import { classify } from '../model/pipeTool'
 import type { CoilComponent, SystemDescription } from '../model/schema'
 import { bindPrefsCss, resetPreferences, usePrefs } from '../prefs/prefs'
 import { EMPTY_DOC, selectViewDoc, useFluidStore } from '../store'
@@ -85,11 +85,12 @@ describe('Airside nodes (AC1)', () => {
     expect(node('C2').textContent).not.toContain('Direct load')
   })
 
-  it('a Direct load coil is coil-direct-airside, says "Direct load" and has no markers', async () => {
+  // V2.1.1-T1 (R25.2) replaces R20.2's dimmed box: a Direct load coil has no node in the Airside view.
+  it('a Direct load coil has no node in the Airside view: no dimmed box, no note', async () => {
     await mount()
-    expect(node('C1').className).toContain('coil-direct-airside')
-    expect(node('C1').textContent).toContain('Direct load')
-    expect(markers('C1')).toHaveLength(0)
+    expect(screen.queryByTestId('node-C1')).toBeNull()
+    expect(document.querySelector('.coil-direct-airside')).toBeNull()
+    expect(screen.queryByText('Direct load')).toBeNull()
   })
 
   it('in the Water view every coil looks as today', async () => {
@@ -106,35 +107,28 @@ describe('Airside nodes (AC1)', () => {
 
 describe('Pipe tool port rule (AC3)', () => {
   const view = () => selectViewDoc(st())
-  const direct = () => view().components.find((c) => c.id === 'C1')!
   const air = () => view().components.find((c) => c.id === 'C2')!
   const room = () => view().components.find((c) => c.id === 'R1')!
 
-  it('classify refuses both ports of a Direct load coil, but not an Air side coil or a room', async () => {
+  // V2.1.1-T1 (R25.2): the Direct load coil is not in the Airside view, so no duct end can snap to it.
+  it('classify finds no port at the place of a Direct load coil in the Airside view, but finds an Air side coil and a room', async () => {
+    expect(view().components.some((c) => c.id === 'C1')).toBe(false)
+    const spot = { ...directCoil, position: directCoil.airside.position }
     for (const port of ['in', 'out'] as const) {
-      expect(classify(view(), portAnchor(direct(), port), 'airside')).toEqual({ kind: 'refused', notice: NOTICE_DIRECT_LOAD })
+      expect(classify(view(), portAnchor(spot, port), 'airside')).not.toMatchObject({ kind: 'port', id: 'C1' })
       expect(classify(view(), portAnchor(air(), port), 'airside')).toMatchObject({ kind: 'port', id: 'C2', port })
       expect(classify(view(), portAnchor(room(), port), 'airside')).toMatchObject({ kind: 'port', id: 'R1', port })
     }
   })
 
-  it('the Duct tool cannot start or end on a Direct load coil: draft and document unchanged', async () => {
+  it('the Duct tool cannot start or end on a Direct load coil: no end snaps to it', async () => {
     await mount()
     st().setTool({ kind: 'pipe', draft: null })
-    const before = st().doc
-    const p = portAnchor(direct(), 'out')
+    const p = portAnchor({ ...directCoil, position: directCoil.airside.position }, 'out')
     click(p.x, p.y)
-    expect(st().tool).toEqual({ kind: 'pipe', draft: null })
-    expect(st().doc).toBe(before)
-    expect(st().notice).toBeTruthy()
-    // ends: start on the room, then click the Direct load coil
-    const rOut = portAnchor(room(), 'out')
-    click(rOut.x, rOut.y)
-    const draft = (st().tool as { draft: unknown }).draft
-    expect(draft).not.toBeNull()
-    click(p.x, p.y)
-    expect((st().tool as { draft: unknown }).draft).toEqual(draft)
-    expect(st().doc).toBe(before)
+    expect(st().doc.ducts.some((d) => d.a?.id === 'C1' || d.b?.id === 'C1')).toBe(false)
+    const draft = (st().tool as { draft: { a?: { id: string } } | null }).draft
+    expect(draft?.a?.id).not.toBe('C1')
   })
 
   it('the Duct tool can start on an Air side coil and end on a room', async () => {

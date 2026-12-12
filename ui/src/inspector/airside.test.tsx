@@ -7,7 +7,7 @@ import { CalculateButton } from '../results/CalculateButton'
 import { useFluidStore } from '../store'
 import { DEFAULT_PREFERENCES, usePrefs } from '../prefs/prefs'
 import { L_S_PER_CFM } from '../units/units'
-import { defaultAirSideParameters, defaultParameters } from '../model/defaults'
+import { defaultAirSideParameters, defaultDirectLoadParameters } from '../model/defaults'
 import { coilOf, loadExample } from './testDocs'
 
 // Windows runners are slow: 30 s per test.
@@ -155,7 +155,7 @@ describe('AC2: type change', () => {
   it('heating coils get the heating defaults', () => {
     const doc = structuredClone(rcS)
     const c = coilOf(doc, 'C2')
-    c.parameters = { ...defaultParameters('coil'), mode: 'heating' }
+    c.parameters = defaultDirectLoadParameters('heating')
     st().resetDocument(doc)
     act(() => st().setCoilType(['C2'], 'air_side'))
     expect(coilOf(st().doc, 'C2').parameters).toEqual(defaultAirSideParameters('heating'))
@@ -185,7 +185,8 @@ describe('AC2: type change', () => {
     expect(d1.route).toEqual(before.ducts.find((d) => d.id === 'D1')!.route)
     // ducts on the other coil are untouched
     expect(after.ducts.find((d) => d.id === 'D7')).toEqual(before.ducts.find((d) => d.id === 'D7'))
-    expect(screen.getByLabelText(/^Load/)).toBeInTheDocument()
+    // V2.1.1-T1 (R25.2): the Direct load coil leaves the Airside view; its Load field is in the Water view.
+    expect(screen.queryByLabelText(/^Load/)).toBeNull()
     act(() => st().undo())
     expect(st().doc).toEqual(before)
   })
@@ -316,7 +317,7 @@ describe('AC6: Enter or blur (48.7) for an Air side nominal field', () => {
 describe('AC7: multi-edit of coils', () => {
   it('a mix of Air side and Direct load coils shows the mixed view', () => {
     const doc = structuredClone(rcS)
-    coilOf(doc, 'C2').parameters = { ...defaultParameters('coil'), mode: 'cooling' }
+    coilOf(doc, 'C2').parameters = defaultDirectLoadParameters('cooling')
     st().resetDocument(doc)
     act(() => st().setSelection(['C1', 'C2']))
     render(<Inspector />)
@@ -327,8 +328,8 @@ describe('AC7: multi-edit of coils', () => {
 
   it('two Direct load coils still edit together', () => {
     const doc = structuredClone(rcS)
-    coilOf(doc, 'C1').parameters = { ...defaultParameters('coil'), mode: 'cooling' }
-    coilOf(doc, 'C2').parameters = { ...defaultParameters('coil'), mode: 'cooling' }
+    coilOf(doc, 'C1').parameters = defaultDirectLoadParameters('cooling')
+    coilOf(doc, 'C2').parameters = defaultDirectLoadParameters('cooling')
     st().resetDocument(doc)
     act(() => st().setSelection(['C1', 'C2']))
     render(<Inspector />)

@@ -37,6 +37,7 @@ describe('JsonView', () => {
   it('updates live after store actions, undo and redo', () => {
     const boiler = st().addObject('boiler', { x: 5, y: 5 })
     const coil = st().addObject('coil', { x: 25, y: 5 })
+    st().setCoilType([coil], 'direct_load') // V2.1.1-T1: a new coil is Air side (R25.1)
     render(<JsonView />)
     expect(shown()).toBe(expected())
     act(() => st().updateParameters(coil, { load_btu_hr: 42000 }))

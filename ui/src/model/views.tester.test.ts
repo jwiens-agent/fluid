@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
 import type { SystemDescription } from './schema'
+import { defaultAirSideParameters } from './defaults'
 import { applyViewDoc, viewDoc } from './views'
 
 const doc = {
@@ -14,7 +15,7 @@ const doc = {
       type: 'coil',
       position: { x: 10, y: 2 },
       airside: { position: { x: 10, y: 2 } },
-      parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
+      parameters: defaultAirSideParameters('cooling'), // V2.1.1-T1: the Airside view shows Air side coils only
     },
   ],
 } as unknown as SystemDescription

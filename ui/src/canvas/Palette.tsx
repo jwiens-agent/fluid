@@ -1,6 +1,6 @@
 /**
  * `Palette.tsx`: Water view: Boiler / Chiller / Coil / Junction / Pipe (PLAN 16.11);
- * Airside view: Room / Duct junction / Duct (PLAN 60.1). A
+ * Airside view: Room / Coil / Duct junction / Duct (PLAN 60.1, V2.1.1-T1). A
  * component or Junction starts pointer placement (the ghost follows the
  * pointer; one click places it); Pipe toggles the Pipe tool. The active
  * tool's button is highlighted with `aria-pressed`.
@@ -21,6 +21,7 @@ const WATER_ITEMS: Item[] = [
 
 const AIRSIDE_ITEMS: Item[] = [
   { kind: 'room', label: 'Room' },
+  { kind: 'coil', label: 'Coil' },
   { kind: 'junction', label: 'Duct junction' },
   { kind: 'pipe', label: 'Duct' },
 ]

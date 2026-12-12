@@ -14,8 +14,8 @@ const past = () => st().history.past.length
 const AIR_SIDE: CoilComponent['parameters'] = { coil_type: 'air_side', mode: 'heating', leaving_air_temp_f: 100, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 180, entering_air_temp_f: 60 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 }
 const DIRECT_LOAD: CoilComponent['parameters'] = { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' }
 
-/** coilType defaults to the original Direct load coil; the duct tests that need the Airside port rule pass 'air_side'. */
-function base(coilType: 'direct_load' | 'air_side' = 'direct_load'): SystemDescription {
+/** coilType defaults to Air side (V2.1.1-T1: the Airside view shows no Direct load coil); the duct tests that need the Airside port rule pass 'air_side'. */
+function base(coilType: 'direct_load' | 'air_side' = 'air_side'): SystemDescription {
   const b = { id: 'B1', type: 'boiler', position: { x: -10, y: 10 }, parameters: { supply_temp_f: 180 } } as const
   const c: CoilComponent = {
     id: 'C1',
@@ -34,7 +34,7 @@ function base(coilType: 'direct_load' | 'air_side' = 'direct_load'): SystemDescr
 }
 
 /** base() plus room R1 at (30,30) and duct D1 from C1 out (airside) to R1 in. */
-function withDuct(coilType: 'direct_load' | 'air_side' = 'direct_load'): SystemDescription {
+function withDuct(coilType: 'direct_load' | 'air_side' = 'air_side'): SystemDescription {
   const d = base(coilType)
   const c = d.components[1] as CoilComponent
   const out = portAnchor({ position: c.airside.position }, 'out')
@@ -139,7 +139,7 @@ describe('setView', () => {
   })
 
   it('one undo from the Water view undoes an Airside edit', () => {
-    st().resetDocument(base())
+    st().resetDocument(base('direct_load'))
     st().setView('airside')
     st().addObject('room', { x: 30, y: 30 })
     expect(st().doc.rooms.map((r) => r.id)).toEqual(['R1'])
@@ -232,10 +232,10 @@ describe('editing in the Airside view', () => {
     st().rename('C1', 'Coil A')
     st().setColor(['R1'], '#8e4ec6')
     st().updateParameters('R1', { load_btu_hr: 9000 })
-    st().updateParameters('C1', { load_btu_hr: 4000 })
+    st().updateParameters('C1', { leaving_air_temp_f: 60 })
     const d = st().doc
     expect(d.rooms[0]).toMatchObject({ name: 'Lab', color: '#8e4ec6', parameters: { load_btu_hr: 9000 } })
-    expect(d.components[1]).toMatchObject({ name: 'Coil A', parameters: { load_btu_hr: 4000 } })
+    expect(d.components[1]).toMatchObject({ name: 'Coil A', parameters: { leaving_air_temp_f: 60 } })
     expect(d.components[1].position).toEqual({ x: 10, y: 10 })
     expect(valid(d)).toBe(true)
   })
