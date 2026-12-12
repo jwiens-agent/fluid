@@ -14,6 +14,7 @@ beforeEach(() => {
   st().resetDocument(EMPTY_DOC)
   a = st().addObject('coil', { x: 0, y: 0 })
   b = st().addObject('coil', { x: 10, y: 0 })
+  st().setCoilType([a, b], 'direct_load') // V2.1.1-T1: a new coil is Air side (R25.1)
   st().setSelection([])
   st().resetDocument(st().doc)
 })

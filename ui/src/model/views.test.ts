@@ -5,6 +5,7 @@
 // either view removes it with its pipes and its ducts.
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
+import { defaultAirSideParameters } from './defaults'
 import { portAnchor } from './geometry'
 import type { CoilComponent, Component, GridPoint, Pipe, Room, SystemDescription } from './schema'
 import { applyViewDoc, viewDoc, viewOf, type RoomComponent, type View, type ViewDoc } from './views'
@@ -24,7 +25,7 @@ function rng(seed: number): () => number {
 const direct = { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' } as const
 
 function coil(id: string, at: GridPoint, air: GridPoint, extra: Partial<CoilComponent> = {}): CoilComponent {
-  return { id, type: 'coil', position: at, airside: { position: air }, parameters: { ...direct }, ...extra }
+  return { id, type: 'coil', position: at, airside: { position: air }, parameters: defaultAirSideParameters('cooling'), ...extra } // V2.1.1-T1: the Airside view shows Air side coils only
 }
 
 function straight(from: GridPoint, to: GridPoint): GridPoint[] {
@@ -203,11 +204,28 @@ describe('Airside view', () => {
     expect(next.components).toBe(doc.components)
   })
 
-  it('coils that appear only in an edited Airside document are ignored', () => {
+  // V2.1.1-T1 (70.1.5, interim) replaces "coils that appear only in an edited Airside document are ignored".
+  it('a coil that appears only in an edited Airside document is added, with its water position a copy', () => {
     const v = viewDoc(doc, 'airside')
-    const ghost = coil('C77', { x: 1, y: 1 }, { x: 2, y: 2 })
-    const next = applyViewDoc(doc, 'airside', { ...v, components: [...v.components, ghost] })
-    expect(next).toBe(doc)
+    const added = coil('C77', { x: 2, y: 2 }, { x: 2, y: 2 })
+    const next = applyViewDoc(doc, 'airside', { ...v, components: [...v.components, added] })
+    const got = next.components.find((c) => c.id === 'C77') as CoilComponent
+    expect(got.position).toEqual({ x: 2, y: 2 })
+    expect(got.airside).toEqual({ position: { x: 2, y: 2 } })
+    expect(parseDrawing(JSON.parse(JSON.stringify(next))).ok).toBe(true)
+  })
+
+  it('a Direct load coil is not in the Airside view, and an Airside edit keeps it as it is', () => {
+    const withDirect: SystemDescription = {
+      ...doc,
+      components: [...doc.components, { ...coil('C88', { x: 5, y: 5 }, { x: 6, y: 6 }), parameters: { ...direct } }],
+    }
+    const v = viewDoc(withDirect, 'airside')
+    expect(v.components.some((c) => c.id === 'C88')).toBe(false)
+    const moved = v.components.map((c) => (c.id === 'C1' ? { ...c, position: { x: 99, y: 98 } } : c))
+    const next = applyViewDoc(withDirect, 'airside', { ...v, components: moved })
+    expect(next.components.find((c) => c.id === 'C88')).toBe(withDirect.components.find((c) => c.id === 'C88'))
+    expect(viewDoc(withDirect, 'water').components.some((c) => c.id === 'C88')).toBe(true)
   })
 })
 

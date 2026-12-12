@@ -61,6 +61,11 @@ function roomComponent(r: Room): RoomComponent {
   return c
 }
 
+/** An Air side coil: the only coils the Airside view shows (R25.2, 70.1.3). */
+function isAirSideCoil(c: Component): c is CoilComponent {
+  return c.type === 'coil' && (c.parameters as { coil_type?: string }).coil_type === 'air_side'
+}
+
 function airsideCoil(c: CoilComponent): CoilComponent {
   const out: Record<string, unknown> = { id: c.id, type: 'coil' }
   if (c.name !== undefined) out.name = c.name
@@ -93,7 +98,7 @@ export function viewDoc(doc: SystemDescription, view: View): ViewDoc {
       version: 3,
       components: [
         ...rooms(doc).map(roomComponent),
-        ...doc.components.filter((c): c is CoilComponent => c.type === 'coil').map(airsideCoil),
+        ...doc.components.filter(isAirSideCoil).map(airsideCoil),
       ],
       nodes: ductNodes(doc),
       pipes: ducts(doc),
@@ -208,8 +213,28 @@ export function applyViewDoc(doc: SystemDescription, view: View, edited: ViewDoc
         out.push(c)
         continue
       }
+      // A Direct load coil is not in the Airside view: it stays as it is (R25.2).
+      if (!isAirSideCoil(c)) {
+        out.push(c)
+        continue
+      }
       const e = byId.get(c.id)
       if (e) out.push(coilFromAirside(c, e))
+      byId.delete(c.id)
+    }
+    // A coil switched to Direct load in this view stays in the drawing; the view no longer shows it.
+    // A coil added in this view (70.1.5, interim): its water position is a copy of the Airside one.
+    for (const e of byId.values()) {
+      const ec = e as CoilComponent
+      const a: Record<string, unknown> = { position: ec.position }
+      if (ec.connectors !== undefined) a.connectors = ec.connectors
+      const o: Record<string, unknown> = { id: ec.id, type: 'coil' }
+      if (ec.name !== undefined) o.name = ec.name
+      if (ec.color !== undefined) o.color = ec.color
+      o.position = ec.position
+      o.airside = a
+      o.parameters = ec.parameters
+      out.push(o as unknown as CoilComponent)
     }
     components = sameArray(out, doc.components) ? doc.components : out
   }

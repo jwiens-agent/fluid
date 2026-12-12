@@ -68,7 +68,8 @@ describe("multi-selection of coils (60.3)", () => {
 
   it("all Direct load pair -> same-type editing, edit applies to both", async () => {
     act(() => st().setCoilType(["C1", "C2"], "direct_load"));
-    select(["C1", "C2"], "airside");
+    // V2.1.1-T1 (R25.2): Direct load coils are not in the Airside view, so select them in the Water view.
+    select(["C1", "C2"], "water");
     render(<Inspector />);
     expect(screen.getByTestId("inspector-multi")).toHaveTextContent(
       "2 coils selected",

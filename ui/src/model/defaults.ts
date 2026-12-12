@@ -15,17 +15,27 @@ import type {
 export const GRID = 20
 
 export function defaultParameters(type: 'boiler' | 'chiller'): SourceParameters
-export function defaultParameters(type: 'coil'): DirectLoadParameters
-export function defaultParameters(type: ComponentType): SourceParameters | DirectLoadParameters
-export function defaultParameters(type: ComponentType): SourceParameters | DirectLoadParameters {
+export function defaultParameters(type: 'coil'): AirSideParameters
+export function defaultParameters(type: ComponentType): SourceParameters | AirSideParameters
+export function defaultParameters(type: ComponentType): SourceParameters | AirSideParameters {
   switch (type) {
     case 'boiler':
       return { supply_temp_f: 180 }
     case 'chiller':
       return { supply_temp_f: 44 }
     case 'coil':
-      return { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' }
+      // V2.1.1-T1 (R25.1, L86): a new coil is Air side with the cooling set. This is the one place to
+      // change it (Q-V2.1.1-2, still open).
+      return defaultAirSideParameters('cooling')
   }
+}
+
+/** A Direct load coil made by a type switch: 10,000 BTU/hr, dT 20 F, heating (PLAN 60.3). */
+const DIRECT_LOAD_DEFAULTS: DirectLoadParameters = {
+  coil_type: 'direct_load',
+  load_btu_hr: 10000,
+  dt_f: 20,
+  mode: 'heating',
 }
 
 /** A new room: cooling, 12,000 BTU/hr, setpoint 75 F (PLAN 60.6). */
@@ -55,5 +65,5 @@ export function defaultAirSideParameters(mode: CoilMode): AirSideParameters {
 
 /** A Direct load coil's defaults with `mode` kept (PLAN 60.3). */
 export function defaultDirectLoadParameters(mode: CoilMode): DirectLoadParameters {
-  return { ...defaultParameters('coil'), mode }
+  return { ...DIRECT_LOAD_DEFAULTS, mode }
 }

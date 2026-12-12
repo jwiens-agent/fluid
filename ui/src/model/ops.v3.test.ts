@@ -1,7 +1,7 @@
 // V2.1-T8: ops and defaults in contract v3 (PLAN 59.1, 60.6, L21, L22).
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
-import { defaultParameters, defaultRoomParameters } from './defaults'
+import { defaultAirSideParameters, defaultParameters, defaultRoomParameters } from './defaults'
 import { addObject, deleteObjects, updateParameters } from './ops'
 import type { Room, SystemDescription } from './schema'
 import { EMPTY_DOC } from '../store'
@@ -16,7 +16,7 @@ const withAir = (): SystemDescription => ({
 
 describe('defaults', () => {
   it('a new coil is Direct load with today\'s values (L24)', () => {
-    expect(defaultParameters('coil')).toEqual({ coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' })
+    expect(defaultParameters('coil')).toEqual(defaultAirSideParameters('cooling'))
     expect(Object.keys(defaultParameters('coil'))[0]).toBe('coil_type')
   })
   it('sources are unchanged', () => {
@@ -29,7 +29,7 @@ describe('defaults', () => {
 })
 
 describe('addObject', () => {
-  it('a coil gets coil_type direct_load and airside at its position, in the model key order', () => {
+  it('a coil gets coil_type air_side and airside at its position, in the model key order', () => {
     const r = addObject(EMPTY_DOC, 'coil', { x: 7, y: 9 })!
     const c = r.doc.components[0]
     expect(Object.keys(c)).toEqual(['id', 'type', 'position', 'airside', 'parameters'])
@@ -38,7 +38,7 @@ describe('addObject', () => {
       type: 'coil',
       position: { x: 7, y: 9 },
       airside: { position: { x: 7, y: 9 } },
-      parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
+      parameters: defaultAirSideParameters('cooling'),
     })
     expect(parseDrawing(JSON.parse(JSON.stringify(r.doc))).ok).toBe(true)
   })

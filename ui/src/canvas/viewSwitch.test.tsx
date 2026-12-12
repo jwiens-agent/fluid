@@ -108,10 +108,10 @@ describe('Palette per view', () => {
     expect(names()).toEqual(['Boiler', 'Chiller', 'Coil', 'Junction', 'Pipe'])
   })
 
-  it('Airside: Room, Duct junction, Duct', async () => {
+  it('Airside: Room, Coil, Duct junction, Duct', async () => {
     mount()
     await userEvent.click(screen.getByRole('button', { name: 'Airside' }))
-    expect(names()).toEqual(['Room', 'Duct junction', 'Duct'])
+    expect(names()).toEqual(['Room', 'Coil', 'Duct junction', 'Duct'])
   })
 
   it('switching views cancels the tool the palette had armed', async () => {

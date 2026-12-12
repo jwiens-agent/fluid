@@ -17,6 +17,8 @@ let chiller = ''
 beforeEach(() => {
   st().resetDocument(EMPTY_DOC)
   coils = [0, 10, 20].map((x) => st().addObject('coil', { x, y: 0 }))
+  st().setCoilType(coils, 'direct_load') // V2.1.1-T1: a new coil is Air side (R25.1)
+  st().updateParametersMany(coils, { mode: 'heating' }) // the old Direct load default mode
   boilers = [0, 10].map((x) => st().addObject('boiler', { x, y: 20 }))
   chiller = st().addObject('chiller', { x: 0, y: 40 })
   // coils: equal dt (20), differing load; boilers differ in supply temp.

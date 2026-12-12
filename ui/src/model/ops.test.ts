@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
-import { addObject, deleteObjects, rename, setColor, updateParameters } from './ops'
+import { defaultAirSideParameters } from './defaults'
+import { addObject, deleteObjects, rename, setCoilType, setColor, updateParameters } from './ops'
 import type { SystemDescription } from './schema'
 
 const fixture = (name: string): SystemDescription => {
@@ -30,7 +31,7 @@ describe('addObject', () => {
       type: 'coil',
       position: { x: 3, y: -4 },
       airside: { position: { x: 3, y: -4 } },
-      parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
+      parameters: defaultAirSideParameters('cooling'), // V2.1.1-T1 (R25.1) replaces R22.1's Direct load default
     })
     expect(Object.keys(c)).toEqual(['id', 'type', 'position', 'airside', 'parameters'])
     mustParse(r.doc)
@@ -262,7 +263,7 @@ describe('R-VALID gate at the model boundary', () => {
   const empty = (): SystemDescription => ({ version: 3, rooms: [], duct_nodes: [], ducts: [], components: [], nodes: [], pipes: [] })
   const withParts = (): SystemDescription => {
     let d = addObject(empty(), 'boiler', { x: 0, y: 0 })!.doc
-    d = addObject(d, 'coil', { x: 10, y: 0 })!.doc
+    d = setCoilType(addObject(d, 'coil', { x: 10, y: 0 })!.doc, ['C1'], 'direct_load') // V2.1.1-T1: a new coil is Air side
     return d
   }
 

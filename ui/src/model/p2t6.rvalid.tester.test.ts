@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
-import { addObject, updateParameters, rename, setColor, deleteObjects } from './ops'
+import { addObject, updateParameters, rename, setColor, deleteObjects, setCoilType } from './ops'
 import { pasteComponents, copyComponents } from './clipboard'
 import type { SystemDescription } from './schema'
 
@@ -24,7 +24,7 @@ describe('R-VALID independent re-verification (tester)', () => {
   it('updateParameters: refusals return the same reference; controls apply and stay valid', () => {
     const boiler = addObject(empty(), 'boiler', { x: 0, y: 0 })!
     const coil = addObject(boiler.doc, 'coil', { x: 50, y: 0 })!
-    const d = coil.doc
+    const d = setCoilType(coil.doc, ['C1'], 'direct_load') // V2.1.1-T1: a new coil is Air side
     const cases: [Record<string, unknown>, boolean][] = [
       [{ supply_temp_f: 32 }, true],
       [{ supply_temp_f: 250 }, true],
