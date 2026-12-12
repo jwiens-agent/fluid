@@ -12,11 +12,11 @@
  * is an open end.
  */
 import { portAnchor } from './geometry'
-import type { Pipe, PipeEnd, PortName, SystemDescription } from './schema'
+import { portsOf } from './kinds'
+import type { Connectors, GridPoint, Pipe, PipeEnd, PortName, SystemDescription } from './schema'
 
 type Target = { id: string; port?: PortName }
 
-const PORTS: readonly PortName[] = ['in', 'out']
 const key = (x: number, y: number): string => `${x},${y}`
 
 function add(map: Map<string, Target[]>, x: number, y: number, t: Target): void {
@@ -56,27 +56,31 @@ function derive(pipes: Pipe[], at: Map<string, Target[]>): Pipe[] {
 
 /**
  * Derive the `a`/`b` of every pipe and duct from geometry. Idempotent. Returns
- * `doc` itself when nothing changes. Water connectors belong to every
- * component; air connectors to rooms and to Air side coils.
+ * `doc` itself when nothing changes. Which objects carry water or air
+ * connectors comes from the kind registry (`portsOf`, R26.1), so a new kind
+ * needs no edit here.
  */
 export function connectByGeometry(doc: SystemDescription): SystemDescription {
   const water = new Map<string, Target[]>()
   const air = new Map<string, Target[]>()
   for (const c of doc.components) {
-    for (const port of PORTS) {
+    for (const port of portsOf(c, 'water')) {
       const p = portAnchor(c, port)
       add(water, p.x, p.y, { id: c.id, port })
     }
-    if (c.type === 'coil' && (c.parameters as { coil_type?: string }).coil_type === 'air_side') {
-      for (const port of PORTS) {
-        const p = portAnchor({ position: c.airside.position, connectors: c.airside.connectors }, port)
+    // A component with air connectors keeps them in its `airside` block.
+    const airPorts = portsOf(c, 'airside')
+    const block = (c as { airside?: { position: GridPoint; connectors?: Connectors } }).airside
+    if (airPorts.length > 0 && block !== undefined) {
+      for (const port of airPorts) {
+        const p = portAnchor({ position: block.position, connectors: block.connectors }, port)
         add(air, p.x, p.y, { id: c.id, port })
       }
     }
   }
   for (const n of doc.nodes) add(water, n.position.x, n.position.y, { id: n.id })
   for (const r of doc.rooms ?? []) {
-    for (const port of PORTS) {
+    for (const port of portsOf({ type: 'room' }, 'airside')) {
       const p = portAnchor(r, port)
       add(air, p.x, p.y, { id: r.id, port })
     }

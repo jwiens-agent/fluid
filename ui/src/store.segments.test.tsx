@@ -310,6 +310,12 @@ describe('setConnectorLayout', () => {
   it('is one history entry, keeps every route, shows no notice, and undo restores the ends', () => {
     const expected = setConnectorLayout(BENT, ['C1'], { sides: 'top-bottom' })
     expect(expected.doc.pipes.map((p) => p.route)).toEqual(BENT.pipes.map((p) => p.route))
+    // an end did open: a reference BENT had is gone from the result
+    expect(
+      expected.doc.pipes.some(
+        (p, i) => (BENT.pipes[i].a !== undefined && p.a === undefined) || (BENT.pipes[i].b !== undefined && p.b === undefined),
+      ),
+    ).toBe(true)
     st().setResult(RESULT)
     st().setConnectorLayout(['C1'], { sides: 'top-bottom' })
     expect(past()).toBe(1)

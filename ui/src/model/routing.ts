@@ -1,6 +1,6 @@
 /**
- * Pure routing for moving objects and dragging segments (PLAN 16.4 end-follow
- * rule E12, 16.5 segment dragging; `docs/SCHEMA.md` 1.7 G1 to G3). Everything
+ * Pure routing for moving objects and dragging segments (PLAN 16.4, 16.5 segment
+ * dragging, 70.3.3 which ends move; `docs/SCHEMA.md` 1.7 G1 to G3). Everything
  * is in integer grid units. Never mutates its input; returns a new document
  * (or the same one when nothing changes). Every route written is normalized
  * (G2), orthogonal (G1) and attached at its connected ends (G3). No React, no DOM.
@@ -77,9 +77,12 @@ function movePipe(pipe: Pipe, a: EndState, b: EndState, selected: boolean, dx: n
 
 /**
  * Move the selected components and junctions by `delta` and re-route pipes
- * (16.4). `selection` holds ids of components, junctions and pipes. A pipe
- * with no fixed end that is selected or has a moving end translates; a pipe
- * with a moving and a fixed end follows (E12); other pipes are unchanged.
+ * (16.4). `selection` holds ids of components, junctions and pipes. A junction
+ * carries its pipes (R30.3). A component stays at its old spot unless its pipe
+ * is selected too (70.3.3): see `endState`. A pipe whose end moves and whose
+ * other end is fixed follows at the moving end; a pipe with no fixed end that
+ * is selected translates; other pipes are unchanged. Connections are then
+ * derived from geometry by `settle` (R30).
  * An edit that would leave the drawing area (or otherwise fail `parseDrawing`)
  * is refused whole, with no clamping, and returns `doc` unchanged (same reference).
  */

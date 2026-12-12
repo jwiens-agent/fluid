@@ -1,7 +1,10 @@
 // V2.1.1-T9 components move alone; connections are geometric (R30), on the real Canvas via pointer and key events.
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Component, Junction, SystemDescription } from '../model/schema'
+import { parseDrawing } from '../model/checkDrawing'
+import { portAnchor } from '../model/geometry'
+import type { CoilComponent, Component, Junction, SystemDescription } from '../model/schema'
+import { CalculateButton } from '../results/CalculateButton'
 import { EMPTY_DOC, useFluidStore } from '../store'
 import { Canvas } from './Canvas'
 
@@ -54,6 +57,7 @@ const DOC: SystemDescription = {
 
 beforeEach(() => {
   view.zoom = 1
+  st().setView('water')
   st().resetDocument(DOC)
   st().setTool({ kind: 'select' })
   st().setGesture(null)
@@ -96,13 +100,27 @@ describe('V2.1.1-11: a dragged component leaves its pipes behind', () => {
     expect(pipe('P1').a).toEqual({ id: 'B1', port: 'out' })
   })
 
-  it('moving a connector onto a pipe end connects it, and the next Calculate request carries the reference', () => {
+  it('moving a connector onto a pipe end connects it, and the next Calculate request carries the reference', async () => {
     drag('B1', [10, 10], [10, 14])
     expect(pipe('P1').a).toBeUndefined()
     drag('B1', [10, 14], [10, 10])
     expect(pipe('P1').a).toEqual({ id: 'B1', port: 'out' })
-    const sent = JSON.parse(JSON.stringify(st().doc)) as SystemDescription // what calculate() posts
-    expect(sent.pipes.find((p) => p.id === 'P1')!.a).toEqual({ id: 'B1', port: 'out' })
+    // Press Calculate with the API mocked, and read the body that was posted.
+    const result = { version: 3, status: 'ok', results: {}, errors: [], warnings: [] }
+    const fetchMock = vi.fn(async () => ({ status: 200, json: async () => result }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      render(<CalculateButton />)
+      fireEvent.click(screen.getByRole('button', { name: 'Calculate' }))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, { method: string; body: string }]
+      expect([url, init.method]).toEqual(['/api/v1/calculate', 'POST'])
+      const posted = (JSON.parse(init.body) as SystemDescription).pipes.find((p) => p.id === 'P1')!
+      expect(posted.a).toEqual({ id: 'B1', port: 'out' })
+      expect(posted.b).toEqual({ id: 'C1', port: 'in' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('a junction drag carries its pipe (R30.3)', () => {
@@ -134,10 +152,77 @@ describe('layout change from the Inspector model action never removes a section'
     expect(st().notice).toBeNull()
   })
 
-  it('coil (Water view) and coil air side (Airside view)', () => {
+  it('coil in the Water view: the route stays, the coil end opens, no notice', () => {
     act(() => st().setConnectorLayout(['C1'], { sides: 'top-bottom' }))
     expect(pipe('P1').route).toEqual(DOC.pipes[0].route)
     expect(pipe('P1').b).toBeUndefined()
     expect(st().notice).toBeNull()
+  })
+
+  it('Air side coil in the Airside view: the duct keeps its route and its coil end opens (AC2)', () => {
+    const c: CoilComponent = {
+      id: 'C2',
+      type: 'coil',
+      position: P(40, 10),
+      airside: { position: P(40, 30) },
+      parameters: { coil_type: 'air_side', mode: 'heating', leaving_air_temp_f: 100, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 180, entering_air_temp_f: 60 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
+    }
+    const room = { id: 'R1', position: P(70, 30), parameters: { mode: 'cooling' as const, load_btu_hr: 12000, setpoint_f: 75 } }
+    const b = boiler('B2', 10, 10)
+    const air: SystemDescription = {
+      ...EMPTY_DOC,
+      components: [b, c],
+      rooms: [room],
+      pipes: [{ id: 'W1', a: { id: 'B2', port: 'out' }, b: { id: 'C2', port: 'in' }, route: [portAnchor(b, 'out'), portAnchor(c, 'in')].flatMap((p, i, a) => (i === 0 && p.y !== a[1].y ? [p, P(p.x, a[1].y)] : [p])) }],
+      ducts: [{ id: 'D1', a: { id: 'C2', port: 'out' }, b: { id: 'R1', port: 'in' }, route: [portAnchor({ position: c.airside.position }, 'out'), portAnchor(room, 'in')] }],
+    }
+    st().resetDocument(air)
+    st().setView('airside')
+    expect(parseDrawing(JSON.parse(JSON.stringify(air))).ok).toBe(true)
+    const duct = () => st().doc.ducts!.find((d) => d.id === 'D1')!
+    expect(duct().a).toEqual({ id: 'C2', port: 'out' })
+    const waterPipes = st().doc.pipes
+    act(() => st().setConnectorLayout(['C2'], { sides: 'top-bottom' }))
+    expect(past()).toBe(1)
+    expect(st().doc.components.find((x) => x.id === 'C2')).not.toEqual(air.components[1]) // the layout did change
+    expect(duct().route).toEqual(air.ducts![0].route)
+    expect(duct().a).toBeUndefined()
+    expect(duct().b).toEqual({ id: 'R1', port: 'in' })
+    expect(st().doc.pipes).toEqual(waterPipes) // water pipes untouched
+    expect(st().notice).toBeNull()
+    act(() => st().undo())
+    expect(st().doc).toEqual(air)
+    expect(duct().a).toEqual({ id: 'C2', port: 'out' })
+  })
+})
+
+describe('step 7 of the owner guide, walked', () => {
+  it('boiler + coil + one pipe piece selected and dragged: all three move, the pipe ends stay put and open; one undo restores', () => {
+    const route = pipe('P1').route
+    // Click the boiler, Ctrl+click the coil, Ctrl+click the pipe piece (a segment), then drag the group down.
+    fireEvent.pointerDown(node('B1'), { button: 0, clientX: px(10), clientY: px(10) })
+    fireEvent.pointerUp(node('B1'), { button: 0, clientX: px(10), clientY: px(10) })
+    fireEvent.pointerDown(node('C1'), { button: 0, ctrlKey: true, clientX: px(30), clientY: px(10) })
+    fireEvent.pointerUp(node('C1'), { button: 0, ctrlKey: true, clientX: px(30), clientY: px(10) })
+    st().addSegment({ pipeId: 'P1', index: 0 })
+    expect(st().selection).toEqual(['B1', 'C1'])
+    expect(st().segments).toEqual([{ pipeId: 'P1', index: 0 }])
+    fireEvent.pointerDown(node('B1'), { button: 0, clientX: px(10), clientY: px(10) })
+    fireEvent.pointerMove(node('B1'), { button: 0, clientX: px(10), clientY: px(13) })
+    fireEvent.pointerUp(node('B1'), { button: 0, clientX: px(10), clientY: px(13) })
+    expect(past()).toBe(1)
+    expect(st().doc.components.map((c) => c.position)).toEqual([P(10, 13), P(30, 13)])
+    // the pipe piece moved with the group, but its ends stay on the old connector spots with jogs
+    const p = pipe('P1')
+    expect(p.route[0]).toEqual(P(12, 10))
+    expect(p.route[p.route.length - 1]).toEqual(P(28, 10))
+    expect(p.route.length).toBeGreaterThan(2)
+    expect(p.route).not.toEqual(route)
+    expect(p.a).toBeUndefined()
+    expect(p.b).toBeUndefined()
+    act(() => st().undo())
+    expect(st().doc).toEqual(DOC)
+    expect(pipe('P1').a).toEqual({ id: 'B1', port: 'out' })
+    expect(pipe('P1').b).toEqual({ id: 'C1', port: 'in' })
   })
 })

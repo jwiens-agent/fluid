@@ -1,7 +1,5 @@
 // V2.1.1-T9 geometric connections (PLAN 70.3, SPEC R30).
-import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { parseDrawing } from './checkDrawing'
 import { connectByGeometry } from './connect'
 import type { Component, GridPoint, Pipe, SystemDescription } from './schema'
 
@@ -24,7 +22,6 @@ const doc = (over: Partial<SystemDescription>): SystemDescription => ({
   ducts: [],
   ...over,
 } as SystemDescription)
-const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 
 // B1 (10,10): out (12,10).  C1 (30,10): in (28,10).
 describe('connectByGeometry: pipes', () => {
@@ -137,43 +134,5 @@ describe('connectByGeometry: speed', () => {
     const r = connectByGeometry(d)
     expect(performance.now() - t).toBeLessThan(5)
     expect(r.pipes.every((p) => p.a !== undefined)).toBe(true)
-  })
-})
-
-describe('compatibility (70.3.5, criterion 5)', () => {
-  const files: string[] = []
-  const walk = (dir: string): void => {
-    for (const f of readdirSync(dir)) {
-      if (f.startsWith('._')) continue
-      const p = `${dir}/${f}`
-      if (statSync(p).isDirectory()) walk(p)
-      else if (f.endsWith('.json')) files.push(p)
-    }
-  }
-  walk(`${process.cwd()}/../schema/examples`)
-  walk(`${process.cwd()}/../engine/tests/golden`)
-
-  it('finds the fixtures', () => expect(files.length).toBeGreaterThan(40))
-
-  it('derives no a/b change in any fixture that loads', () => {
-    let loaded = 0
-    for (const f of files) {
-      const raw = JSON.parse(readFileSync(f, 'utf8')) as { version?: number; pipes?: Pipe[]; ducts?: Pipe[] }
-      // engine-invalid fixtures are wrong on purpose (a duct end naming a chiller): the UI would correct them, the engine never sees that.
-      if (f.includes('engine-invalid') || (raw.version !== 2 && raw.version !== 3)) continue
-      const r = parseDrawing(clone(raw))
-      if (!r.ok) continue
-      loaded++
-      const same = (a: Pipe[] | undefined, b: Pipe[]): void => {
-        for (const p of a ?? []) {
-          const q = b.find((x) => x.id === p.id)!
-          expect([f, p.id, 'a', q.a]).toEqual([f, p.id, 'a', p.a])
-          expect([f, p.id, 'b', q.b]).toEqual([f, p.id, 'b', p.b])
-        }
-      }
-      same(raw.pipes, r.doc.pipes)
-      same(raw.ducts, r.doc.ducts)
-    }
-    expect(loaded).toBeGreaterThan(20)
   })
 })

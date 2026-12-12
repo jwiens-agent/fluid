@@ -50,7 +50,7 @@ describe.each(fixtures)('property: $name', ({ name, doc }) => {
 
   it('fixture itself satisfies the invariant', () => check(doc))
 
-  it('200 random moves/nudges/drags keep invariants; a/b change only by geometry (drags never); input not mutated', () => {
+  it('200 random moves/nudges/drags keep invariants; a segment drag may only add a reference, never remove one; input not mutated', () => {
     const rand = rng(seed)
     let d = clone(doc)
     const ids = [...d.components.map((c) => c.id), ...d.nodes.map((n) => n.id)]
