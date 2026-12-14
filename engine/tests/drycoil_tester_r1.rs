@@ -15,7 +15,6 @@ fn nominal(cfg: Configuration, w: f64, a: f64, cpw: f64, cpa: f64, q: f64) -> No
         cp_water_btu_lb_f: cpw,
         cp_air_btu_lb_f: cpa,
         configuration: cfg,
-        heating: true,
         r_nominal: 2.0 / 3.0,
         n_w: 0.85,
         n_a: 0.8,

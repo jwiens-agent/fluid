@@ -337,11 +337,6 @@ pub struct Nominal {
     /// Air cp, BTU/(lb·F).
     pub cp_air_btu_lb_f: f64,
     pub configuration: Configuration,
-    /// `true` for a heating coil (`mode: heating`), `false` for cooling. The
-    /// plan's 57.7 sketch of this struct leaves the mode out, but AC5 needs it
-    /// to report `WrongDirection`, and `water_flow_for` needs it for its
-    /// water-temperature check.
-    pub heating: bool,
     /// `r_nominal` of `HADryCoil`: ratio of air-side to water-side convective
     /// coefficient, 0 < r <= 1 (Modelica default 2/3 in `DryCoilEffectivenessNTU`).
     pub r_nominal: f64,
@@ -358,10 +353,10 @@ pub struct Nominal {
 /// Why a coil's nominal data cannot be used.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NominalError {
-    /// The nominal entering water is on the wrong side of the entering air for
-    /// the mode: heating needs water warmer than air, cooling needs it colder.
-    /// Equal temperatures, which carry no heat, are reported here too.
-    WrongDirection,
+    /// The nominal entering water and entering air temperatures are equal, so
+    /// the rating carries no heat (L81). Which of the two is warmer does not
+    /// matter: the rating gives the same UA in both directions.
+    EqualTemperatures,
     /// The nominal capacity is more than the coil can give at its nominal
     /// flows for its configuration. `max_capacity_btu_hr` is the most it can.
     EffectivenessTooHigh { max_capacity_btu_hr: f64 },
@@ -400,7 +395,6 @@ pub enum Rated {
 #[derive(Debug, Clone)]
 pub struct RatedCoil {
     regime: FlowRegime,
-    heating: bool,
     /// Nominal conductance, W/K.
     ua_nom: f64,
     /// Nominal number of transfer units.
@@ -468,11 +462,9 @@ impl RatedCoil {
             Some(m) => m,
         };
         let dt_f = n.entering_water_f - n.entering_air_f;
-        let heating = n.heating;
-        // Heating needs the water warmer than the air, cooling colder. Equal
-        // temperatures carry no heat and are refused in either mode.
-        if (heating && dt_f <= 0.0) || (!heating && dt_f >= 0.0) {
-            return Err(NominalError::WrongDirection);
+        // Either side may be warmer (L81); equal temperatures carry no heat.
+        if dt_f == 0.0 {
+            return Err(NominalError::EqualTemperatures);
         }
 
         let m_w_nom = n.water_lb_hr * KG_S_PER_LB_HR;
@@ -537,7 +529,6 @@ impl RatedCoil {
         }
         Ok(RatedCoil {
             regime,
-            heating,
             ua_nom,
             ntu_nom,
             z_nom,
@@ -626,8 +617,10 @@ impl RatedCoil {
     /// The water flow that gives the load `q_req_btu_hr` (magnitude) at air
     /// flow `m_a_lb_hr` and the given inlet temperatures (plan 57.5, L13).
     ///
-    /// Heating needs `t_w_in_f > t_set_f`; cooling needs `t_w_in_f < t_set_f`
-    /// (the mode is that of the nominal data). If the load is beyond what the
+    /// The direction comes from the temperatures (L79): a setpoint below the
+    /// entering air cools and needs `t_w_in_f < t_set_f`; a setpoint above it
+    /// heats and needs `t_w_in_f > t_set_f`. A setpoint equal to the entering
+    /// air (within `ZERO_DUTY_TOL_F`) is a coil that is off: no flow. If the load is beyond what the
     /// maximum water flow gives, the result is `CapacityExceeded`. Otherwise
     /// the flow is found by bisection on `[0, max_water_lb_hr()]`, which needs
     /// only that Q is non-decreasing in the water flow.
@@ -640,10 +633,11 @@ impl RatedCoil {
         t_a_in_f: f64,
         t_set_f: f64,
     ) -> Rated {
-        let usable = if self.heating {
-            t_w_in_f > t_set_f
-        } else {
-            t_w_in_f < t_set_f
+        let usable = match crate::graph::Duty::of_temps(t_a_in_f, t_set_f) {
+            crate::graph::Duty::Heating => t_w_in_f > t_set_f,
+            crate::graph::Duty::Cooling => t_w_in_f < t_set_f,
+            // Off: the coil demands no water, whatever the water temperature.
+            crate::graph::Duty::None => return Rated::Flow(0.0),
         };
         if !usable {
             return Rated::WaterTempUnusable;

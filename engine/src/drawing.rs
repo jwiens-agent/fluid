@@ -21,7 +21,7 @@ use serde::de::{self, Deserializer, Visitor};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    self, CoilMode, CoilParameters, Connectors, GridPoint, Junction, Pipe, SourceComponent,
+    self, CoilParameters, Connectors, GridPoint, Junction, LegacyMode, Pipe, SourceComponent,
     SystemDescription,
 };
 use crate::result::{CalculationResult, Issue, IssueCode};
@@ -194,7 +194,7 @@ impl<'de> Deserialize<'de> for CoilParams {
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct AirSideParameters {
     /// Heating or cooling.
-    pub mode: CoilMode,
+    pub mode: LegacyMode,
     /// Leaving-air setpoint, F (−99.67…302).
     pub leaving_air_temp_f: f64,
     /// The rating point.
@@ -288,7 +288,7 @@ pub struct Room {
 #[serde(deny_unknown_fields, remote = "Self")]
 pub struct RoomParameters {
     /// Heating or cooling.
-    pub mode: CoilMode,
+    pub mode: LegacyMode,
     /// Room load, BTU/hr (> 0).
     pub load_btu_hr: f64,
     /// Room temperature setpoint, F (−99.67…302).
@@ -843,30 +843,22 @@ fn check_air_side(id: &str, a: &AirSideParameters, issues: &mut Vec<Issue>) {
             issues.push(bad(id, "Coil", field, what));
         }
     }
-    // Heating needs water warmer than the air; cooling needs it colder.
+    // The rating gives the same UA in either direction, so only equal
+    // temperatures are refused (L81).
     if in_range(n.entering_water_temp_f, WATER_T_MIN_F, WATER_T_MAX_F)
         && in_range(n.entering_air_temp_f, AIR_T_MIN_F, AIR_T_MAX_F)
+        && n.entering_water_temp_f == n.entering_air_temp_f
     {
-        let wrong = match a.mode {
-            CoilMode::Heating => n.entering_water_temp_f <= n.entering_air_temp_f,
-            CoilMode::Cooling => n.entering_water_temp_f >= n.entering_air_temp_f,
-        };
-        if wrong {
-            let (mode, need) = match a.mode {
-                CoilMode::Heating => ("heating", "warmer"),
-                CoilMode::Cooling => ("cooling", "colder"),
-            };
-            issues.push(bad(
-                id,
-                "Coil",
-                "parameters.nominal",
-                &format!(
-                    "it is set to {mode}, so its nominal entering water must be {need} than its \
-                     nominal entering air ({:.1} F water, {:.1} F air)",
-                    n.entering_water_temp_f, n.entering_air_temp_f
-                ),
-            ));
-        }
+        issues.push(bad(
+            id,
+            "Coil",
+            "parameters.nominal",
+            &format!(
+                "its nominal entering water and entering air temperatures must differ (both \
+                 are {:.1} F)",
+                n.entering_water_temp_f
+            ),
+        ));
     }
     if let Some(max) = a.max_water_gpm {
         if !positive(max) {

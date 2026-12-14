@@ -318,9 +318,9 @@ impl Network {
                     id: k.id.clone(),
                     data: match &k.parameters {
                         CoilParams::DirectLoad(p) => coil_data(p),
-                        CoilParams::AirSide(a) => {
+                        CoilParams::AirSide(_) => {
                             rated += 1;
-                            ComponentData::rated_coil(rated - 1, a.mode.duty())
+                            ComponentData::rated_coil(rated - 1)
                         }
                     },
                 },

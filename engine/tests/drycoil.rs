@@ -33,7 +33,6 @@ fn nominal_c(configuration: Configuration) -> Nominal {
         cp_water_btu_lb_f: 1.00241519, // water 180 F, RC-P
         cp_air_btu_lb_f: CP_A,
         configuration,
-        heating: true,
         r_nominal: 2.0 / 3.0,
         n_w: 0.85,
         n_a: 0.8,
@@ -52,7 +51,6 @@ fn nominal_x() -> Nominal {
         cp_water_btu_lb_f: 1.00323307, // water 44 F, RC-P
         cp_air_btu_lb_f: CP_A,
         configuration: Configuration::CrossFlowUnmixed,
-        heating: false,
         r_nominal: 2.0 / 3.0,
         n_w: 0.85,
         n_a: 0.8,
@@ -370,21 +368,24 @@ fn rc_b_effectiveness_too_high() {
     assert!(RatedCoil::new(&n).is_ok());
 }
 
-/// AC5: nominal EWT on the wrong side for the mode.
+/// AC5 (V2.1.1-T3, L81): the nominal check has no direction. Equal nominal
+/// water and air temperatures are refused; either side may be warmer.
 #[test]
-fn wrong_direction() {
-    let mut n = nominal_c(Configuration::CounterFlow);
-    n.heating = false; // cooling with water 180 F, air 60 F
-    assert_eq!(RatedCoil::new(&n).err(), Some(NominalError::WrongDirection));
-    let mut x = nominal_x();
-    x.heating = true; // heating with water 44 F, air 80 F
-    assert_eq!(RatedCoil::new(&x).err(), Some(NominalError::WrongDirection));
-    // Equal temperatures, either mode.
+fn equal_nominal_temperatures_are_refused_and_either_direction_is_rated() {
     let mut e = nominal_c(Configuration::CounterFlow);
     e.entering_air_f = e.entering_water_f;
-    assert_eq!(RatedCoil::new(&e).err(), Some(NominalError::WrongDirection));
-    e.heating = false;
-    assert_eq!(RatedCoil::new(&e).err(), Some(NominalError::WrongDirection));
+    assert_eq!(
+        RatedCoil::new(&e).err(),
+        Some(NominalError::EqualTemperatures)
+    );
+    // A cooling rating (water 180 F, air 60 F was a heating rating; swap them).
+    let mut n = nominal_c(Configuration::CounterFlow);
+    std::mem::swap(&mut n.entering_water_f, &mut n.entering_air_f);
+    assert!(RatedCoil::new(&n).is_ok());
+    // A heating rating on the cooling coil X (water 44 F, air 80 F).
+    let mut x = nominal_x();
+    std::mem::swap(&mut x.entering_water_f, &mut x.entering_air_f);
+    assert!(RatedCoil::new(&x).is_ok());
 }
 
 /// Inputs that are not finite or not positive.

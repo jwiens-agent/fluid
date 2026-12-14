@@ -252,7 +252,7 @@ fn role_helpers_cover_every_component_kind() {
         supply_temp_f: 44.0,
     };
     let coil = ComponentData::coil(-1000.0, 10.0);
-    let rated = ComponentData::rated_coil(0, Duty::Cooling);
+    let rated = ComponentData::rated_coil(0);
     let outlet = ComponentData::coil_air_outlet(55.0);
     let room = ComponentData::room(-5000.0, 75.0);
 

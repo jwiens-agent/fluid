@@ -687,10 +687,10 @@ ones. Messages (PLAN 58 and 67; wording marked *T6/T7* is not fixed yet):
 
 | Code | Message |
 |---|---|
-| `setpoint_wrong_side` | "Coil C1: it is set to heating with a leaving air temperature of 60.0 F, but the air entering it is already 72.0 F. …" (the end of the sentence: *T7*). Room: "Room R2: it is set to cooling at 72.0 F, but the supply air reaching it is 75.0 F, which is warmer than the room. Its supply air is the return air of Room R1 (rooms in series), so set this room to Transfer or User airflow, or change the setpoints." Lead-in form: "Room R2: it is set to cooling at 75.0 F, but no airflow can bring it there. The air is 55.0 F before Room R1 (Transfer, upstream of it), and together with this room they cool the air by a net 6000 BTU/hr. Set this room to User airflow, or change the loads or setpoints." |
+| `setpoint_wrong_side` | Room only (an Air side coil's direction follows its temperatures, V2.1.1-T3): "Room R2: it is set to cooling at 72.0 F, but the supply air reaching it is 75.0 F, which is warmer than the room. Its supply air is the return air of Room R1 (rooms in series), so set this room to Transfer or User airflow, or change the setpoints." Lead-in form: "Room R2: it is set to cooling at 75.0 F, but no airflow can bring it there. The air is 55.0 F before Room R1 (Transfer, upstream of it), and together with this room they cool the air by a net 6000 BTU/hr. Set this room to User airflow, or change the loads or setpoints." |
 | `room_dt_too_small` | "Room R2: its setpoint of 72.05 F is within 0.1 F of the supply air reaching it (72.00 F), so it would need an enormous air flow. …" Its temperature difference is introduced by `within `. |
 | `coil_capacity_exceeded` | "Coil C1: even at its maximum water flow of 20.00 GPM (2 × nominal) it can only heat the air to 116.1 F, short of its 120.0 F leaving air temperature. Raise the supply water temperature, increase the nominal capacity or the maximum water flow, or lower the setpoint." Cooling: "… cool the air to X F, above its Y F leaving air temperature." With `max_water_gpm` set, the flow reads e.g. "15.00 GPM (set on the coil)". |
-| `coil_water_temp_unusable` | "Coil C2: its entering water is 58.0 F, which cannot cool the air to its 55.0 F leaving air temperature. Lower the chilled water temperature or raise the leaving air temperature." |
+| `coil_water_temp_unusable` | "Coil C2: the entering water (58.0 F) cannot move the air towards the setpoint (55.0 F). Lower the chilled water temperature or raise the leaving air temperature." |
 | `coil_no_air_flow` | *T6* |
 | `airside_coils_in_series` | "Coil C2: it is in series with Air side coil C1 on the water side. Air side coils in series are not supported yet; put them in parallel." |
 | `room_setpoint_missed` | "Room R2: with its airflow of 1313.0 CFM it reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise its airflow or lower the supply air temperature." Transfer: "Room R2: in Transfer mode it takes 1312.6 CFM from its duct stream and reaches 76.3 F, not its 75.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream or lower the supply air temperature." Calculated follower (a room that carries the flow another room sets and misses its own setpoint, RC-V18): "Room R2: it carries 9.8 CFM, the flow Room R1 sets, and reaches 92.8 F, not its 92.0 F setpoint. To reach the setpoint, raise the airflow of its duct stream or lower the supply air temperature." |
@@ -794,9 +794,10 @@ envelope). The first kind is, for example, a v1-shaped document (with
      of two or more Air side coils that share one water stream (field `null`,
      `related_ids` the others);
   3. the **air solve**: `setpoint_wrong_side` and `room_dt_too_small` on a
-     room, `coil_no_air_flow`, `flow_conflict`, `temperature_out_of_range` (air
-     range -99.67 to 302 F), and `setpoint_wrong_side` on an Air side coil
-     (field `parameters.leaving_air_temp_f`);
+     room, `coil_no_air_flow`, `flow_conflict` and `temperature_out_of_range`
+     (air range -99.67 to 302 F). An Air side coil has no wrong-side check: it
+     cools when its leaving-air setpoint is below its entering air, heats when
+     above, and is off (no water flow) when they are equal within 1e-9 F;
   4. the **coil rating**: a nominal capacity that the coil's configuration
      cannot give at its nominal flows is an `invalid_parameter` on
      `parameters.nominal.capacity_btu_hr` ("... at most 181,910 BTU/hr");

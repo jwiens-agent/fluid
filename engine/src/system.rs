@@ -40,7 +40,6 @@ use crate::flow::FlowSolution;
 use crate::graph::Duty;
 use crate::graph::{ComponentData, ComponentIdx, Graph, RatedLoad};
 use crate::medium::Medium;
-use crate::model::CoilMode;
 use crate::net::{AirNetwork, NetComponent, NetEnd, NetJunction, NetLink, Network};
 use crate::orient::{self, Topology};
 use crate::result::{
@@ -218,12 +217,11 @@ fn air_stages(d: &Drawing, max_iter: usize, extra: Vec<Issue>) -> Result<AirSolu
     let solved =
         solve_network(&topo, max_iter).map_err(|issues| map_air_flow_issues(&topo, issues))?;
     let solution = build_solution(&solved)?;
-    check_coil_setpoints(d, &solution)?;
     Ok(solution)
 }
 
 /// What the water solve needs to know about one Air side coil's rating.
-struct CoilModel {
+struct CoilRating {
     model: RatedCoil,
     /// The maximum water flow in GPM on the nominal basis, for the message.
     limit_gpm: f64,
@@ -259,7 +257,6 @@ fn nominal_of(a: &drawing::AirSideParameters) -> Option<drycoil::Nominal> {
                 drycoil::Configuration::CrossFlowWaterUnmixedAirMixed
             }
         },
-        heating: a.mode == CoilMode::Heating,
         r_nominal: a.r_nominal,
         n_w: a.n_w,
         n_a: a.n_a,
@@ -295,7 +292,7 @@ fn with_thousands(v: f64) -> String {
 /// nominal capacity the coil cannot give as `invalid_parameter` (57.3). The
 /// field rules were checked in stage 2, so only the cross-field rule of the
 /// nominal effectiveness is left to find here.
-fn coil_models(d: &Drawing) -> (BTreeMap<String, CoilModel>, Vec<Issue>) {
+fn coil_models(d: &Drawing) -> (BTreeMap<String, CoilRating>, Vec<Issue>) {
     let mut models = BTreeMap::new();
     let mut issues = Vec::new();
     for c in &d.components {
@@ -327,7 +324,7 @@ fn coil_models(d: &Drawing) -> (BTreeMap<String, CoilModel>, Vec<Issue>) {
                 };
                 models.insert(
                     k.id.clone(),
-                    CoilModel {
+                    CoilRating {
                         model,
                         limit_gpm,
                         limit_set_on_coil,
@@ -347,12 +344,9 @@ fn coil_models(d: &Drawing) -> (BTreeMap<String, CoilModel>, Vec<Issue>) {
                     with_thousands(max_capacity_btu_hr)
                 ),
             )),
-            Err(NominalError::WrongDirection) => issues.push(bad(
+            Err(NominalError::EqualTemperatures) => issues.push(bad(
                 "parameters.nominal",
-                "its nominal entering water and air temperatures are on the wrong sides of each \
-                 other for its mode. Heating needs the water warmer than the air, and cooling \
-                 needs it colder."
-                    .to_owned(),
+                "its nominal entering water and entering air temperatures must differ.".to_owned(),
             )),
             Err(NominalError::MaxWaterBelowNominal) => issues.push(bad(
                 "parameters.max_water_gpm",
@@ -376,7 +370,7 @@ fn coil_models(d: &Drawing) -> (BTreeMap<String, CoilModel>, Vec<Issue>) {
 /// that carries its rating and what the air solve found (58.3).
 fn water_network(
     d: &Drawing,
-    models: &BTreeMap<String, CoilModel>,
+    models: &BTreeMap<String, CoilRating>,
     air: &AirSolution,
 ) -> Result<Network, Vec<Issue>> {
     let mut net = Network::water_structure_from_drawing(d);
@@ -755,56 +749,6 @@ fn setpoint_warning(
         id,
         Some(field),
     ))
-}
-
-/// After the air solve: heating needs the leaving air temperature above the
-/// entering air, and cooling below it (`setpoint_wrong_side` on the coil,
-/// field `parameters.leaving_air_temp_f`, 58.2).
-fn check_coil_setpoints(d: &Drawing, solution: &AirSolution) -> Result<(), Vec<Issue>> {
-    let mut issues = Vec::new();
-    for c in &d.components {
-        let drawing::Component::Coil(k) = c else {
-            continue;
-        };
-        let CoilParams::AirSide(a) = &k.parameters else {
-            continue;
-        };
-        let Some(air) = solution.coils.get(&k.id) else {
-            continue;
-        };
-        let (t_in, t_set) = (air.entering_air_temp_f, a.leaving_air_temp_f);
-        let (wrong, name, fix) = match a.mode {
-            CoilMode::Heating => (
-                t_set <= t_in,
-                "heating",
-                "Raise the leaving air temperature above the entering air temperature, or set \
-                 the coil to cooling.",
-            ),
-            CoilMode::Cooling => (
-                t_set >= t_in,
-                "cooling",
-                "Lower the leaving air temperature below the entering air temperature, or set \
-                 the coil to heating.",
-            ),
-        };
-        if wrong {
-            issues.push(Issue::on_object(
-                IssueCode::SetpointWrongSide,
-                format!(
-                    "Coil {}: it is set to {name} with a leaving air temperature of {t_set:.1} F, \
-                     but the air entering it is already {t_in:.1} F. {fix}",
-                    k.id
-                ),
-                &k.id,
-                Some("parameters.leaving_air_temp_f"),
-            ));
-        }
-    }
-    if issues.is_empty() {
-        Ok(())
-    } else {
-        Err(issues)
-    }
 }
 
 // ---------------------------------------------------------------------------

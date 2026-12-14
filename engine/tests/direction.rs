@@ -154,8 +154,8 @@ fn assert_conservation(desc: &SystemDescription, res: &CalculationResult, what: 
             Component::Boiler(_) => sources += load,
             Component::Chiller(_) => sources -= load,
             Component::Coil(k) => match k.parameters.mode {
-                fluid_engine::model::CoilMode::Heating => coils += load,
-                fluid_engine::model::CoilMode::Cooling => coils -= load,
+                fluid_engine::model::LegacyMode::Heating => coils += load,
+                fluid_engine::model::LegacyMode::Cooling => coils -= load,
             },
         }
     }

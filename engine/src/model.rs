@@ -181,20 +181,21 @@ pub struct CoilParameters {
     /// Design temperature difference across the coil in F (must be > 0).
     pub dt_f: f64,
     /// Heating or cooling.
-    pub mode: CoilMode,
+    pub mode: LegacyMode,
 }
 
-/// Coil mode. Heating: outlet = inlet - dT. Cooling: outlet = inlet + dT.
+/// The legacy (v1 and v2) coil mode, kept only to read those formats and the
+/// v3 Air side `mode` field, which is ignored (V2.1.1-T3). Heating: outlet = inlet - dT. Cooling: outlet = inlet + dT.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum CoilMode {
+pub enum LegacyMode {
     /// The coil takes heat out of the water.
     Heating,
     /// The coil adds heat to the water.
     Cooling,
 }
 
-impl CoilMode {
+impl LegacyMode {
     /// The signed internal load of an entered load `entered` (R31.3,
     /// `docs/PLAN.md` 70.4.1): `+Q` for Cooling (the load adds heat), `-Q` for
     /// Heating. The second value is `true` when the entered number is not a
@@ -205,16 +206,16 @@ impl CoilMode {
             return (entered, true);
         }
         match self {
-            CoilMode::Cooling => (entered, false),
-            CoilMode::Heating => (-entered, false),
+            LegacyMode::Cooling => (entered, false),
+            LegacyMode::Heating => (-entered, false),
         }
     }
 
     /// The duty this legacy mode names.
     pub fn duty(self) -> crate::graph::Duty {
         match self {
-            CoilMode::Cooling => crate::graph::Duty::Cooling,
-            CoilMode::Heating => crate::graph::Duty::Heating,
+            LegacyMode::Cooling => crate::graph::Duty::Cooling,
+            LegacyMode::Heating => crate::graph::Duty::Heating,
         }
     }
 }
@@ -535,7 +536,7 @@ string_enum_deserialize!(
     [("in", In), ("out", Out)]
 );
 string_enum_deserialize!(
-    CoilMode,
+    LegacyMode,
     "a coil mode string (\"heating\" or \"cooling\")",
     [("heating", Heating), ("cooling", Cooling)]
 );
@@ -545,7 +546,7 @@ string_enum_deserialize!(
 pub mod v1 {
     use super::*;
 
-    pub use super::{CoilMode, CoilParameters, Port, SourceParameters};
+    pub use super::{CoilParameters, LegacyMode, Port, SourceParameters};
 
     /// One end of a v1 pipe (same shape as a v2 [`PipeEnd`]).
     pub type Endpoint = PipeEnd;

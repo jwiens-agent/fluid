@@ -167,7 +167,6 @@ fn rated(p: &Value) -> RatedCoil {
             "cross_flow_water_mixed_air_unmixed" => Configuration::CrossFlowWaterMixedAirUnmixed,
             _ => Configuration::CrossFlowWaterUnmixedAirMixed,
         },
-        heating: p["mode"] == "heating",
         r_nominal: f(&p["r_nominal"]),
         n_w: f(&p["n_w"]),
         n_a: f(&p["n_a"]),
@@ -574,9 +573,8 @@ fn a_chiller_too_warm_for_the_setpoint_is_coil_water_temp_unusable() {
         "C1",
         None,
         &["CH1"],
-        "Coil C1: its entering water is 58.0 F, which cannot cool the air to its 55.0 F leaving \
-         air temperature. Lower the chilled water temperature or raise the leaving air \
-         temperature.",
+        "Coil C1: the entering water (58.0 F) cannot move the air towards the setpoint \
+         (55.0 F). Lower the chilled water temperature or raise the leaving air temperature.",
     );
 }
 
@@ -592,9 +590,8 @@ fn a_boiler_too_cool_for_the_setpoint_is_coil_water_temp_unusable_for_heating() 
         "C1",
         None,
         &["B1"],
-        "Coil C1: its entering water is 105.0 F, which cannot heat the air to its 110.0 F \
-         leaving air temperature. Raise the hot water temperature or lower the leaving air \
-         temperature.",
+        "Coil C1: the entering water (105.0 F) cannot move the air towards the setpoint \
+         (110.0 F). Raise the hot water temperature or lower the leaving air temperature.",
     );
 }
 
@@ -843,9 +840,10 @@ fn every_field_rule_of_an_air_side_coil_is_an_invalid_parameter_on_its_field() {
         (&["max_water_gpm"], json!(-3), "parameters.max_water_gpm"),
         // The cross-field rules.
         (&["max_water_gpm"], json!(11), "parameters.max_water_gpm"),
+        // L81: equal nominal water and air temperatures (RC-S's air is 78 F).
         (
             &["nominal", "entering_water_temp_f"],
-            json!(80),
+            json!(78),
             "parameters.nominal",
         ),
     ];
@@ -861,13 +859,13 @@ fn every_field_rule_of_an_air_side_coil_is_an_invalid_parameter_on_its_field() {
             "{path:?} = {value}: {errors:#?}"
         );
     }
-    // Heating needs the nominal water warmer than the nominal air.
+    // Equal nominal temperatures on a heating coil are refused too (L81).
     let mut v = valid("rc-k-110.json");
     set(
         &mut v,
         "C1",
         &["nominal", "entering_water_temp_f"],
-        json!(50),
+        json!(60),
     );
     let errors = errors_of(&v);
     assert!(
@@ -894,32 +892,6 @@ fn a_nominal_capacity_the_configuration_cannot_give_is_rc_b() {
         "Coil C1: its nominal capacity of 200,000 BTU/hr is more than a parallel flow coil can \
          give at its nominal flows, at most 181,910 BTU/hr. Lower the nominal capacity, raise \
          the nominal flows, or change the configuration.",
-    );
-}
-
-#[test]
-fn a_coil_setpoint_on_the_wrong_side_of_the_entering_air_is_setpoint_wrong_side() {
-    // A heating coil whose setpoint (55 F) is below the 75 F return air, on
-    // a cooling room: the room is fine, the coil is on the wrong side.
-    let mut v = valid("rc-r1.json");
-    set(&mut v, "C1", &["mode"], json!("heating"));
-    set(
-        &mut v,
-        "C1",
-        &["nominal", "entering_water_temp_f"],
-        json!(180),
-    );
-    let errors = errors_of(&v);
-    assert_eq!(errors.len(), 1, "{errors:#?}");
-    assert_issue(
-        &errors[0],
-        IssueCode::SetpointWrongSide,
-        "C1",
-        Some("parameters.leaving_air_temp_f"),
-        &[],
-        "Coil C1: it is set to heating with a leaving air temperature of 55.0 F, but the air \
-         entering it is already 75.0 F. Raise the leaving air temperature above the entering \
-         air temperature, or set the coil to cooling.",
     );
 }
 

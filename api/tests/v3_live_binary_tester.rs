@@ -210,7 +210,7 @@ fn ac4_other_errors() {
     assert_eq!(e[0]["related_ids"], json!(["CH1"]));
     assert_eq!(
         e[0]["message"],
-        "Coil C1: its entering water is 58.0 F, which cannot cool the air to its 55.0 F leaving air temperature. Lower the chilled water temperature or raise the leaving air temperature."
+        "Coil C1: the entering water (58.0 F) cannot move the air towards the setpoint (55.0 F). Lower the chilled water temperature or raise the leaving air temperature."
     );
     let v = run("engine-invalid/airside-coils-in-series.json");
     assert_eq!(v["status"], "invalid");
