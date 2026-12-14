@@ -757,23 +757,24 @@ return air of the room before it. Each room has an **airflow mode**:
 
 ### 8.4 Versions on each side
 
-| | v1 request | v2 request | v3 request |
-|---|---|---|---|
-| engine | accepted (converted), result `version: 2`, unchanged | accepted, result `version: 2`, unchanged | accepted, result `version: 3` |
-| `GET /api/v1/health` `schema_version` | 3 (the newest request version accepted; it was 2) | | |
+| | v1 request | v2 request | v3 request | v4 request |
+|---|---|---|---|---|
+| engine | accepted (converted), result `version: 2`, unchanged | accepted, result `version: 2`, unchanged | accepted, result `version: 3`, unchanged | accepted (section 9), result `version: 4` |
+| `GET /api/v1/health` `schema_version` | 4 (the newest request version accepted; it was 3) | | | |
 
-Any other `version` (for example 4) is `unsupported_version`: "This engine
-understands system description versions 1, 2 and 3, but the document says
-version 4. Set `version` to 3."
+Any other `version` (for example 5) is `unsupported_version`: "This engine
+understands system description versions 1, 2, 3 and 4, but the document says
+version 5. Set `version` to 4."
 
-This holds for any well-formed body that the version 2 or the version 3 types
+This holds for any well-formed body that the version 2, 3 or 4 types
 can read: a v2-shaped document gets it in a `version: 2` envelope (with any
-other validation issues, as before), and a v3-shaped one in a `version: 3`
-envelope, with no other issue. A body that neither can read stays one
+other validation issues, as before), a v3-shaped one in a `version: 3`
+envelope, and a v4-shaped one (no `mode`) in a `version: 4` envelope, with no
+other issue. A body that none can read stays one
 `schema_violation` (HTTP 422); so does a body with an id that does not match
-the pattern, whatever its version (a version 4 body then gets the `version: 2`
+the pattern, whatever its version (a version 5 body then gets the `version: 2`
 envelope). The first kind is, for example, a v1-shaped document (with
-`from`/`to`) labelled 4.
+`from`/`to`) labelled 5.
 
 ### 8.5 Calculation of a version 3 drawing
 
@@ -863,3 +864,60 @@ PLAN 67.6 (hand-worked values in `docs/reference/series_rooms_ref.out.txt`):
 
 `results/air-kinds-shape.result.json` now carries `"airflow_mode": "calculated"` on its room. The end-to-end
 result fixtures for RC-V1, RC-V4 and RC-V9 are in `results/` (V2.1-T7).
+
+## 9. Version 4
+
+Version 4 (V2.1.1-T4, `docs/PLAN.md` 70.1) is the version 3 drawing with two
+changes: a coil may be absent from a view, and loads are signed so there is no
+`mode`. Schemas: `schema/system-description.v4.schema.json` and
+`schema/calculation-result.v4.schema.json` (the v3 result schema with
+`version: 4`). A v4 request gets a `version: 4` envelope. Everything else
+(rooms, ducts, ports, the result shape and issue codes) is as in section 8.
+The code list is unchanged; only some message texts changed.
+
+### 9.1 Fields that differ from version 3
+
+| Field | v3 | v4 |
+|---|---|---|
+| `version` | `3` | `4` |
+| `mode` (coil parameters, room parameters) | `cooling` or `heating`, required | **removed**; any `mode` is a `schema_violation` naming it |
+| Direct load coil `parameters.load_btu_hr` | number > 0 | signed number, **not 0** (schema `not: {const: 0}`; the engine agrees: `invalid_parameter`) |
+| Room `parameters.load_btu_hr` | number > 0 | signed number; 0 is schema-valid but the engine refuses it for a Calculated room (`invalid_parameter` on `parameters.load_btu_hr`) |
+| Coil `position` | required | optional: absent means "not placed in the Water view" (the coil then has no pipes, so the water-side errors for a coil with no pipes apply) |
+| Coil `airside` | required | optional, and allowed only on an Air side coil: absent means "not placed in the Airside view" (the Air side coil then has no air flow: `coil_no_air_flow`). A Direct load coil with `airside` is a `schema_violation` |
+
+**Sign convention** (R31.3): positive = heat added to the fluid flowing
+through (a cooling load on a room or a coil), negative = heat removed from it
+(a heating load). The engine reads a signed load as entered; a Direct load coil
+or Calculated room therefore needs a non-zero load.
+
+### 9.2 Migration v3 → v4 (`Drawing`/`DrawingV4` in `drawing.rs`; the UI will use the same rule)
+
+| v3 | v4 |
+|---|---|
+| room cooling Q | +Q |
+| room heating Q | −Q |
+| Direct load coil cooling Q | +Q |
+| Direct load coil heating Q | −Q |
+| Air side coil `mode` | dropped |
+| Direct load coil `airside` | dropped |
+| everything else | unchanged |
+
+Calculating a v3 drawing and its v4 conversion gives the same bytes, apart from
+`"version": 3` becoming `4` (L83). `engine/tests/contract_v4.rs` checks this for
+every v3 fixture. v1 and v2 documents keep their own paths and bytes.
+
+### 9.3 Fixtures (`schema/examples/v4/`)
+
+`valid/`, `engine-invalid/` and `results/` hold the converted copy of every v3
+fixture (a result differs from its v3 result only in `"version": 4`). Not
+converted one to one:
+
+| File | What it shows |
+|---|---|
+| `invalid/direct-load-with-airside.json`, `direct-load-load-zero.json`, `direct-load-with-mode.json`, `air-side-with-mode.json`, `room-with-mode.json`, `version-3-with-v4-shape.json` | schema refusals new in v4 |
+| `valid/coil-without-airside.json` | the v3 refusal that is now valid (an unplaced Air side coil is v4 data); `valid/coil-without-position.json` is a coil with no Water position |
+| `engine-invalid/room-load-zero.json` | was a v3 schema refusal; in v4 the schema accepts it and the engine refuses it |
+| `engine-invalid/air-coil-unplaced-airside.json`, `coil-unplaced-water.json` | `coil_no_air_flow`, and the no-pipe errors for a coil |
+| `engine-invalid/self-connected-pipe.json` | one pipe from `B1` `out` back to `B1` `in`: today's answer is `invalid_pipe` ("both of its ends are on `B1`"); pinned so a change shows up |
+| `valid/ac5-two-rooms.json`, `results/ac5-two-rooms.result.json` | AC5's water side with C1 an Air side coil serving RC-N's two rooms R1 and R2 (C2 and C3 stay Direct load) |

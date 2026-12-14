@@ -1,7 +1,7 @@
 //! Golden results (V2.1-T1, decisions L3 and L4).
 //!
 //! For every v1 and v2 request fixture under `schema/examples/` (everything
-//! except `results/`, `v2/results/` and the `v3/` tree), the test computes
+//! except `results/`, `v2/results/` and the `v3/` and `v4/` trees), the test computes
 //! `calculate_json(text)`, serializes it with `serde_json::to_string_pretty`
 //! and compares the bytes with `engine/tests/golden/<path with / as __>.json`.
 //!
@@ -122,8 +122,8 @@ fn collect(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
         };
         if path.is_dir() {
             // `results/` and `v2/results/` hold responses, not requests;
-            // the top-level `v3/` tree belongs to the v3 fixtures (V2.1-T4).
-            if name == "results" || rel_path == "v3" {
+            // the top-level `v3/` and `v4/` trees belong to the v3 and v4 fixtures.
+            if name == "results" || rel_path == "v3" || rel_path == "v4" {
                 continue;
             }
             collect(&path, &rel_path, out);

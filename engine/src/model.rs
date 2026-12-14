@@ -182,6 +182,22 @@ pub struct CoilParameters {
     pub dt_f: f64,
     /// Heating or cooling.
     pub mode: LegacyMode,
+    /// The signed load of a version 4 coil (`docs/PLAN.md` 70.1.2). Never in a
+    /// document; set when a version 4 drawing is converted, and then it
+    /// replaces `mode` and `load_btu_hr`.
+    #[serde(skip)]
+    pub signed_load: Option<f64>,
+}
+
+impl CoilParameters {
+    /// The signed internal load and the legacy-invalid flag (see
+    /// [`LegacyMode::signed_load`]); a version 4 load is used as entered.
+    pub fn signed(&self) -> (f64, bool) {
+        match self.signed_load {
+            Some(q) => (q, false),
+            None => self.mode.signed_load(self.load_btu_hr),
+        }
+    }
 }
 
 /// The legacy (v1 and v2) coil mode, kept only to read those formats and the

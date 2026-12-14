@@ -159,9 +159,9 @@ async fn bad_ids_in_every_position_and_version() {
 }
 
 #[tokio::test]
-async fn version_four_bodies_with_a_bad_id_get_the_v2_envelope() {
+async fn version_five_bodies_with_a_bad_id_get_the_v2_envelope() {
     let mut base = load("examples/v2/valid/ac5-parallel-coils.json");
-    base["version"] = 4.into();
+    base["version"] = 5.into();
     // control: valid ids keep the unsupported_version answer
     let (s, b) = post(&base).await;
     assert_eq!(s, StatusCode::OK);
@@ -174,7 +174,7 @@ async fn version_four_bodies_with_a_bad_id_get_the_v2_envelope() {
         for (lab, bad, shown) in bad_ids() {
             let mut d = base.clone();
             set(&mut d, &jpath, &bad);
-            expect_refused(&format!("v4 {pos} {lab}"), &d, 2, mpath, &shown).await;
+            expect_refused(&format!("v5 {pos} {lab}"), &d, 2, mpath, &shown).await;
         }
     }
 }

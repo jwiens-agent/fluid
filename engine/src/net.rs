@@ -370,7 +370,7 @@ impl Network {
         }
         for r in &d.rooms {
             let p = &r.parameters;
-            let (load_btu_hr, legacy_invalid) = p.mode.signed_load(p.load_btu_hr);
+            let (load_btu_hr, legacy_invalid) = p.signed();
             net.add_component(
                 &r.id,
                 ComponentData::Room {
@@ -593,7 +593,7 @@ fn load_problem(load_btu_hr: f64, legacy_invalid: bool, nonzero: bool) -> Option
 }
 
 fn coil_data(p: &model::CoilParameters) -> ComponentData {
-    let (load_btu_hr, legacy_invalid) = p.mode.signed_load(p.load_btu_hr);
+    let (load_btu_hr, legacy_invalid) = p.signed();
     ComponentData::Coil {
         load_btu_hr,
         dt_f: p.dt_f,

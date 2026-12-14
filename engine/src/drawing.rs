@@ -310,9 +310,22 @@ pub struct RoomParameters {
         deserialize_with = "de_present"
     )]
     pub airflow_cfm: Option<f64>,
+    /// The signed load of a version 4 room (`docs/PLAN.md` 70.1.2). Never in a
+    /// document; set when a version 4 drawing is converted, and then it
+    /// replaces `mode` and `load_btu_hr`.
+    #[serde(skip)]
+    pub signed_load: Option<f64>,
 }
 
 impl RoomParameters {
+    /// The signed internal load and the legacy-invalid flag (see
+    /// [`LegacyMode::signed_load`]); a version 4 load is used as entered.
+    pub fn signed(&self) -> (f64, bool) {
+        match self.signed_load {
+            Some(q) => (q, false),
+            None => self.mode.signed_load(self.load_btu_hr),
+        }
+    }
     /// The effective airflow mode: an absent `airflow_mode` is Calculated.
     pub fn airflow_mode(&self) -> AirflowMode {
         self.airflow_mode.unwrap_or(AirflowMode::Calculated)
@@ -881,5 +894,377 @@ fn check_air_side(id: &str, a: &AirSideParameters, issues: &mut Vec<Issue>) {
                 Some("parameters.max_water_gpm"),
             ));
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Version 4 (`docs/PLAN.md` 70.1): optional placement, signed loads, no mode
+// ---------------------------------------------------------------------------
+
+/// The version 4 schema version.
+pub const SCHEMA_VERSION_V4: i64 = 4;
+
+/// A parsed version 4 document: the version 3 drawing with signed loads and no
+/// `mode`, and with an optional `position` and `airside` on a coil. The
+/// engine runs it by converting it to a [`Drawing`] ([`Drawing::from_v4`]).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, remote = "Self")]
+pub struct DrawingV4 {
+    /// Schema version. Anything other than 4 never reaches this type through
+    /// [`crate::calculate_json`].
+    #[serde(deserialize_with = "model::de_integral")]
+    pub version: i64,
+    /// Boilers, chillers and coils.
+    pub components: Vec<ComponentV4>,
+    /// Water junctions.
+    pub nodes: Vec<Junction>,
+    /// Water pipes.
+    pub pipes: Vec<Pipe>,
+    /// Rooms. Required, possibly empty.
+    pub rooms: Vec<RoomV4>,
+    /// Duct junctions. Required, possibly empty.
+    pub duct_nodes: Vec<Junction>,
+    /// Ducts. Required, possibly empty.
+    pub ducts: Vec<Pipe>,
+}
+
+/// A boiler, chiller or coil of a version 4 document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ComponentV4 {
+    /// Heat source with a fixed supply temperature.
+    Boiler(SourceComponent),
+    /// Cooling source with a fixed supply temperature.
+    Chiller(SourceComponent),
+    /// Direct load or Air side coil.
+    Coil(CoilComponentV4),
+}
+
+/// A coil of a version 4 document. `position` and `airside` are optional:
+/// absent means "not placed in that view" (R25.4). `airside` is allowed only
+/// on an Air side coil.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, remote = "Self")]
+pub struct CoilComponentV4 {
+    /// Unique object id.
+    #[serde(deserialize_with = "crate::model::de_id")]
+    pub id: String,
+    /// Optional display label. Ignored by the engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub name: Option<String>,
+    /// Optional `#rrggbb` colour. Ignored by the engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub color: Option<String>,
+    /// Optional water-side connector layout. Parsed and kept.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_connectors"
+    )]
+    pub connectors: Option<Connectors>,
+    /// Water-side position. Absent: not placed in the Water view.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub position: Option<GridPoint>,
+    /// Airside placement. Absent: not placed in the Airside view. Never on a
+    /// Direct load coil.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub airside: Option<Airside>,
+    /// `direct_load` or `air_side` parameters, selected by `coil_type`.
+    pub parameters: CoilParamsV4,
+}
+
+/// The two closed coil parameter shapes of version 4, selected by `coil_type`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "coil_type", rename_all = "snake_case")]
+pub enum CoilParamsV4 {
+    /// A signed load and design dT.
+    DirectLoad(DirectLoadParametersV4),
+    /// A rated coil with a leaving-air setpoint.
+    AirSide(AirSideParametersV4),
+}
+
+impl<'de> Deserialize<'de> for CoilParamsV4 {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(d)?;
+        let serde_json::Value::Object(mut map) = value else {
+            return Err(de::Error::custom(
+                "`parameters`: invalid type, expected an object",
+            ));
+        };
+        let tag = match map.remove("coil_type") {
+            Some(serde_json::Value::String(s)) => s,
+            Some(_) => {
+                return Err(de::Error::custom(
+                    "`parameters.coil_type`: invalid type, expected a string",
+                ));
+            }
+            None => return Err(de::Error::missing_field("coil_type")),
+        };
+        let rest = serde_json::Value::Object(map);
+        let wrap = |e: serde_path_to_error::Error<serde_json::Error>| {
+            let inner = e.path().to_string();
+            let prefix = if inner == "." {
+                "`parameters`".to_string()
+            } else {
+                format!("`parameters.{inner}`")
+            };
+            de::Error::custom(format!("{prefix}: {}", e.inner()))
+        };
+        match tag.as_str() {
+            "direct_load" => serde_path_to_error::deserialize::<_, DirectLoadParametersV4>(rest)
+                .map(CoilParamsV4::DirectLoad)
+                .map_err(wrap),
+            "air_side" => serde_path_to_error::deserialize::<_, AirSideParametersV4>(rest)
+                .map(CoilParamsV4::AirSide)
+                .map_err(wrap),
+            other => Err(de::Error::unknown_variant(
+                other,
+                &["direct_load", "air_side"],
+            )),
+        }
+    }
+}
+
+/// Parameters of a version 4 Direct load coil. There is no `mode`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, remote = "Self")]
+pub struct DirectLoadParametersV4 {
+    /// Signed load, BTU/hr: positive adds heat to the water, negative removes
+    /// it. Not 0.
+    pub load_btu_hr: f64,
+    /// Design temperature difference across the coil in F (> 0).
+    pub dt_f: f64,
+}
+
+/// Parameters of a version 4 Air side coil: the v3 fields except `mode`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, remote = "Self")]
+pub struct AirSideParametersV4 {
+    /// Leaving-air setpoint, F (−99.67…302).
+    pub leaving_air_temp_f: f64,
+    /// The rating point.
+    pub nominal: Nominal,
+    /// Heat exchanger configuration.
+    pub configuration: Configuration,
+    /// Air-to-water convective coefficient ratio, 0 < r ≤ 1.
+    pub r_nominal: f64,
+    /// Water-side flow exponent, 0 < n ≤ 1.
+    pub n_w: f64,
+    /// Air-side flow exponent, 0 < n ≤ 1.
+    pub n_a: f64,
+    /// Optional maximum water flow in GPM.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub max_water_gpm: Option<f64>,
+}
+
+/// A room of a version 4 document: its load is signed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, remote = "Self")]
+pub struct RoomV4 {
+    /// Unique object id.
+    #[serde(deserialize_with = "crate::model::de_id")]
+    pub id: String,
+    /// Optional display label. Ignored by the engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub name: Option<String>,
+    /// Optional `#rrggbb` colour. Ignored by the engine.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub color: Option<String>,
+    /// Optional connector layout. Parsed and kept.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_connectors"
+    )]
+    pub connectors: Option<Connectors>,
+    /// Centre of the room box. Ignored by the engine.
+    pub position: GridPoint,
+    /// Signed load, setpoint and airflow.
+    pub parameters: RoomParametersV4,
+}
+
+/// Parameters of a version 4 room. There is no `mode`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, remote = "Self")]
+pub struct RoomParametersV4 {
+    /// Signed load, BTU/hr: positive needs supply air below the setpoint,
+    /// negative above. Zero is refused in Calculated airflow mode.
+    pub load_btu_hr: f64,
+    /// Room temperature setpoint, F (−99.67…302).
+    pub setpoint_f: f64,
+    /// Airflow mode. Absent means Calculated.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub airflow_mode: Option<AirflowMode>,
+    /// Airflow in CFM at the room's supply-air temperature (> 0).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "de_present"
+    )]
+    pub airflow_cfm: Option<f64>,
+}
+
+object_only!(
+    DrawingV4,
+    AirSideParametersV4,
+    DirectLoadParametersV4,
+    RoomV4,
+    RoomParametersV4,
+);
+
+impl<'de> Deserialize<'de> for CoilComponentV4 {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let coil = CoilComponentV4::deserialize(MapOnly(d))?;
+        if coil.airside.is_some() && matches!(coil.parameters, CoilParamsV4::DirectLoad(_)) {
+            return Err(de::Error::custom(
+                "`airside`: a Direct load coil has no air connectors, so it cannot have \
+                 `airside`. Remove it, or set `parameters.coil_type` to `air_side`",
+            ));
+        }
+        Ok(coil)
+    }
+}
+
+impl Serialize for CoilComponentV4 {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        CoilComponentV4::serialize(self, s)
+    }
+}
+
+/// Parses a version 4 document. Structural failures are one system-level
+/// `schema_violation` with the JSON path. The `version` value itself is not
+/// checked here.
+pub fn parse_drawing_v4(json: &str) -> Result<DrawingV4, Issue> {
+    crate::parse_doc(json)
+}
+
+/// The grid point given to a coil that is not placed in a view. The engine
+/// never reads positions.
+const UNPLACED: GridPoint = GridPoint { x: 0, y: 0 };
+
+impl Drawing {
+    /// Converts a version 4 document to the working drawing (`docs/PLAN.md`
+    /// 70.1.2, in the other direction): a signed load is kept as entered next
+    /// to a placeholder mode (never read), an absent `position` or `airside`
+    /// gets a placeholder (the engine ignores both), and the version is the
+    /// working version (3).
+    pub fn from_v4(d: &DrawingV4) -> Drawing {
+        let placeholder_mode = |q: f64| {
+            if q < 0.0 {
+                LegacyMode::Heating
+            } else {
+                LegacyMode::Cooling
+            }
+        };
+        Drawing {
+            version: SCHEMA_VERSION,
+            components: d
+                .components
+                .iter()
+                .map(|c| match c {
+                    ComponentV4::Boiler(s) => Component::Boiler(s.clone()),
+                    ComponentV4::Chiller(s) => Component::Chiller(s.clone()),
+                    ComponentV4::Coil(k) => Component::Coil(CoilComponent {
+                        id: k.id.clone(),
+                        name: k.name.clone(),
+                        color: k.color.clone(),
+                        connectors: k.connectors.clone(),
+                        position: k.position.unwrap_or(UNPLACED),
+                        airside: k.airside.clone().unwrap_or(Airside {
+                            position: UNPLACED,
+                            connectors: None,
+                        }),
+                        parameters: match &k.parameters {
+                            CoilParamsV4::DirectLoad(p) => CoilParams::DirectLoad(CoilParameters {
+                                load_btu_hr: p.load_btu_hr.abs(),
+                                dt_f: p.dt_f,
+                                mode: placeholder_mode(p.load_btu_hr),
+                                signed_load: Some(p.load_btu_hr),
+                            }),
+                            CoilParamsV4::AirSide(a) => CoilParams::AirSide(AirSideParameters {
+                                mode: LegacyMode::Cooling,
+                                leaving_air_temp_f: a.leaving_air_temp_f,
+                                nominal: a.nominal.clone(),
+                                configuration: a.configuration,
+                                r_nominal: a.r_nominal,
+                                n_w: a.n_w,
+                                n_a: a.n_a,
+                                max_water_gpm: a.max_water_gpm,
+                            }),
+                        },
+                    }),
+                })
+                .collect(),
+            nodes: d.nodes.clone(),
+            pipes: d.pipes.clone(),
+            rooms: d
+                .rooms
+                .iter()
+                .map(|r| Room {
+                    id: r.id.clone(),
+                    name: r.name.clone(),
+                    color: r.color.clone(),
+                    connectors: r.connectors.clone(),
+                    position: r.position,
+                    parameters: RoomParameters {
+                        mode: placeholder_mode(r.parameters.load_btu_hr),
+                        load_btu_hr: r.parameters.load_btu_hr.abs(),
+                        setpoint_f: r.parameters.setpoint_f,
+                        airflow_mode: r.parameters.airflow_mode,
+                        airflow_cfm: r.parameters.airflow_cfm,
+                        signed_load: Some(r.parameters.load_btu_hr),
+                    },
+                })
+                .collect(),
+            duct_nodes: d.duct_nodes.clone(),
+            ducts: d.ducts.clone(),
+        }
+    }
+}
+
+/// Calculates a version 4 drawing, with a `version: 4` envelope. The numbers
+/// and the texts are those of the converted drawing (L83: a v3 drawing and
+/// its v4 conversion give the same bytes apart from `version`).
+pub fn calculate_drawing_v4(d: &DrawingV4) -> CalculationResult {
+    if d.version != SCHEMA_VERSION_V4 {
+        return CalculationResult::invalid(vec![crate::unsupported_version(d.version)], Vec::new())
+            .with_version(4);
+    }
+    let working = Drawing::from_v4(d);
+    match working.to_v2() {
+        Some(v2) => crate::calculate(&v2).with_version(4),
+        None => crate::system::calculate(&working).with_version(4),
     }
 }

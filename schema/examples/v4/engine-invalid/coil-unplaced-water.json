@@ -1,0 +1,32 @@
+{
+  "version": 4,
+  "components": [
+    {
+      "id": "B1",
+      "type": "boiler",
+      "name": "Boiler 1",
+      "position": {
+        "x": 7,
+        "y": 11
+      },
+      "parameters": {
+        "supply_temp_f": 180
+      }
+    },
+    {
+      "id": "C1",
+      "type": "coil",
+      "name": "AHU-1 HW coil",
+      "parameters": {
+        "coil_type": "direct_load",
+        "load_btu_hr": -60000,
+        "dt_f": 20
+      }
+    }
+  ],
+  "nodes": [],
+  "pipes": [],
+  "rooms": [],
+  "duct_nodes": [],
+  "ducts": []
+}
