@@ -26,3 +26,6 @@ Criteria 1-8, the owner's self-connected pipe case (invalid_pipe on PSELF, no be
 
 ## CI
 See the card summary for the check results.
+
+## Round 3 re-test (head 36b4a52)
+Developer fixed the Windows failure (tolerant parsed-JSON compare, CRLF-normalised v3-to-v4 compare). `cargo test --workspace`: 670 passed, 0 failed locally. Windows CI result is in the card summary.
