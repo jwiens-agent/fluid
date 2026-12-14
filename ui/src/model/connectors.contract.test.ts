@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import Ajv2020 from 'ajv/dist/2020'
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
-import { CONNECTOR_SIDES, canonicalConnectors, layoutOf, portSpot } from './connectors'
+import { CONNECTOR_SIDES, canonicalConnectors, layoutOf } from './connectors'
 import { crossings } from './geometry'
 import { copyComponents, pasteComponents } from './clipboard'
 import { migrateV2 } from './migrate'
@@ -189,9 +189,8 @@ describe('existing users follow the layout', () => {
     expect(parseDrawing(JSON.parse(JSON.stringify(d))).ok).toBe(true)
   })
 
-  it('moveObjects keeps a pipe attached to a right-layout corner port', () => {
+  it('moveObjects leaves the pipe of a moved right-layout corner port in place, with its end open', () => {
     let d = doc()
-    // B1 out (9,11) to C2 in (24,19): east to x=12, down to y=19... end attaches from the right side.
     d = {
       ...d,
       pipes: [
@@ -208,10 +207,12 @@ describe('existing users follow the layout', () => {
     expect(moved).not.toBe(d)
     const c2 = moved.components.find((c) => c.id === 'C2') as Component
     expect(c2.position).toEqual(P(25, 22))
-    const route = moved.pipes[0].route
-    expect(route[route.length - 1]).toEqual(portSpot(c2, 'in').point)
-    expect(route[route.length - 1]).toEqual(P(27, 21))
-    expect(route[0]).toEqual(P(9, 11))
+    expect(moved.pipes[0].route).toEqual(d.pipes[0].route)
+    expect(moved.pipes[0].b).toBeUndefined()
+    expect(moved.pipes[0].a).toEqual({ id: 'B1', port: 'out' })
+    // Moving it back so the right-layout in port lands on the end connects again.
+    const back = moveObjects(moved, ['C2'], P(-3, -2))
+    expect(back.pipes[0].b).toEqual({ id: 'C2', port: 'in' })
     expect(parseDrawing(JSON.parse(JSON.stringify(moved))).ok).toBe(true)
   })
 

@@ -62,8 +62,8 @@ describe('R-VALID reproductions (refused => same reference, no change)', () => {
     expect(ok.nodes[0].position).toEqual(P(M - 1, 10))
   })
 
-  it('2. boiler centre in range but out-port anchor would reach 1,000,001: refused; smaller step accepted', () => {
-    const d = boilerDoc(M - 12) // B1 x=999,988, out anchor 999,990, J1 at 999,998
+  it('2. boiler centre in range, out-port anchor past 1,000,000: moves alone, the pipe stays and opens (L87)', () => {
+    const d = boilerDoc(M - 12)
     const d2: SystemDescription = {
       ...d,
       components: [{ ...d.components[0], position: P(M - 2, 10) }],
@@ -71,7 +71,10 @@ describe('R-VALID reproductions (refused => same reference, no change)', () => {
       pipes: [{ id: 'P1', a: { id: 'B1', port: 'out' }, route: [P(M, 10), P(M, 5)] }],
     }
     expect(reopens(d2)).toBe(true)
-    expect(moveObjects(d2, ['B1'], P(1, 0))).toBe(d2)
+    const moved = moveObjects(d2, ['B1'], P(1, 0))
+    expect(moved).not.toBe(d2)
+    expect(moved.pipes[0].route).toEqual(d2.pipes[0].route)
+    expect(reopens(moved)).toBe(true)
     const ok = moveObjects(d2, ['B1'], P(-1, 0))
     expect(ok).not.toBe(d2)
     expect(reopens(ok)).toBe(true)

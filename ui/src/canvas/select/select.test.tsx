@@ -198,14 +198,16 @@ describe('drag-move', () => {
     expect(JSON.stringify(st().doc)).toBe(before)
   })
 
-  it('a pipe between a moved and a fixed object follows (end follow)', () => {
+  it('a component moves alone: its pipe stays and the end it left opens (R30)', () => {
     st().setSelection(['B1'])
     down(node('B1'), 10, 10)
     move(node('B1'), 10, 14)
     up(node('B1'), 10, 14)
-    const route = st().doc.pipes[0].route
-    expect(route[0]).toEqual({ x: 12, y: 14 })
-    expect(route[route.length - 1]).toEqual({ x: 28, y: 10 })
+    const pipe = st().doc.pipes[0]
+    expect(pipe.route[0]).toEqual({ x: 12, y: 10 })
+    expect(pipe.route[pipe.route.length - 1]).toEqual({ x: 28, y: 10 })
+    expect(pipe.a).toBeUndefined()
+    expect(pipe.b).toBeDefined()
   })
 
   it('a pointerdown on an unselected node selects it first, then drags only it', () => {

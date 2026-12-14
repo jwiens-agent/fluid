@@ -86,7 +86,7 @@ describe('tester: mixed selections of segments, components and junctions', () =>
     expect(r.refused).toBe(false)
     expect(r.doc.components[0].position).toEqual(P(5, 6))
     expect(r.doc.nodes.find((n) => n.id === 'K')!.position).toEqual(P(1, 21))
-    expect(route(r.doc, 'P1')).toEqual([P(7, 6), P(12, 6), P(12, 10), P(16, 10)]) // PLAN 25.4 example
+    expect(route(r.doc, 'P1')).toEqual([P(6, 5), P(12, 5), P(12, 10), P(16, 10)]) // R30: B1 moved alone, so the fixed a end keeps (6,5) and the level pass shifts the segment
     expect(route(r.doc, 'Q')).toEqual([P(1, 21), P(1, 26), P(11, 26)]) // case 1: translated once
     expect(route(r.doc, 'R')).toEqual([P(20, 0), P(25, 0), P(25, 4)]) // case 3, open ends: vertical seg shifts by dx
     expect(r.segments).toContainEqual(seg('P1', 1))

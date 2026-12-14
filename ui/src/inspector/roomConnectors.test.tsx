@@ -185,13 +185,14 @@ describe('all six sides, switched or not, on a room with a duct', () => {
     expect(room().connectors).toBeUndefined()
   })
 
-  it('a layout change keeps the unchanged rule: the duct end on the moved connector is cut (T9 changes it)', async () => {
+  it('a layout change keeps the duct route, opens the end that lost its connector and shows no notice (R26.2)', async () => {
     const user = userEvent.setup()
     render(<Inspector />)
+    const route = JSON.stringify(duct().route)
     await user.click(radio('Vertical'))
     expect(duct().b).toBeUndefined()
-    expect(duct().route).toHaveLength(4)
-    expect(st().notice).toMatch(/1 pipe section removed/)
+    expect(JSON.stringify(duct().route)).toBe(route)
+    expect(st().notice).toBeNull()
   })
 
   it('a switch alone swaps the duct end to the other port and keeps the route', async () => {

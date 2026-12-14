@@ -7,6 +7,7 @@
  * its connected ends (G3), and the whole document change is one commit: the
  * drawn pipe, any new junctions and any split pipes come back together.
  */
+import { targetCountAt } from './connect'
 import { idKind, reopens, takenIds } from './lens'
 import { componentBox, locateOnRoute, normalize, pointInRect, portAnchor } from './geometry'
 import type { RouteLocation } from './geometry'
@@ -20,6 +21,8 @@ export type Target =
   | { kind: 'junction'; point: GridPoint; id: string }
   | { kind: 'pipe'; point: GridPoint; pipeId: string; location: RouteLocation }
   | { kind: 'empty'; point: GridPoint }
+  /** Two or more connectors or junctions on one point: the end is committed open (rule B, L90). */
+  | { kind: 'stacked'; point: GridPoint }
 
 /** A point the tool refuses, with the sentence to show. */
 export interface Refused {
@@ -68,7 +71,8 @@ const isDirectLoadCoil = (c: ViewDoc['components'][number]): boolean =>
   c.type === 'coil' && (c.parameters as { coil_type?: string }).coil_type !== 'air_side'
 
 /**
- * Classify grid point `g`, first match wins: a free component port, a
+ * Classify grid point `g`. A point with two or more connectors or junctions is
+ * `stacked` (the end gets no reference). Otherwise first match wins: a free component port, a
  * junction, a point on an existing pipe (interior, bend or open end), empty
  * grid. An occupied port and a component body are refused.
  */
@@ -78,6 +82,9 @@ export function classify(
   view: View = lensView(),
 ): Target | Refused {
   const point = pt(g)
+  if (targetCountAt(doc.components, doc.nodes, view === 'airside' ? 'airside' : 'water', point) >= 2) {
+    return { kind: 'stacked', point }
+  }
   for (const c of doc.components) {
     for (const port of ['in', 'out'] as const) {
       if (!same(portAnchor(c, port), point)) continue
@@ -160,7 +167,7 @@ function usedIds(doc: SystemDescription): string[] {
  * the order junction, then split pipe. Returns null when the pipe is gone.
  */
 function attach(doc: SystemDescription, t: Target): PipeEnd | undefined | null {
-  if (t.kind === 'empty') return undefined
+  if (t.kind === 'empty' || t.kind === 'stacked') return undefined
   if (t.kind === 'port') return { id: t.id, port: t.port }
   if (t.kind === 'junction') return { id: t.id }
   // The start landing may have split the pipe: use whichever pipe now holds the point.
@@ -193,10 +200,23 @@ function attach(doc: SystemDescription, t: Target): PipeEnd | undefined | null {
   return j
 }
 
+/**
+ * The start end as the document stands now (L90). The target cached in the
+ * draft was classified at the first click; the document may have changed since
+ * (the tool stays active while a selection is nudged). So the start point is
+ * classified again, as if clicked at this moment. A point the tool now refuses
+ * (a component body, a single occupied port) leaves `a` open: `settle` then
+ * derives it from geometry. The finish is never refused for this.
+ */
+function startNow(doc: SystemDescription, draft: PipeDraft): Target {
+  const t = classify(doc, draft.points[0])
+  return t.kind === 'refused' ? { kind: 'empty', point: pt(draft.points[0]) } : t
+}
+
 /** Commit the finished pipe. `end` is the landing target, or null to leave `b` open (Esc). */
 function finish(doc: SystemDescription, draft: PipeDraft, added: GridPoint[], end: Target | null): SystemDescription | null {
   const next = structuredClone(doc)
-  const a = attach(next, draft.start)
+  const a = attach(next, startNow(doc, draft))
   if (a === null) return null
   const b = end ? attach(next, end) : undefined
   if (b === null) return null
@@ -226,7 +246,7 @@ export function click(doc: SystemDescription, draft: PipeDraft | null, g: GridPo
     return { draft: { start: draft.start, points: normalize([...draft.points, ...added]) } }
   }
 
-  const startId = targetObjectId(draft.start)
+  const startId = targetObjectId(startNow(doc, draft))
   const endId = targetObjectId(target)
   if ((startId !== null && startId === endId) || same(draft.points[0], target.point)) {
     return { draft, notice: NOTICE_SELF }

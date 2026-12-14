@@ -36,136 +36,97 @@ const valid = (d: SystemDescription) =>
   expect(parseDrawing(JSON.parse(JSON.stringify(d))).ok).toBe(true);
 
 // C1 at (10,10): in (8,10), out (12,10). C2 at (30,14): in (28,14).
-describe("tester: section removal", () => {
-  it("multi-segment pipe loses first point; end key deleted; removed 1", () => {
+// L87: R12's section removal is replaced by R26.2 (70.3.4): a layout change never removes a section.
+describe("tester: layout change keeps every section", () => {
+  it("multi-segment pipe keeps its whole route; its a end opens", () => {
+    const route = [
+      { x: 12, y: 10 },
+      { x: 20, y: 10 },
+      { x: 20, y: 14 },
+      { x: 28, y: 14 },
+    ];
     const d = doc(
       [coil("C1", 10, 10), coil("C2", 30, 14)],
-      [
-        makePipe({
-          id: "P1",
-          a: { id: "C1", port: "out" },
-          b: { id: "C2", port: "in" },
-          route: [
-            { x: 12, y: 10 },
-            { x: 20, y: 10 },
-            { x: 20, y: 14 },
-            { x: 28, y: 14 },
-          ],
-        }),
-      ],
+      [makePipe({ id: "P1", a: { id: "C1", port: "out" }, b: { id: "C2", port: "in" }, route })],
     );
     valid(d);
     const r = setConnectorLayout(d, ["C1"], { sides: "top-bottom" });
     expect(r.refused).toBe(false);
-    expect(r.removed).toBe(1);
     const p = r.doc.pipes[0];
     expect(p.a).toBeUndefined();
     expect(p.b).toEqual({ id: "C2", port: "in" });
-    expect(p.route).toEqual([
-      { x: 20, y: 10 },
-      { x: 20, y: 14 },
-      { x: 28, y: 14 },
-    ]);
+    expect(p.route).toEqual(route);
     expect(r.doc.components[1]).toBe(d.components[1]);
     valid(r.doc);
   });
-  it("single-segment pipe is deleted", () => {
+  it("single-segment pipe stays", () => {
+    const route = [
+      { x: 12, y: 10 },
+      { x: 28, y: 10 },
+    ];
     const d = doc(
       [coil("C1", 10, 10), coil("C2", 30, 10)],
-      [
-        makePipe({
-          id: "P1",
-          a: { id: "C1", port: "out" },
-          b: { id: "C2", port: "in" },
-          route: [
-            { x: 12, y: 10 },
-            { x: 28, y: 10 },
-          ],
-        }),
-      ],
+      [makePipe({ id: "P1", a: { id: "C1", port: "out" }, b: { id: "C2", port: "in" }, route })],
     );
     const r = setConnectorLayout(d, ["C1"], { sides: "top-bottom" });
-    expect(r.removed).toBe(1);
-    expect(r.doc.pipes).toEqual([]);
+    expect(r.doc.pipes).toHaveLength(1);
+    expect(r.doc.pipes[0].route).toEqual(route);
+    expect(r.doc.pipes[0].a).toBeUndefined();
     valid(r.doc);
   });
-  it("self pipe of 3 segments: both ends cut, removed 2", () => {
+  it("self pipe of 3 segments: both ends open, route kept", () => {
+    const route = [
+      { x: 12, y: 10 },
+      { x: 12, y: 13 },
+      { x: 8, y: 13 },
+      { x: 8, y: 10 },
+    ];
     const d = doc(
       [coil("C1", 10, 10)],
-      [
-        makePipe({
-          id: "P1",
-          a: { id: "C1", port: "out" },
-          b: { id: "C1", port: "in" },
-          route: [
-            { x: 12, y: 10 },
-            { x: 12, y: 13 },
-            { x: 8, y: 13 },
-            { x: 8, y: 10 },
-          ],
-        }),
-      ],
+      [makePipe({ id: "P1", a: { id: "C1", port: "out" }, b: { id: "C1", port: "in" }, route })],
     );
     valid(d);
     const r = setConnectorLayout(d, ["C1"], { sides: "top-bottom" });
-    expect(r.removed).toBe(2);
     expect(r.doc.pipes[0].a).toBeUndefined();
     expect(r.doc.pipes[0].b).toBeUndefined();
-    expect(r.doc.pipes[0].route).toEqual([
-      { x: 12, y: 13 },
-      { x: 8, y: 13 },
-    ]);
+    expect(r.doc.pipes[0].route).toEqual(route);
     valid(r.doc);
   });
-  it("self pipe of 1 segment is deleted, removed 1", () => {
+  it("self pipe of 1 segment stays, both ends open", () => {
     // top layout: in (9,9), out (11,9)
+    const route = [
+      { x: 11, y: 9 },
+      { x: 9, y: 9 },
+    ];
     const d = doc(
       [coil("C1", 10, 10, { connectors: { sides: "top" } })],
-      [
-        makePipe({
-          id: "P1",
-          a: { id: "C1", port: "out" },
-          b: { id: "C1", port: "in" },
-          route: [
-            { x: 11, y: 9 },
-            { x: 9, y: 9 },
-          ],
-        }),
-      ],
+      [makePipe({ id: "P1", a: { id: "C1", port: "out" }, b: { id: "C1", port: "in" }, route })],
     );
     valid(d);
     const r = setConnectorLayout(d, ["C1"], { sides: "bottom" });
-    expect(r.removed).toBe(1);
-    expect(r.doc.pipes).toEqual([]);
+    expect(r.doc.pipes).toHaveLength(1);
+    expect(r.doc.pipes[0].route).toEqual(route);
+    expect(r.doc.pipes[0].a).toBeUndefined();
+    expect(r.doc.pipes[0].b).toBeUndefined();
   });
-  it("junction pipe is kept when only its component end is cut", () => {
+  it("junction pipe keeps its route; only the component end opens", () => {
+    const route = [
+      { x: 12, y: 10 },
+      { x: 15, y: 10 },
+      { x: 15, y: 14 },
+      { x: 18, y: 14 },
+    ];
     const d = doc(
       [coil("C1", 10, 10)],
-      [
-        makePipe({
-          id: "P1",
-          a: { id: "C1", port: "out" },
-          b: { id: "J1" },
-          route: [
-            { x: 12, y: 10 },
-            { x: 15, y: 10 },
-            { x: 15, y: 14 },
-            { x: 18, y: 14 },
-          ],
-        }),
-      ],
+      [makePipe({ id: "P1", a: { id: "C1", port: "out" }, b: { id: "J1" }, route })],
       [makeJunction({ id: "J1", position: { x: 18, y: 14 } })],
     );
     valid(d);
     const r = setConnectorLayout(d, ["C1"], { sides: "top-bottom" });
-    expect(r.removed).toBe(1);
     expect(r.doc.nodes).toHaveLength(1);
+    expect(r.doc.pipes[0].a).toBeUndefined();
     expect(r.doc.pipes[0].b).toEqual({ id: "J1" });
-    expect(r.doc.pipes[0].route).toEqual([
-      { x: 15, y: 10 },
-      { x: 15, y: 14 },
-      { x: 18, y: 14 },
-    ]);
+    expect(r.doc.pipes[0].route).toEqual(route);
   });
 });
 
@@ -188,7 +149,6 @@ describe("tester: switch keeps pipes attached", () => {
       ],
     );
     const r = setConnectorLayout(d, ["C1"], { switched: true });
-    expect(r.removed).toBe(0);
     expect(r.doc.pipes[0].a).toEqual({ id: "C1", port: "in" });
     expect(r.doc.pipes[0].route).toEqual(d.pipes[0].route);
     expect(r.doc.components[0].connectors).toEqual({

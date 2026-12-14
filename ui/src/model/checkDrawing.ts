@@ -17,6 +17,7 @@ import v3Schema from '../../../schema/system-description.v3.schema.json'
 import { anchorOf, normalizeRoute, portAnchor } from './geometry'
 import { MigrationError, migrateV1, migrateV2 } from './migrate'
 import type { GridPoint, Pipe, PipeEnd, SystemDescription } from './schema'
+import { connectByGeometry } from './connect'
 import type { SystemDescription as SystemDescriptionV1 } from './schemaV1'
 import type { SystemDescription as SystemDescriptionV2 } from './schemaV2'
 
@@ -222,5 +223,5 @@ export function parseDrawing(json: unknown): ParseResult {
   }
   const checked = checkV3(v3)
   if ('message' in checked) return { ok: false, message: checked.message }
-  return { ok: true, doc: checked.doc, migrated }
+  return { ok: true, doc: connectByGeometry(checked.doc), migrated }
 }

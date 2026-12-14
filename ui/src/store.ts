@@ -14,6 +14,7 @@
 import { create } from 'zustand'
 import { copyComponents, cutComponents, pasteComponents } from './model/clipboard'
 import { withLens } from './model/lens'
+import { connectByGeometry } from './model/connect'
 import type { Layout } from './model/connectors'
 import {
   commit,
@@ -25,7 +26,6 @@ import {
 } from './model/history'
 import {
   NOTICE_LAYOUT_REFUSED,
-  layoutNotice,
   setConnectorLayout as setConnectorLayoutOp,
   type LayoutChange,
 } from './model/layout'
@@ -258,6 +258,8 @@ function applyDoc(
   segments?: SegmentRef[],
 ): Patch {
   if (next === s.doc) return {}
+  next = connectByGeometry(next) // the single commit path runs the geometric pass (70.3.2, L89)
+  if (next === s.doc) return {}
   return {
     doc: next,
     history: commit(s.history, s.doc, next, key),
@@ -327,8 +329,7 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
     set((s) => {
       const r = lensed(s, (d) => setConnectorLayoutOp(d, ids, change))
       if (r.refused) return { notice: NOTICE_LAYOUT_REFUSED }
-      const notice = layoutNotice(r.removed)
-      return { ...applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc)), ...(notice !== null ? { notice } : {}) }
+      return applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc))
     }),
 
   updateParametersMany: (ids, patch, coalesceKey) =>

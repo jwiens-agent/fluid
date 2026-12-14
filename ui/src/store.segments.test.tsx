@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { Canvas } from './canvas/Canvas'
 import { Inspector } from './inspector/Inspector'
 import { parseDrawing } from './model/checkDrawing'
-import { layoutNotice, setConnectorLayout } from './model/layout'
+import { setConnectorLayout } from './model/layout'
 import type { SystemDescription } from './model/schema'
 import {
   EMPTY_DOC,
@@ -307,16 +307,21 @@ describe('segment keeping after other edits, undo, redo (25.5)', () => {
 })
 
 describe('setConnectorLayout', () => {
-  it('is one history entry, shows the cut notice, and undo restores the cut pipes too', () => {
+  it('is one history entry, keeps every route, shows no notice, and undo restores the ends', () => {
     const expected = setConnectorLayout(BENT, ['C1'], { sides: 'top-bottom' })
-    expect(expected.removed).toBeGreaterThan(0)
+    expect(expected.doc.pipes.map((p) => p.route)).toEqual(BENT.pipes.map((p) => p.route))
+    // an end did open: a reference BENT had is gone from the result
+    expect(
+      expected.doc.pipes.some(
+        (p, i) => (BENT.pipes[i].a !== undefined && p.a === undefined) || (BENT.pipes[i].b !== undefined && p.b === undefined),
+      ),
+    ).toBe(true)
     st().setResult(RESULT)
     st().setConnectorLayout(['C1'], { sides: 'top-bottom' })
     expect(past()).toBe(1)
     expect(st().result).toBeNull()
     expect(st().doc).toEqual(expected.doc)
-    expect(st().notice).toBe(layoutNotice(expected.removed))
-    expect(st().notice).toMatch(/^Connector layout changed: \d+ pipe sections? removed\.$/)
+    expect(st().notice).toBeNull()
     st().undo()
     expect(st().doc).toEqual(BENT)
     expect(past()).toBe(0)
@@ -341,10 +346,10 @@ describe('setConnectorLayout', () => {
     expect(st().result).toBe(RESULT)
   })
 
-  it('keeps segment refs only on routes the change left alone', () => {
+  it('keeps every segment ref: a layout change leaves all routes alone (R26.2)', () => {
     st().setSelection([], [ref('P1', 1), ref('P2', 1)])
     st().setConnectorLayout(['C1'], { sides: 'top-bottom' })
-    expect(st().segments).toEqual([ref('P1', 1)])
+    expect(st().segments).toEqual([ref('P1', 1), ref('P2', 1)])
   })
 })
 

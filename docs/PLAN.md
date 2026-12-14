@@ -6366,6 +6366,8 @@ At most two cards run at once, and the two cards of a wave share no file (71.2).
 | L87 | **Existing tests.** A Phase 1.1 card may edit an existing test only where it asserts a rule that Phase 1.1 replaces. The card lists the rule, and the PR lists each edited test with the requirement that replaced it. Any other existing test must pass unedited. | The old "unedited" rule can't hold when the spec replaces behaviour. The list keeps the edits reviewable. |
 | L88 | **Box selection of a pipe or duct.** A window (left to right) selects a pipe or duct when every one of its segments is inside. A crossing (right to left) selects it when any segment touches the box. Selection is always of the whole pipe or duct. The window box is solid and the crossing box dashed, each with `data-box-kind="window"` or `"crossing"`. | The selectable object is the whole pipe (R28.1, R29.1). Confirm with Q-V2.1.1-1. |
 | L89 | **The geometric pass runs over the whole document** (both media) after every committed edit, not only over the current view. | A type change or delete in one view can leave open ends in the other (R26.4). |
+| L90 | **Stacked targets: the stored reference breaks the tie** (owner decision B, 2026-12-12). An end on a grid point with two or more matching targets keeps a stored reference that names one of them; otherwise it is open. The editor never writes a reference to resolve such a point, so a newly drawn end there is open. | R30.5: the old editor could stack two connectors on one point (G3 checks position, not uniqueness), and those drawings must keep their connections. A reference picked by the tool from list order would make the connection depend on component order, not on geometry. |
+| L91 | **Cross-network references are re-targeted by geometry on load** (D1, confirmed by the owner 2026-12-12). G3 skips an end whose reference names an object of the other network, so such an end is derived from geometry like any other. | These references were never connections the engine could use. Only `duct-end-at-chiller` and `pipe-end-at-room` (engine-invalid fixtures) have one. |
 
 ## 70. Design
 
@@ -6401,7 +6403,7 @@ v1 and v2 chain into it, through v1 → v2 → v3 → v4 in the UI and through t
 - in the Water view, every component with a `position`;
 - in the Airside view, every room and every Air side coil with an `airside`.
 
-Direct load coils never appear in the Airside view. They are not drawn dimmed, and no duct can end on them (R25.2). A v3 duct that ends on a Direct load coil keeps its saved reference until the first edit, when the geometric pass (70.3) opens it, because the coil has no air connectors.
+Direct load coils never appear in the Airside view. They are not drawn dimmed, and no duct can end on them (R25.2). A v3 duct end saved on a Direct load coil loses that reference when the drawing loads, because the coil has no air connectors. The geometric pass (70.3) then derives the end like any other: connected when exactly one matching air connector or duct junction is on its point, open otherwise.
 
 **70.1.4 The "Coils (n)" tab.** The side panel gets a fourth tab, after Inspector / JSON / Issues, with the label `Coils (n)` and the id `panel-coils`.
 
@@ -6450,7 +6452,10 @@ The shared code reads the registry and never tests a type literal. This covers `
 **70.3.1 The rule.** `ui/src/model/connect.ts` exports `connectByGeometry(doc): doc`. It is pure and idempotent. For every pipe end it looks at the end's grid point:
 
 - **One water connector of a component placed in the Water view, or one junction (`nodes`):** the end refers to it (`{id, port}` for a connector, `{id}` for a junction).
-- **None, or more than one:** the end has no reference, which makes it an open end. The existing open-end error shows.
+- **None:** the end has no reference, which makes it an open end. The existing open-end error shows.
+- **More than one** (stacked connectors, or a connector and a junction, on one point): the end keeps its stored reference when that reference names one of them (L90). Otherwise it has no reference and is open.
+
+The editor never writes a reference to settle such a point. An end that the pipe or duct tool draws onto a point with more than one matching target (as its first or its last point) is committed open, whatever the order of the components in the document. Like a click on a single connector, a click there finishes the draft. Clicking a single connector or a junction, and landing on a pipe (which makes a junction), are unchanged.
 
 Ducts follow the same rule with air connectors (rooms and placed Air side coils) and duct junctions (`duct_nodes`). Only route **ends** count: a connector touching the middle of a route is not a connection (R30.4).
 
@@ -6471,7 +6476,7 @@ One drag or one arrow press is one undo step.
 
 **70.3.4 A layout or type change** never deletes a section. Pipes and ducts stay, and an end that is no longer on a connector becomes open. `layoutNotice` and the section-removal branch of `setConnectorLayout` go away, for every type (R26.2).
 
-**70.3.5 Compatibility.** Every stored connected end of a loadable v1, v2 or v3 file already lies on its connector, because check G3 refuses anything else. Derivation therefore keeps every stored connection. It can only add one where a stored open end lies exactly on a single matching connector, which the editor never produced, so only a hand-edited file can have it. T9 asserts that derivation changes no reference in any fixture under `schema/examples/**` or `engine/tests/golden/**`.
+**70.3.5 Compatibility.** Every stored connected end of a loadable v1, v2 or v3 file already lies on its connector, because check G3 refuses anything else. G3 checks position, not uniqueness, so an older drawing can have two matching connectors on one point; the stored reference then breaks the tie (L90). Derivation therefore keeps every stored connection of a network. It can only add one where a stored open end lies exactly on a single matching connector or junction. The pre-T9 editor can produce that (draw to empty grid, finish with Esc, then place a component whose connector lands on that end). Such an end showed an open-end error before; it now loads connected, as R30.1 says. No saved connection is lost or changed. The owner confirms this reading of R30.5 at merge approval. G3 skips an end whose reference names an object of the other network (a duct on a chiller, a pipe on a room). Such an end is derived from geometry on load (L91). The same holds for a v3 duct end saved on a Direct load coil: the coil has no air connectors, so the reference is dropped on load and the end is derived from geometry. T9 asserts that derivation changes no reference in any fixture under `schema/examples/**` or `engine/tests/golden/**`, except the two cross-network ends of L91: `duct-end-at-chiller` (D1.a, `{CH1, out}` → `{C1, out}`) and `pipe-end-at-room` (P1.b, `{R1, in}` → `{J1}`).
 
 ### 70.4 Signed loads in the engine (R31)
 
@@ -6813,7 +6818,7 @@ Every code card ends with `cargo fmt --check`, `cargo clippy -- -D warnings` and
   - the pass in the commit path and in `parseDrawing`;
   - components move alone, junctions still carry, mixed selections as specified;
   - a layout change never removes sections (for every type, R26.2), and `layoutNotice` is removed.
-- **Files:** 71.1 T9.
+- **Files:** 71.1 T9, plus `ui/src/model/pipeTool.ts` (`classify`/`attach` only, for the stacked-point rule of 70.3.1; architect grant in fix round 3, no other Phase 1.1 card owns the file).
 - **Acceptance criteria:**
   1. V2.1.1-11:
      - dragging or nudging a component leaves its pipes and ducts in place, with open ends where it left them;
@@ -6822,8 +6827,11 @@ Every code card ends with `cargo fmt --check`, `cargo clippy -- -D warnings` and
      - each move is one undo step.
   2. A connector layout change on a boiler, a coil (in both views) and a room leaves every pipe or duct in place, with open ends where a connector moved away. No notice is shown.
   3. A route that passes over a connector without ending there does not connect. A pipe end landing mid-pipe still makes a junction.
-  4. An end on a grid point with two matching connectors stays open.
-  5. Derivation changes no `a`/`b` in any fixture under `schema/examples/**` or `engine/tests/golden/**` (70.3.5).
+  4. On a grid point with two or more matching targets (L90):
+     - an end with no reference, or with a reference to none of them, stays open;
+     - an end with a stored reference to one of them keeps it on load and after any edit;
+     - an end drawn there with the pipe or duct tool, as its first or last point, is committed open in either component order.
+  5. Derivation changes no `a`/`b` in any fixture under `schema/examples/**` or `engine/tests/golden/**`, except the two cross-network ends of L91 (70.3.5).
   6. `connectByGeometry` is idempotent (property test) and takes < 5 ms on a 500-object drawing in jsdom.
 - **Tests required:** `ui/src/model/connect.test.ts` and `ui/src/model/connect.property.test.ts` (criteria 3–6), and `ui/src/canvas/componentMove.test.tsx` (1, 2). Under L87, the end-follow assertions for components in the `routing*.test.ts` files and the section-removal assertions in the `layout*.test.ts` files may be edited.
 
