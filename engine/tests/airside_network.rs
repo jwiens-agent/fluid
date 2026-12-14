@@ -445,39 +445,6 @@ fn setpoint_wrong_side_for_a_heating_room() {
 }
 
 #[test]
-fn setpoint_wrong_side_for_a_coil() {
-    // A heating coil whose setpoint (55 F) is below the 75 F return air.
-    let mut v = fixture("rc-r1.json");
-    v["components"][1]["parameters"]["mode"] = json!("heating");
-    v["components"][1]["parameters"]["nominal"]["entering_water_temp_f"] = json!(180);
-    assert_issue(
-        &only_error(&v),
-        IssueCode::SetpointWrongSide,
-        "C1",
-        Some("parameters.leaving_air_temp_f"),
-        "Coil C1: it is set to heating with a leaving air temperature of 55.0 F, but the air \
-         entering it is already 75.0 F. Raise the leaving air temperature above the entering \
-         air temperature, or set the coil to cooling.",
-    );
-    // And a cooling coil whose setpoint (95 F) is above the 70 F return air.
-    let mut v = fixture("rc-r2.json");
-    v["components"][1]["parameters"]["mode"] = json!("cooling");
-    v["components"][1]["parameters"]["nominal"]["entering_water_temp_f"] = json!(44);
-    // The flipped mode needs a rating the coil can give (input only).
-    v["components"][1]["parameters"]["nominal"]["capacity_btu_hr"] = json!(30000);
-    v["rooms"][0]["parameters"]["mode"] = json!("heating");
-    assert_issue(
-        &only_error(&v),
-        IssueCode::SetpointWrongSide,
-        "C1",
-        Some("parameters.leaving_air_temp_f"),
-        "Coil C1: it is set to cooling with a leaving air temperature of 95.0 F, but the air \
-         entering it is already 70.0 F. Lower the leaving air temperature below the entering \
-         air temperature, or set the coil to heating.",
-    );
-}
-
-#[test]
 fn room_dt_too_small() {
     let mut v = fixture("rc-r1.json");
     v["rooms"][0]["parameters"]["setpoint_f"] = json!(55.05);

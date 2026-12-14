@@ -51,6 +51,25 @@ impl Duty {
     }
 }
 
+/// Two temperatures this close are equal: the coil is off (L80).
+pub const ZERO_DUTY_TOL_F: f64 = 1e-9;
+
+impl Duty {
+    /// The duty of an Air side coil (L79): a leaving-air setpoint below the
+    /// entering air cools, above it heats, and equal (within
+    /// [`ZERO_DUTY_TOL_F`]) is off. Judged on the current entering air.
+    pub fn of_temps(t_entering_f: f64, t_setpoint_f: f64) -> Duty {
+        let d = t_setpoint_f - t_entering_f;
+        if d.abs() <= ZERO_DUTY_TOL_F || d.is_nan() {
+            Duty::None
+        } else if d < 0.0 {
+            Duty::Cooling
+        } else {
+            Duty::Heating
+        }
+    }
+}
+
 /// Index into [`Graph::components`].
 pub type ComponentIdx = usize;
 /// Index into [`Graph::junctions`].
@@ -112,9 +131,6 @@ pub enum ComponentData {
     RatedCoil {
         /// Index of the coil's [`RatedLoad`] in the table of its network.
         coil: CoilIdx,
-        /// The coil's duty (still read from its v3 mode; V2.1.1-T3 derives
-        /// it from the temperatures).
-        duty: Duty,
     },
     /// Air side of an Air side coil: a source whose outlet is the leaving-air
     /// setpoint (V2.1-T6). Built by `Network::air_from_drawing`.
@@ -181,6 +197,13 @@ pub struct RatedLoad {
     pub limit_set_on_coil: bool,
 }
 
+impl RatedLoad {
+    /// The coil's duty from its setpoint and entering air (L79, L80).
+    pub fn duty(&self) -> Duty {
+        Duty::of_temps(self.t_a_in_f, self.t_set_f)
+    }
+}
+
 impl PartialEq for RatedLoad {
     /// The model is derived from the coil's inputs, so two loads are equal
     /// when the numbers around the model and its flow limits are.
@@ -200,8 +223,8 @@ impl PartialEq for RatedLoad {
 
 impl ComponentData {
     /// A rated (Air side) coil's water side.
-    pub fn rated_coil(coil: CoilIdx, duty: Duty) -> Self {
-        ComponentData::RatedCoil { coil, duty }
+    pub fn rated_coil(coil: CoilIdx) -> Self {
+        ComponentData::RatedCoil { coil }
     }
 
     /// A Direct load coil with a signed load (positive warms the water).
@@ -382,14 +405,13 @@ impl ComponentData {
         }
     }
 
-    /// The duty of a load: from the sign of a signed load, from the stored
-    /// duty of a rated coil.
+    /// The duty of a load with a signed load. A rated coil has none here: its
+    /// duty comes from its temperatures ([`Graph::duty`], L79).
     pub fn duty(&self) -> Option<Duty> {
         match *self {
             ComponentData::Coil { load_btu_hr, .. } | ComponentData::Room { load_btu_hr, .. } => {
                 Some(Duty::of(load_btu_hr))
             }
-            ComponentData::RatedCoil { duty, .. } => Some(duty),
             _ => None,
         }
     }
@@ -515,10 +537,21 @@ impl Graph {
         data.load_btu_hr().or_else(|| {
             data.rated_index()
                 .and_then(|i| self.rated.get(i))
-                .map(|r| match data.duty() {
-                    Some(Duty::Heating) => -r.q_btu_hr,
+                .map(|r| match r.duty() {
+                    Duty::Heating => -r.q_btu_hr,
                     _ => r.q_btu_hr,
                 })
+        })
+    }
+
+    /// The duty of a load: from the sign of a signed load, or for a rated
+    /// (Air side) coil from its setpoint against its entering air (L79).
+    pub fn duty(&self, c: ComponentIdx) -> Option<Duty> {
+        let data = &self.components[c].data;
+        data.duty().or_else(|| {
+            data.rated_index()
+                .and_then(|i| self.rated.get(i))
+                .map(RatedLoad::duty)
         })
     }
 

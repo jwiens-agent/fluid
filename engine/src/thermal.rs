@@ -115,7 +115,7 @@ fn solve_enthalpies(
                         .map_err(|_| internal("source supply temperature out of range"))?;
                 } else if let Some(load_btu_hr) = match duty[c] {
                     // A saturated rated coil gives a magnitude; its duty is the sign.
-                    Some(q) if comp.data.duty() == Some(Duty::Heating) => Some(-q),
+                    Some(q) if graph.duty(c) == Some(Duty::Heating) => Some(-q),
                     Some(q) => Some(q),
                     None => graph.heat_load_btu_hr(c),
                 } {
@@ -174,7 +174,7 @@ fn coil_inlet_temp(graph: &Graph, c: usize, pipe_h: &[f64]) -> Option<f64> {
 fn saturated_duty(graph: &Graph, c: usize, t_w_in: f64, row_flow: f64) -> Option<f64> {
     let comp = &graph.components[c];
     let rated = graph.rated.get(comp.data.rated_index()?)?;
-    let duty = comp.data.duty()?;
+    let duty = graph.duty(c)?;
     let cp_w = graph.medium.cp_btu_lb_f(t_w_in).ok()?;
     // The one flow rule (`solve::rated_state`) decides whether it is saturated.
     match rated_state(graph.medium, load_ref(graph, c), t_w_in) {
@@ -183,7 +183,8 @@ fn saturated_duty(graph: &Graph, c: usize, t_w_in: f64, row_flow: f64) -> Option
     }
     let wrong_side = match duty {
         Duty::Heating => t_w_in <= rated.t_a_in_f,
-        _ => t_w_in >= rated.t_a_in_f,
+        Duty::Cooling => t_w_in >= rated.t_a_in_f,
+        Duty::None => return Some(0.0),
     };
     if wrong_side {
         return Some(0.0);

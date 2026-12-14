@@ -349,7 +349,7 @@ fn saturated_coil_issues(graph: &Graph, temps: &ThermalSolution) -> Vec<Issue> {
         let comp = &graph.components[c];
         let (Some(rated), Some(duty)) = (
             comp.data.rated_index().and_then(|i| graph.rated.get(i)),
-            comp.data.duty(),
+            graph.duty(c),
         ) else {
             continue;
         };
@@ -407,21 +407,19 @@ fn saturated_coil_issues(graph: &Graph, temps: &ThermalSolution) -> Vec<Issue> {
                 )
             }
             Saturation::WaterTempUnusable => {
-                let (advice, cannot) = match duty {
-                    Duty::Heating => (
-                        "Raise the hot water temperature or lower the leaving air temperature.",
-                        "heat",
-                    ),
-                    Duty::Cooling | Duty::None => (
-                        "Lower the chilled water temperature or raise the leaving air temperature.",
-                        "cool",
-                    ),
+                let advice = match duty {
+                    Duty::Heating => {
+                        "Raise the hot water temperature or lower the leaving air temperature."
+                    }
+                    Duty::Cooling | Duty::None => {
+                        "Lower the chilled water temperature or raise the leaving air temperature."
+                    }
                 };
                 Issue::on_object(
                     IssueCode::CoilWaterTempUnusable,
                     format!(
-                        "Coil {id}: its entering water is {t_w:.1} F, which cannot {cannot} the \
-                         air to its {t_set:.1} F leaving air temperature. {advice}"
+                        "Coil {id}: the entering water ({t_w:.1} F) cannot move the air towards \
+                         the setpoint ({t_set:.1} F). {advice}"
                     ),
                     id,
                     None,
@@ -1384,7 +1382,7 @@ pub(crate) fn build(
             // the converged flows. `mode_conflict` applies as it does to a
             // Direct load coil; `series_dt_adjusted` does not, because the dT
             // of an Air side coil is a result.
-            ComponentData::RatedCoil { duty, .. } => {
+            ComponentData::RatedCoil { .. } => {
                 let Some(rated) = comp.data.rated_index().and_then(|i| graph.rated.get(i)) else {
                     return Err(internal("a rated coil has no rated load"));
                 };
@@ -1416,7 +1414,7 @@ pub(crate) fn build(
                         },
                     }),
                 );
-                warnings.extend(mode_conflict_warning(graph, c, duty));
+                warnings.extend(mode_conflict_warning(graph, c, rated.duty()));
             }
             // Air kinds are built by the air solver (V2.1-T6), never here.
             ComponentData::CoilAirOutlet { .. } | ComponentData::Room { .. } => {

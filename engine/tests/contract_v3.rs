@@ -867,10 +867,13 @@ fn the_engine_invalid_fixtures_report_the_documented_issues() {
                 "C1",
                 Some("parameters.max_water_gpm"),
             ),
+            // V2.1.1-T3 (L81): the nominal check has no direction, so this
+            // 90 F water, 78 F air rating is accepted as a rating, and the
+            // coil is refused for the capacity it cannot give instead.
             "air-coil-water-warmer-than-air-cooling.json" => has(
                 IssueCode::InvalidParameter,
                 "C1",
-                Some("parameters.nominal"),
+                Some("parameters.nominal.capacity_btu_hr"),
             ),
             // The six fixtures of V2.1-T15 (67.4.4).
             "room-user-airflow-missing.json" => has(

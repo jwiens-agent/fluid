@@ -832,7 +832,7 @@ fn two_independent_loops_do_not_share_sources() {
         let comp = &g.components[c];
         let want_chiller = matches!(
             desc.components.iter().find(|x| x.id() == comp.id),
-            Some(Component::Coil(s)) if matches!(s.parameters.mode, fluid_engine::model::CoilMode::Cooling)
+            Some(Component::Coil(s)) if matches!(s.parameters.mode, fluid_engine::model::LegacyMode::Cooling)
         );
         let ups = g.upstream_source_ids(c);
         assert_eq!(ups.len(), 1, "{}: {ups:?}", comp.id);

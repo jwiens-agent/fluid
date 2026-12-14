@@ -12,7 +12,6 @@ fn coil_c() -> Nominal {
         cp_water_btu_lb_f: 1.00241519,
         cp_air_btu_lb_f: 0.240278972,
         configuration: Configuration::CounterFlow,
-        heating: true,
         r_nominal: 2.0 / 3.0,
         n_w: 0.85,
         n_a: 0.8,
