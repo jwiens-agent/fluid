@@ -112,6 +112,36 @@ fn to_v4(v3: &Value) -> Value {
     d
 }
 
+/// Equal JSON, numbers within a relative 1e-9.
+fn assert_close(a: &Value, b: &Value, path: &str) {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => {
+            let (x, y) = (x.as_f64().unwrap(), y.as_f64().unwrap());
+            assert!(
+                (x - y).abs() <= 1e-9 * x.abs().max(y.abs()).max(1.0),
+                "{path}: {x} vs {y}"
+            );
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            assert_eq!(
+                x.keys().collect::<Vec<_>>(),
+                y.keys().collect::<Vec<_>>(),
+                "{path}"
+            );
+            for (k, v) in x {
+                assert_close(v, &y[k], &format!("{path}/{k}"));
+            }
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            assert_eq!(x.len(), y.len(), "{path}");
+            for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                assert_close(p, q, &format!("{path}/{i}"));
+            }
+        }
+        _ => assert_eq!(a, b, "{path}"),
+    }
+}
+
 /// The pretty text of a calculation, as the result fixtures store it.
 fn pretty(text: &str) -> String {
     serde_json::to_string_pretty(&calculate_json(text)).unwrap()
@@ -241,11 +271,11 @@ fn v4_results_are_what_the_engine_returns_for_the_v4_valid_fixtures() {
             continue; // a shape example with no request (air-kinds-shape)
         }
         let req = fs::read_to_string(path).unwrap();
-        let got = pretty(&req) + "\n";
-        assert_eq!(
-            got, text,
-            "{name}: engine output differs from the stored result"
-        );
+        // Parsed compare with a tolerance: floats differ in the last digits
+        // across platforms, and Windows checks files out with CRLF.
+        let got = serde_json::to_value(calculate_json(&req)).unwrap();
+        let want: Value = serde_json::from_str(&text).unwrap();
+        assert_close(&got, &want, &name);
         assert_eq!(value["version"], 4);
     }
 }
@@ -292,7 +322,11 @@ fn every_v3_fixture_converted_to_v4_gives_the_v3_bytes_but_the_version() {
     for (name, text, _v) in fixtures("v3/results") {
         let want = text.replacen("\"version\": 3", "\"version\": 4", 1);
         let got = fs::read_to_string(schema_dir().join("examples/v4/results").join(&name)).unwrap();
-        assert_eq!(want, got, "results/{name}");
+        assert_eq!(
+            want.replace("\r\n", "\n"),
+            got.replace("\r\n", "\n"),
+            "results/{name}"
+        );
         count += 1;
     }
     assert!(count >= 40, "only {count} fixtures compared");
