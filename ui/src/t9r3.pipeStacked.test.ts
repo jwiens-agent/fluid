@@ -91,12 +91,31 @@ describe.each(orders)('stacked point, water, components %s', (_name, comps) => {
     expect(st().doc.pipes.find((p) => p.id === 'P9')!.a).toEqual({ id: 'B1', port: 'out' })
   })
 
-  it('a connector and a junction on one point: the end is open and nothing is split', () => {
-    st().resetDocument(doc({ components: comps(), nodes: [{ id: 'J1', position: P(12, 10) }] }))
+})
+
+describe('stacked point made of exactly one connector and one junction (T9 r4)', () => {
+  // B1.out and J1 are both on (12,10); no B2. Fails when targetCountAt stops counting junctions.
+  const one = () => doc({ components: [boiler('B3', 10, 0), boiler('B1', 10, 10)], nodes: [{ id: 'J1', position: P(12, 10) }] })
+
+  it('finish: the end is open and nothing is split', () => {
+    st().resetDocument(one())
     st().pipeClick(P(12, 0))
     st().pipeClick(P(12, 10))
+    expect(st().notice).toBeNull()
     expect(st().doc.nodes).toHaveLength(1)
     expect(st().doc.pipes).toHaveLength(1)
+    expect(st().doc.pipes[0].a).toEqual({ id: 'B3', port: 'out' })
+    expect(st().doc.pipes[0].b).toBeUndefined()
+  })
+
+  it('start: the end is open and nothing is split', () => {
+    st().resetDocument(one())
+    st().pipeClick(P(12, 10))
+    st().pipeClick(P(12, 20))
+    st().pipeEscape()
+    expect(st().doc.nodes).toHaveLength(1)
+    expect(st().doc.pipes).toHaveLength(1)
+    expect(st().doc.pipes[0].a).toBeUndefined()
     expect(st().doc.pipes[0].b).toBeUndefined()
   })
 })

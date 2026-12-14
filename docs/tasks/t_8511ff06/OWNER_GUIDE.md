@@ -125,6 +125,8 @@ One row per named test (`it`) or per parameterized declaration (`it.each`). Each
 | `model/routing.property.test.ts` | removed: "200 random moves/nudges/drags keep invariants; a/b never change; input not mutated" | a/b never change on any move | R30.1 / 70.3.3: a segment drag may land an open end on a connector |
 | `model/routing.property.test.ts` | "200 random moves/nudges/drags keep invariants; a segment drag may only add a reference, never remove one; input not mutated" | (replacement) | R30.1 / 70.3.3 |
 
+Fix round 4 (start re-derived at finish) changed no existing pipe-tool test either: `pipeTool.test.ts` and `pipeTool.tester.test.ts` pass unedited, so there is no new L87 row for L90. Round 4 only rewrote two tests added on this branch in round 3 (the connector plus junction test in `t9r3.pipeStacked.test.ts`, and the `sel.has` test in `model/routing.selected.test.ts`) and added `t9r4.interleaved.test.ts`.
+
 Fix round 3 changed no existing pipe-tool test (`pipeTool.test.ts`, `pipeTool.tester.test.ts` pass unedited), so there is no new L87 row for L90. The new tests are additions: `t9r3.pipeStacked.test.ts` and one test in `model/routing.selected.test.ts`.
 
 Input edits, forced by the new rules:

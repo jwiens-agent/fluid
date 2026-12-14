@@ -5,7 +5,7 @@
 cd ui
 npm ci
 ```
-## Full suite (expected: 137 files, 2627 tests, all pass; was 2612 before fix round 3)
+## Full suite (expected: 138 files, 2641 tests, all pass; was 2627 before fix round 4)
 ```
 npx vitest run
 npx tsc -b
@@ -85,3 +85,26 @@ Code: `connect.ts` exports `targetCountAt` (connectors by `portsOf` plus junctio
 | 11 | L87 table (item 5) | OWNER_GUIDE "L87" section | no existing pipe-tool test changed, so no new row; a sentence says so |
 
 For the tester (item 3, not done by the developer): fix `ui/src/model/t9r2.tester.test.ts` as in the architect's comment. At line 69 use a real unrelated edit, assert the doc changed, then assert both references. At lines 83 to 90 move B2 to (14,10) (delta (-16,-20)), assert `portAnchor(B2,'in')` equals (12,10), then assert `P1.a` stays `{B1,out}`.
+
+## Fix round 4 (architect's comment 7706808659, developer items 1 to 5)
+From `ui/` with TMPDIR set to a scratch folder: `npx vitest run` gives **138 files, 2641 tests**, all pass (137 / 2627 before: +1 file, +14 tests). `npx tsc --noEmit` and `npx eslint .` clean. `git diff --stat origin/main...HEAD -- engine schema` is empty. The AC5 walk (`model/connect.compat.test.ts`) still shows exactly the two L91 differences (`duct-end-at-chiller` D1.a and `pipe-end-at-room` P1.b).
+
+Code: `pipeTool.ts` has `startNow(doc, draft)`, which runs `classify(doc, draft.points[0])` on the document at finish time (a refused result becomes an open start). `finish` (finishing click and Esc) and the `NOTICE_SELF` check in `click` use it instead of `draft.start`.
+
+| # | What | Where | Expected |
+|---|------|-------|----------|
+| 1 | Port start, both orders ([B1,C1,B3], [C1,B1,B3]), finish by click and by Esc | `src/t9r4.interleaved.test.ts` "port start B1.out ..." (x4) | click B1.out (12,10); nudge C1 by (-1,0) so C1.in is on it; finish: `a` undefined; `b={B3,out}` for the click, undefined for Esc; no junction |
+| 2 | Junction start J1 (12,10) | same file "junction start J1" (x2) | same nudge: `a` undefined, still 1 junction |
+| 3 | Pipe-interior start (25,10) of open P9 (20,10)-(30,10) | same file "pipe-interior start" (x2) | C1 (27,11) nudged by (0,-1): `a={C1,in}`, 0 junctions, P9 unchanged, 2 pipes |
+| 4 | Control: edit misses the start point | same file "control" (x2) | C1 nudged by (0,5): `a={B1,out}` kept |
+| 5 | Start now empty, start now covered by a body | same file last describe (x4) | no notice, finish not refused, `a` undefined |
+| 6 | Connector plus junction, exactly one each | `src/t9r3.pipeStacked.test.ts` "stacked point made of exactly one connector and one junction" (x2) | B3 (10,0), B1 (10,10), J1 (12,10), no B2: finish `b` open and start `a` open, 1 junction, 1 pipe |
+| 7 | routing sel.has regression | `src/model/routing.selected.test.ts` last test | B1 (unselected) out to selected J1, bent; select P, J1 and segment P/1, move (1,0): route (13,10),(18,10),(18,20),(23,20); `a` undefined; `b={J1}`; segments `[P,1]` |
+| 8 | PLAN text | `docs/PLAN.md` 70.1.3 and 70.3.5 (two) | the three architect sentences word for word (`grep -F`) |
+
+Mutants (each checked by the developer):
+- Pipe tool: in `pipeTool.ts` replace the two `startNow(doc, draft)` calls with `draft.start` (this is the a4913a9 behaviour): 8 tests in `t9r4.interleaved.test.ts` fail (items 1 to 3); the controls and the item 5 tests pass.
+- Junction counting: in `connect.ts` `targetCountAt` delete the line `for (const j of nodes) ...`: 2 tests in `t9r3.pipeStacked.test.ts` fail (item 6).
+- `routing.ts` change `if (sel.has(pipe.id) || (noFixed` to `if ((noFixed`: 3 tests in `routing.selected.test.ts` fail, including item 7.
+
+Coverage: not covered by a test: a start that becomes a single occupied port at finish (the empty and body cases are covered, same code path), and the `NOTICE_SELF` check with a changed start has no dedicated test (it shares `startNow`, exercised by the click-finish cases). No browser walk was run; every test is at store level. No existing pipe-tool test was edited, so no new L87 row.

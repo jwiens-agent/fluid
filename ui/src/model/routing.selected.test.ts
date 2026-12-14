@@ -400,15 +400,22 @@ describe('moveSelected: randomized (fixed seeds)', () => {
   }, 30_000)
 })
 
-describe('moveSelected: a whole pipe selected together with one of its segments (T9 r3, routing.ts sel.has branch)', () => {
-  it('every vertex moves once, the unselected end opens, the segment ref keeps its index', () => {
-    const d = zig() // J1 (0,0) -> J2 (10,10); P route (0,0),(5,0),(5,10),(10,10)
-    const r = moveSelected(d, ['P'], [seg('P', 1)], P(1, 0))
+describe('moveSelected: a whole pipe selected together with one of its segments (T9 r3/r4, routing.ts sel.has branch)', () => {
+  it('component-to-junction pipe: every vertex moves once, the component end opens, the junction end stays, the ref keeps its index', () => {
+    // B1 (unselected) out is (12,10); J1 (selected) at (22,20); P is bent: (12,10),(17,10),(17,20),(22,20)
+    const boiler = { id: 'B1', type: 'boiler', position: P(10, 10), parameters: { supply_temp_f: 180 } }
+    const d = junctions({ J1: P(22, 20) }, [['P', undefined, 'J1', [P(12, 10), P(17, 10), P(17, 20), P(22, 20)]]], [
+      boiler as unknown as SystemDescription['components'][number],
+    ])
+    d.pipes[0] = { ...d.pipes[0], a: { id: 'B1', port: 'out' } }
+    expect(portAnchor(d.components[0], 'out')).toEqual(P(12, 10))
+    const r = moveSelected(d, ['P', 'J1'], [seg('P', 1)], P(1, 0))
     expect(r.refused).toBe(false)
-    expect(route(r.doc, 'P')).toEqual([P(1, 0), P(6, 0), P(6, 10), P(11, 10)])
+    expect(route(r.doc, 'P')).toEqual([P(13, 10), P(18, 10), P(18, 20), P(23, 20)])
     const p = r.doc.pipes.find((x) => x.id === 'P')!
     expect(p.a).toBeUndefined()
-    expect(p.b).toBeUndefined()
+    expect(p.b).toEqual({ id: 'J1' })
+    expect(r.doc.nodes.find((n) => n.id === 'J1')!.position).toEqual(P(23, 20))
     expect(r.segments).toEqual([seg('P', 1)])
   })
 })

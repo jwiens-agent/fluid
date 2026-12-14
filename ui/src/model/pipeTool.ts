@@ -200,10 +200,23 @@ function attach(doc: SystemDescription, t: Target): PipeEnd | undefined | null {
   return j
 }
 
+/**
+ * The start end as the document stands now (L90). The target cached in the
+ * draft was classified at the first click; the document may have changed since
+ * (the tool stays active while a selection is nudged). So the start point is
+ * classified again, as if clicked at this moment. A point the tool now refuses
+ * (a component body, a single occupied port) leaves `a` open: `settle` then
+ * derives it from geometry. The finish is never refused for this.
+ */
+function startNow(doc: SystemDescription, draft: PipeDraft): Target {
+  const t = classify(doc, draft.points[0])
+  return t.kind === 'refused' ? { kind: 'empty', point: pt(draft.points[0]) } : t
+}
+
 /** Commit the finished pipe. `end` is the landing target, or null to leave `b` open (Esc). */
 function finish(doc: SystemDescription, draft: PipeDraft, added: GridPoint[], end: Target | null): SystemDescription | null {
   const next = structuredClone(doc)
-  const a = attach(next, draft.start)
+  const a = attach(next, startNow(doc, draft))
   if (a === null) return null
   const b = end ? attach(next, end) : undefined
   if (b === null) return null
@@ -233,7 +246,7 @@ export function click(doc: SystemDescription, draft: PipeDraft | null, g: GridPo
     return { draft: { start: draft.start, points: normalize([...draft.points, ...added]) } }
   }
 
-  const startId = targetObjectId(draft.start)
+  const startId = targetObjectId(startNow(doc, draft))
   const endId = targetObjectId(target)
   if ((startId !== null && startId === endId) || same(draft.points[0], target.point)) {
     return { draft, notice: NOTICE_SELF }

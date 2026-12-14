@@ -45,7 +45,7 @@ Mutant: replacing `if (stored === undefined) return undefined` with `return unde
 
 Commands: `npx vitest run` -> 136 files, 2612 tests pass (2605 + my 7). `npx tsc -b` and `npx eslint .` clean. `git diff --stat origin/main...HEAD -- engine schema` empty.
 
-Acceptance: whole-route move (70.3.3), rule B (load, commit, no-reference, D1), mutant pin, D1 owner-confirmed in Known limits, rule B line in guide and PR body, L87 table, guide steps 2-3, handoff fix: each covered by a test or doc check above. Uncovered: none. Handoff note: the TEST_HANDOFF header still names branch wt/t_8511ff06; the PR branch is feat/v2-1-1-t9 (same commits).
+Acceptance: whole-route move (70.3.3), rule B (load, commit, no-reference, D1), mutant pin, D1 owner-confirmed in Known limits, rule B line in guide and PR body, L87 table, guide steps 2-3, handoff fix: each covered by a test or doc check above. Not covered as of round 2: the start end re-derived at finish (round 4), and no browser walk, only store-level tests. Handoff note: the TEST_HANDOFF header still names branch wt/t_8511ff06; the PR branch is feat/v2-1-1-t9 (same commits).
 
 ## Fix round 3 (tester, head 74c9627 plus this commit)
 Verdict: PASS locally. From `ui/` with TMPDIR in scratch: `npx vitest run` gives 137 files / 2627 tests, all pass; `npx tsc --noEmit` and `npx eslint .` clean; `git diff --stat origin/main...HEAD -- engine schema` empty. Diff since 7123129 is limited to connect.ts, pipeTool.ts, tests and docs.
@@ -61,4 +61,4 @@ Verdict: PASS locally. From `ui/` with TMPDIR in scratch: `npx vitest run` gives
 
 Item 3: the J9 check now moves J9 inside `e` (doc changes, J9 at (61,61)) and asserts both P1.a and P2.b. The "dragged onto a connected end" test now moves B2 by (-16,-20), asserts `portAnchor(B2,'in')` equals (12,10), then asserts P1.a stays `{B1,out}`.
 
-Acceptance AC1 to AC6 remain covered by earlier cases. Uncovered: none. Handoff note: the worktree branch is wt/t_8511ff06 while the PR head is feat/v2-1-1-t9, so push with an explicit refspec.
+Acceptance AC1 to AC6 remain covered by earlier cases. Coverage as of round 3: the start re-derived at finish was NOT covered (fixed in round 4, see the developer's fix round 4 section in TEST_HANDOFF.md); no browser (manual canvas) walk was run, only store-level tests. Handoff note: the worktree branch is wt/t_8511ff06 while the PR head is feat/v2-1-1-t9, so push with an explicit refspec.

@@ -2101,7 +2101,11 @@ From V2.1.1-T9 a pipe or duct end follows one rule:
 
 > An end is connected when it lies on the same grid point as exactly one matching connector or junction. Where several are on that point, the end keeps a saved reference that names one of them; otherwise it is open. An end you draw onto such a point is always open.
 
-Dragging or nudging a
+The pipe tool decides the
+start end when the pipe is finished, from the drawing as it is then, not from
+the moment of the first click. If you nudge a component so that two connectors
+are on the start point while drawing, the start end stays open instead of
+writing a connection to a stacked point. Dragging or nudging a
 component moves only the component: its pipes and ducts stay where they are,
 with an open end where it left. Dragging a junction still carries its pipes.
 A connector layout change never removes a pipe or duct section, and the
