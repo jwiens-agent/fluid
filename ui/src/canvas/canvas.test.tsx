@@ -253,7 +253,7 @@ describe('click selection through the dispatcher', () => {
     expect(st().result).toBe(AC5_RESULT)
   })
 
-  it('a pipe segment click selects the segment; Ctrl/Cmd adds one and Shift removes one', async () => {
+  it('a pipe segment click selects the segment; Ctrl/Cmd adds one and Shift removes the whole route', async () => {
     mount()
     await screen.findByTestId('pipe-layer')
     const hit = (pipe: string, i: number) =>
@@ -271,9 +271,11 @@ describe('click selection through the dispatcher', () => {
     // V2.1.1-T12 (70.5.2): Shift on any leg removes the whole route, so leg 0's ref goes too.
     expect(st().segments).toEqual([])
     // P3-T7: Ctrl+click on a node adds it and keeps the selected segments (25.2).
+    down(hit('P2', 0))
+    expect(st().segments).toEqual([{ pipeId: 'P2', index: 0 }])
     down(screen.getByTestId('node-C1'), { ctrlKey: true })
     expect(st().selection).toEqual(['C1'])
-    expect(st().segments).toEqual([])
+    expect(st().segments).toEqual([{ pipeId: 'P2', index: 0 }])
   })
 
   it('every segment of every pipe has a hit path', async () => {

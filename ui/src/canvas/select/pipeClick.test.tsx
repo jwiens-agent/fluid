@@ -137,6 +137,7 @@ describe('ducts in the Airside view', () => {
 describe('Shift-click removes the whole route, on a different leg too', () => {
   const BEND = [pt(5, 5), pt(10, 5), pt(10, 12)]
   const OTHER = [pt(30, 20), pt(40, 20)]
+  const BENT_B = [pt(30, 20), pt(40, 20), pt(40, 28), pt(46, 28)]
   const setup = (view: 'water' | 'airside') => {
     const a = { id: 'A', route: BEND }
     const b = { id: 'B', route: OTHER }
@@ -171,18 +172,29 @@ describe('Shift-click removes the whole route, on a different leg too', () => {
       expect(st().segments).toEqual([{ pipeId: 'B', index: 0 }])
     })
 
-    it(`${view}: after the removal a plain click and drag on B still moves its segment`, async () => {
-      setup(view)
+    it(`${view}: after the removal a separate plain click then a drag moves B's clicked leg only`, async () => {
+      const a = { id: 'A', route: BEND }
+      const b = { id: 'B', route: BENT_B }
+      st().resetDocument(view === 'water' ? { ...EMPTY_DOC, pipes: [a, b] } : { ...EMPTY_DOC, ducts: [a, b] })
+      st().setView(view)
+      st().setSelection([])
       render(<Canvas />)
       await screen.findByTestId('pipe-layer')
       click(hit('A', 0))
       click(hit('B', 0), { ctrlKey: true })
       click(hit('A', 1), { shiftKey: true })
-      const el = hit('B', 0)
+      expect(selectedObjectIds(st())).toEqual(['B'])
+      // A separate plain click on leg 1 of B, then a drag of that leg 40 px (2 cells) to the right.
+      click(hit('B', 1))
+      expect(selectedObjectIds(st())).toEqual(['B'])
+      expect(st().segments).toEqual([{ pipeId: 'B', index: 1 }])
+      const el = hit('B', 1)
       fireEvent.pointerDown(el, { button: 0, clientX: 200, clientY: 180 })
-      fireEvent.pointerMove(el, { clientX: 200, clientY: 220 })
-      fireEvent.pointerUp(el, { button: 0, clientX: 200, clientY: 220 })
-      expect(routeOf(view, 'B')).not.toEqual(OTHER)
+      fireEvent.pointerMove(el, { clientX: 240, clientY: 180 })
+      fireEvent.pointerUp(el, { button: 0, clientX: 240, clientY: 180 })
+      // Leg 1 (x = 40) moves to x = 42; both ends of B stay put.
+      expect(routeOf(view, 'B')).toEqual([pt(30, 20), pt(42, 20), pt(42, 28), pt(46, 28)])
+      expect(routeOf(view, 'B')[3]).toEqual(BENT_B[3])
       expect(routeOf(view, 'A')).toEqual(BEND)
     })
   }

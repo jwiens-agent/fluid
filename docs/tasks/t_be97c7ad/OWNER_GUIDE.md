@@ -39,5 +39,5 @@ npm run dev
 ## Known limits
 
 - The box kind uses only the horizontal drag direction. A purely vertical drag is a window.
-- Real-browser look of the dashed box was not checked by the developer. The tester ran the browser check (Chromium) and recorded it in the card verdict; the tests also check the style attribute.
+- Real-browser look of the dashed box was not checked by the developer. The prior reviewer (not the tester) ran the Chromium check of the solid and dashed box styles and recorded it in [this PR comment](https://github.com/jwiens-agent/fluid/pull/104#issuecomment-7716371603); the tests also check the style attribute. The tester ran no manual browser checks.
 - Moving a selected whole pipe follows T9's whole-route rule, already on main; not changed here.

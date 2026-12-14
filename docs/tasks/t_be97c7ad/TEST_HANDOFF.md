@@ -42,7 +42,12 @@ CI gate: green `ci` and `portability (windows)` on the final head.
 | Delete, colour | clicked pipe, box-selected pipes, crossing-box duct (Airside) | removed / coloured, one undo step | 4 |
 
 L87 test edit: `select.test.tsx` "a box drag from the right/bottom ..." — a right-to-left drag is now a crossing box and
-also selects pipe `P1` (was: only fully-inside objects). Replaced by R28.2 / L88. No other existing test changed.
+also selects pipe `P1` (was: only fully-inside objects). Replaced by R28.2 / L88.
+
+L87 test edit 2 (fix round 1): `canvas.test.tsx` "a pipe segment click selects the segment; Ctrl/Cmd adds one and Shift removes
+the whole route" — the Shift expectation changed from "leg 0 ref stays" to `segments` empty. Traceability: R28.1 / PLAN 70.5.2
+(Shift on any leg removes the whole route). This edit is separate from the new Inspector and pipeClick cases. No other existing
+test changed.
 
 ## Manual checks (browser, `cd ui && npm run dev`)
 
@@ -65,3 +70,9 @@ also selects pipe `P1` (was: only fully-inside objects). Replaced by R28.2 / L88
 - Run: `cd ui && npx vitest run src/canvas/select/pipeClick.test.tsx src/inspector/Inspector.test.tsx` → 35 pass. Full suite `cd ui && npx vitest run` → 147 files, 2714 tests pass.
 - Cases: pipeClick.test.tsx "Shift-click removes the whole route, on a different leg too" (6, Water + Airside); Inspector.test.tsx "Inspector colour of several ducts" (1). Expected: only B stays selected after Shift on A's other leg; both ducts get #e5484d, the Water pipe none.
 - Manual: in `npm run dev`, draw a bent pipe A and a pipe B, click A's first leg, Ctrl-click B, Shift-click A's second leg → A is deselected entirely, B stays. Repeat in Airside.
+
+## Fix round 2 (architect's required changes 1–4; tests and docs only, no production code)
+- Run: `cd ui && npx vitest run src/canvas/canvas.test.tsx src/canvas/select/pipeClick.test.tsx` → 47 pass. Full suite `cd ui && npx vitest run` → 148 files, 2716 tests pass (same count: two tests renamed and rewritten, none added).
+- `canvas.test.tsx` "...Shift removes the whole route": renamed. After the Shift step, a segment of another pipe (`P2`, leg 0) is selected; a Ctrl-click on node `C1` must add `C1` and keep `{pipeId:'P2', index:0}` in `segments` (the P3-T7 guard, 25.2).
+- `pipeClick.test.tsx` "<view>: after the removal a separate plain click then a drag moves B's clicked leg only" (Water, Airside): B is `(30,20),(40,20),(40,28),(46,28)`. After Shift removes A, a separate plain click on B leg 1 selects `B` with segment ref `{B,1}`; a 40 px drag (2 cells) right gives B = `(30,20),(42,20),(42,28),(46,28)`; B's far end `(46,28)` is unchanged; A equals its original route.
+- Docs: TEST_REPORT.md now says 5 tests and shows both counts (147/2714 before, 148/2716 after); OWNER_GUIDE.md credits the reviewer for the Chromium check; L87 edit 2 listed above and in the PR description.
