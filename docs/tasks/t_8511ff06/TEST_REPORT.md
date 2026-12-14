@@ -26,3 +26,23 @@ None. AC1-AC6 each have at least one test; AC5 is now checked against raw file r
 
 ## Handoff notes
 - The handoff was accurate and followable. Item 12 was done as the first option: raw references versus loaded ones, with the same two named exceptions.
+
+## Fix round 2 (tester, head 6d294fe + this commit)
+
+New file `ui/src/model/t9r2.tester.test.ts` (7 cases, all pass). Run from `ui/` with TMPDIR in scratch.
+
+| # | Case | Result |
+|---|------|--------|
+| 1 | Architect repro: select B1+P1, delta (0,3): route `[(12,13),(28,13)]`, a={B1,out}, b open; moveObjects and moveSelected equal | pass |
+| 2 | Control: only B1 selected leaves the pipe and opens a; B1+P1+C1 keeps both references | pass |
+| 3 | Selected pipe alone, both ends on unselected components: translates, both ends open | pass |
+| 4 | Rule B: reviewer repro (B1 out, B2 in both at (12,10)) keeps P1.a and P2.b on parseDrawing (JSON round-trip), after settle, and after moveObjects of an unrelated node | pass |
+| 5 | Rule B: unreferenced end on the stacked point stays open (connectByGeometry and parseDrawing) | pass |
+| 6 | D1: reference to a connector not on the point is opened (stacked) or re-derived (single) | pass |
+| 7 | A component dragged so its connector lands on a connected end leaves the end on its old reference | pass |
+
+Mutant: replacing `if (stored === undefined) return undefined` with `return undefined` in `connect.ts` makes case 4 fail (1 failed, 6 passed); file restored with git checkout.
+
+Commands: `npx vitest run` -> 136 files, 2612 tests pass (2605 + my 7). `npx tsc -b` and `npx eslint .` clean. `git diff --stat origin/main...HEAD -- engine schema` empty.
+
+Acceptance: whole-route move (70.3.3), rule B (load, commit, no-reference, D1), mutant pin, D1 owner-confirmed in Known limits, rule B line in guide and PR body, L87 table, guide steps 2-3, handoff fix: each covered by a test or doc check above. Uncovered: none. Handoff note: the TEST_HANDOFF header still names branch wt/t_8511ff06; the PR branch is feat/v2-1-1-t9 (same commits).
