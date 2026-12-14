@@ -18,3 +18,10 @@ Handoff was clear and matched. Manual browser checks were not run. CI result is 
 - Different-leg Shift coverage (pipeClick.test.tsx, Water and Airside each): click leg 0, Ctrl-click B, Shift-click leg 1 of A leaves only B in `selection` and `segments`; same-leg Shift as control; plain click and drag on B still moves B's segment after the removal.
 - `canvas.test.tsx` "a pipe segment click..." updated: Shift on leg 1 now also drops leg 0's ref.
 - Inspector test (two ducts, Airside, red swatch): fails on main's Inspector.tsx, passes now. Without the selection.ts fix, 4 of the Shift cases fail (checked).
+
+## Tester, fix round 1 (head 1392e22)
+All pass. Commands (cd ui, TMPDIR under ~/scratch): `npx vitest run` → 147 files, 2714 pass before my file (2716 with it); `npx tsc --noEmit`, `npx eslint src` clean.
+- Developer's 6 Shift cases (Water + Airside): pass. With selection.ts from 8b2ecc1, 4 fail (leg-1 Shift and the drag-after-removal case); the same-leg controls pass, as expected.
+- Inspector two-duct colour test: pass; with main's Inspector.tsx it fails (verified, then restored).
+- My file `ui/src/model/shiftRemove.round1.tester.test.ts` (2 cases): every leg index of a 3-ref route removes all its refs and keeps other routes; unselected route is a no-op and inputs are not mutated. Pass.
+- Criteria 1–4 of the architect's list are covered. Unclear/wrong in the handoff: none. Docs edits seen in the diff match the request.
