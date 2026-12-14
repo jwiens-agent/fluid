@@ -41,3 +41,17 @@ Check that the connector tests ("…attached to a connector gets a jog and the e
 
 ## Known behaviour
 A pipe on the carried junction whose far end is open travels whole (existing junction-move rule). A far end on a connector or another junction stays put and the pipe stretches.
+
+## Fix round 1 (architect assessment on PR #103, comment 7713557781)
+
+Setup: `cd ui && npm ci`. Run the full suite with `cd ui && npx vitest run` (use `--maxWorkers=2` on a small machine; the full run can be killed for memory otherwise). Expected: 141 files, 2664 tests, all pass.
+
+Changes: (1) `moveSelected` carries each junction once per axis (a junction requested by two end segments of the same axis moves once; by a horizontal and a vertical one, gets (dx,dy)). (2) An unselected pipe whose two ends move by different deltas is end-followed at both ends (`movePipe`, `split`), so both `a` and `b` survive. (3) The L87 exemption in `routing.property.test.ts` ("every segment of every pipe can be dragged") is derived from the input: carried junctions = junction at index 0 / last segment, moved by exactly the offset on the sideways axis; every other junction and every pipe not on one is unchanged. (4) New `ui/src/store.junction.test.tsx` drives moves through `moveSelection`.
+
+Test cases (all in `ui/src/store.junction.test.tsx`, run `npx vitest run src/store.junction.test.tsx`, expect 4 passed):
+1. F1 repro. L `[(5,8),(13,8)]` b=J, R `[(13,8),(21,8)]` a=J, J(13,8); select L0 and R0, `moveSelection({0,1})`. Expect J=(13,9) (one square), L.b and R.a still J, L=[(5,9),(13,9)], R=[(13,9),(21,9)], rectilinear, one history entry, one undo restores the document. Fails on a752cf5 (J moved by 2).
+2. F2 repro. A(13,8), B(23,15), SA `[(5,8),(13,8)]` b=A, SB `[(23,15),(23,25)]` a=B, F a=A b=B `[(13,8),(23,8),(23,15)]`; select SA0 and SB0, move (2,1). Expect A=(13,9), B=(25,15), F=[(13,9),(25,9),(25,15)], F.a=A, F.b=B, rectilinear, one undo restores. Fails on a752cf5 (F.b dropped).
+3. Refused carry: select L0, move (0,2000000). Expect the notice "That move would leave the drawing area.", `doc` is the same object, no history entry.
+4. Single carry through the store: one undo restores.
+
+Edge checks: all the earlier cases of this handoff still pass unchanged (`segmentJunction.test.ts`, `segmentJunction.tester.test.ts`); the 12 edited L87 cases are listed in TEST_REPORT.md.

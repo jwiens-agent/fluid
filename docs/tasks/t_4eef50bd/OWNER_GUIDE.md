@@ -1,7 +1,7 @@
 # Owner guide: V2.1.1-T11 Junctions move with a moved segment
 
 ## What changed and why
-When you drag or arrow-nudge the last piece of a pipe (or duct) and that end sits on a junction, the junction now moves with the piece (SPEC R27). The junction's other pipes follow and stretch, with jogs where needed. Before, the junction stayed put and a jog was added. An end on a component connector still stays put with a jog. One drag or press is one undo step. A move that would break the drawing is refused with the usual notice.
+When you drag or arrow-nudge the first or last piece of a pipe (or duct) and that end sits on a junction, the junction now moves with the piece (SPEC R27). The junction's other pipes follow and stretch, with jogs where needed. Before, the junction stayed put and a jog was added. An end on a component connector still stays put with a jog. One drag or press is one undo step. A move that would break the drawing is refused with the usual notice.
 
 ## Run it
 ```
@@ -10,7 +10,7 @@ cd ui && npm ci && npm run dev
 Open the printed address in a browser.
 
 ## Manual checks
-1. Draw a boiler, a junction and two pipes off the junction, or open an existing drawing with a junction. Click the end piece of a pipe that ends at the junction and drag it sideways. Expect: the junction moves the same amount, the other pipes stretch with it, all pieces stay horizontal or vertical.
+1. Draw a boiler, a junction and two pipes off the junction, or open an existing drawing with a junction. Click the end piece of a pipe that ends at the junction and drag it sideways. Expect: the junction moves the same amount, the other pipes stretch with it, all pieces stay horizontal or vertical. To see the stretching, make sure the pipe's far end is anchored (on a component connector or another junction). A pipe whose far end is open has nothing to stretch against and travels whole with the junction.
 2. Press Ctrl/Cmd+Z once. Expect: everything goes back.
 3. Select the piece and press an arrow key across it. Expect: the junction moves one square. An arrow along the piece changes nothing.
 4. Drag an end piece attached to a component connector. Expect: the end stays on the connector and a small jog appears (as before).
@@ -26,6 +26,7 @@ Open the printed address in a browser.
 ## Known limits
 - Only the first and last piece of a pipe carry a junction.
 - A pipe on the carried junction with an open far end travels whole, as with any junction move.
-- Not tested by hand in a browser; unit tests and the full suite (2656) pass.
+- Not tested by hand in a browser; unit tests and the full suite pass (the exact count is in `TEST_HANDOFF.md`).
+- Fix round 1: selecting two end segments that share a junction moves the junction one square, not two; a pipe between two junctions that move by different amounts is routed to both, so it stays connected at both ends. Both are covered by `ui/src/store.junction.test.tsx`.
 
 Kanban card: t_4eef50bd

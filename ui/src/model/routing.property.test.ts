@@ -158,10 +158,24 @@ describe.each(fixtures)('property: $name', ({ name, doc }) => {
           const np = d.pipes.find((p) => p.id === pipe.id)!
           expect(np.a).toEqual(pipe.a)
           expect(np.b).toEqual(pipe.b)
-          // R27 (L87): pipes on a junction the drag carried follow it; every other pipe is unchanged
-          const carried = new Set(d.nodes.filter((n, i) => n.position.x !== doc.nodes[i].position.x || n.position.y !== doc.nodes[i].position.y).map((n) => n.id))
+          // R27 (L87): the carried junctions follow from the input alone: an end segment (first or last)
+          // whose end is on a junction, with a nonzero sideways part of the delta (here the whole offset)
+          const lastSeg = pipe.route.length - 2
+          const allowed = new Set<string>()
+          for (const [on, end] of [
+            [index === 0, pipe.a],
+            [index === lastSeg, pipe.b],
+          ] as const)
+            if (on && end && doc.nodes.some((n) => n.id === end.id)) allowed.add(end.id)
+          const horizontal = pipe.route[index].y === pipe.route[index + 1].y
+          for (const n of doc.nodes) {
+            const now = d.nodes.find((q) => q.id === n.id)!.position
+            if (allowed.has(n.id) && d !== doc) {
+              expect(now).toEqual(horizontal ? { x: n.position.x, y: n.position.y + off } : { x: n.position.x + off, y: n.position.y })
+            } else expect(now).toEqual(n.position)
+          }
           for (const o of doc.pipes)
-            if (o.id !== pipe.id && !carried.has(o.a?.id ?? '') && !carried.has(o.b?.id ?? ''))
+            if (o.id !== pipe.id && !allowed.has(o.a?.id ?? '') && !allowed.has(o.b?.id ?? ''))
               expect(d.pipes.find((p) => p.id === o.id)).toEqual(o)
         }
       }

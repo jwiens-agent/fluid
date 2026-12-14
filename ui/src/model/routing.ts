@@ -75,7 +75,9 @@ function movePipe(
 ): Pipe {
   const anyMoving = a === 'moving' || b === 'moving'
   // A selected pipe travels whole, whatever its ends are attached to (70.3.3).
-  if (selected || (a !== 'fixed' && b !== 'fixed')) {
+  // An unselected pipe whose two ends move by different deltas follows both anchors (R27.2, 70.3.3).
+  const split = !selected && a === 'moving' && b === 'moving' && (dx !== db.x || dy !== db.y)
+  if (!split && (selected || (a !== 'fixed' && b !== 'fixed'))) {
     if (!anyMoving && !selected) return pipe
     const t = a === 'moving' || selected ? { x: dx, y: dy } : db
     return { ...pipe, route: normalizeRoute(pipe.route.map((p) => add(p, t.x, t.y))) }
@@ -304,7 +306,8 @@ export function moveSelected(
       ] as const) {
         if (!on || !end || !nodeIds.has(end.id) || sel.has(end.id)) continue
         const was = carried.get(end.id) ?? { x: 0, y: 0 }
-        carried.set(end.id, { x: was.x + part.x, y: was.y + part.y })
+        // each axis of the gesture applies at most once per junction (never summed)
+        carried.set(end.id, { x: part.x !== 0 ? part.x : was.x, y: part.y !== 0 ? part.y : was.y })
       }
     }
   }
