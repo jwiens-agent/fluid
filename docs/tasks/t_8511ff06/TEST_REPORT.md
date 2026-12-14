@@ -62,3 +62,20 @@ Verdict: PASS locally. From `ui/` with TMPDIR in scratch: `npx vitest run` gives
 Item 3: the J9 check now moves J9 inside `e` (doc changes, J9 at (61,61)) and asserts both P1.a and P2.b. The "dragged onto a connected end" test now moves B2 by (-16,-20), asserts `portAnchor(B2,'in')` equals (12,10), then asserts P1.a stays `{B1,out}`.
 
 Acceptance AC1 to AC6 remain covered by earlier cases. Coverage as of round 3: the start re-derived at finish was NOT covered (fixed in round 4, see the developer's fix round 4 section in TEST_HANDOFF.md); no browser (manual canvas) walk was run, only store-level tests. Handoff note: the worktree branch is wt/t_8511ff06 while the PR head is feat/v2-1-1-t9, so push with an explicit refspec.
+
+## Fix round 4 (tester, head d160983 plus this commit)
+Verdict: PASS locally. From `ui/` with TMPDIR in scratch: `npx vitest run` gives 138 files / 2641 tests, all pass; `npx tsc --noEmit` and `npx eslint .` clean; `git diff --stat origin/main...HEAD -- engine schema` empty.
+
+| # | Case | Result |
+|---|------|--------|
+| 1 | `t9r4.interleaved.test.ts` (port start both orders, junction, pipe-interior, control, empty/body; click and Esc) | pass (14) |
+| 2 | Mutant: `startNow(doc, draft)` replaced by `draft.start` in pipeTool.ts | 10 fail, 4 pass (8 item-1..3 cases plus the 2 empty-grid cases; controls pass) |
+| 3 | `t9r3.pipeStacked.test.ts` one connector + one junction, finish and start | pass |
+| 4 | Mutant: delete `for (const j of nodes)` line in `connect.ts` `targetCountAt` | 2 fail (the new tests) |
+| 5 | `routing.selected.test.ts` component-to-junction bent pipe | pass |
+| 6 | Mutant: `sel.has(pipe.id) \|\|` removed in routing.ts | 3 fail, including the new test |
+| 7 | PLAN.md three replacements: diff since a4913a9 matches the architect's sentences | pass |
+| 8 | Diff since a4913a9 limited to pipeTool.ts, tests, PLAN texts, OWNER_GUIDE, docs/tasks | pass |
+| 9 | AC5 walk (`model/connect.compat.test.ts`) in the full suite: two L91 differences | pass |
+
+All mutants restored with git checkout. Not covered: a start that becomes a single occupied port at finish; a dedicated NOTICE_SELF test with a changed start (shares `startNow`); no browser walk. Handoff note: push with an explicit refspec (`HEAD:feat/v2-1-1-t9`). The developer's commits skipped CI, so this commit starts it.
