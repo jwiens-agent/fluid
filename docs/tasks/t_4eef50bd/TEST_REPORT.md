@@ -34,3 +34,18 @@ Regression check: with `routing.ts` swapped to a752cf5's version, the two review
 Commands (in `ui/`): `npx vitest run src/model/segmentJunction.round1.tester.test.ts src/store.junction.test.tsx` (8 passed); `npx vitest run --maxWorkers=2` (full suite: 2668 passed, no OOM); `npx tsc --noEmit -p .` and `npx eslint src`: clean.
 
 Criteria: architect items 1 (F1), 2 (F2), 3 (L87 derived from input; read in diff, exercised by the property test in the full suite), 4 (store path: undo, refusal), 5 (docs, read in diff) all covered. No engine/ or schema/ changes since a752cf5. Handoff was followable; the handoff says 141 files / 2664 tests, plus my file it is 2668. Minor: TEST_REPORT's handoff-notes paragraph repeats "they all assert junction-stays-put" twice (cosmetic).
+
+## Fix round 2 (tester)
+Head under test: f241ddd. Tests added: `ui/src/model/segmentJunction.round2.tester.test.ts` (2 cases).
+| Case | Result |
+|---|---|
+| Developer `segmentJunction.round2.test.ts` (10): tight pair x=13 and x=1,000,000 both storage directions, symmetry over 5 split cases, F2 `[(13,9),(25,9),(25,15)]` | pass |
+| Same file with `routing.ts` swapped to ada8468's version | 4 failed, 8 passed (a-to-b x=13, a-to-b x=1,000,000, symmetry for both tight pairs), as the handoff claims; restored afterwards |
+| Rotated (vertical-anchor) tight pair, x=13 and 1,000,000: reversed storage gives the exact reverse route, same refusal, rectilinear | pass |
+| Sweep of every delta -2..2 x -2..2 on a three-point split follower: reversed storage gives the exact reverse route | pass |
+Note: my two cases also pass on ada8468 (extra coverage; the regression coverage that fails on the old code is the developer's file).
+
+Full suite (`cd ui && npx vitest run --maxWorkers=2`): 144 files, 2680 tests passed. `npx tsc --noEmit -p .` and `npx eslint src`: clean.
+Scope: diff ada8468..f241ddd touches routing.ts (movePipe split branch plus new `splitFollow`), the new test file and docs/tasks only; no engine/ or schema/ change.
+Docs (read in diff): TEST_HANDOFF round-1 case wording, TEST_REPORT duplicate sentence, OWNER_GUIDE count pointer fixed.
+Criteria: architect required changes 1, 2 (all four regressions) and 3 covered. Handoff was followable; its counts (143 files / 2678) are right without my file.
