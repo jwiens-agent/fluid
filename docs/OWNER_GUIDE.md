@@ -463,8 +463,9 @@ are not connected to anything and become the new selection.
 Click any straight piece of a pipe: the whole pipe gets a highlight and the
 clicked piece a thicker one; the Inspector shows the pipe. **Drag that piece
 sideways.** The neighbouring pieces stretch so every piece stays horizontal or
-vertical. Ends that are attached to a connector or junction stay put, and a
-small jog is added there. Open ends move with the piece. A piece that shrinks
+vertical. An end attached to a connector stays put, and a
+small jog is added there. An end on a junction moves the junction with the
+piece, and the junction's other pipes follow. Open ends move with the piece. A piece that shrinks
 to zero length disappears. Dragging never connects the pipe to anything it
 passes over. One drag is one undo step. A drag that would leave the drawing
 area (±1,000,000 squares) is refused with a notice. Esc, or undo, before you

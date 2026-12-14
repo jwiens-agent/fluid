@@ -246,8 +246,9 @@ describe('dragSegment', () => {
   })
   it('an end segment attached to a junction gets a jog at the b end', () => {
     const m = dragSegment(ac5(), { pipeId: 'P1', index: 3 }, 1)
-    // last segment (13,8)->(13,10) is vertical: b end J1 kept at (13,10).
-    expect(route(m, 'P1')).toEqual([P(9, 11), P(10, 11), P(10, 8), P(14, 8), P(14, 10), P(13, 10)])
+    // R27: the last segment (13,8)->(13,10) is vertical and its end is on junction J1, which moves with it.
+    expect(route(m, 'P1')).toEqual([P(9, 11), P(10, 11), P(10, 8), P(14, 8), P(14, 10)])
+    expect(m.nodes.find((n) => n.id === 'J1')!.position).toEqual(P(14, 10))
     invariant(m)
   })
   it('a single-segment pipe attached at both ends gets a jog at both', () => {
@@ -262,8 +263,9 @@ describe('dragSegment', () => {
     const m2 = dragSegment(small(), { pipeId: 'P2', index: 1 }, 2)
     expect(route(m2, 'P2')).toEqual([P(8, 9), P(8, 14), P(11, 14)])
     const m3 = dragSegment(small(), { pipeId: 'P2', index: 0 }, 1)
-    // a end attached to junction J1: jog; segment 0 is vertical, moves in x.
-    expect(route(m3, 'P2')).toEqual([P(8, 9), P(9, 9), P(9, 12), P(11, 12)])
+    // R27: the a end is on junction J1; segment 0 is vertical, moves in x, and J1 moves with it.
+    expect(route(m3, 'P2')).toEqual([P(9, 9), P(9, 12), P(11, 12)])
+    expect(m3.nodes.find((n) => n.id === 'J1')!.position).toEqual(P(9, 9))
     invariant(m3)
   })
   it('an open first end moves with its segment', () => {

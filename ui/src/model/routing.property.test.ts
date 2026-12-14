@@ -158,7 +158,11 @@ describe.each(fixtures)('property: $name', ({ name, doc }) => {
           const np = d.pipes.find((p) => p.id === pipe.id)!
           expect(np.a).toEqual(pipe.a)
           expect(np.b).toEqual(pipe.b)
-          for (const o of doc.pipes) if (o.id !== pipe.id) expect(d.pipes.find((p) => p.id === o.id)).toEqual(o)
+          // R27 (L87): pipes on a junction the drag carried follow it; every other pipe is unchanged
+          const carried = new Set(d.nodes.filter((n, i) => n.position.x !== doc.nodes[i].position.x || n.position.y !== doc.nodes[i].position.y).map((n) => n.id))
+          for (const o of doc.pipes)
+            if (o.id !== pipe.id && !carried.has(o.a?.id ?? '') && !carried.has(o.b?.id ?? ''))
+              expect(d.pipes.find((p) => p.id === o.id)).toEqual(o)
         }
       }
     }

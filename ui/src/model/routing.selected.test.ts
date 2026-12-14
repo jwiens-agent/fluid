@@ -48,11 +48,12 @@ describe('moveSelected: across and along (P3-2 logic)', () => {
   })
   it('Up/Down move a horizontal segment by one in y, a vertical one is unchanged', () => {
     const d = zig()
+    // R27 (L87): both ends are junctions, so they move with the end segments and no jog appears
     expect(route(moveSelected(d, [], [seg('P', 0)], P(0, 1)).doc, 'P')).toEqual([
-      P(0, 0), P(0, 1), P(5, 1), P(5, 10), P(10, 10),
+      P(0, 1), P(5, 1), P(5, 10), P(10, 10),
     ])
     expect(route(moveSelected(d, [], [seg('P', 2)], P(0, -1)).doc, 'P')).toEqual([
-      P(0, 0), P(5, 0), P(5, 9), P(10, 9), P(10, 10),
+      P(0, 0), P(5, 0), P(5, 9), P(10, 9),
     ])
     expect(moveSelected(d, [], [seg('P', 1)], P(0, 1)).doc).toBe(d)
   })
@@ -116,10 +117,11 @@ describe('moveSelected: combined rule, exact routes', () => {
   })
   it('a fixed end with its end segment selected gets a jog', () => {
     const r = moveSelected(zig(), [], [seg('P', 0)], P(3, 2))
-    expect(route(r.doc, 'P')).toEqual([P(0, 0), P(0, 2), P(5, 2), P(5, 10), P(10, 10)])
-    expect(r.segments).toEqual([seg('P', 1)]) // the ref follows to the shifted segment
+    // R27 (L87): the ends are junctions, which move with the segment, so there is no jog
+    expect(route(r.doc, 'P')).toEqual([P(0, 2), P(5, 2), P(5, 10), P(10, 10)])
+    expect(r.segments).toEqual([seg('P', 0)])
     const b = moveSelected(zig(), [], [seg('P', 2)], P(3, -2))
-    expect(route(b.doc, 'P')).toEqual([P(0, 0), P(5, 0), P(5, 8), P(10, 8), P(10, 10)])
+    expect(route(b.doc, 'P')).toEqual([P(0, 0), P(5, 0), P(5, 8), P(10, 8)])
     expect(b.segments).toEqual([seg('P', 2)])
   })
   it('an open end with its end segment selected moves with the segment', () => {
@@ -131,16 +133,17 @@ describe('moveSelected: combined rule, exact routes', () => {
   })
   it('two adjacent segments of one pipe', () => {
     const r = moveSelected(zig(), [], [seg('P', 0), seg('P', 1)], P(2, 3))
-    expect(route(r.doc, 'P')).toEqual([P(0, 0), P(0, 3), P(7, 3), P(7, 10), P(10, 10)])
-    expect(r.segments).toEqual([seg('P', 1), seg('P', 2)])
+    expect(route(r.doc, 'P')).toEqual([P(0, 3), P(7, 3), P(7, 10), P(10, 10)])
+    expect(r.segments).toEqual([seg('P', 0), seg('P', 1)])
   })
   it('two non-adjacent segments of one pipe', () => {
     const d = junctions({ J1: P(0, 0), J2: P(12, 10) }, [
       ['P', 'J1', 'J2', [P(0, 0), P(5, 0), P(5, 5), P(8, 5), P(8, 10), P(12, 10)]],
     ])
     const r = moveSelected(d, [], [seg('P', 0), seg('P', 2)], P(1, 2))
-    expect(route(r.doc, 'P')).toEqual([P(0, 0), P(0, 2), P(5, 2), P(5, 7), P(8, 7), P(8, 10), P(12, 10)])
-    expect(r.segments).toEqual([seg('P', 1), seg('P', 3)])
+    // R27 (L87): J1 moves with the first segment, so no jog; J2 is not on a moved segment
+    expect(route(r.doc, 'P')).toEqual([P(0, 2), P(5, 2), P(5, 7), P(8, 7), P(8, 10), P(12, 10)])
+    expect(r.segments).toEqual([seg('P', 0), seg('P', 2)])
   })
   it('segments on two pipes together with a component and a junction', () => {
     const d = junctions(
@@ -156,8 +159,8 @@ describe('moveSelected: combined rule, exact routes', () => {
     expect(r.refused).toBe(false)
     expect(r.doc.nodes.find((n) => n.id === 'JB')!.position).toEqual(P(8, 6))
     expect(r.doc.nodes.find((n) => n.id === 'J4')!.position).toEqual(P(32, 31))
-    expect(r.doc.nodes.find((n) => n.id === 'J3')!.position).toEqual(P(11, 10))
-    expect(route(r.doc, 'P1')).toEqual([P(8, 6), P(13, 6), P(13, 10), P(11, 10)])
+    expect(r.doc.nodes.find((n) => n.id === 'J3')!.position).toEqual(P(13, 10)) // R27 (L87): J3 moves with the moved end segment
+    expect(route(r.doc, 'P1')).toEqual([P(8, 6), P(13, 6), P(13, 10)])
     expect(route(r.doc, 'P2')).toEqual([P(0, 20), P(7, 20), P(7, 30), P(10, 30)])
     expect(r.segments).toEqual([seg('P1', 1), seg('P2', 1)])
   })
@@ -165,7 +168,8 @@ describe('moveSelected: combined rule, exact routes', () => {
     const d = junctions({ J: P(12, 5), JB: P(6, 5) }, [['P', undefined, 'J', [P(6, 5), P(12, 5)]]])
     d.pipes[0].a = { id: 'JB' }
     const r = moveSelected(d, ['JB'], [seg('P', 0)], P(1, 2))
-    expect(route(r.doc, 'P')).toEqual([P(7, 7), P(12, 7), P(12, 5)])
+    // R27 (L87): J (the b end) moves with the segment too, so there is no jog back to (12,5)
+    expect(route(r.doc, 'P')).toEqual([P(7, 7), P(12, 7)])
     expect(r.segments).toEqual([seg('P', 0)])
     expect(route(moveSelected(d, ['JB'], [], P(1, 2)).doc, 'P')).toEqual(route(moveObjects(d, ['JB'], P(1, 2)), 'P'))
   })
@@ -191,9 +195,9 @@ describe('moveSelected: combined rule, exact routes', () => {
     // P:0 is case 3 (fixed ends, jog shifts it to index 1); Q is case 1 (selected pipe with no fixed end)
     const r = moveSelected(d, ['Q'], [seg('P', 0), seg('Q', 0)], P(1, 2))
     expect(r.refused).toBe(false)
-    expect(route(r.doc, 'P')).toEqual([P(0, 0), P(0, 2), P(5, 2), P(5, 10), P(10, 10)])
+    expect(route(r.doc, 'P')).toEqual([P(0, 2), P(5, 2), P(5, 10), P(10, 10)]) // R27 (L87): J1 moves, no jog
     expect(route(r.doc, 'Q')).toEqual([P(21, 2), P(21, 7)])
-    expect(r.segments).toEqual([seg('P', 1), seg('Q', 0)])
+    expect(r.segments).toEqual([seg('P', 0), seg('Q', 0)])
   })
   it('a full route collapse uses the 1x1 detour, keeps no segments and stays valid', () => {
     const d = junctions({}, [['E', undefined, undefined, [P(0, 0), P(2, 0), P(2, 2)]]])

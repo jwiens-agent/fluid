@@ -162,12 +162,11 @@ describe('dragging a segment', () => {
     orthogonal(after)
   })
 
-  it('keeps the attached end and adds a jog at a junction end segment', () => {
-    const before = route('P1')
+  it('carries the junction with a junction end segment (R27, no jog)', () => {
     drag('P1', 3, [13, 9], [15, 9]) // last segment (13,8)→(13,10), b at J1
     const after = route('P1')
-    expect(after[after.length - 1]).toEqual(before[before.length - 1])
-    expect(after).toEqual([pt(9, 11), pt(10, 11), pt(10, 8), pt(15, 8), pt(15, 10), pt(13, 10)])
+    expect(after).toEqual([pt(9, 11), pt(10, 11), pt(10, 8), pt(15, 8), pt(15, 10)])
+    expect(st().doc.nodes.find((n) => n.id === 'J1')!.position).toEqual(pt(15, 10))
     orthogonal(after)
   })
 
