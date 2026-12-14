@@ -30,3 +30,22 @@ All criteria 1-7 and the T2 item are covered. Criterion 1 relies on the existing
 - In my zero-duty test the coil result is absent (status invalid), so zero flow is checked only by the developer's network-level tests.
 - `OWNER_GUIDE` lists 2 engine-invalid fixtures that change; not independently re-derived.
 - CI: see the verdict comment on the card.
+
+## Fix round 1 (head 2728dbf)
+
+Scope check: `git diff --stat 53cc026 2728dbf` touches only graph.rs (one arm: `Duty::None => 0.0`), airside_duty.rs, SCHEMA.md (the two spots), docs/tasks/t_ad2d5ff3/**. Goldens untouched.
+
+New tester file `engine/tests/airside_duty_tester_r1.rs` (3 tests, all pass), with loads different from the architect's table:
+| Case | Result |
+|---|---|
+| intermediate_loads_are_settled_exactly (loads 0.5/10/300; 44 cooling and 180 heating ok with entering air > / < 55; wrong-water cases exactly one coil_water_temp_unusable on C1; max_iter 1/2 same issues or one not_converged) | PASS |
+| off_band_ends_on_zero_flow_both_pipes (loads 1e-12, 1e-11, 1e-7, both modes, 44/180 F; exactly [zero_flow P1, P2], no warnings; max_iter 1/2) | PASS |
+| sweep_points_are_deterministic | PASS |
+
+Commands: `cargo test -q -p fluid-engine --test airside_duty_tester_r1`; `cargo test -q --workspace` -> 53 result lines, 638 passed, 0 failed (developer's 635 + my 3); `cargo clippy --workspace --all-targets` clean; `cargo fmt --all --check` clean.
+
+Developer's round-1 tests (airside_duty.rs, 16) pass in the full run and cover: off coil heat 0.0 (equal and in-band 60+5e-10), full-path rc-r1 zero_flow, strict sweep table with max_iter 1/2, SCHEMA/docs items by inspection.
+
+Criteria: all of round 1's required changes 1-3 are covered. SCHEMA.md edits and PR-body wording verified by reading the diff.
+
+Unclear/deviation: architect asked that network-level `solve::solve` on an off coil give only `zero_flow` errors; the engine gives one `internal_error` there (flow.rs guard), and `zero_flow` appears only in the full Calculate path. Documented by the developer, reachable from no full Calculate, proposed as backlog. I accept it as non-blocking. Also SCHEMA.md L663 still has a coil clause for `setpoint_wrong_side`, and the 626 -> 635 workspace count is not reconciled (backlog).
