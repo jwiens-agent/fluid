@@ -367,7 +367,7 @@ fn rc_v7_a_calculated_follower_on_the_wrong_side_gets_the_series_wording() {
         "R2",
         Some("parameters.setpoint_f"),
         &[],
-        "Room R2: it is set to cooling at 72.0 F, but the supply air reaching it is 75.0 F, \
+        "Room R2: its load adds heat, so the supply air must be below its 72.0 F setpoint, but the supply air reaching it is 75.0 F, \
          which is warmer than the room. Its supply air is the return air of Room R1 (rooms in \
          series), so set this room to Transfer or User airflow, or change the setpoints.",
     );
@@ -507,7 +507,7 @@ fn rc_v11_a_lead_in_that_cannot_reach_the_setpoint() {
         "R2",
         Some("parameters.setpoint_f"),
         &["R1"],
-        "Room R2: it is set to cooling at 75.0 F, but no airflow can bring it there. The air \
+        "Room R2: its load adds heat and its setpoint is 75.0 F, but no airflow can bring it there. The air \
          is 55.0 F before Room R1 (Transfer, upstream of it), and together with this room they \
          cool the air by a net 6000 BTU/hr. Set this room to User airflow, or change the \
          loads or setpoints.",
@@ -712,7 +712,7 @@ fn a_lead_in_whose_net_load_is_zero_is_a_setpoint_wrong_side() {
         "R2",
         Some("parameters.setpoint_f"),
         &["R1"],
-        "Room R2: it is set to cooling at 75.0 F, but no airflow can bring it there. The air \
+        "Room R2: its load adds heat and its setpoint is 75.0 F, but no airflow can bring it there. The air \
          is 55.0 F before Room R1 (Transfer, upstream of it), and together with this room they \
          neither warm nor cool the air. Set this room to User airflow, or change the loads or \
          setpoints.",
