@@ -65,3 +65,15 @@ Tests: `cd ui && npx vitest run src/model/segmentJunction.round2.test.ts`, expec
 3. F2 case still gives `[(13,9),(25,9),(25,15)]`.
 Full suite: `cd ui && npx vitest run`, expect 143 files, 2678 passed. tsc and eslint clean.
 Docs: TEST_HANDOFF round-1 case 1 wording, TEST_REPORT duplicate sentence and OWNER_GUIDE count pointer fixed.
+
+## Fix round 3 (developer)
+Change: in `movePipe` (split branch only, `ui/src/model/routing.ts`), when the follower route collapses (first point equals last point, both anchors coincide), the fixed 1x1 detour from `defaultRoute(p,p)` is oriented by the end ids: kept if `pipe.a.id < pipe.b.id`, otherwise reversed. `defaultRoute` and `normalizeRoute` are unchanged. The refusal at the positive drawing limit is unchanged.
+
+Test: `cd ui && npx vitest run src/model/segmentJunction.round2.test.ts`, expect 11 passed (the new test fails without the change).
+1. Collapsed follower: A=(13,8), B=(14,9), SA `[(5,8),A]` b=A, SB `[B,(14,20)]` a=B, F `[(13,8),(14,8),(14,9)]`; select SA0 and SB0, move (-1,1). Expect `refused` false, A=B=(13,9), F route `[(13,9),(14,9),(14,10),(13,10),(13,9)]` when stored a-to-b, the exact reverse when stored b-to-a, refs `a`/`b` intact in both.
+Full suite: `cd ui && npx vitest run`, expect 144 files, 2681 passed (local, this head).
+
+For the tester (not done by the developer):
+- Item 3: in `segmentJunction.round2.tester.test.ts` (lines ~27-48) replace the "rotated tight pair" with the exact transpose of `tight(x)`: A=(8,x), B=(9,x), SA `[(8,x-8),(8,x)]` b=A, SB `[(9,x),(9,x+12)]` a=B, F `[(8,x),(9,x)]`, delta (1,-1), x=13 and 1,000,000. Assert both storage orders commit, A=(9,x), B=(9,x-1), F exactly `[(9,x),(9,x-1)]` (reverse for b-to-a), refs intact. No refusal accepted.
+- Item 4: TEST_REPORT.md line 20: say the 12 edits replace the old junction-stays-put assertions because R27 supersedes them (not that R27 was replaced). Line 43: label the baseline as both round-2 files (4 failed / 8 passed) or the developer file alone (4 failed / 6 passed).
+- CI: `portability (macos)` was cancelled before; re-run on the new head. Gate is green `ci` + `portability (windows)`.

@@ -106,7 +106,16 @@ function movePipe(
     return { ...pipe, route: normalizeRoute(pipe.route.map((p) => add(p, t.x, t.y))) }
   }
   if (!anyMoving) return pipe
-  if (split) return { ...pipe, route: splitFollow(pipe.route, { x: dx, y: dy }, db) }
+  if (split) {
+    const route = splitFollow(pipe.route, { x: dx, y: dy }, db)
+    // Both anchors coincide: normalize fell back to the fixed detour. Orient it by
+    // the end ids so the result does not depend on which end is stored as `a`.
+    const first = route[0]
+    const last = route[route.length - 1]
+    const collapsed = first.x === last.x && first.y === last.y
+    if (collapsed && pipe.a && pipe.b && pipe.a.id > pipe.b.id) return { ...pipe, route: [...route].reverse() }
+    return { ...pipe, route }
+  }
   let route = pipe.route
   if (a === 'moving') route = endFollow(route, dx, dy)
   if (b === 'moving') route = endFollow([...route].reverse(), db.x, db.y).reverse()

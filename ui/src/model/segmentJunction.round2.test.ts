@@ -103,6 +103,31 @@ describe('T11 round 2: split follower from both final anchors', () => {
     })
   }
 
+  it('collapsed follower: detour oriented by end ids, both storage orders', () => {
+    const c: Case = {
+      name: 'collapsed',
+      nodes: { A: P(13, 8), B: P(14, 9) },
+      sa: [P(5, 8), P(13, 8)],
+      sb: [P(14, 9), P(14, 20)],
+      f: [P(13, 8), P(14, 8), P(14, 9)],
+      delta: P(-1, 1),
+    }
+    const detour = [P(13, 9), P(14, 9), P(14, 10), P(13, 10), P(13, 9)]
+    const fwd = run(c, false)
+    const bwd = run(c, true)
+    for (const r of [fwd, bwd]) {
+      expect(r.refused).toBe(false)
+      expect(pos(r.doc, 'A')).toEqual(P(13, 9))
+      expect(pos(r.doc, 'B')).toEqual(P(13, 9))
+    }
+    expect(pp(fwd.doc, 'F').route).toEqual(detour)
+    expect(pp(bwd.doc, 'F').route).toEqual(rev(detour))
+    expect(pp(fwd.doc, 'F').a).toEqual({ id: 'A' })
+    expect(pp(fwd.doc, 'F').b).toEqual({ id: 'B' })
+    expect(pp(bwd.doc, 'F').a).toEqual({ id: 'B' })
+    expect(pp(bwd.doc, 'F').b).toEqual({ id: 'A' })
+  })
+
   it('F2 follower keeps its expected route', () => {
     const r = run(cases[3], false)
     expect(pp(r.doc, 'F').route).toEqual([P(13, 9), P(25, 9), P(25, 15)])
