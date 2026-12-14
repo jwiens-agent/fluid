@@ -64,6 +64,29 @@ function endFollow(route: readonly GridPoint[], dx: number, dy: number): GridPoi
   return normalizeRoute(out)
 }
 
+/**
+ * Follow both final anchors at once (R27.2, 70.3.3): the first end moves by `da`,
+ * the last by `db`, and the next point of each slides sideways. Nothing is
+ * normalized against a position that is about to change, and the route is
+ * normalized once at the end, so the result does not depend on which end is `a`.
+ */
+function splitFollow(route: readonly GridPoint[], da: GridPoint, db: GridPoint): GridPoint[] {
+  const n = route.length
+  const first = route[0]
+  const last = route[n - 1]
+  if (n === 2) return normalizeRoute(defaultRoute(add(first, da.x, da.y), add(last, db.x, db.y)))
+  const out = route.map((p) => ({ x: p.x + 0, y: p.y + 0 }))
+  const aHorizontal = first.y === route[1].y
+  const bHorizontal = last.y === route[n - 2].y
+  out[0] = add(first, da.x, da.y)
+  out[n - 1] = add(last, db.x, db.y)
+  if (aHorizontal) out[1].y += da.y
+  else out[1].x += da.x
+  if (bHorizontal) out[n - 2].y += db.y
+  else out[n - 2].x += db.x
+  return normalizeRoute(out)
+}
+
 function movePipe(
   pipe: Pipe,
   a: EndState,
@@ -83,6 +106,7 @@ function movePipe(
     return { ...pipe, route: normalizeRoute(pipe.route.map((p) => add(p, t.x, t.y))) }
   }
   if (!anyMoving) return pipe
+  if (split) return { ...pipe, route: splitFollow(pipe.route, { x: dx, y: dy }, db) }
   let route = pipe.route
   if (a === 'moving') route = endFollow(route, dx, dy)
   if (b === 'moving') route = endFollow([...route].reverse(), db.x, db.y).reverse()

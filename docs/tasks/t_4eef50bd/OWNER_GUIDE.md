@@ -26,7 +26,8 @@ Open the printed address in a browser.
 ## Known limits
 - Only the first and last piece of a pipe carry a junction.
 - A pipe on the carried junction with an open far end travels whole, as with any junction move.
-- Not tested by hand in a browser; unit tests and the full suite pass (the exact count is in `TEST_HANDOFF.md`).
+- Not tested by hand in a browser; unit tests and the full suite pass (the current count is in `TEST_REPORT.md`).
 - Fix round 1: selecting two end segments that share a junction moves the junction one square, not two; a pipe between two junctions that move by different amounts is routed to both, so it stays connected at both ends. Both are covered by `ui/src/store.junction.test.tsx`.
+- Fix round 2: that between-two-junctions pipe is now routed from both final anchors at once, so the result no longer depends on which end is stored as `a` (before, a tight pair could be refused or get a small loop). Covered by `ui/src/model/segmentJunction.round2.test.ts`.
 
 Kanban card: t_4eef50bd

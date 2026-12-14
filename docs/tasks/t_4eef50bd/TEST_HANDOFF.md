@@ -49,9 +49,19 @@ Setup: `cd ui && npm ci`. Run the full suite with `cd ui && npx vitest run` (use
 Changes: (1) `moveSelected` carries each junction once per axis (a junction requested by two end segments of the same axis moves once; by a horizontal and a vertical one, gets (dx,dy)). (2) An unselected pipe whose two ends move by different deltas is end-followed at both ends (`movePipe`, `split`), so both `a` and `b` survive. (3) The L87 exemption in `routing.property.test.ts` ("every segment of every pipe can be dragged") is derived from the input: carried junctions = junction at index 0 / last segment, moved by exactly the offset on the sideways axis; every other junction and every pipe not on one is unchanged. (4) New `ui/src/store.junction.test.tsx` drives moves through `moveSelection`.
 
 Test cases (all in `ui/src/store.junction.test.tsx`, run `npx vitest run src/store.junction.test.tsx`, expect 4 passed):
-1. F1 repro. L `[(5,8),(13,8)]` b=J, R `[(13,8),(21,8)]` a=J, J(13,8); select L0 and R0, `moveSelection({0,1})`. Expect J=(13,9) (one square), L.b and R.a still J, L=[(5,9),(13,9)], R=[(13,9),(21,9)], rectilinear, one history entry, one undo restores the document. Fails on a752cf5 (J moved by 2).
+1. F1 repro. L `[(5,8),(13,8)]` b=J, R `[(13,8),(21,8)]` a=J, J(13,8); select L0 and R0, `moveSelection({0,1})`. Expect J=(13,9) (one square), L.b and R.a still J, L=[(5,9),(13,9)], R=[(13,9),(21,9)], rectilinear, one history entry, one undo restores the document. Fails on a752cf5 (the move was refused and J stayed put).
 2. F2 repro. A(13,8), B(23,15), SA `[(5,8),(13,8)]` b=A, SB `[(23,15),(23,25)]` a=B, F a=A b=B `[(13,8),(23,8),(23,15)]`; select SA0 and SB0, move (2,1). Expect A=(13,9), B=(25,15), F=[(13,9),(25,9),(25,15)], F.a=A, F.b=B, rectilinear, one undo restores. Fails on a752cf5 (F.b dropped).
 3. Refused carry: select L0, move (0,2000000). Expect the notice "That move would leave the drawing area.", `doc` is the same object, no history entry.
 4. Single carry through the store: one undo restores.
 
 Edge checks: all the earlier cases of this handoff still pass unchanged (`segmentJunction.test.ts`, `segmentJunction.tester.test.ts`); the 12 edited L87 cases are listed in TEST_REPORT.md.
+
+## Fix round 2 (developer)
+Change: `movePipe` (split branch) now routes an unselected follower whose two ends move by different deltas from both final anchors at once (`splitFollow` in `ui/src/model/routing.ts`). Two-point route: `normalizeRoute(defaultRoute(newA, newB))`. Longer routes: p0 and p(n-1) move by their own deltas, p1 and p(n-2) slide sideways, then normalize once. The result no longer depends on which end is stored as `a`.
+
+Tests: `cd ui && npx vitest run src/model/segmentJunction.round2.test.ts`, expect 10 passed (4 of them fail on ada8468: the a-to-b storage at x=13 and x=1,000,000, and the symmetry check for both tight pairs).
+1. Tight pair (A=(x,8), B=(x,9), SA `[(x-8,8),A]`, SB `[B,(x,20)]`, F between A and B; select SA0 and SB0, move (-1,1)), x=13 and x=1000000, F stored both ways: `refused` false, A=(x,9), B=(x-1,9), F is the straight two-point route, `a`/`b` intact.
+2. Direction symmetry over five split cases (tight x=13, tight x=1000000, three-point, F2, four-point): the reversed-storage result is the exact reverse of the forward result.
+3. F2 case still gives `[(13,9),(25,9),(25,15)]`.
+Full suite: `cd ui && npx vitest run`, expect 143 files, 2678 passed. tsc and eslint clean.
+Docs: TEST_HANDOFF round-1 case 1 wording, TEST_REPORT duplicate sentence and OWNER_GUIDE count pointer fixed.
