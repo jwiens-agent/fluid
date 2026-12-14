@@ -11,10 +11,10 @@ const base = (over: Record<string, unknown>): SystemDescription =>
 const boiler = (id: string, x: number, y: number) => ({ id, type: 'boiler', position: P(x, y), parameters: { supply_temp_f: 180 } })
 
 describe('T9 tester: connectByGeometry', () => {
-  it('AC4: two boilers whose out connectors share a point leave the end open and clear a stale ref', () => {
+  it('AC4: two boilers whose out connectors share a point leave an unreferenced end open and clear a stale ref (rule B)', () => {
     const d = base({
       components: [boiler('B1', 10, 10), boiler('B2', 10, 10)],
-      pipes: [{ id: 'P1', a: { id: 'B1', port: 'out' }, route: [P(12, 10), P(12, 4)] }],
+      pipes: [{ id: 'P1', a: { id: 'B3', port: 'out' }, route: [P(12, 10), P(12, 4)] }],
     })
     const r = connectByGeometry(d)
     expect(r.pipes[0].a).toBeUndefined()

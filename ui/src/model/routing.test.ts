@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { migrateV2 } from './migrate'
 import { parseDrawing } from './checkDrawing'
 import { anchorOf } from './geometry'
-import { dragSegment, moveObjects } from './routing'
+import { dragSegment, moveObjects, moveSelected } from './routing'
 import type { GridPoint, SystemDescription } from './schema'
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
@@ -133,13 +133,42 @@ describe('moveObjects: components move alone, junctions carry (R30)', () => {
     expect(route(m, 'P2')).toEqual([P(10, 8), P(10, 11), P(13, 11)])
     invariant(m)
   })
-  it('a selected open pipe translates; a selected pipe with fixed end stays', () => {
+  it('a selected open pipe translates; a selected pipe between unselected components translates whole and opens both ends (70.3.3)', () => {
     const d = small()
     d.pipes.push({ id: 'P3', route: [P(0, 0), P(0, 3)] })
     const m = moveObjects(d, ['P3', 'P1'], P(1, 1))
     expect(route(m, 'P3')).toEqual([P(1, 1), P(1, 4)])
-    expect(route(m, 'P1')).toEqual(route(d, 'P1'))
+    expect(route(m, 'P1')).toEqual([P(7, 6), P(11, 6)])
+    expect(m.pipes.find((p) => p.id === 'P1')!.a).toBeUndefined()
+    expect(m.pipes.find((p) => p.id === 'P1')!.b).toBeUndefined()
     invariant(m)
+  })
+  it('regression: a selected pipe moves whole when one attachment is outside the group (70.3.3)', () => {
+    const d = small()
+    const m = moveObjects(d, ['B1', 'P1'], P(0, 3))
+    expect(route(m, 'P1')).toEqual([P(6, 8), P(10, 8)])
+    expect(m.pipes.find((p) => p.id === 'P1')!.a).toEqual({ id: 'B1', port: 'out' })
+    expect(m.pipes.find((p) => p.id === 'P1')!.b).toBeUndefined()
+    invariant(m)
+    const s = moveSelected(d, ['B1', 'P1'], [], P(0, 3))
+    expect(s.refused).toBe(false)
+    expect(s.doc).toEqual(m)
+  })
+  it('a selected pipe with one end on an unselected junction translates and that end opens', () => {
+    const d = small()
+    const m = moveObjects(d, ['P2'], P(2, 0))
+    expect(route(m, 'P2')).toEqual([P(10, 9), P(10, 12), P(13, 12)])
+    expect(m.pipes.find((p) => p.id === 'P2')!.a).toBeUndefined()
+    expect(moveSelected(d, ['P2'], [], P(2, 0)).doc).toEqual(m)
+    invariant(m)
+  })
+  it('a selected pipe with both ends on unselected components translates and opens both ends (both APIs)', () => {
+    const d = small()
+    const m = moveObjects(d, ['P1'], P(0, 2))
+    expect(route(m, 'P1')).toEqual([P(6, 7), P(10, 7)])
+    expect(m.pipes[0].a).toBeUndefined()
+    expect(m.pipes[0].b).toBeUndefined()
+    expect(moveSelected(d, ['P1'], [], P(0, 2)).doc).toEqual(m)
   })
   it('unrelated pipes are untouched (same object)', () => {
     const d = ac5()

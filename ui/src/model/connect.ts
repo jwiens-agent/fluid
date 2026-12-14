@@ -8,8 +8,10 @@
  * ends: a connector touching the middle of a route is not a connection.
  *
  * An end whose grid point holds exactly one matching connector or junction
- * refers to it. An end with none, or with more than one, has no reference and
- * is an open end.
+ * refers to it. An end with none is open. Rule B: an end on a point shared by
+ * several matching targets keeps its stored reference when that reference names
+ * one of them (so older drawings with stacked connectors keep their
+ * connections, R30.5); with no such reference it is open (AC4).
  */
 import { portAnchor } from './geometry'
 import { portsOf } from './kinds'
@@ -31,16 +33,21 @@ const sameEnd = (a: PipeEnd | undefined, b: Target | undefined): boolean =>
 
 /** The pipes of one network with every end derived; the same array when nothing changes. */
 function derive(pipes: Pipe[], at: Map<string, Target[]>): Pipe[] {
-  const find = (p: { x: number; y: number }): Target | undefined => {
+  // One target: it. Several: the end's stored reference breaks the tie when it
+  // names one of them (rule B, R30.5); otherwise the end is open (AC4).
+  const find = (p: { x: number; y: number }, stored: PipeEnd | undefined): Target | undefined => {
     const list = at.get(key(p.x, p.y))
-    return list !== undefined && list.length === 1 ? list[0] : undefined
+    if (list === undefined) return undefined
+    if (list.length === 1) return list[0]
+    if (stored === undefined) return undefined
+    return list.find((t) => sameEnd(stored, t))
   }
   let changed = false
   const out = pipes.map((pipe) => {
     const first = pipe.route[0]
     const last = pipe.route[pipe.route.length - 1]
-    const a = find(first)
-    const b = find(last)
+    const a = find(first, pipe.a)
+    const b = find(last, pipe.b)
     if (sameEnd(pipe.a, a) && sameEnd(pipe.b, b)) return pipe
     changed = true
     const next: Record<string, unknown> = { id: pipe.id }

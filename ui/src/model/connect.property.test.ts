@@ -45,7 +45,7 @@ function matchesAt(doc: SystemDescription, net: 'water' | 'air', p: GridPoint): 
   return out
 }
 
-/** Every end of every pipe and duct: a derived end has exactly one match, an open end none or several. */
+/** Every end of every pipe and duct: a derived end holds exactly one matching target, or keeps a stored reference to one of several (rule B); an open end has none, or several it does not name. */
 function checkEnds(doc: SystemDescription): number {
   let ends = 0
   for (const [net, list] of [['water', doc.pipes], ['air', doc.ducts ?? []]] as const) {
@@ -58,8 +58,11 @@ function checkEnds(doc: SystemDescription): number {
         const found = matchesAt(doc, net, point)
         const end = pipe[side]
         ends++
-        if (end !== undefined) expect([pipe.id, side, found]).toEqual([pipe.id, side, [end]])
-        else expect([pipe.id, side, found.length === 1]).toEqual([pipe.id, side, false])
+        if (end !== undefined) {
+          // one match: it; several (stacked): the stored reference names one of them (rule B)
+          if (found.length === 1) expect([pipe.id, side, found]).toEqual([pipe.id, side, [end]])
+          else expect([pipe.id, side, found.some((f) => f.id === end.id && f.port === end.port)]).toEqual([pipe.id, side, true])
+        } else expect([pipe.id, side, found.length === 1]).toEqual([pipe.id, side, false])
       }
     }
   }

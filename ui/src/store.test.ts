@@ -458,3 +458,31 @@ describe('invalid fields', () => {
     expect(st().invalidFields).toEqual({})
   })
 })
+
+describe('T9 fix round 2: a selected pipe moves whole in a store drag (70.3.3)', () => {
+  it('moving a component with its pipe, the far end outside the group, is one undo step', () => {
+    const doc = {
+      version: 3,
+      components: [
+        { id: 'B1', type: 'boiler', position: { x: 10, y: 10 }, parameters: { supply_temp_f: 180 } },
+        { id: 'C1', type: 'coil', position: { x: 30, y: 10 }, airside: { position: { x: 30, y: 40 } }, parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' } },
+      ],
+      nodes: [],
+      pipes: [{ id: 'P1', a: { id: 'B1', port: 'out' }, b: { id: 'C1', port: 'in' }, route: [{ x: 12, y: 10 }, { x: 28, y: 10 }] }],
+      rooms: [],
+      duct_nodes: [],
+      ducts: [],
+    } as unknown as SystemDescription
+    st().resetDocument(doc)
+    const before = past()
+    st().setSelection(['B1', 'P1'])
+    st().moveSelection({ x: 0, y: 3 })
+    const p = st().doc.pipes[0]
+    expect(p.route).toEqual([{ x: 12, y: 13 }, { x: 28, y: 13 }])
+    expect(p.a).toEqual({ id: 'B1', port: 'out' })
+    expect(p.b).toBeUndefined()
+    expect(past()).toBe(before + 1)
+    st().undo()
+    expect(st().doc).toBe(doc)
+  })
+})

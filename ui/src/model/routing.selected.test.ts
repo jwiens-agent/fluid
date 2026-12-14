@@ -370,15 +370,15 @@ describe('moveSelected: randomized (fixed seeds)', () => {
           [out.a, p.a, out.route[0]],
           [out.b, p.b, out.route[out.route.length - 1]],
         ] as const) {
-          if (o && e && !(sel.has(e.id) && doc.components.some((c) => c.id === e.id))) expect(o).toEqual(e)
-          if (e && !o && !crowded(at)) expect(doc.components.some((c) => c.id === e.id) && sel.has(e.id)).toBe(true)
+          if (o && e && !sel.has(p.id) && !(sel.has(e.id) && doc.components.some((c) => c.id === e.id))) expect(o).toEqual(e)
+          if (e && !o && !crowded(at)) expect(sel.has(p.id) || (doc.components.some((c) => c.id === e.id) && sel.has(e.id))).toBe(true)
         }
         const state = (e: typeof p.a): string =>
           !e ? 'open' : sel.has(e.id) && (sel.has(p.id) || !doc.components.some((c) => c.id === e.id)) ? 'moving' : 'fixed'
         const a = state(p.a)
         const b = state(p.b)
         const case1 = a !== 'fixed' && b !== 'fixed' && (a === 'moving' || b === 'moving' || sel.has(p.id))
-        if (case1 || !withRefs.has(p.id)) return
+        if (case1 || sel.has(p.id) || !withRefs.has(p.id)) return
         for (const q of out.route) {
           const hit = p.route.some((o) =>
             [0, 1].some((ex) => [0, 1].some((ey) => o.x + ex * d.x === q.x && o.y + ey * d.y === q.y)),

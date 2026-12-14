@@ -1,6 +1,8 @@
 // V2.1.1-T9 geometric connections (PLAN 70.3, SPEC R30).
 import { describe, expect, it } from 'vitest'
+import { parseDrawing } from './checkDrawing'
 import { connectByGeometry } from './connect'
+import { settle } from './lens'
 import type { Component, GridPoint, Pipe, SystemDescription } from './schema'
 
 const P = (x: number, y: number): GridPoint => ({ x, y })
@@ -72,9 +74,51 @@ describe('connectByGeometry: pipes', () => {
     expect(connectByGeometry(e).pipes[0].a).toBeUndefined()
   })
 
-  it('an end that stored a reference on an ambiguous point is opened, not kept', () => {
+  // Rule B (owner, 2026-12-12): on a stacked point the end's stored reference breaks the tie.
+  it('rule B: an end whose stored reference names one of the stacked connectors keeps it', () => {
     const d = doc({ components: [boiler('B1', 10, 10), boiler('B2', 10, 10)], pipes: [{ id: 'P1', a: { id: 'B1', port: 'out' }, route: [P(12, 10), P(12, 5)] }] })
+    const r = connectByGeometry(d)
+    expect(r.pipes[0].a).toEqual({ id: 'B1', port: 'out' })
+    expect(r).toBe(d) // nothing changed
+    // naming the other one keeps that one
+    const e = doc({ components: [boiler('B1', 10, 10), boiler('B2', 10, 10)], pipes: [{ id: 'P1', a: { id: 'B2', port: 'out' }, route: [P(12, 10), P(12, 5)] }] })
+    expect(connectByGeometry(e).pipes[0].a).toEqual({ id: 'B2', port: 'out' })
+  })
+
+  it('rule B: the reviewer repro (B1 out and B2 in on (12,10)) keeps both pipe references', () => {
+    const d = doc({
+      components: [boiler('B1', 10, 10), { ...boiler('B2', 14, 10), type: 'coil', parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' } } as unknown as Component],
+      pipes: [
+        { id: 'P1', a: { id: 'B1', port: 'out' }, route: [P(12, 10), P(12, 4)] },
+        { id: 'P2', b: { id: 'B2', port: 'in' }, route: [P(20, 4), P(12, 10)] },
+      ],
+    })
+    const r = connectByGeometry(d)
+    expect(r.pipes[0].a).toEqual({ id: 'B1', port: 'out' })
+    expect(r.pipes[1].b).toEqual({ id: 'B2', port: 'in' })
+  })
+
+  it('rule B: a stacked end with no stored reference stays open (AC4)', () => {
+    const d = doc({ components: [boiler('B1', 10, 10), boiler('B2', 10, 10)], pipes: [{ id: 'P1', route: [P(12, 10), P(12, 5)] }] })
     expect(connectByGeometry(d).pipes[0].a).toBeUndefined()
+  })
+
+  it('rule B: a stored reference to a connector not on the point is opened (D1)', () => {
+    const d = doc({ components: [boiler('B1', 10, 10), boiler('B2', 10, 10), boiler('B3', 40, 40)], pipes: [{ id: 'P1', a: { id: 'B3', port: 'out' }, route: [P(12, 10), P(12, 5)] }] })
+    expect(connectByGeometry(d).pipes[0].a).toBeUndefined()
+    // on a single-connector point it is re-derived to the connector there
+    const e = doc({ components: [boiler('B1', 10, 10), boiler('B3', 40, 40)], pipes: [{ id: 'P1', a: { id: 'B3', port: 'out' }, route: [P(12, 10), P(12, 5)] }] })
+    expect(connectByGeometry(e).pipes[0].a).toEqual({ id: 'B1', port: 'out' })
+  })
+
+  it('rule B holds on load (parseDrawing) and after an unrelated commit (settle)', () => {
+    const d = doc({ components: [boiler('B1', 10, 10), boiler('B2', 10, 10)], pipes: [{ id: 'P1', a: { id: 'B1', port: 'out' }, route: [P(12, 10), P(12, 5)] }] })
+    const loaded = parseDrawing(JSON.parse(JSON.stringify(d)))
+    expect(loaded.ok).toBe(true)
+    if (!loaded.ok) return
+    expect(loaded.doc.pipes[0].a).toEqual({ id: 'B1', port: 'out' })
+    const edited = settle({ ...loaded.doc, nodes: [{ id: 'J9', position: P(60, 60) }] })
+    expect(edited.pipes[0].a).toEqual({ id: 'B1', port: 'out' })
   })
 
   it('returns the same reference when nothing changes, and is idempotent', () => {

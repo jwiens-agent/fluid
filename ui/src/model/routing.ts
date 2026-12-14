@@ -20,10 +20,12 @@ function gated(doc: SystemDescription, next: SystemDescription): SystemDescripti
 }
 
 /**
- * The state of a pipe end during a move (70.3.3). A junction moves with its
- * pipes (R30.3). A component moves alone (R30.2): its pipes stay where they
- * are, unless the pipe is itself selected, when it travels with it. Which ends
- * are connected afterwards is derived from geometry by `settle`.
+ * The state of a pipe end during a move (70.3.3). The selected component
+ * always moves (R30.2). The subject here is the pipe end: it stays at the old
+ * connector spot ('fixed') unless the pipe is itself selected, when the whole
+ * route travels (see `movePipe`), whatever the ends are attached to. A
+ * junction moves with its pipes (R30.3). Which ends are connected afterwards
+ * is derived from geometry by `settle`.
  */
 function endState(doc: SystemDescription, sel: ReadonlySet<string>) {
   const isComponent = new Set(doc.components.map((c) => c.id))
@@ -64,7 +66,8 @@ function endFollow(route: readonly GridPoint[], dx: number, dy: number): GridPoi
 
 function movePipe(pipe: Pipe, a: EndState, b: EndState, selected: boolean, dx: number, dy: number): Pipe {
   const anyMoving = a === 'moving' || b === 'moving'
-  if (a !== 'fixed' && b !== 'fixed') {
+  // A selected pipe travels whole, whatever its ends are attached to (70.3.3).
+  if (selected || (a !== 'fixed' && b !== 'fixed')) {
     if (!anyMoving && !selected) return pipe
     return { ...pipe, route: normalizeRoute(pipe.route.map((p) => add(p, dx, dy))) }
   }
@@ -78,10 +81,11 @@ function movePipe(pipe: Pipe, a: EndState, b: EndState, selected: boolean, dx: n
 /**
  * Move the selected components and junctions by `delta` and re-route pipes
  * (16.4). `selection` holds ids of components, junctions and pipes. A junction
- * carries its pipes (R30.3). A component stays at its old spot unless its pipe
- * is selected too (70.3.3): see `endState`. A pipe whose end moves and whose
- * other end is fixed follows at the moving end; a pipe with no fixed end that
- * is selected translates; other pipes are unchanged. Connections are then
+ * carries its pipes (R30.3). A selected component always moves, but its pipe
+ * ends stay at the old connector spot (R30.2, see `endState`). A selected pipe
+ * translates its whole route, whatever its ends are attached to (70.3.3); an
+ * unselected pipe whose end moves (a junction) follows at that end and keeps
+ * a fixed other end; other pipes are unchanged. Connections are then
  * derived from geometry by `settle` (R30).
  * An edit that would leave the drawing area (or otherwise fail `parseDrawing`)
  * is refused whole, with no clamping, and returns `doc` unchanged (same reference).
@@ -275,7 +279,7 @@ export function moveSelected(
     const ks = byPipe.get(pipe.id) ?? []
     const noFixed = a !== 'fixed' && b !== 'fixed'
     let next: Pipe
-    if (noFixed && (a === 'moving' || b === 'moving' || sel.has(pipe.id))) {
+    if (sel.has(pipe.id) || (noFixed && (a === 'moving' || b === 'moving'))) {
       next = movePipe(pipe, a, b, sel.has(pipe.id), dx, dy) // (1)
       for (const k of ks) remapped.set(rkey(pipe.id, k), { pipeId: pipe.id, index: k })
     } else if (ks.length === 0) {
