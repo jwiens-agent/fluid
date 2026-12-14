@@ -25,3 +25,10 @@ All pass. Commands (cd ui, TMPDIR under ~/scratch): `npx vitest run` → 147 fil
 - Inspector two-duct colour test: pass; with main's Inspector.tsx it fails (verified, then restored).
 - My file `ui/src/model/shiftRemove.round1.tester.test.ts` (2 cases): every leg index of a 3-ref route removes all its refs and keeps other routes; unselected route is a no-op and inputs are not mutated. Pass.
 - Criteria 1–4 of the architect's list are covered. Unclear/wrong in the handoff: none. Docs edits seen in the diff match the request.
+
+## Round 2 re-verification (head 4ee7ffc, tests and docs only)
+- `cd ui && npx vitest run` → 148 files, 2716 tests pass. tsc and eslint clean.
+- canvas.test.tsx: P3-T7 Ctrl guard restored (P2 leg 0 stays after Ctrl-click on C1); test renamed to "...Shift removes the whole route". Pass.
+- pipeClick.test.tsx (Water, Airside): B bent, separate plain click on leg 1, 40 px drag, B = (30,20),(42,20),(42,28),(46,28), far end and A unchanged. Pass.
+- Docs: 5 tests and both counts in this report; OWNER_GUIDE credits the reviewer (comment 7716371603, by jwiens-bot, checked); L87 edit 2 in TEST_HANDOFF.md and in the PR description. All present.
+- No new test file this round; no production code changed. Criteria: none uncovered.
