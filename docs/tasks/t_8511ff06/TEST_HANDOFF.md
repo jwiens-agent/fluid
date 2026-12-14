@@ -5,7 +5,7 @@
 cd ui
 npm ci
 ```
-## Full suite (expected: 135 files, 2597 tests, all pass)
+## Full suite (expected: 135 files, 2605 tests, all pass; was 2597 before fix round 2)
 ```
 npx vitest run
 npx tsc -b
@@ -20,11 +20,12 @@ npx eslint .
 | 4 | Junction drag | same file | pipe follows junction, ref kept, one undo step | AC1 |
 | 5 | Layout change | same file "layout change", plus `inspector/connectors.test.tsx`, `roomConnectors.test.tsx`, `store.segments.test.tsx` | all routes unchanged, open end, `notice` null | AC2 |
 | 6 | Pass over a connector, mid-pipe junction | `model/connect.test.ts` | pass-over does not connect; end on a junction connects | AC3 |
-| 7 | Two connectors on one point | `model/connect.test.ts` | end open, stored reference removed | AC4 |
+| 7 | Two connectors on one point | `model/connect.test.ts` | an end with no stored reference stays open; with a stored reference naming one of them it keeps it (rule B) | AC4, R30.5 |
 | 8 | Fixtures: pass off versus on | `model/connect.compat.test.ts` | exactly two differences by value (the two engine-invalid files); lower bounds on loaded counts | AC5 |
 | 9 | Idempotent, fast | `model/connect.property.test.ts`, "takes under 5 ms" | idempotent, <5 ms with 500 objects | AC6 |
 ## Edge cases to try by hand
-- Move a component with a pipe selected as well: both travel and stay connected.
+- UI check: follow owner-guide step 7 (group move of boiler, coil and a pipe piece; both ends open; one undo restores).
+- Whole-pipe movement (a selected pipe translates its whole route) is a **model-level check** until V2.1.1-T12 lets you select whole pipes: run `npx vitest run src/model/routing.test.ts src/store.test.ts` (see fix round 2 below).
 - Undo/redo after a move: one step each.
 - Load a saved drawing whose ends no longer match geometry: ends are corrected on load.
 - No file under `engine/` or `schema/` is changed: `git diff --stat main -- engine schema` is empty.
@@ -48,3 +49,18 @@ Run the full suite as above: expected **135 files, 2597 tests**, all pass, plus 
 
 ### Item 12 (for the tester, re-test round)
 Edit the "direct" AC5 test in `ui/src/model/connect.tester.test.ts` (it was left untouched on purpose). It runs the pass on parsed output, which only proves idempotence. Make it compare the raw file references against the parsed ones, or mock the pass off as `connect.compat.test.ts` does, with the same two named exceptions. The TEST_REPORT must not claim "Uncovered criteria: None" without these tests. The existing test still passes as it is.
+
+## Fix round 2 (architect's comment 7645311533, owner rule B)
+Merge: origin/main (T2 engine, 891f9c2) merged in, no conflicts. Full suite: **135 files, 2605 tests**, all pass; `npx tsc -b`, `npx eslint .` clean. Run from `ui/` with TMPDIR set to a scratch folder.
+
+| # | What | Where | Expected |
+|---|------|-------|----------|
+| 1 | Whole-route move, one attachment outside the group (70.3.3) | `model/routing.test.ts` "regression: a selected pipe moves whole when one attachment is outside the group" | select `['B1','P1']`, delta (0,3): P1 route `[(6,8),(10,8)]`, `a={B1,out}`, `b` undefined; `moveSelected` gives the same doc |
+| 2 | Selected pipe, one end on an unselected junction | same file, "...one end on an unselected junction translates and that end opens" | P2 translates whole, `a` undefined; both APIs equal |
+| 3 | Selected pipe, both ends on unselected components | same file, "...both ends on unselected components translates and opens both ends (both APIs)" and the replaced "a selected open pipe translates; ..." | whole route translates, `a` and `b` undefined |
+| 4 | Store drag is one undo step | `src/store.test.ts` "T9 fix round 2" | route `[(12,13),(28,13)]`, `a={B1,out}`, `b` undefined, history +1; undo restores the original doc |
+| 5 | Rule B, tie-break | `model/connect.test.ts` "rule B: ..." (5 tests) | stored reference to one of the stacked connectors is kept (either one); reviewer repro (B1 out and B2 in at (12,10)) keeps both pipes' references; no reference stays open; a reference to a connector not on the point is opened or re-derived (D1); holds on `parseDrawing` and after `settle` |
+| 6 | Mutant: remove the tie-break | in `ui/src/model/connect.ts` `derive`, replace `if (stored === undefined) return undefined` by `return undefined`, run `npx vitest run src/model` | 3 tests fail (the first, second and fifth "rule B" tests in `connect.test.ts`); restore afterwards |
+| 7 | AC5 walk still shows exactly two D1 differences; idempotence property | `connect.compat.test.ts`, `connect.property.test.ts` | pass; the m2 property now reads "exactly one match, or a stored reference to one of several" |
+| 8 | Docs | OWNER_GUIDE steps 2, 3, rule B line, Known limits (D1 owner-confirmed); L87 table is one row per test | as written |
+| 9 | Scope | `git diff --stat origin/main...HEAD -- engine schema` | empty |
