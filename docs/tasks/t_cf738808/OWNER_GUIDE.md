@@ -38,3 +38,6 @@ curl -s -X POST http://127.0.0.1:<port>/api/v1/calculate --data-binary @schema/e
 - Inside the engine a v4 drawing is converted to the v3 model with placeholder positions and a signed-load override; a deeper refactor was out of scope.
 - Not tested: the UI (untouched), a Windows run (CI `portability (windows)` does that).
 - `ui/` still treats `schema_version` 3 as current until T6.
+
+
+Kanban card: t_cf738808
