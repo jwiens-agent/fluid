@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://fluid.local/schema/calculation-result.v4.schema.json",
   "title": "CalculationResult (version 4)",
-  "description": "The engine-to-UI response document for a version 3 request. status is 'ok' if and only if errors is empty. With 'invalid', results is {}. Version 1 and 2 requests keep the version 2 result schema. See docs/SCHEMA.md section 8.",
+  "description": "The engine-to-UI response document for a version 4 request. status is 'ok' if and only if errors is empty. With 'invalid', results is {}. Version 1 and 2 requests keep the version 2 result schema, and version 3 requests the version 3 result schema. See docs/SCHEMA.md sections 8 and 9.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "status", "results", "errors", "warnings"],

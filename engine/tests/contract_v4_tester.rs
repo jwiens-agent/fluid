@@ -42,6 +42,37 @@ fn t1_position_is_optional_for_a_coil_and_changes_nothing() {
     assert_eq!(r["results"], rp["results"]);
 }
 
+/// Case T1b (Airside pin, architect ruling on PR #105): an Air side coil with no
+/// `airside` whose ducts still reference it is calculated as connected: the
+/// same result as the placed control. The engine never reads placement.
+#[test]
+fn t1b_an_unplaced_air_side_coil_that_ducts_still_reference_is_calculated_as_connected() {
+    let control = fixture("v4/valid/rc-s.json");
+    let mut unplaced = control.clone();
+    let coil = unplaced["components"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|c| c["type"] == "coil" && c["parameters"]["coil_type"] == "air_side")
+        .unwrap();
+    let id = coil["id"].clone();
+    assert!(coil.as_object_mut().unwrap().remove("airside").is_some());
+    let referenced = unplaced["ducts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|d| d["a"]["id"] == id || d["b"]["id"] == id)
+        .count();
+    assert!(referenced >= 1, "a duct must still reference {id}");
+    let rc = run(&control);
+    let ru = run(&unplaced);
+    assert_eq!(rc["status"], "ok", "{rc}");
+    assert_eq!(ru["status"], "ok", "{ru}");
+    assert_eq!(rc, ru);
+    // The error applies only when nothing references the coil.
+    assert!(!codes(&ru).contains(&"coil_no_air_flow".to_owned()));
+}
+
 /// Case T2: version 3 + a v4-only shape never silently succeeds as v4.
 #[test]
 fn t2_version_3_with_no_mode_is_rejected_in_a_v3_envelope() {

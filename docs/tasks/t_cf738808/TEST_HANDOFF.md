@@ -14,7 +14,7 @@ mkdir -p ~/scratch/t_cf738808 && export TMPDIR=~/scratch/t_cf738808
 ```
 cargo fmt --check && cargo clippy -q --all-targets && cargo test -q --no-fail-fast
 ```
-Expected: no failure; `cargo test -q --no-fail-fast 2>&1 | grep "test result" | awk '{s+=$4;f+=$6} END{print s" passed "f" failed"}'` prints `664 passed 0 failed`.
+Expected: no failure; `cargo test -q --no-fail-fast 2>&1 | grep "test result" | awk '{s+=$4;f+=$6} END{print s" passed "f" failed"}'` prints `672 passed 0 failed` (664 in the first round; round 1 adds 2 tests, see below).
 `git diff main --stat -- engine/tests/golden` must print nothing (no golden changed).
 
 ## Test cases (all in `engine/tests/contract_v4.rs` unless noted)
@@ -34,10 +34,37 @@ Run one: `cargo test -q -p fluid-engine --test contract_v4 <name>`.
 | 10 | `ac5_two_rooms_calculates_with_an_air_side_coil_serving_both_rooms` | `v4/valid/ac5-two-rooms.json` | status ok, results for R1, R2, C1, C2, C3, CH1 | Q-V2.1.1-3 |
 
 ## Edits to older tests (version 4 is now a real version)
-Tests that used `version: 4` as "an unknown version" now use `5` (`contract.rs`, `contract_v3.rs`, `contract_v3_tester.rs`, `id_pattern.rs`, `orient.rs`, `validation.rs`, `api/tests/http.rs`, `id_pattern_matrix.rs`, `v2_live_binary_tester.rs`), and the expected message text and health `schema_version` (now 4) follow. `golden.rs` now also skips the `v4/` tree like `v3/`. No golden file and no v1/v2/v3 fixture changed.
+Tests that used `version: 4` as "an unknown version" now use `5` (`contract.rs`, `contract_v3.rs`, `contract_v3_tester.rs`, `id_pattern.rs`, `orient.rs`, `validation.rs`, `tests/http.rs`, `id_pattern_matrix.rs`, `live_binary_tester.rs`, `v2_live_binary_tester.rs`), and the expected message text and health `schema_version` (now 4) follow. `golden.rs` now also skips the `v4/` tree like `v3/`. No golden file and no v1/v2/v3 fixture changed.
 
 ## Edge cases / failure paths
 - `version: 3` document with no `mode`: `schema_violation` in a `version: 3` envelope (`version-3-with-v4-shape.json`).
 - `version: 5` with a v4 shape: `unsupported_version` in a `version: 4` envelope; with v3 shape in `version: 3`; with a v2 shape in `version: 2`.
 - Explicit `null` for `position` or `airside` is a `schema_violation` (same as other optional fields).
 - Live check: `cargo run -q -p fluid-api &` then `curl -s -X POST localhost:<port>/api/v1/calculate --data-binary @schema/examples/v4/valid/rc-s.json | head -c 120` should show `"version": 4`; stop the server afterwards (see README for the port).
+
+## Fix round 1 (architect assessment on PR #105, required changes 1–4)
+No engine code changed. `git diff b8935f3 -- engine/src api/src` prints nothing.
+
+| # | What | Test / file | Expected | Item |
+|---|---|---|---|---|
+| F1 | Airside pin: an Air side coil with no `airside` whose ducts still reference it gives the same result as the placed control | `cargo test -q -p fluid-engine --test contract_v4_tester t1b` | 1 passed; status `ok` both, results equal, no `coil_no_air_flow` | 1 |
+| F2 | Water pin (existing) | `... --test contract_v4_tester t1_` | 1 passed | 1 |
+| F3 | Migration coverage: all 65 v3 fixtures (`valid/` 18, `engine-invalid/` 18, `invalid/` 29) | `cargo test -q -p fluid-engine --test contract_v4 every_v3_fixture_has` | 1 passed: 61 pairs exactly equal after `version` and the serde ` at line N column M` are masked; 4 listed exceptions each with an exact v4 status, code, field, message | 2 |
+| F4 | A fixture with no counterpart and no exception fails | copy any `schema/examples/v3/invalid/*.json` to a new name (e.g. `zzz.json`), run F3, delete the copy | F3 fails: "v3/invalid/zzz.json has no v4 counterpart and is not a listed exception" | 2 |
+| F5 | Docs | `docs/SCHEMA.md` 9.1 (`position`, `airside` rows) and 9.2; the `position`/`airside`/coil descriptions in `schema/system-description.v4.schema.json`; the `description` of `schema/calculation-result.v4.schema.json` ("version 4 request") | state the three unplaced-coil points; the masking rule and the four exceptions; no "version 3 request" | 1, 2, 4 |
+
+The four 70.1.1 exceptions: `invalid/air-side-unknown-field` and `invalid/direct-load-with-air-field` (v4 `schema_violation`, expected-field list no longer names `mode`), `invalid/coil-without-airside` (valid in v4), `invalid/room-load-zero` (v4 `invalid_parameter` on `parameters.load_btu_hr`).
+
+### L87 traceability: edited existing tests and the rule that replaced each assertion
+| Test file | Old assertion | New assertion | Rule |
+|---|---|---|---|
+| `api/tests/live_binary_tester.rs` | health `"schema_version":3` | `"schema_version":4` | health reports the current schema version (70.1) |
+| `api/tests/http.rs` | health `schema_version` 3; "version 4 is unsupported" bodies | `schema_version` 4; version 5 is the unsupported one | 4 is now supported (70.1.1) |
+| `api/tests/id_pattern_matrix.rs` | version 4 body is the unknown version | version 5 | same |
+| `api/tests/v2_live_binary_tester.rs` | `schema_version` 3; "versions 1, 2 and 3" text; version 4 as unknown | `schema_version` 4; new text; version 5 | same |
+| `engine/tests/contract.rs`, `contract_v3.rs`, `contract_v3_tester.rs`, `id_pattern.rs`, `orient.rs`, `validation.rs` | version 4 as unknown; "versions 1, 2 and 3 ... Set `version` to 3" | version 5; new text below | same |
+| `engine/tests/golden.rs`, `id_pattern.rs` | (list of trees / schemas) | also skips `v4/`; also checks the two v4 schemas | new tree and schemas |
+
+**Unsupported-version message (separate from the 70.4.4 Air side exceptions; no golden file holds it):**
+- Before: "This engine understands system description versions 1, 2 and 3, but the document says version N. Set `version` to 3."
+- After: "This engine understands system description versions 1, 2, 3 and 4, but the document says version N. Set `version` to 4." (N is now 5, 0, 6, 99, ...: version 4 is valid.)

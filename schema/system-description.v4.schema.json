@@ -281,7 +281,7 @@
       }
     },
     "airside": {
-      "description": "A coil's Airside placement and air-port layout. Optional, and allowed only on an Air side coil. Absent means the coil is not placed in the Airside view yet (an Air side coil without it has no air flow, which the engine reports as coil_no_air_flow).",
+      "description": "A coil's Airside placement and air-port layout. Optional, and allowed only on an Air side coil. Absent means the coil is not placed in the Airside view yet. The engine connects ducts only through the stored a/b ends and never reads placement; the editor's geometric pass makes sure no end references an unplaced coil. A request that still has ducts referencing such a coil is calculated as connected (not checked, like G3). coil_no_air_flow applies to an Air side coil with no airside and no ducts referencing it.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -387,11 +387,11 @@
           "$ref": "#/$defs/connectors"
         },
         "position": {
-          "description": "Water view position. Absent means the coil is not placed in the Water view. Ignored by the engine.",
+          "description": "Water view position. Absent means the coil is not placed in the Water view. The engine never reads placement: pipes connect only through their stored a/b ends, and a pipe that still references an unplaced coil is calculated as connected (not checked; the editor's geometric pass removes such ends). The no-pipe errors apply to an unplaced coil that no pipe references.",
           "$ref": "#/$defs/position"
         },
         "airside": {
-          "description": "Airside view placement. Absent means the coil is not placed in the Airside view. Allowed only on an Air side coil.",
+          "description": "Airside view placement. Absent means the coil is not placed in the Airside view; ducts referencing it are still calculated as connected (the engine never reads placement; see the airside definition). Allowed only on an Air side coil.",
           "$ref": "#/$defs/airside"
         },
         "parameters": {
@@ -405,7 +405,7 @@
           ]
         }
       },
-      "description": "A coil. `position` is optional: absent means the coil is not placed in the Water view yet (it then has no pipes, which the engine reports). `airside` is optional and is allowed only when parameters.coil_type is air_side.",
+      "description": "A coil. `position` is optional: absent means the coil is not placed in the Water view yet. The engine connects pipes and ducts only through the stored a/b ends and never reads placement, so an unplaced coil that no pipe references has no pipes (the engine reports that), while one that a pipe still references is calculated as connected. `airside` is optional and is allowed only when parameters.coil_type is air_side.",
       "if": {
         "required": [
           "parameters"

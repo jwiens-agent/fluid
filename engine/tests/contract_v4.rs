@@ -332,6 +332,151 @@ fn every_v3_fixture_converted_to_v4_gives_the_v3_bytes_but_the_version() {
     assert!(count >= 40, "only {count} fixtures compared");
 }
 
+/// Masks the serde location ` at line N column M` in a message: converting a
+/// v3 document to v4 deletes the `mode` lines, so the location moves.
+fn mask_location(msg: &str) -> String {
+    let key = " at line ";
+    let Some(i) = msg.find(key) else {
+        return msg.to_owned();
+    };
+    let rest = &msg[i + key.len()..];
+    let digits = |s: &str| s.chars().take_while(char::is_ascii_digit).count();
+    let n = digits(rest);
+    let after = &rest[n..];
+    let col = " column ";
+    if n == 0 || !after.starts_with(col) {
+        return msg.to_owned();
+    }
+    let m = digits(&after[col.len()..]);
+    if m == 0 {
+        return msg.to_owned();
+    }
+    format!(
+        "{} at line N column M{}",
+        &msg[..i],
+        &after[col.len() + m..]
+    )
+}
+
+/// The result of a calculation as JSON, with `version` and the serde
+/// locations masked, so a v3 and a v4 answer compare for exact equality.
+fn normalised(text: &str) -> Value {
+    let mut v = serde_json::to_value(calculate_json(text)).unwrap();
+    v["version"] = json!(0);
+    if let Some(errors) = v["errors"].as_array_mut() {
+        for e in errors {
+            if let Some(m) = e["message"].as_str() {
+                e["message"] = json!(mask_location(m));
+            }
+        }
+    }
+    v
+}
+
+/// `(v3 file, v4 file, status, code, field, message)`; an empty code means no
+/// error.
+type Exception = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+);
+
+/// The four v3 fixtures whose v4 outcome changes on purpose (70.1.1), with the
+/// v4 file that shows it and the exact expected outcome.
+const EXCEPTIONS: [Exception; 4] = [
+    EXC_AIR_SIDE_UNKNOWN_FIELD,
+    EXC_DIRECT_LOAD_WITH_AIR_FIELD,
+    EXC_COIL_WITHOUT_AIRSIDE,
+    EXC_ROOM_LOAD_ZERO,
+];
+const EXC_AIR_SIDE_UNKNOWN_FIELD: Exception = (
+    "v3/invalid/air-side-unknown-field.json",
+    "v4/invalid/air-side-unknown-field.json",
+    "invalid",
+    "schema_violation",
+    "",
+    "The system description is not valid at `components[1]`: `parameters.face_area`: unknown field `face_area`, expected one of `leaving_air_temp_f`, `nominal`, `configuration`, `r_nominal`, `n_w`, `n_a`, `max_water_gpm` at line N column M. Fix that field and try again.",
+);
+const EXC_DIRECT_LOAD_WITH_AIR_FIELD: Exception = (
+    "v3/invalid/direct-load-with-air-field.json",
+    "v4/invalid/direct-load-with-air-field.json",
+    "invalid",
+    "schema_violation",
+    "",
+    "The system description is not valid at `components[1]`: `parameters.max_water_gpm`: unknown field `max_water_gpm`, expected `load_btu_hr` or `dt_f` at line N column M. Fix that field and try again.",
+);
+const EXC_COIL_WITHOUT_AIRSIDE: Exception = (
+    "v3/invalid/coil-without-airside.json",
+    "v4/valid/coil-without-airside.json",
+    "ok",
+    "",
+    "",
+    "",
+);
+const EXC_ROOM_LOAD_ZERO: Exception = (
+    "v3/invalid/room-load-zero.json",
+    "v4/engine-invalid/room-load-zero.json",
+    "invalid",
+    "invalid_parameter",
+    "parameters.load_btu_hr",
+    "Room R1: load must not be zero. Enter a positive load to add heat or a negative load to remove it.",
+);
+
+#[test]
+fn every_v3_fixture_has_a_v4_counterpart_with_the_same_answer_or_a_listed_exception() {
+    let mut paired = 0;
+    let mut excepted = 0;
+    for dir in ["valid", "engine-invalid", "invalid"] {
+        for (name, text3, _v3) in fixtures(&format!("v3/{dir}")) {
+            let v3_rel = format!("v3/{dir}/{name}");
+            if let Some(x) = EXCEPTIONS.iter().find(|x| x.0 == v3_rel) {
+                let text4 = fs::read_to_string(schema_dir().join("examples").join(x.1))
+                    .unwrap_or_else(|e| panic!("{}: {e}", x.1));
+                let got = serde_json::to_value(calculate_json(&text4)).unwrap();
+                assert_eq!(got["version"], 4, "{v3_rel}");
+                assert_eq!(got["status"], x.2, "{v3_rel}");
+                let errors = got["errors"].as_array().unwrap();
+                if x.3.is_empty() {
+                    assert!(errors.is_empty(), "{v3_rel}: {errors:?}");
+                } else {
+                    assert_eq!(errors.len(), 1, "{v3_rel}: {errors:?}");
+                    assert_eq!(errors[0]["code"], x.3, "{v3_rel}");
+                    // An empty field means the issue names none (`null`).
+                    if x.4.is_empty() {
+                        assert!(errors[0]["field"].is_null(), "{v3_rel}");
+                    } else {
+                        assert_eq!(errors[0]["field"], x.4, "{v3_rel}");
+                    }
+                    assert_eq!(
+                        mask_location(errors[0]["message"].as_str().unwrap()),
+                        x.5,
+                        "{v3_rel}"
+                    );
+                }
+                excepted += 1;
+                continue;
+            }
+            let v4_path = schema_dir().join("examples/v4").join(dir).join(&name);
+            assert!(
+                v4_path.exists(),
+                "{v3_rel} has no v4 counterpart and is not a listed exception"
+            );
+            let text4 = fs::read_to_string(&v4_path).unwrap();
+            assert_eq!(
+                normalised(&text3),
+                normalised(&text4),
+                "{v3_rel} and its v4 counterpart differ"
+            );
+            paired += 1;
+        }
+    }
+    assert_eq!(excepted, EXCEPTIONS.len());
+    assert!(paired >= 60, "only {paired} v3 fixtures paired");
+}
+
 #[test]
 fn schema_valid_v3_invalid_fixtures_that_stay_invalid_keep_their_errors() {
     // Value errors the schema refuses in both versions give the same errors.

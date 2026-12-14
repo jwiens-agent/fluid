@@ -883,8 +883,8 @@ The code list is unchanged; only some message texts changed.
 | `mode` (coil parameters, room parameters) | `cooling` or `heating`, required | **removed**; any `mode` is a `schema_violation` naming it |
 | Direct load coil `parameters.load_btu_hr` | number > 0 | signed number, **not 0** (schema `not: {const: 0}`; the engine agrees: `invalid_parameter`) |
 | Room `parameters.load_btu_hr` | number > 0 | signed number; 0 is schema-valid but the engine refuses it for a Calculated room (`invalid_parameter` on `parameters.load_btu_hr`) |
-| Coil `position` | required | optional: absent means "not placed in the Water view" (the coil then has no pipes, so the water-side errors for a coil with no pipes apply) |
-| Coil `airside` | required | optional, and allowed only on an Air side coil: absent means "not placed in the Airside view" (the Air side coil then has no air flow: `coil_no_air_flow`). A Direct load coil with `airside` is a `schema_violation` |
+| Coil `position` | required | optional: absent means "not placed in the Water view". The engine never reads placement: pipes connect only through their stored `a`/`b` ends, and the editor's geometric pass (70.3) makes sure no end references an unplaced coil. A request that still references one is calculated as connected (not checked, like G3). The water-side no-pipe errors apply to an unplaced coil that no pipe references |
+| Coil `airside` | required | optional, and allowed only on an Air side coil: absent means "not placed in the Airside view". Same rule: ducts connect only through stored ends, and a duct that still references the coil is calculated as connected; `coil_no_air_flow` applies to an Air side coil with no `airside` and no ducts referencing it. A Direct load coil with `airside` is a `schema_violation` |
 
 **Sign convention** (R31.3): positive = heat added to the fluid flowing
 through (a cooling load on a room or a coil), negative = heat removed from it
@@ -904,8 +904,25 @@ or Calculated room therefore needs a non-zero load.
 | everything else | unchanged |
 
 Calculating a v3 drawing and its v4 conversion gives the same bytes, apart from
-`"version": 3` becoming `4` (L83). `engine/tests/contract_v4.rs` checks this for
-every v3 fixture. v1 and v2 documents keep their own paths and bytes.
+`"version": 3` becoming `4` (L83). Measured scope: `engine/tests/contract_v4.rs`
+(`every_v3_fixture_has_a_v4_counterpart_...`) calculates every v3 fixture under
+`valid/`, `engine-invalid/` and `invalid/` (65 files) with its v4 counterpart and
+fails if a fixture has neither a counterpart nor a listed exception. 61 pairs
+are compared for exact equality of the whole answer (version 3 → 4 only); in a
+`schema_violation` message the serde location ` at line N column M` is masked
+first, because the conversion deletes the `mode` lines and so moves it (17 of the
+29 `invalid/` pairs differ only so, 8 match exactly). Four fixtures are
+explicit 70.1.1 exceptions, each with its pinned v4 outcome:
+
+| v3 fixture | v4 outcome |
+|---|---|
+| `invalid/air-side-unknown-field` | `schema_violation`; the expected-field list no longer names `mode` |
+| `invalid/direct-load-with-air-field` | `schema_violation`; the expected-field list is `load_btu_hr` or `dt_f` |
+| `invalid/coil-without-airside` | valid (`v4/valid/coil-without-airside.json`, status `ok`) |
+| `invalid/room-load-zero` | schema-valid; the engine gives `invalid_parameter` on `parameters.load_btu_hr` ("Room R1: load must not be zero. ...") |
+
+`engine/tests/contract_v4.rs` also checks the conversion of every valid and
+engine-invalid fixture. v1 and v2 documents keep their own paths and bytes.
 
 ### 9.3 Fixtures (`schema/examples/v4/`)
 
