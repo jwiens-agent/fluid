@@ -7,13 +7,13 @@ You asked that dragging a component must not drag its pipes and ducts, and that
 a connection exists only where a pipe end and a connector sit on the same canvas
 point. That is now the rule (SPEC R30):
 
-- An end is connected when it lies on the same grid point as exactly one matching connector or junction. The program works this out after every edit, on load, and on undo and redo. The saved file still stores `a`/`b`, so the engine is untouched.
+- An end is connected when it lies on the same grid point as exactly one matching connector or junction. Where several are on that point, the end keeps a saved reference that names one of them; otherwise it is open. An end you draw onto such a point is always open. The program works this out after every edit, on load, and on undo and redo. The saved file still stores `a`/`b`, so the engine is untouched.
 - Moving a component (drag or arrow keys) moves only the component. The pipes stay, and the end it left becomes open.
 - Moving a connector onto an open end connects it.
 - Dragging a junction still carries its pipes and ducts (R30.3, your decision).
 - A connector layout change (sides or arrangement) no longer cuts or removes any section. Ends whose connector moved away become open. The "N sections removed" notice is gone.
 - A route that passes over a connector without ending there does not connect. Two connectors on one point leave a new end open.
-- **Rule B (your decision, 2026-12-12):** when several matching connectors share the grid point of a pipe or duct end, the end's existing stored reference breaks the tie, if it names one of them. With no such reference the end stays open. This keeps older drawings that stack two connectors on one point (for example B1 out and B2 in both at (12,10)) opening with the connections they had. It holds on load and on every edit, because it lives in `connectByGeometry`. Edits that stack connectors are not refused.
+- **Rule B (your decision, 2026-12-12):** when several matching connectors share the grid point of a pipe or duct end, the end's existing stored reference breaks the tie, if it names one of them. With no such reference the end stays open. This keeps older drawings that stack two connectors on one point (for example B1 out and B2 in both at (12,10)) opening with the connections they had. It holds on load and on every edit, because it lives in `connectByGeometry`. Edits that stack connectors are not refused. The pipe and duct tool follows the same rule: an end you click onto a point with two or more connectors or junctions is committed open, at the start or the finish, whatever order the components are in.
 - A pipe that is selected moves its whole route by the move distance, whatever its ends are attached to; the program then re-derives which ends are connected (70.3.3).
 
 ## Run it
@@ -124,6 +124,8 @@ One row per named test (`it`) or per parameterized declaration (`it.each`). Each
 | `model/routing.rvalid.tester.test.ts` | "2. boiler centre in range, out-port anchor past 1,000,000: moves alone, the pipe stays and opens (L87)" | (replacement) | R30.2 / 70.3.3 |
 | `model/routing.property.test.ts` | removed: "200 random moves/nudges/drags keep invariants; a/b never change; input not mutated" | a/b never change on any move | R30.1 / 70.3.3: a segment drag may land an open end on a connector |
 | `model/routing.property.test.ts` | "200 random moves/nudges/drags keep invariants; a segment drag may only add a reference, never remove one; input not mutated" | (replacement) | R30.1 / 70.3.3 |
+
+Fix round 3 changed no existing pipe-tool test (`pipeTool.test.ts`, `pipeTool.tester.test.ts` pass unedited), so there is no new L87 row for L90. The new tests are additions: `t9r3.pipeStacked.test.ts` and one test in `model/routing.selected.test.ts`.
 
 Input edits, forced by the new rules:
 - `layout.test` route `three`: its last bend `(8,0)` was removed, because the old drawing only parsed after the cut shortened it; now the route is kept whole and must be valid as given.

@@ -7,6 +7,7 @@
  * its connected ends (G3), and the whole document change is one commit: the
  * drawn pipe, any new junctions and any split pipes come back together.
  */
+import { targetCountAt } from './connect'
 import { idKind, reopens, takenIds } from './lens'
 import { componentBox, locateOnRoute, normalize, pointInRect, portAnchor } from './geometry'
 import type { RouteLocation } from './geometry'
@@ -20,6 +21,8 @@ export type Target =
   | { kind: 'junction'; point: GridPoint; id: string }
   | { kind: 'pipe'; point: GridPoint; pipeId: string; location: RouteLocation }
   | { kind: 'empty'; point: GridPoint }
+  /** Two or more connectors or junctions on one point: the end is committed open (rule B, L90). */
+  | { kind: 'stacked'; point: GridPoint }
 
 /** A point the tool refuses, with the sentence to show. */
 export interface Refused {
@@ -68,7 +71,8 @@ const isDirectLoadCoil = (c: ViewDoc['components'][number]): boolean =>
   c.type === 'coil' && (c.parameters as { coil_type?: string }).coil_type !== 'air_side'
 
 /**
- * Classify grid point `g`, first match wins: a free component port, a
+ * Classify grid point `g`. A point with two or more connectors or junctions is
+ * `stacked` (the end gets no reference). Otherwise first match wins: a free component port, a
  * junction, a point on an existing pipe (interior, bend or open end), empty
  * grid. An occupied port and a component body are refused.
  */
@@ -78,6 +82,9 @@ export function classify(
   view: View = lensView(),
 ): Target | Refused {
   const point = pt(g)
+  if (targetCountAt(doc.components, doc.nodes, view === 'airside' ? 'airside' : 'water', point) >= 2) {
+    return { kind: 'stacked', point }
+  }
   for (const c of doc.components) {
     for (const port of ['in', 'out'] as const) {
       if (!same(portAnchor(c, port), point)) continue
@@ -160,7 +167,7 @@ function usedIds(doc: SystemDescription): string[] {
  * the order junction, then split pipe. Returns null when the pipe is gone.
  */
 function attach(doc: SystemDescription, t: Target): PipeEnd | undefined | null {
-  if (t.kind === 'empty') return undefined
+  if (t.kind === 'empty' || t.kind === 'stacked') return undefined
   if (t.kind === 'port') return { id: t.id, port: t.port }
   if (t.kind === 'junction') return { id: t.id }
   // The start landing may have split the pipe: use whichever pipe now holds the point.

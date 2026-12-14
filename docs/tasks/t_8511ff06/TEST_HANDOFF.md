@@ -5,7 +5,7 @@
 cd ui
 npm ci
 ```
-## Full suite (expected: 135 files, 2605 tests, all pass; was 2597 before fix round 2)
+## Full suite (expected: 137 files, 2627 tests, all pass; was 2612 before fix round 3)
 ```
 npx vitest run
 npx tsc -b
@@ -64,3 +64,24 @@ Merge: origin/main (T2 engine, 891f9c2) merged in, no conflicts. Full suite: **1
 | 7 | AC5 walk still shows exactly two D1 differences; idempotence property | `connect.compat.test.ts`, `connect.property.test.ts` | pass; the m2 property now reads "exactly one match, or a stored reference to one of several" |
 | 8 | Docs | OWNER_GUIDE steps 2, 3, rule B line, Known limits (D1 owner-confirmed); L87 table is one row per test | as written |
 | 9 | Scope | `git diff --stat origin/main...HEAD -- engine schema` | empty |
+
+## Fix round 3 (architect's comment 7705907660, items 1, 2, 4, 5; owner rule B)
+Pulled 7123129 (PLAN L90, L91). Full suite from `ui/` with TMPDIR set to a scratch folder: `npx vitest run` gives **137 files, 2627 tests**, all pass (136 files / 2612 before; +1 file, +15 tests). `npx tsc --noEmit` and `npx eslint src/model` clean. Diff limited to `connect.ts`, `pipeTool.ts`, tests and docs; `git diff --stat origin/main...HEAD -- engine schema` is empty.
+
+Code: `connect.ts` exports `targetCountAt` (connectors by `portsOf` plus junctions on a point). `pipeTool.ts` `classify` returns a new `stacked` target when the count is 2 or more, before any port, taken-port or Direct-load check; `attach` gives it no reference.
+
+| # | What | Where | Expected |
+|---|------|-------|----------|
+| 1 | Finish on a stacked point, both component orders | `src/t9r3.pipeStacked.test.ts` "finish: ..." (x2) | `pipeClick(12,0)`, `pipeClick(12,10)`: `a={B3,out}`, `b` undefined, one undo step, no notice, undo removes the pipe |
+| 2 | Start on a stacked point, both orders | same file "start: ..." (x2) | `pipeClick(12,10)`, `pipeClick(12,20)`, Esc: `a` undefined |
+| 3 | Stacked port already taken by another pipe | same file "a stacked port already used..." (x2) | no notice, new end open, P9 keeps `a={B1,out}` |
+| 4 | Connector plus junction on one point | same file (x2) | end open; still 1 junction, 1 pipe (nothing split) |
+| 5 | Airside duct, both orders | same file "Airside duct" (x2) | duct `b` undefined at the finish, `a` undefined at the start |
+| 6 | Controls | same file "controls" | single free connector: `b={B1,out}`; landing mid-pipe: junction made, `b` names it |
+| 7 | routing.ts sel.has regression | `model/routing.selected.test.ts` "a whole pipe selected together with one of its segments" | route (1,0),(6,0),(6,10),(11,10); `a` and `b` undefined; segments `[P,1]` |
+| 8 | Mutant: pipe tool | `ui/src/model/pipeTool.ts`: revert `classify`/`attach` in `pipeTool.ts` (drop the `targetCountAt` check) and run `npx vitest run src/t9r3` | 10 tests fail (the 4 water cases x2 orders plus the Airside cases; the control and anchor tests still pass) |
+| 9 | Mutant: routing | in `routing.ts` change `if (sel.has(pipe.id) \|\| (noFixed` to `if ((false && sel.has(pipe.id)) \|\| (noFixed`; run `npx vitest run src/model/routing.selected` | 3 tests fail, including the new one |
+| 10 | Rule in three places | `docs/tasks/t_8511ff06/OWNER_GUIDE.md` line 10, `docs/OWNER_GUIDE.md` T9 section, PR #101 body first rule bullet | the same sentence word for word: "An end is connected when it lies on the same grid point as exactly one matching connector or junction. Where several are on that point, the end keeps a saved reference that names one of them; otherwise it is open. An end you draw onto such a point is always open." |
+| 11 | L87 table (item 5) | OWNER_GUIDE "L87" section | no existing pipe-tool test changed, so no new row; a sentence says so |
+
+For the tester (item 3, not done by the developer): fix `ui/src/model/t9r2.tester.test.ts` as in the architect's comment. At line 69 use a real unrelated edit, assert the doc changed, then assert both references. At lines 83 to 90 move B2 to (14,10) (delta (-16,-20)), assert `portAnchor(B2,'in')` equals (12,10), then assert `P1.a` stays `{B1,out}`.

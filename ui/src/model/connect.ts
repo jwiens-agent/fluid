@@ -62,6 +62,29 @@ function derive(pipes: Pipe[], at: Map<string, Target[]>): Pipe[] {
 }
 
 /**
+ * How many matching targets (connectors plus junctions) sit on grid point `g`
+ * in a view's objects. `domain` is the connector family of the view. The pipe
+ * tool uses this to leave an end open on a stacked point (two or more), the
+ * same count `connectByGeometry` makes (rule B, L90).
+ */
+export function targetCountAt(
+  components: readonly { id: string; type: string; position: GridPoint; connectors?: Connectors }[],
+  nodes: readonly { position: GridPoint }[],
+  domain: 'water' | 'airside',
+  g: GridPoint,
+): number {
+  let n = 0
+  for (const c of components) {
+    for (const port of portsOf(c as Parameters<typeof portsOf>[0], domain)) {
+      const p = portAnchor(c, port)
+      if (p.x === g.x && p.y === g.y) n++
+    }
+  }
+  for (const j of nodes) if (j.position.x === g.x && j.position.y === g.y) n++
+  return n
+}
+
+/**
  * Derive the `a`/`b` of every pipe and duct from geometry. Idempotent. Returns
  * `doc` itself when nothing changes. Which objects carry water or air
  * connectors comes from the kind registry (`portsOf`, R26.1), so a new kind

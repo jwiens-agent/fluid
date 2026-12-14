@@ -399,3 +399,16 @@ describe('moveSelected: randomized (fixed seeds)', () => {
     expect(checked).toBeGreaterThan(300)
   }, 30_000)
 })
+
+describe('moveSelected: a whole pipe selected together with one of its segments (T9 r3, routing.ts sel.has branch)', () => {
+  it('every vertex moves once, the unselected end opens, the segment ref keeps its index', () => {
+    const d = zig() // J1 (0,0) -> J2 (10,10); P route (0,0),(5,0),(5,10),(10,10)
+    const r = moveSelected(d, ['P'], [seg('P', 1)], P(1, 0))
+    expect(r.refused).toBe(false)
+    expect(route(r.doc, 'P')).toEqual([P(1, 0), P(6, 0), P(6, 10), P(11, 10)])
+    const p = r.doc.pipes.find((x) => x.id === 'P')!
+    expect(p.a).toBeUndefined()
+    expect(p.b).toBeUndefined()
+    expect(r.segments).toEqual([seg('P', 1)])
+  })
+})
