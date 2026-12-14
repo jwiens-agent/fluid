@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
 import { connectByGeometry } from './connect'
+import { portAnchor } from './geometry'
 import { settle } from './lens'
 import { moveObjects, moveSelected } from './routing'
 import type { GridPoint, SystemDescription } from './schema'
@@ -66,8 +67,11 @@ describe('T9 r2 tester: rule B', () => {
     const e = settle({ ...r.doc, nodes: [{ id: 'J9', position: P(60, 60) }] })
     expect(pipe(e, 'P1').a).toEqual({ id: 'B1', port: 'out' })
     expect(pipe(e, 'P2').b).toEqual({ id: 'B2', port: 'in' })
-    const mv = moveObjects(r.doc, ['J9'], P(1, 1))
+    const mv = moveObjects(e, ['J9'], P(1, 1)) // J9 exists in e only: a real, unrelated edit
+    expect(mv).not.toEqual(e)
+    expect(mv.nodes.find((n) => n.id === 'J9')!.position).toEqual(P(61, 61))
     expect(pipe(mv, 'P1').a).toEqual({ id: 'B1', port: 'out' })
+    expect(pipe(mv, 'P2').b).toEqual({ id: 'B2', port: 'in' })
   })
   it('an unreferenced end on the stacked point stays open (AC4)', () => {
     const d = stacked([{ id: 'P1', route: [P(12, 10), P(12, 4)] }])
@@ -86,7 +90,8 @@ describe('T9 r2 tester: rule B', () => {
       components: [boiler('B1', 10, 10), boiler('B2', 30, 30)],
       pipes: [{ id: 'P1', a: { id: 'B1', port: 'out' }, route: [P(12, 10), P(12, 4)] }],
     })
-    const m = moveObjects(d, ['B2'], P(-18, -20)) // B2.out lands on (12,10)
+    const m = moveObjects(d, ['B2'], P(-16, -20)) // B2 at (14,10): its in port lands on (12,10)
+    expect(portAnchor(m.components.find((c) => c.id === 'B2')!, 'in')).toEqual(P(12, 10))
     expect(pipe(m, 'P1').a).toEqual({ id: 'B1', port: 'out' })
   })
 })

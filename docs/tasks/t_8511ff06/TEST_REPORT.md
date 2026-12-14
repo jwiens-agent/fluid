@@ -46,3 +46,19 @@ Mutant: replacing `if (stored === undefined) return undefined` with `return unde
 Commands: `npx vitest run` -> 136 files, 2612 tests pass (2605 + my 7). `npx tsc -b` and `npx eslint .` clean. `git diff --stat origin/main...HEAD -- engine schema` empty.
 
 Acceptance: whole-route move (70.3.3), rule B (load, commit, no-reference, D1), mutant pin, D1 owner-confirmed in Known limits, rule B line in guide and PR body, L87 table, guide steps 2-3, handoff fix: each covered by a test or doc check above. Uncovered: none. Handoff note: the TEST_HANDOFF header still names branch wt/t_8511ff06; the PR branch is feat/v2-1-1-t9 (same commits).
+
+## Fix round 3 (tester, head 74c9627 plus this commit)
+Verdict: PASS locally. From `ui/` with TMPDIR in scratch: `npx vitest run` gives 137 files / 2627 tests, all pass; `npx tsc --noEmit` and `npx eslint .` clean; `git diff --stat origin/main...HEAD -- engine schema` empty. Diff since 7123129 is limited to connect.ts, pipeTool.ts, tests and docs.
+
+| # | Case | Result |
+|---|------|--------|
+| 1 | `src/t9r3.pipeStacked.test.ts` (finish/start both orders, taken port, connector plus junction, Airside duct, controls) | pass |
+| 2 | Mutant: `git apply -R` of the pipeTool.ts diff since 7123129, then `npx vitest run src/t9r3` | 10 fail, 4 pass, as claimed |
+| 3 | `model/routing.selected.test.ts` whole pipe plus one of its segments | pass |
+| 4 | Mutant: `sel.has(pipe.id)` branch disabled in routing.ts, `npx vitest run src/model/routing.selected` | 3 fail, including the new test, as claimed |
+| 5 | Rule text word for word in both OWNER_GUIDE files and the PR #101 body (`grep -F`) | 1 match each |
+| 6 | Item 3, `t9r2.tester.test.ts` fixed by the tester | pass |
+
+Item 3: the J9 check now moves J9 inside `e` (doc changes, J9 at (61,61)) and asserts both P1.a and P2.b. The "dragged onto a connected end" test now moves B2 by (-16,-20), asserts `portAnchor(B2,'in')` equals (12,10), then asserts P1.a stays `{B1,out}`.
+
+Acceptance AC1 to AC6 remain covered by earlier cases. Uncovered: none. Handoff note: the worktree branch is wt/t_8511ff06 while the PR head is feat/v2-1-1-t9, so push with an explicit refspec.
