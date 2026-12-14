@@ -56,6 +56,12 @@ also selects pipe `P1` (was: only fully-inside objects). Replaced by R28.2 / L88
 
 ## Edge cases
 
-- A box exactly one grid wide or tall in one direction selects nothing (zero width/height only).
+- Only a box with zero width or zero height is ignored (it selects nothing). A box one grid wide or tall is a real box and selects normally.
 - Drag direction decides the kind from the x movement only (`to.x < from.x` = crossing); a straight vertical drag is a window.
 - The crossing box counts a segment end exactly on its edge as touching.
+
+## Fix round 1 (architect's required changes 1–4)
+- Code: `shiftRemoveSegment` (ui/src/model/selection.ts) now removes the route id from `selection` and every ref with that `pipeId` from `segments`. Plain click, Ctrl-click and T11 drag are unchanged.
+- Run: `cd ui && npx vitest run src/canvas/select/pipeClick.test.tsx src/inspector/Inspector.test.tsx` → 35 pass. Full suite `cd ui && npx vitest run` → 147 files, 2714 tests pass.
+- Cases: pipeClick.test.tsx "Shift-click removes the whole route, on a different leg too" (6, Water + Airside); Inspector.test.tsx "Inspector colour of several ducts" (1). Expected: only B stays selected after Shift on A's other leg; both ducts get #e5484d, the Water pipe none.
+- Manual: in `npm run dev`, draw a bent pipe A and a pipe B, click A's first leg, Ctrl-click B, Shift-click A's second leg → A is deselected entirely, B stays. Repeat in Airside.

@@ -1,4 +1,4 @@
-# Test report: V2.1.1-T12 (head 0eaa6ee + tester test)
+# Test report: V2.1.1-T12 (head 8b2ecc1 + fix round 1)
 
 Commands (in `ui/`): `npx vitest run` (full), `npx vitest run src/canvas/select`, `npx tsc --noEmit -p .`, `npx eslint src/canvas/select`.
 
@@ -12,3 +12,9 @@ Commands (in `ui/`): `npx vitest run` (full), `npx vitest run src/canvas/select`
 
 ## Handoff notes
 Handoff was clear and matched. Manual browser checks were not run. CI result is recorded in the card verdict.
+
+## Fix round 1 additions
+- Exact count collected: 147 files, 2714 tests, all pass (was 2707 at 8b2ecc1; the 7 new are 6 in pipeClick.test.tsx and 1 in Inspector.test.tsx).
+- Different-leg Shift coverage (pipeClick.test.tsx, Water and Airside each): click leg 0, Ctrl-click B, Shift-click leg 1 of A leaves only B in `selection` and `segments`; same-leg Shift as control; plain click and drag on B still moves B's segment after the removal.
+- `canvas.test.tsx` "a pipe segment click..." updated: Shift on leg 1 now also drops leg 0's ref.
+- Inspector test (two ducts, Airside, red swatch): fails on main's Inspector.tsx, passes now. Without the selection.ts fix, 4 of the Shift cases fail (checked).

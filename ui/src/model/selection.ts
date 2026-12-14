@@ -154,15 +154,16 @@ export function removeSegment(segments: readonly SegmentRef[], ref: SegmentRef):
 }
 
 /**
- * Shift-click on a segment (25.2): remove the segment, and also remove its
- * pipe from the whole-object `selection`.
+ * Shift-click on any segment of a pipe or duct (70.5.2, R28.1): remove the whole
+ * route. Its id leaves `selection` and every segment ref with that `pipeId`
+ * leaves `segments`, whichever leg was hit. Other routes' refs stay.
  */
 export function shiftRemoveSegment(
   selection: readonly string[],
   segments: readonly SegmentRef[],
   ref: SegmentRef,
 ): { selection: string[]; segments: SegmentRef[] } {
-  return { selection: removeFromSelection(selection, ref.pipeId), segments: removeSegment(segments, ref) }
+  return { selection: removeFromSelection(selection, ref.pipeId), segments: segments.filter((s) => s.pipeId !== ref.pipeId) }
 }
 
 /**

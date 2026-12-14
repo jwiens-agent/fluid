@@ -268,11 +268,12 @@ describe('click selection through the dispatcher', () => {
       { pipeId: 'P1', index: 0 },
     ])
     down(hit('P1', 1), { shiftKey: true })
-    expect(st().segments).toEqual([{ pipeId: 'P1', index: 0 }])
+    // V2.1.1-T12 (70.5.2): Shift on any leg removes the whole route, so leg 0's ref goes too.
+    expect(st().segments).toEqual([])
     // P3-T7: Ctrl+click on a node adds it and keeps the selected segments (25.2).
     down(screen.getByTestId('node-C1'), { ctrlKey: true })
     expect(st().selection).toEqual(['C1'])
-    expect(st().segments).toEqual([{ pipeId: 'P1', index: 0 }])
+    expect(st().segments).toEqual([])
   })
 
   it('every segment of every pipe has a hit path', async () => {

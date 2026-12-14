@@ -132,3 +132,58 @@ describe('ducts in the Airside view', () => {
     expect(st().segments).toEqual([{ pipeId: 'D2', index: 0 }])
   })
 })
+
+// Fix round 1: Shift-click on any leg removes the whole route (70.5.2, R28.1).
+describe('Shift-click removes the whole route, on a different leg too', () => {
+  const BEND = [pt(5, 5), pt(10, 5), pt(10, 12)]
+  const OTHER = [pt(30, 20), pt(40, 20)]
+  const setup = (view: 'water' | 'airside') => {
+    const a = { id: 'A', route: BEND }
+    const b = { id: 'B', route: OTHER }
+    st().resetDocument(view === 'water' ? { ...EMPTY_DOC, pipes: [a, b] } : { ...EMPTY_DOC, ducts: [a, b] })
+    st().setView(view)
+    st().setSelection([])
+  }
+  const routeOf = (view: 'water' | 'airside', id: string) =>
+    (view === 'water' ? st().doc.pipes : st().doc.ducts!).find((p) => p.id === id)!.route
+
+  for (const view of ['water', 'airside'] as const) {
+    it(`${view}: click leg 0, Ctrl-click B, Shift-click leg 1 of A leaves only B`, async () => {
+      setup(view)
+      render(<Canvas />)
+      await screen.findByTestId('pipe-layer')
+      click(hit('A', 0))
+      click(hit('B', 0), { ctrlKey: true })
+      expect(selectedObjectIds(st())).toEqual(['A', 'B'])
+      click(hit('A', 1), { shiftKey: true })
+      expect(selectedObjectIds(st())).toEqual(['B'])
+      expect(st().segments).toEqual([{ pipeId: 'B', index: 0 }])
+    })
+
+    it(`${view}: control, Shift-click on the same leg leaves only B`, async () => {
+      setup(view)
+      render(<Canvas />)
+      await screen.findByTestId('pipe-layer')
+      click(hit('A', 0))
+      click(hit('B', 0), { ctrlKey: true })
+      click(hit('A', 0), { shiftKey: true })
+      expect(selectedObjectIds(st())).toEqual(['B'])
+      expect(st().segments).toEqual([{ pipeId: 'B', index: 0 }])
+    })
+
+    it(`${view}: after the removal a plain click and drag on B still moves its segment`, async () => {
+      setup(view)
+      render(<Canvas />)
+      await screen.findByTestId('pipe-layer')
+      click(hit('A', 0))
+      click(hit('B', 0), { ctrlKey: true })
+      click(hit('A', 1), { shiftKey: true })
+      const el = hit('B', 0)
+      fireEvent.pointerDown(el, { button: 0, clientX: 200, clientY: 180 })
+      fireEvent.pointerMove(el, { clientX: 200, clientY: 220 })
+      fireEvent.pointerUp(el, { button: 0, clientX: 200, clientY: 220 })
+      expect(routeOf(view, 'B')).not.toEqual(OTHER)
+      expect(routeOf(view, 'A')).toEqual(BEND)
+    })
+  }
+})

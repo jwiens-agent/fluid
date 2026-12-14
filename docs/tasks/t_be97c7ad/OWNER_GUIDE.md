@@ -39,5 +39,5 @@ npm run dev
 ## Known limits
 
 - The box kind uses only the horizontal drag direction. A purely vertical drag is a window.
-- Real-browser look of the dashed box is not checked here; the tests check the style attribute. The tester does the manual check.
+- Real-browser look of the dashed box was not checked by the developer. The tester ran the browser check (Chromium) and recorded it in the card verdict; the tests also check the style attribute.
 - Moving a selected whole pipe follows T9's whole-route rule, already on main; not changed here.
