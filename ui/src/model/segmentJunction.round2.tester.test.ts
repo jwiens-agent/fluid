@@ -25,24 +25,27 @@ function build(fwd: boolean, f: GridPoint[], sa: GridPoint[], sb: GridPoint[]): 
 }
 
 describe('T11 round 2 tester', () => {
-  it('rotated tight pair (vertical anchors) is storage-direction independent', () => {
-    // A=(8,x), B=(9,x); SA arrives vertically at A, SB leaves vertically from B; follower F between them
+  it('transposed tight pair (exact transpose of tight(x)) commits in both storage orders', () => {
+    // exact transpose of tight(x): SA vertical into A, SB horizontal out of B
     for (const x of [13, 1_000_000]) {
       const f = [P(8, x), P(9, x)]
       const sa = [P(8, x - 8), P(8, x)]
-      const sb = [P(9, x), P(9, x + 12)]
-      const res = [true, false].map((fwd) => {
+      const sb = [P(9, x), P(20, x)]
+      for (const fwd of [true, false]) {
         const doc = build(fwd, f, sa, sb)
         doc.nodes.push({ id: 'X', position: sa[0] } as never, { id: 'Y', position: sb[1] } as never)
         const r = moveSelected(doc, [], [{ pipeId: 'SA', index: 0 }, { pipeId: 'SB', index: 0 }], P(1, -1))
-        return { r, fwd }
-      })
-      expect(res[0].r.refused).toBe(res[1].r.refused)
-      if (!res[0].r.refused) {
-        const F0 = pp(res[0].r.doc, 'F').route
-        const F1 = pp(res[1].r.doc, 'F').route
-        expect(F1).toEqual([...F0].reverse())
-        expect(rect(F0)).toBe(true)
+        const tag = `x=${x} fwd=${fwd}`
+        expect(r.refused, tag).toBe(false)
+        const node = (id: string) => r.doc.nodes.find((n) => n.id === id)!.position
+        expect(node('A'), tag).toEqual(P(9, x))
+        expect(node('B'), tag).toEqual(P(9, x - 1))
+        const F = pp(r.doc, 'F')
+        const want = [P(9, x), P(9, x - 1)]
+        expect(F.route, tag).toEqual(fwd ? want : [...want].reverse())
+        expect(F.a.id, tag).toBe(fwd ? 'A' : 'B')
+        expect(F.b.id, tag).toBe(fwd ? 'B' : 'A')
+        expect(rect(F.route), tag).toBe(true)
       }
     }
   })
