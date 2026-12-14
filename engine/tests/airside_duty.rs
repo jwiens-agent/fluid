@@ -8,8 +8,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use fluid_engine::drycoil::{Configuration, Nominal, RatedCoil};
-use fluid_engine::graph::{ComponentData, Duty, Graph, RatedLoad};
+use fluid_engine::drycoil::{Configuration, Nominal, Rated, RatedCoil};
+use fluid_engine::graph::{ComponentData, Duty, Graph, RatedLoad, ZERO_DUTY_TOL_F};
 use fluid_engine::medium::Medium;
 use fluid_engine::model::Port;
 use fluid_engine::net::{NetEnd, Network};
@@ -248,24 +248,85 @@ fn entering_air_equal_to_the_setpoint_is_off() {
     let net = rated_ring(chiller(44.0), 60.0, 60.0);
     let g: Graph = validate::validate_network(&net).unwrap();
     assert_eq!(g.duty(g.component_index("C1").unwrap()), Some(Duty::None));
+    assert_eq!(
+        g.heat_load_btu_hr(g.component_index("C1").unwrap()),
+        Some(0.0)
+    );
+    assert_off_coil_stops_on_zero_flow(&net);
+}
+
+/// An off coil (L80): duty none, zero heat, zero water flow, and a solve that
+/// stops with an error and names no issue on C1. At this network layer the
+/// stop is the flow solver's internal guard (a load given 0 lb/hr); the
+/// `zero_flow` errors on P1 and P2 come from the orientation pass of a full
+/// Calculate, and are asserted by the full-path test below.
+fn assert_off_coil_stops_on_zero_flow(net: &Network) {
+    let g: Graph = validate::validate_network(net).unwrap();
+    let c1 = g.component_index("C1").unwrap();
+    assert_eq!(g.duty(c1), Some(Duty::None));
+    assert_eq!(g.heat_load_btu_hr(c1), Some(0.0));
     let r = solve::solve(&g, solve::MAX_ITERATIONS);
-    // No coil issue, no matter what the water temperature is.
+    assert_ne!(r.status, Status::Ok);
+    assert!(!r.errors.is_empty());
     assert!(
-        r.errors
-            .iter()
-            .all(|e| e.object_id.as_deref() != Some("C1") || e.code == IssueCode::ZeroFlow),
+        r.errors.iter().all(|e| e.code == IssueCode::InternalError
+            && e.object_id.is_none()
+            && e.message.contains("C1 was given a flow of 0 lb/hr")),
         "{:#?}",
         r.errors
     );
-    if r.status == Status::Ok {
-        let c = coil_result(&r, "C1");
-        assert_eq!(c.water.mass_flow_lb_hr, 0.0);
-        assert_eq!(c.water.load_btu_hr, 0.0);
-        assert_eq!(
-            c.air_side.entering_air_temp_f,
-            c.air_side.leaving_air_temp_f
-        );
-    }
+}
+
+#[test]
+fn entering_air_inside_the_off_band_is_off_with_zero_heat() {
+    let net = rated_ring(chiller(44.0), 60.0 + 5e-10, 60.0);
+    let g: Graph = validate::validate_network(&net).unwrap();
+    let c1 = g.component_index("C1").unwrap();
+    assert_eq!(g.duty(c1), Some(Duty::None));
+    assert_eq!(g.heat_load_btu_hr(c1), Some(0.0));
+    let (model, m_a, _) = rated_c1();
+    assert_eq!(
+        model.water_flow_for(0.0, m_a, 1.0, 44.0, 60.0 + 5e-10, 60.0),
+        Rated::Flow(0.0)
+    );
+    assert_off_coil_stops_on_zero_flow(&net);
+}
+
+/// RC-R1 with R1 as a User airflow room of 1000 CFM, so the coil's entering
+/// air is the room's, about 55 F + load / (m cp).
+fn rc_r1_user(supply_f: f64, mode: &str, load: f64) -> Value {
+    let mut v = valid("rc-r1.json");
+    set(&mut v, "CH1", &["supply_temp_f"], json!(supply_f));
+    set(&mut v, "R1", &["mode"], json!(mode));
+    set(&mut v, "R1", &["load_btu_hr"], json!(load));
+    set(&mut v, "R1", &["airflow_mode"], json!("user"));
+    set(&mut v, "R1", &["airflow_cfm"], json!(1000));
+    v
+}
+
+#[test]
+fn a_coil_whose_entering_air_equals_its_setpoint_stops_on_zero_flow_through_the_full_path() {
+    let v = rc_r1_user(44.0, "cooling", 1e-6);
+    let d = fluid_engine::drawing::parse_drawing(&v.to_string()).unwrap();
+    let a = fluid_engine::system::solve_air(&d).unwrap();
+    let c = &a.coils["C1"];
+    assert!(
+        (c.entering_air_temp_f - c.leaving_air_temp_f).abs() <= ZERO_DUTY_TOL_F,
+        "{c:?}"
+    );
+    let r = run(&v);
+    assert_eq!(r.status, Status::Invalid, "{r:#?}");
+    assert_eq!(zero_flow_pipes(&r), ["P1", "P2"], "{:#?}", r.errors);
+    assert_eq!(r.errors.len(), 2, "{:#?}", r.errors);
+    assert!(r.warnings.is_empty(), "{:#?}", r.warnings);
+}
+
+fn zero_flow_pipes(r: &CalculationResult) -> Vec<String> {
+    r.errors
+        .iter()
+        .filter(|e| e.code == IssueCode::ZeroFlow)
+        .map(|e| e.object_id.clone().unwrap())
+        .collect()
 }
 
 /// What the water solve does with a coil that demands no flow, recorded for
@@ -366,35 +427,96 @@ fn a_cooling_rating_on_a_heating_coil_and_the_reverse_are_accepted() {
 
 #[test]
 fn entering_air_that_crosses_the_setpoint_ends_settled_or_not_converged_never_a_panic() {
-    // RC-R1's entering air is the room's 75 F; sweep the coil's setpoint
-    // across it and through the equal-temperature point.
-    for delta in [
-        -1.0, -1e-3, -1e-6, -1e-9, -1e-12, 0.0, 1e-12, 1e-9, 1e-6, 1e-3, 1.0,
-    ] {
-        for max_iter in [1, 2, 100] {
-            let mut v = valid("rc-r1.json");
-            set(&mut v, "C1", &["leaving_air_temp_f"], json!(75.0 + delta));
-            let d = fluid_engine::drawing::parse_drawing(&v.to_string()).unwrap();
-            let r = fluid_engine::system::calculate_with_max_iter(&d, max_iter);
-            // Settled (ok), refused by an input or room rule (invalid), or
-            // `not_converged` (an invalid result carrying that one error).
-            assert!(
-                r.status == Status::Ok || !r.errors.is_empty(),
-                "{delta} {max_iter}: {:?}",
-                r.status
-            );
-            if r.status == Status::Ok {
-                let c = coil_result(&r, "C1");
-                assert!(c.water.mass_flow_lb_hr.is_finite() && c.water.mass_flow_lb_hr >= 0.0);
+    // Sweep the coil's *entering air* (R2): RC-R1 with R1 as a User airflow
+    // room of 1000 CFM, so the entering air is about 55 F + load / (m cp),
+    // across the 55 F setpoint and through the off band.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Want {
+        Ok { cooling_coil: bool },
+        ZeroFlow,
+        Unusable,
+    }
+    let cases: [(f64, &str, &[f64], Want); 8] = [
+        (
+            44.0,
+            "cooling",
+            &[1000.0, 1.0, 1e-3],
+            Want::Ok { cooling_coil: true },
+        ),
+        (44.0, "cooling", &[1e-6], Want::ZeroFlow),
+        (44.0, "heating", &[1e-6], Want::ZeroFlow),
+        (44.0, "heating", &[1e-3, 1.0, 1000.0], Want::Unusable),
+        (180.0, "cooling", &[1000.0, 1.0, 1e-3], Want::Unusable),
+        (180.0, "cooling", &[1e-6], Want::ZeroFlow),
+        (180.0, "heating", &[1e-6], Want::ZeroFlow),
+        (
+            180.0,
+            "heating",
+            &[1e-3, 1.0, 1000.0],
+            Want::Ok {
+                cooling_coil: false,
+            },
+        ),
+    ];
+    let issues = |r: &CalculationResult| -> Vec<(IssueCode, Option<String>)> {
+        r.errors
+            .iter()
+            .map(|e| (e.code, e.object_id.clone()))
+            .collect()
+    };
+    let check = |r: &CalculationResult, want: Want, label: &str| match want {
+        Want::Ok { cooling_coil } => {
+            assert_eq!(r.status, Status::Ok, "{label}: {:#?}", r.errors);
+            let c = coil_result(r, "C1");
+            assert!(c.water.mass_flow_lb_hr > 0.0, "{label}");
+            if cooling_coil {
+                assert!(c.water.outlet_temp_f > c.water.inlet_temp_f, "{label}");
+                assert!(c.air_side.entering_air_temp_f > 55.0, "{label}");
+            } else {
+                assert!(c.water.outlet_temp_f < c.water.inlet_temp_f, "{label}");
+                assert!(c.air_side.entering_air_temp_f < 55.0, "{label}");
             }
         }
-    }
-    // The same on the heating coil, whose room is at 65 F.
-    for delta in [-1.0, -1e-6, -1e-12, 0.0, 1e-12, 1e-6, 1.0] {
-        let mut v = valid("rc-k-110.json");
-        set(&mut v, "C1", &["leaving_air_temp_f"], json!(65.0 + delta));
-        let r = run(&v);
-        assert!(r.status == Status::Ok || !r.errors.is_empty());
+        Want::ZeroFlow => {
+            assert_eq!(r.status, Status::Invalid, "{label}");
+            assert_eq!(
+                issues(r),
+                [
+                    (IssueCode::ZeroFlow, Some("P1".to_string())),
+                    (IssueCode::ZeroFlow, Some("P2".to_string()))
+                ],
+                "{label}"
+            );
+        }
+        Want::Unusable => {
+            assert_eq!(r.status, Status::Invalid, "{label}");
+            assert_eq!(
+                issues(r),
+                [(IssueCode::CoilWaterTempUnusable, Some("C1".to_string()))],
+                "{label}"
+            );
+        }
+    };
+    for (supply, mode, loads, want) in cases {
+        for &load in loads {
+            let v = rc_r1_user(supply, mode, load);
+            let d = fluid_engine::drawing::parse_drawing(&v.to_string()).unwrap();
+            let label = format!("{supply} F {mode} {load}");
+            let default = fluid_engine::system::calculate_with_max_iter(&d, solve::MAX_ITERATIONS);
+            check(&default, want, &label);
+            for max_iter in [1, 2] {
+                let r = fluid_engine::system::calculate_with_max_iter(&d, max_iter);
+                let same = issues(&r) == issues(&default) && r.status == default.status;
+                let not_converged = r.errors.len() == 1
+                    && r.errors[0].code == IssueCode::NotConverged
+                    && r.status == Status::Invalid;
+                assert!(
+                    same || not_converged,
+                    "{label} max_iter {max_iter}: {:#?}",
+                    r.errors
+                );
+            }
+        }
     }
 }
 

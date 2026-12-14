@@ -6,7 +6,7 @@ An Air side coil now decides heating or cooling from its leaving-air setpoint ag
 ## Run it
 ```
 cd /Users/jwiens/hermes-workspace/repos/fluid/.worktrees/t_ad2d5ff3/engine
-cargo test -q --workspace        # expect 626 passed
+cargo test -q --workspace        # expect 635 passed, 0 failed (52 result lines)
 cargo test -q --test airside_duty
 ```
 
@@ -19,7 +19,7 @@ cargo test -q --test airside_duty
 1. `engine/src/graph.rs`: `Duty::of_temps`, `RatedLoad::duty`, `Graph::duty`; the rated coil no longer stores a duty.
 2. `engine/src/drycoil.rs`: direction-free nominal check (`EqualTemperatures`), per-call water check, zero duty gives zero flow.
 3. `engine/src/solve.rs`, `thermal.rs`: use the per-pass duty; new R31.1 text.
-4. `engine/src/system.rs`, `drawing.rs`: nominal check, dropped the mode-based setpoint check (the room checks already catch it).
+4. `engine/src/system.rs`, `drawing.rs`: nominal check, dropped the coil wrong-side check: with the duty taken from the temperatures, a coil's setpoint can no longer be on the wrong side of its entering air. The room checks are separate and unchanged.
 5. `engine/src/model.rs`, `net.rs`: `CoilMode` renamed `LegacyMode`.
 6. `engine/tests/airside_duty.rs`: the new tests.
 
@@ -30,8 +30,8 @@ Two engine-invalid fixtures differ; every other example output is byte-identical
 
 ## Risk records
 - 72.1-2, RC-S with C1 at zero duty (setpoint = its 73.89 F entering air): the result is `invalid` with the existing `setpoint_wrong_side` on room R2 (supply air 73.89 F is not below its 72 F setpoint). No coil issue, no panic.
-- 72.1-1, crossing: the sweep test (setpoint 1e-12 to 1 F either side of the entering air, 1/2/100 iterations) never panicked and no oscillation appeared on a valid drawing.
+- 72.1-1, crossing (architect ruling R2): the staged solver pins the coil outlet to its setpoint and never uses the duty, so the duty cannot flip inside one Calculate. The test sweeps the converged entering air across the setpoint (RC-R1, User airflow 1000 CFM, loads 1e-6 to 1000, 44 and 180 F water) and asserts the exact issues at the default limit, and the same issues or one `not_converged` at max_iter 1 and 2.
 
 ## Known limits
 - The two mode-contradicting-setpoint tests (`setpoint_wrong_side_for_a_coil` and a coupled twin) were removed because the check they covered is gone with the mode.
-- UI is untouched (T9 in flight). No Windows CI run yet.
+- UI is untouched (T9 in flight). CI (`ci` and `portability (windows)`) was green on head 53cc026; it is re-run on the fix-round head.

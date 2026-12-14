@@ -539,7 +539,9 @@ impl Graph {
                 .and_then(|i| self.rated.get(i))
                 .map(|r| match r.duty() {
                     Duty::Heating => -r.q_btu_hr,
-                    _ => r.q_btu_hr,
+                    Duty::Cooling => r.q_btu_hr,
+                    // An off coil moves no heat (L80).
+                    Duty::None => 0.0,
                 })
         })
     }
