@@ -320,7 +320,7 @@ impl Network {
                         CoilParams::DirectLoad(p) => coil_data(p),
                         CoilParams::AirSide(a) => {
                             rated += 1;
-                            ComponentData::rated_coil(rated - 1, a.mode)
+                            ComponentData::rated_coil(rated - 1, a.mode.duty())
                         }
                     },
                 },
@@ -370,12 +370,13 @@ impl Network {
         }
         for r in &d.rooms {
             let p = &r.parameters;
+            let (load_btu_hr, legacy_invalid) = p.mode.signed_load(p.load_btu_hr);
             net.add_component(
                 &r.id,
                 ComponentData::Room {
-                    load_btu_hr: p.load_btu_hr,
+                    load_btu_hr,
                     setpoint_f: p.setpoint_f,
-                    mode: p.mode,
+                    legacy_invalid,
                     airflow_mode: p.airflow_mode(),
                     airflow_cfm: p.airflow_cfm,
                 },
@@ -486,16 +487,12 @@ impl Network {
                     }
                 }
                 ComponentData::Coil {
-                    load_btu_hr, dt_f, ..
+                    load_btu_hr,
+                    dt_f,
+                    legacy_invalid,
                 } => {
-                    if !(load_btu_hr.is_finite() && load_btu_hr > 0.0) {
-                        bad(
-                            "parameters.load_btu_hr",
-                            format!(
-                                "load must be a number greater than 0 BTU/hr (got {load_btu_hr}). \
-                                 Enter a positive load."
-                            ),
-                        );
+                    if let Some(text) = load_problem(load_btu_hr, legacy_invalid, true) {
+                        bad("parameters.load_btu_hr", text);
                     }
                     if !(dt_f.is_finite() && dt_f > 0.0) {
                         bad(
@@ -521,6 +518,7 @@ impl Network {
                 ComponentData::Room {
                     load_btu_hr,
                     setpoint_f,
+                    legacy_invalid,
                     airflow_mode,
                     airflow_cfm,
                     ..
@@ -544,14 +542,12 @@ impl Network {
                                 .to_owned(),
                         );
                     }
-                    if !(load_btu_hr.is_finite() && load_btu_hr > 0.0) {
-                        bad(
-                            "parameters.load_btu_hr",
-                            format!(
-                                "load must be a number greater than 0 BTU/hr (got {load_btu_hr}). \
-                                 Enter a positive load."
-                            ),
-                        );
+                    if let Some(text) = load_problem(
+                        load_btu_hr,
+                        legacy_invalid,
+                        airflow_mode == AirflowMode::Calculated,
+                    ) {
+                        bad("parameters.load_btu_hr", text);
                     }
                     if !in_range(setpoint_f) {
                         bad(
@@ -570,11 +566,38 @@ impl Network {
     }
 }
 
+/// What is wrong with a signed load, if anything. A legacy entry that was not
+/// a positive number keeps its old text (L83); otherwise a load must be a
+/// finite number, and when `nonzero` (a Direct load coil, a room in
+/// Calculated airflow mode) it must not be zero (L85).
+fn load_problem(load_btu_hr: f64, legacy_invalid: bool, nonzero: bool) -> Option<String> {
+    if legacy_invalid {
+        return Some(format!(
+            "load must be a number greater than 0 BTU/hr (got {load_btu_hr}). \
+             Enter a positive load."
+        ));
+    }
+    if !load_btu_hr.is_finite() {
+        return Some(format!(
+            "load must be a number of BTU/hr (got {load_btu_hr}). Enter a load."
+        ));
+    }
+    if nonzero && load_btu_hr == 0.0 {
+        return Some(
+            "load must not be zero. Enter a positive load to add heat or a negative load \
+             to remove it."
+                .to_owned(),
+        );
+    }
+    None
+}
+
 fn coil_data(p: &model::CoilParameters) -> ComponentData {
+    let (load_btu_hr, legacy_invalid) = p.mode.signed_load(p.load_btu_hr);
     ComponentData::Coil {
-        load_btu_hr: p.load_btu_hr,
+        load_btu_hr,
         dt_f: p.dt_f,
-        mode: p.mode,
+        legacy_invalid,
     }
 }
 

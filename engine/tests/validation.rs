@@ -969,7 +969,7 @@ fn graph_keeps_validated_parameters() {
         ComponentData::Coil {
             load_btu_hr, dt_f, ..
         } => {
-            assert_eq!((load_btu_hr, dt_f), (60000.0, 20.0));
+            assert_eq!((load_btu_hr, dt_f), (-60000.0, 20.0));
         }
         other => panic!("{other:?}"),
     }

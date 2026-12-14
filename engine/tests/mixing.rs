@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 
 use fluid_engine::flow::solve_flows;
 use fluid_engine::graph::{ComponentData, Graph};
-use fluid_engine::model::CoilMode;
 use fluid_engine::model::v1::parse_system;
 use fluid_engine::result::{CalculationResult, ObjectResult, Status};
 use fluid_engine::validate::validate;
@@ -111,14 +110,10 @@ fn assert_conservation(json_text: &str, res: &CalculationResult, what: &str) {
         match c.data {
             ComponentData::Boiler { .. } => sources += load,
             ComponentData::Chiller { .. } => sources -= load,
-            ComponentData::Coil {
-                load_btu_hr, mode, ..
-            } => {
-                assert_eq!(load, load_btu_hr);
-                match mode {
-                    CoilMode::Heating => coils += load_btu_hr,
-                    CoilMode::Cooling => coils -= load_btu_hr,
-                }
+            ComponentData::Coil { load_btu_hr, .. } => {
+                assert_eq!(load, load_btu_hr.abs());
+                // A positive (signed) load adds heat to the water.
+                coils -= load_btu_hr;
             }
             _ => unreachable!("water-only test: air kinds are never built here"),
         }
@@ -145,13 +140,16 @@ fn assert_conservation(json_text: &str, res: &CalculationResult, what: &str) {
     )
     .unwrap_or_else(|e| panic!("{what}: re-solving flows failed: {e:#?}"));
     for (i, c) in graph.components.iter().enumerate() {
-        if let ComponentData::Coil { dt_f, mode, .. } = c.data
+        if let ComponentData::Coil {
+            dt_f, load_btu_hr, ..
+        } = c.data
             && fs.series_governor[i].is_none()
         {
             let r = comp(res, &c.id);
-            let want = match mode {
-                CoilMode::Heating => r.inlet_temp_f - dt_f,
-                CoilMode::Cooling => r.inlet_temp_f + dt_f,
+            let want = if load_btu_hr < 0.0 {
+                r.inlet_temp_f - dt_f
+            } else {
+                r.inlet_temp_f + dt_f
             };
             assert!(
                 (r.outlet_temp_f - want).abs() < 1e-6,
