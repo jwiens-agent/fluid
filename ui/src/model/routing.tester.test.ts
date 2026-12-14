@@ -125,10 +125,12 @@ describe('tester: arrow keys along and across', () => {
     }
   })
   it('with a fixed end, a nudge across the first segment inserts a jog at the end', () => {
+    // R27 (L87): the end is on a junction now, so the junction moves with the segment and no jog is made.
     const d = doc({ J: P(0, 0) }, [['P', { id: 'J' }, undefined, [P(0, 0), P(5, 0), P(5, 5)]]])
     const r = moveSelected(d, [], [seg('P', 0)], P(0, 1))
-    expect(route(r.doc, 'P')).toEqual([P(0, 0), P(0, 1), P(5, 1), P(5, 5)])
-    expect(r.segments).toEqual([seg('P', 1)])
+    expect(route(r.doc, 'P')).toEqual([P(0, 1), P(5, 1), P(5, 5)])
+    expect(r.doc.nodes.find((n) => n.id === 'J')!.position).toEqual(P(0, 1))
+    expect(r.segments).toEqual([seg('P', 0)])
   })
 })
 

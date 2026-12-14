@@ -64,17 +64,61 @@ function endFollow(route: readonly GridPoint[], dx: number, dy: number): GridPoi
   return normalizeRoute(out)
 }
 
-function movePipe(pipe: Pipe, a: EndState, b: EndState, selected: boolean, dx: number, dy: number): Pipe {
+/**
+ * Follow both final anchors at once (R27.2, 70.3.3): the first end moves by `da`,
+ * the last by `db`, and the next point of each slides sideways. Nothing is
+ * normalized against a position that is about to change, and the route is
+ * normalized once at the end, so the result does not depend on which end is `a`.
+ */
+function splitFollow(route: readonly GridPoint[], da: GridPoint, db: GridPoint): GridPoint[] {
+  const n = route.length
+  const first = route[0]
+  const last = route[n - 1]
+  if (n === 2) return normalizeRoute(defaultRoute(add(first, da.x, da.y), add(last, db.x, db.y)))
+  const out = route.map((p) => ({ x: p.x + 0, y: p.y + 0 }))
+  const aHorizontal = first.y === route[1].y
+  const bHorizontal = last.y === route[n - 2].y
+  out[0] = add(first, da.x, da.y)
+  out[n - 1] = add(last, db.x, db.y)
+  if (aHorizontal) out[1].y += da.y
+  else out[1].x += da.x
+  if (bHorizontal) out[n - 2].y += db.y
+  else out[n - 2].x += db.x
+  return normalizeRoute(out)
+}
+
+function movePipe(
+  pipe: Pipe,
+  a: EndState,
+  b: EndState,
+  selected: boolean,
+  dx: number,
+  dy: number,
+  db: GridPoint = { x: dx, y: dy },
+): Pipe {
   const anyMoving = a === 'moving' || b === 'moving'
   // A selected pipe travels whole, whatever its ends are attached to (70.3.3).
-  if (selected || (a !== 'fixed' && b !== 'fixed')) {
+  // An unselected pipe whose two ends move by different deltas follows both anchors (R27.2, 70.3.3).
+  const split = !selected && a === 'moving' && b === 'moving' && (dx !== db.x || dy !== db.y)
+  if (!split && (selected || (a !== 'fixed' && b !== 'fixed'))) {
     if (!anyMoving && !selected) return pipe
-    return { ...pipe, route: normalizeRoute(pipe.route.map((p) => add(p, dx, dy))) }
+    const t = a === 'moving' || selected ? { x: dx, y: dy } : db
+    return { ...pipe, route: normalizeRoute(pipe.route.map((p) => add(p, t.x, t.y))) }
   }
   if (!anyMoving) return pipe
+  if (split) {
+    const route = splitFollow(pipe.route, { x: dx, y: dy }, db)
+    // Both anchors coincide: normalize fell back to the fixed detour. Orient it by
+    // the end ids so the result does not depend on which end is stored as `a`.
+    const first = route[0]
+    const last = route[route.length - 1]
+    const collapsed = first.x === last.x && first.y === last.y
+    if (collapsed && pipe.a && pipe.b && pipe.a.id > pipe.b.id) return { ...pipe, route: [...route].reverse() }
+    return { ...pipe, route }
+  }
   let route = pipe.route
   if (a === 'moving') route = endFollow(route, dx, dy)
-  if (b === 'moving') route = endFollow([...route].reverse(), dx, dy).reverse()
+  if (b === 'moving') route = endFollow([...route].reverse(), db.x, db.y).reverse()
   return { ...pipe, route }
 }
 
@@ -116,7 +160,9 @@ export function moveObjects(
 
 /**
  * Drag one segment perpendicular to itself by `offset` grid units (16.5).
- * Both its points shift. At an end segment whose end is attached, the original
+ * Both its points shift. At an end segment whose end is on a junction, the junction
+ * moves with it (R27, 70.5.1; the other pipes follow). At an end segment on a
+ * component connector, the original
  * end point is kept and a jog is inserted; an open end just moves. The pipe's
  * `a` and `b` never change. An offset of 0, an unknown pipe or a bad index
  * returns the document unchanged. An edit that would leave the drawing area
@@ -133,6 +179,12 @@ export function dragSegment(doc: SystemDescription, ref: SegmentRef, offset: num
   const dx = horizontal ? 0 : t
   const dy = horizontal ? t : 0
   const last = route.length - 1
+  // R27: an end segment whose end is on a junction carries the junction (70.5.1)
+  const nodeIds = new Set(doc.nodes.map((n) => n.id))
+  if ((k === 0 && pipe.a && nodeIds.has(pipe.a.id)) || (k === last - 1 && pipe.b && nodeIds.has(pipe.b.id))) {
+    const r = moveSelected(doc, [], [ref], { x: dx, y: dy })
+    return r.refused ? doc : r.doc
+  }
   const out: GridPoint[] = []
   for (let i = 0; i < route.length; i++) {
     const p = route[i]
@@ -177,6 +229,8 @@ function levelPass(
   eb: EndState,
   dx: number,
   dy: number,
+  da: GridPoint = { x: dx, y: dy },
+  db: GridPoint = { x: dx, y: dy },
 ): { route: GridPoint[]; refs: { from: number; index: number }[] } {
   const p = pipe.route
   const n = p.length - 1
@@ -184,15 +238,16 @@ function levelPass(
   const horiz = (k: number): boolean => p[k].y === p[k + 1].y
   const s: GridPoint[] = []
   for (let k = 0; k < n; k++) {
-    const shifted = sel.has(k) || (k === 0 && ea === 'moving') || (k === n - 1 && eb === 'moving')
-    s.push(shifted ? across(horiz(k), dx, dy) : { x: 0, y: 0 })
+    const e0 = k === 0 && ea === 'moving' ? across(horiz(k), da.x, da.y) : null
+    const e1 = k === n - 1 && eb === 'moving' ? across(horiz(k), db.x, db.y) : null
+    s.push(sel.has(k) ? across(horiz(k), dx, dy) : (e0 ?? e1 ?? { x: 0, y: 0 }))
   }
   const sum = (a: GridPoint, b: GridPoint): GridPoint => ({ x: a.x + b.x + 0, y: a.y + b.y + 0 })
   // q*: shifted points before normalizing (a shifted copy stands in for a kept fixed end)
   const star: GridPoint[] = []
   for (let i = 0; i <= n; i++) {
-    if (i === 0) star.push(ea === 'moving' ? add(p[0], dx, dy) : sum(p[0], s[0]))
-    else if (i === n) star.push(eb === 'moving' ? add(p[n], dx, dy) : sum(p[n], s[n - 1]))
+    if (i === 0) star.push(ea === 'moving' ? add(p[0], da.x, da.y) : sum(p[0], s[0]))
+    else if (i === n) star.push(eb === 'moving' ? add(p[n], db.x, db.y) : sum(p[n], s[n - 1]))
     else star.push(sum(sum(p[i], s[i - 1]), s[i]))
   }
   const out: GridPoint[] = []
@@ -268,8 +323,35 @@ export function moveSelected(
     byPipe.set(ref.pipeId, list)
   }
   const components = doc.components.map((c) => (moved(c.id) ? { ...c, position: add(c.position, dx, dy) } : c))
-  const nodes = doc.nodes.map((n) => (moved(n.id) ? { ...n, position: add(n.position, dx, dy) } : n))
-  const state = endState(doc, sel)
+  // R27 (70.5.1): a moved first or last segment whose end is on a junction carries the junction by
+  // the sideways part of the move. A junction that is itself selected moves by `d` as usual.
+  const nodeIds = new Set(doc.nodes.map((n) => n.id))
+  const carried = new Map<string, GridPoint>()
+  for (const [pipeId, ks] of byPipe) {
+    const pipe = doc.pipes.find((q) => q.id === pipeId)
+    if (!pipe || sel.has(pipeId)) continue
+    const lastSeg = pipe.route.length - 2
+    for (const k of ks) {
+      const part = across(pipe.route[k].y === pipe.route[k + 1].y, dx, dy)
+      for (const [on, end] of [
+        [k === 0, pipe.a],
+        [k === lastSeg, pipe.b],
+      ] as const) {
+        if (!on || !end || !nodeIds.has(end.id) || sel.has(end.id)) continue
+        const was = carried.get(end.id) ?? { x: 0, y: 0 }
+        // each axis of the gesture applies at most once per junction (never summed)
+        carried.set(end.id, { x: part.x !== 0 ? part.x : was.x, y: part.y !== 0 ? part.y : was.y })
+      }
+    }
+  }
+  for (const [id, c] of [...carried]) if (c.x === 0 && c.y === 0) carried.delete(id)
+  const deltaOf = (end: Pipe['a']): GridPoint => (end && carried.get(end.id)) || { x: dx, y: dy }
+  const nodes = doc.nodes.map((n) => {
+    const c = carried.get(n.id)
+    if (c) return { ...n, position: add(n.position, c.x, c.y) }
+    return moved(n.id) ? { ...n, position: add(n.position, dx, dy) } : n
+  })
+  const state = endState(doc, new Set([...sel, ...carried.keys()]))
   const remapped = new Map<string, SegmentRef>() // original (pipeId, index) -> remapped ref; absent = dropped
   const rkey = (pipeId: string, index: number): string => `${pipeId}\u0000${index}`
   let changed = components.some((c, i) => c !== doc.components[i]) || nodes.some((n, i) => n !== doc.nodes[i])
@@ -279,13 +361,17 @@ export function moveSelected(
     const ks = byPipe.get(pipe.id) ?? []
     const noFixed = a !== 'fixed' && b !== 'fixed'
     let next: Pipe
-    if (sel.has(pipe.id) || (noFixed && (a === 'moving' || b === 'moving'))) {
-      next = movePipe(pipe, a, b, sel.has(pipe.id), dx, dy) // (1)
+    const own = sel.has(pipe.id)
+    const da = own ? { x: dx, y: dy } : deltaOf(pipe.a)
+    const db = own ? { x: dx, y: dy } : deltaOf(pipe.b)
+    const carries = (pipe.a && carried.has(pipe.a.id)) || (pipe.b && carried.has(pipe.b.id))
+    if (sel.has(pipe.id) || (noFixed && (a === 'moving' || b === 'moving') && !(carries && ks.length > 0))) {
+      next = movePipe(pipe, a, b, sel.has(pipe.id), da.x, da.y, db) // (1)
       for (const k of ks) remapped.set(rkey(pipe.id, k), { pipeId: pipe.id, index: k })
     } else if (ks.length === 0) {
-      next = movePipe(pipe, a, b, sel.has(pipe.id), dx, dy) // (2)
+      next = movePipe(pipe, a, b, sel.has(pipe.id), da.x, da.y, db) // (2)
     } else {
-      const r = levelPass(pipe, ks, a, b, dx, dy) // (3)
+      const r = levelPass(pipe, ks, a, b, dx, dy, da, db) // (3)
       next = { ...pipe, route: r.route }
       for (const m of r.refs) remapped.set(rkey(pipe.id, m.from), { pipeId: pipe.id, index: m.index })
     }
