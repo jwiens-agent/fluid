@@ -71,28 +71,59 @@ export function boxRect(from: GridPoint, to: GridPoint): Rect {
   }
 }
 
+/** The two box kinds (L88): a drag to the right is a window, a drag to the left a crossing. */
+export type BoxKind = 'window' | 'crossing'
+
+/** The kind of a box dragged from `from` to `to`: right-to-left (`to.x < from.x`) is a crossing, anything else a window. */
+export function boxKind(from: GridPoint, to: GridPoint): BoxKind {
+  return to.x < from.x ? 'crossing' : 'window'
+}
+
+/** True when the closed rectangle `r` touches the axis-aligned segment `a`-`b` (routes are orthogonal). */
+function segmentTouches(r: Rect, a: GridPoint, b: GridPoint): boolean {
+  return (
+    Math.max(a.x, b.x) >= r.x &&
+    Math.min(a.x, b.x) <= r.x + r.w &&
+    Math.max(a.y, b.y) >= r.y &&
+    Math.min(a.y, b.y) <= r.y + r.h
+  )
+}
+
 /**
- * Ids of everything FULLY inside the box (edges count as inside), in document
- * order (components, junctions, pipes): a component's whole 4×2 box, a
- * junction's point, every route point of a pipe. A box with zero width or
- * height selects nothing.
+ * Ids selected by the box, in document order (components, junctions, pipes).
+ * Edges count as inside; a box with zero width or height selects nothing.
+ *  - window (L88, the default): only what is FULLY inside: a component's
+ *    whole 4×2 box, a junction's point, every route point of a pipe or duct;
+ *  - crossing: everything the box touches: a component's box overlapping it,
+ *    a junction's point in it, any segment of a pipe or duct touching it.
+ * A pipe or duct is always selected whole.
  */
-export function objectsInBox(doc: ViewShape, from: GridPoint, to: GridPoint): string[] {
+export function objectsInBox(doc: ViewShape, from: GridPoint, to: GridPoint, kind: BoxKind = 'window'): string[] {
   const r = boxRect(from, to)
   if (r.w === 0 || r.h === 0) return []
+  const crossing = kind === 'crossing'
   const out: string[] = []
   for (const c of doc.components) {
     const b = componentBox(c)
-    if (pointInRect(r, { x: b.x, y: b.y }) && pointInRect(r, { x: b.x + b.w, y: b.y + b.h })) out.push(c.id)
+    const hit = crossing
+      ? b.x <= r.x + r.w && b.x + b.w >= r.x && b.y <= r.y + r.h && b.y + b.h >= r.y
+      : pointInRect(r, { x: b.x, y: b.y }) && pointInRect(r, { x: b.x + b.w, y: b.y + b.h })
+    if (hit) out.push(c.id)
   }
   for (const n of doc.nodes) if (pointInRect(r, n.position)) out.push(n.id)
-  for (const p of doc.pipes) if (p.route.every((q) => pointInRect(r, q))) out.push(p.id)
+  for (const p of doc.pipes) {
+    const hit = crossing
+      ? p.route.some((q, i) => (i === 0 ? pointInRect(r, q) : segmentTouches(r, p.route[i - 1], q)))
+      : p.route.every((q) => pointInRect(r, q))
+    if (hit) out.push(p.id)
+  }
   return out
 }
 
 /**
  * The selection after a box drag. Replaces the selection, or adds to it when
- * `additive` (Ctrl/Cmd held at drag start).
+ * `additive` (Ctrl/Cmd held at drag start). The box kind follows the drag
+ * direction (L88).
  */
 export function boxSelect(
   doc: ViewShape,
@@ -101,7 +132,7 @@ export function boxSelect(
   to: GridPoint,
   additive: boolean,
 ): string[] {
-  const inside = objectsInBox(doc, from, to)
+  const inside = objectsInBox(doc, from, to, boxKind(from, to))
   return additive ? addToSelection(selection, inside) : inside
 }
 
