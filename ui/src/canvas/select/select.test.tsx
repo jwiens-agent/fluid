@@ -141,11 +141,13 @@ describe('box selection', () => {
     expect(st().selection).toEqual(['C1', 'B1', 'J1'])
   })
 
-  it('a box drag from the right/bottom works (corners in any order)', () => {
+  // L87: V2.1.1-T12 (R28.2, L88) replaces "a box selects only what is fully inside": a drag from the
+  // right is a crossing box and also selects the pipe it touches.
+  it('a box drag from the right/bottom is a crossing box (corners in any order)', () => {
     down(pane(), 25, 25)
     move(pane(), 0, 0)
     up(pane(), 0, 0)
-    expect(st().selection).toEqual(['B1', 'J1'])
+    expect(st().selection).toEqual(['B1', 'J1', 'P1'])
   })
 
   it('a tiny drag below the 4 px threshold is a click: clears', () => {

@@ -404,7 +404,8 @@ engine (section 3) and press **Calculate** again. The banner goes away.
 | Ctrl/Cmd+click another | adds it to the selection |
 | Shift+click a selected one | removes it from the selection |
 | Click empty canvas | clears the selection |
-| Drag on empty canvas | a blue box; on release everything fully inside is selected (hold Ctrl/Cmd to add to the current selection) |
+| Drag on empty canvas, left to right (window) | a solid blue box; on release only objects completely inside are selected, and a pipe or duct only when all of it is inside (hold Ctrl/Cmd to add to the current selection) |
+| Drag on empty canvas, right to left (crossing) | a dashed blue box; on release everything the box touches is selected, including every pipe or duct it crosses. Pipes and ducts are always selected whole |
 
 With several objects selected, the Inspector shows `N objects selected`, the
 colour row (section 8) and **Delete**.

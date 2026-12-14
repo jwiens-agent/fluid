@@ -228,3 +228,28 @@ describe('Inspector', () => {
     expect(screen.getByText(/Select a component/)).toBeInTheDocument()
   })
 })
+
+describe('Inspector colour of several ducts (V2.1.1-T12)', () => {
+  it('colours both selected ducts in the Airside view, and no water pipe', () => {
+    const r = (y: number) => [
+      { x: 0, y },
+      { x: 10, y },
+    ]
+    st().resetDocument({
+      ...EMPTY_DOC,
+      pipes: [{ id: 'W1', route: r(30) }],
+      ducts: [
+        { id: 'D1', route: r(0) },
+        { id: 'D2', route: r(10) },
+      ],
+    })
+    st().setView('airside')
+    act(() => st().setSelection(['D1', 'D2']))
+    render(<Inspector />)
+    fireEvent.click(screen.getByRole('button', { name: 'red' }))
+    const d = st().doc.ducts!
+    expect(d[0].color).toBe('#e5484d')
+    expect(d[1].color).toBe('#e5484d')
+    expect(st().doc.pipes[0].color).toBeUndefined()
+  })
+})

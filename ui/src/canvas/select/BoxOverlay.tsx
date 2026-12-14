@@ -4,11 +4,13 @@
  * no box gesture is running.
  */
 import { GRID } from '../../model/defaults'
+import { boxKind } from '../../model/selection'
 import { useFluidStore } from '../../store'
 
 export function BoxOverlay() {
   const g = useFluidStore((s) => s.gesture)
   if (g === null || g.kind !== 'box') return null
+  const kind = boxKind(g.from, g.to)
   const left = Math.min(g.from.x, g.to.x) * GRID
   const top = Math.min(g.from.y, g.to.y) * GRID
   const width = Math.abs(g.to.x - g.from.x) * GRID
@@ -17,6 +19,7 @@ export function BoxOverlay() {
     <div
       className="box-overlay"
       data-testid="box-overlay"
+      data-box-kind={kind}
       style={{
         position: 'absolute',
         left,
@@ -24,7 +27,7 @@ export function BoxOverlay() {
         width,
         height,
         boxSizing: 'border-box',
-        border: '1px solid var(--accent)',
+        border: `1px ${kind === 'crossing' ? 'dashed' : 'solid'} var(--accent)`,
         background: 'var(--accent-ring)',
         pointerEvents: 'none',
       }}

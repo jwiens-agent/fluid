@@ -106,7 +106,10 @@ function Details({ id }: { id: string }) {
 
 function MultiView({ ids }: { ids: string[] }) {
   const doc = useFluidStore((s) => s.doc)
-  const find = (i: string) => doc.components.find((c) => c.id === i) ?? doc.pipes.find((p) => p.id === i)
+  const view = useFluidStore((s) => s.view)
+  // The shown view's objects: Airside rooms are components and ducts are pipes (60.1).
+  const vdoc = viewDoc(doc, view)
+  const find = (i: string) => vdoc.components.find((c) => c.id === i) ?? vdoc.pipes.find((p) => p.id === i)
   const colourable = ids.filter((i) => find(i) !== undefined)
   const colours = new Set(colourable.map((i) => find(i)?.color))
   const current = colours.size === 1 ? [...colours][0] : null
