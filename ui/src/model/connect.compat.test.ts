@@ -66,6 +66,9 @@ describe('compatibility (70.3.5, AC5): the pass off versus on', () => {
       { file: 'schema/examples/v3/engine-invalid/pipe-end-at-room.json', pipe: 'P1', end: 'b', from: { id: 'R1', port: 'in' }, to: { id: 'J1' } },
       { file: 'schema/examples/v4/engine-invalid/duct-end-at-chiller.json', pipe: 'D1', end: 'a', from: { id: 'CH1', port: 'out' }, to: { id: 'C1', port: 'out' } },
       { file: 'schema/examples/v4/engine-invalid/pipe-end-at-room.json', pipe: 'P1', end: 'b', from: { id: 'R1', port: 'in' }, to: { id: 'J1' } },
+      // coil-without-airside: C1 is unplaced in Airside, so D1.a and D6.b are open by design (70.1.3).
+      { file: 'schema/examples/v4/valid/coil-without-airside.json', pipe: 'D1', end: 'a', from: { id: 'C1', port: 'out' }, to: undefined },
+      { file: 'schema/examples/v4/valid/coil-without-airside.json', pipe: 'D6', end: 'b', from: { id: 'C1', port: 'in' }, to: undefined },
     ])
   })
 })

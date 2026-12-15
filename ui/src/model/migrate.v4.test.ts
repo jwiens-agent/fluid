@@ -100,8 +100,8 @@ describe('criterion 1 and 2: every fixture opens as v4', () => {
 
 describe('criterion 4: v4 documents open directly', () => {
   for (const f of names('examples/v4/valid')) {
-    it(`v4/valid/${f} opens unmigrated (engine fixture routes repaired)`, () => {
-      const r = parseDrawing(read(`examples/v4/valid/${f}`), { repairRoutes: true })
+    it(`v4/valid/${f} opens unmigrated`, () => {
+      const r = parseDrawing(read(`examples/v4/valid/${f}`))
       if (f === 'coil-without-position.json') return expect(r.ok).toBe(false) // an Airside-only coil needs the Coils tab (T8)
       expect(r.ok).toBe(true)
       if (r.ok) expect(r.migrated).toBe(false)
@@ -116,18 +116,13 @@ describe('criterion 4: v4 documents open directly', () => {
   })
 })
 
-describe('the owner examples (opened as File > Open does: routes repaired)', () => {
-  const open = (p: string) => parseDrawing(read(p), { repairRoutes: true })
+describe('the owner examples (plain parseDrawing, as File > Open does)', () => {
+  const open = (p: string) => parseDrawing(read(p))
 
   it('ac5-two-rooms.json opens in the UI', () => {
     const r = open('examples/v4/valid/ac5-two-rooms.json')
     expect(r.ok).toBe(true)
     if (r.ok) expect(r.doc.rooms.length).toBe(2)
-  })
-
-  it('without repair the engine example routes are refused with a clear message (T6 keeps G1 to G3)', () => {
-    const r = parseDrawing(read('examples/v4/valid/ac5-two-rooms.json'))
-    expect(r.ok).toBe(false)
   })
 
   it('engine-invalid/self-connected-pipe.json loads without a crash, the pipe still joining B1 out to B1 in', () => {
@@ -140,18 +135,12 @@ describe('the owner examples (opened as File > Open does: routes repaired)', () 
     expect(self.a).toEqual({ id: 'B1', port: 'out' })
     expect(self.b).toEqual({ id: 'B1', port: 'in' })
     expect(self.route.length).toBeGreaterThan(1)
-    // Every segment is horizontal or vertical (G1) and the route starts and ends on B1's ports (G3).
+    // A visible loop (at least three segments), horizontal or vertical (G1), from B1 out to B1 in (G3).
+    expect(self.route.length).toBeGreaterThanOrEqual(4)
+    expect(self.route[self.route.length - 1]).toEqual({ x: 5, y: 11 })
     for (let i = 1; i < self.route.length; i++) {
       expect(self.route[i].x === self.route[i - 1].x || self.route[i].y === self.route[i - 1].y).toBe(true)
     }
     expect(self.route[0]).toEqual({ x: 9, y: 11 })
-  })
-
-  it('a good route is left exactly as it was', () => {
-    const raw = read('examples/v4/valid/rc-s.json')
-    const a = parseDrawing(raw)
-    const b = parseDrawing(raw, { repairRoutes: true })
-    expect(a.ok && b.ok).toBe(true)
-    if (a.ok && b.ok) expect(b.doc).toEqual(a.doc)
   })
 })

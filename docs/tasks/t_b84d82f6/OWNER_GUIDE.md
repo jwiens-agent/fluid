@@ -13,6 +13,8 @@ npm run dev
 ```
 Open the address it prints (usually http://localhost:5173).
 
+Before any **Calculate** step, start the engine: from the repo root, in a second terminal, run `cargo run -p fluid-api`. Leave it running.
+
 ## Manual checks
 1. **No Mode field.** Click a room, an Air side coil and a Direct load coil in turn (Airside view for rooms). Expected: none has a Mode dropdown.
 2. **Signed room load.** Click a room, type `-5000` in "Sensible load", press Tab. Expected: it keeps `-5000`. The hint under it reads: "Positive: heat gained by the room, which warms the air (a cooling load). Negative: heat lost, a heating load."
@@ -21,12 +23,12 @@ Open the address it prints (usually http://localhost:5173).
 5. **Old files.** Use Open file on any file in `schema/examples/v3/valid/` (or v1, v2). Expected: it opens; a heating room shows a negative load. Save to file: the saved JSON starts with `"version": 4`.
 6. **Autosave from before.** If your browser held a v3 autosave, reload: it opens as v4 (the old key is left alone).
 7. **ac5-two-rooms.** Open file `schema/examples/v4/valid/ac5-two-rooms.json`. Expected: it opens with two rooms. Calculate to compare with `schema/examples/v4/results/ac5-two-rooms.result.json`.
-8. **The self-connected pipe (your test case).** Open file `schema/examples/v4/engine-invalid/self-connected-pipe.json`. Expected: it opens without a crash, with pipe PSELF drawn as a small loop from the boiler's out port back to its own in port. Press Calculate to watch what the engine says about it (it is an engine-invalid example, so an error is the expected result).
+8. **The self-connected pipe (your test case).** Open file `schema/examples/v4/engine-invalid/self-connected-pipe.json`. Expected: it opens without a crash, with pipe PSELF drawn as a visible loop (four points, three segments) from the boiler's out port down, left and back up to the boiler's in port. With the engine running, press Calculate. Expected: no crash, and the engine reports an `invalid_pipe` result for PSELF (the pipe starts and ends on the same boiler), which is the expected answer for this example.
 
 ## Files worth reading (in order)
 1. `ui/src/model/migrate.ts` — `migrateV3toV4` (the 70.1.2 table) and the v1→v4 chain.
 2. `ui/src/model/schema.ts`, `schemaV3.ts` — live v4 types; frozen v3 types for the migration.
-3. `ui/src/model/checkDrawing.ts` — v4 validator, chain of versions, route repair on open.
+3. `ui/src/model/checkDrawing.ts` — v4 validator, chain of versions. File Open is strict: it refuses a bad route.
 4. `ui/src/model/defaults.ts` — L86 defaults.
 5. `ui/src/inspector/kindFields.tsx`, `AirSideFields.tsx`, `loadText.ts`, `NumberField.tsx`, `validation.ts` — Mode removed, hints, signed rules.
 6. `ui/src/model/ops.ts`, `views.ts` — type switch, Direct load loses `airside`.
@@ -35,7 +37,8 @@ Open the address it prints (usually http://localhost:5173).
 
 ## Things you should know (decisions and limits)
 - **Schema strictness.** The v4 schema trips ajv's `strictTypes` and `strictRequired` (its coil `if/then` has no `type`, and `not.required` names `airside` without defining it there). I did not edit `schema/`. The UI turns those two checks off for v4 only (`checkDrawing.ts`, with a comment). If you prefer the schema be fixed, that is a T4 follow-up.
-- **Engine example routes.** The engine does not check geometry, and its examples (`ac5-two-rooms`, `self-connected-pipe`, `coil-without-airside`) have routes that are diagonal or off their connectors, which the UI refuses (G1–G3). File > Open now **re-routes such pipes and ducts** so the examples open; routes that are already good are untouched. Autosave and other loads still refuse bad routes, as before.
+- **Example routes (your confirmation needed at merge).** The engine does not check geometry, and four of T4's v4 example files had routes that were diagonal or off their connectors. I corrected only the `route` arrays of `valid/ac5-two-rooms`, `valid/coil-without-airside`, `engine-invalid/room-load-zero` and `engine-invalid/self-connected-pipe` (PSELF is now a visible loop). Two more files had to change the same way, because the engine's cargo test `v4_fixtures_are_the_conversion_of_every_v3_fixture` requires them to match: `v3/invalid/coil-without-airside` and `v3/invalid/room-load-zero` (routes only). The engine ignores routes, so its results are unchanged and all cargo tests pass. File Open stays strict.
+- **An unplaced coil stays unplaced.** Editing a coil that has no `airside` (rename, parameters, move in Water view) leaves it unplaced in the Airside view. Only a coil newly placed from the Water palette, or switched from Direct load to Air side, gets the interim copy.
 - **Coil with no water position** (`valid/coil-without-position.json`) is refused with a clear message: it needs the Coils tab (T8).
 - A Direct load coil switched to Air side gets an interim Airside position copied from its water position; the Coils tab (T8) will replace that.
 - Room results still show the load magnitude (T2). The derived-duty display is T7.

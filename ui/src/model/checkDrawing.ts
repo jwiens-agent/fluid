@@ -15,7 +15,7 @@ import v1Schema from '../../../schema/system-description.v1.schema.json'
 import v2Schema from '../../../schema/system-description.v2.schema.json'
 import v3Schema from '../../../schema/system-description.v3.schema.json'
 import v4Schema from '../../../schema/system-description.v4.schema.json'
-import { anchorOf, defaultRoute, normalizeRoute, portAnchor } from './geometry'
+import { anchorOf, normalizeRoute, portAnchor } from './geometry'
 import { MigrationError, migrateV1, migrateV2, migrateV3toV4 } from './migrate'
 import type { GridPoint, Pipe, PipeEnd, SystemDescription } from './schema'
 import { connectByGeometry } from './connect'
@@ -80,7 +80,7 @@ function endLabel(kinds: Map<string, Kind>, end: PipeEnd): string {
 }
 
 /** Referential integrity, G1, G3, then G2 normalization. Returns a message or the checked doc. */
-function checkV4(input: SystemDescription, repair = false): { ok: true; doc: SystemDescription } | { ok: false; message: string } {
+function checkV4(input: SystemDescription): { ok: true; doc: SystemDescription } | { ok: false; message: string } {
   const doc: SystemDescription = structuredClone(input)
 
   // Unique ids across all six arrays.
@@ -150,9 +150,6 @@ function checkV4(input: SystemDescription, repair = false): { ok: true; doc: Sys
         }
       }
 
-      // Open-time repair (T6): the engine does not check geometry, so an engine example can carry a
-      // route that is diagonal or off its connectors. Re-route it so the drawing opens.
-      if (repair) pipe.route = repairRoute(pipe, anchor)
       // G1: every segment non-zero and horizontal or vertical.
       const r = pipe.route
       for (let i = 1; i < r.length; i++) {
@@ -200,29 +197,6 @@ function checkV4(input: SystemDescription, repair = false): { ok: true; doc: Sys
   return finalCheck(doc)
 }
 
-/** Snap a route onto its end anchors and turn diagonal segments into elbows; leaves a good route alone. */
-function repairRoute(pipe: Pipe, anchor: (e: PipeEnd) => GridPoint | null): GridPoint[] {
-  const a = pipe.a ? anchor(pipe.a) : null
-  const b = pipe.b ? anchor(pipe.b) : null
-  const r = pipe.route
-  const good =
-    r.every((q, i) => i === 0 || (q.x === r[i - 1].x) !== (q.y === r[i - 1].y)) &&
-    (!a || (a.x === r[0].x && a.y === r[0].y)) &&
-    (!b || (b.x === r[r.length - 1].x && b.y === r[r.length - 1].y))
-  if (good) return r
-  if (a && b) return defaultRoute(a, b)
-  const pts = r.map((q) => ({ x: q.x, y: q.y }))
-  if (a) pts[0] = a
-  if (b) pts[pts.length - 1] = b
-  const out: GridPoint[] = [pts[0]]
-  for (let i = 1; i < pts.length; i++) {
-    const prev = out[out.length - 1]
-    if (prev.x !== pts[i].x && prev.y !== pts[i].y) out.push({ x: pts[i].x, y: prev.y })
-    out.push(pts[i])
-  }
-  return normalizeRoute(out)
-}
-
 const RANGE = 'grid coordinates must be within -1,000,000 to 1,000,000'
 
 /** Name the object an ajv error points at, or null when it does not identify one. */
@@ -260,7 +234,7 @@ function finalCheck(doc: SystemDescription): { ok: true; doc: SystemDescription 
  * Validate and load a drawing. v1, v2 and v3 documents are migrated to v4 (`migrated: true`,
  * 70.1.2); each is checked against its own schema first.
  */
-export function parseDrawing(json: unknown, opts: { repairRoutes?: boolean } = {}): ParseResult {
+export function parseDrawing(json: unknown): ParseResult {
   if (typeof json !== 'object' || json === null || Array.isArray(json)) {
     return { ok: false, message: 'The drawing must be a JSON object.' }
   }
@@ -291,7 +265,7 @@ export function parseDrawing(json: unknown, opts: { repairRoutes?: boolean } = {
       message: `Unsupported drawing version ${JSON.stringify(version)}. Expected 1, 2, 3 or 4.`,
     }
   }
-  const checked = checkV4(v4, opts.repairRoutes === true)
+  const checked = checkV4(v4)
   if ('message' in checked) return { ok: false, message: checked.message }
   return { ok: true, doc: connectByGeometry(checked.doc), migrated }
 }

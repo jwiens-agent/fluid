@@ -170,9 +170,15 @@ function roomFrom(e: RoomComponent): Room {
   return out as unknown as Room
 }
 
-/** An Air side coil without `airside` (one added in the Water view) gets one at its own position (L21). */
-function withAirside(c: Component): Component {
+/**
+ * An Air side coil newly placed in the Water view, or switched from Direct load, gets `airside` at its
+ * own position (the interim copy of 70.1.5). An existing Air side coil without `airside` stays unplaced
+ * (R25.4, 70.1.3).
+ */
+function withAirside(c: Component, before: ReadonlyMap<string, Component>): Component {
   if (c.type !== 'coil' || (c as Partial<CoilComponent>).airside !== undefined || !isAirSideCoil(c)) return c
+  const prev = before.get(c.id)
+  if (prev !== undefined && prev.type === 'coil' && isAirSideCoil(prev)) return c
   const out: Record<string, unknown> = { id: c.id, type: 'coil' }
   if (c.name !== undefined) out.name = c.name
   if (c.color !== undefined) out.color = c.color
@@ -195,9 +201,10 @@ export function applyViewDoc(doc: SystemDescription, view: View, edited: ViewDoc
   let components: Component[]
   let roomList: Room[] = rooms(doc)
   if (view === 'water') {
+    const before = new Map(doc.components.map((d) => [d.id, d]))
     components = sameArray(edited.components, doc.components)
       ? doc.components
-      : (edited.components as Component[]).map(withAirside)
+      : (edited.components as Component[]).map((c) => withAirside(c, before))
     if (components !== doc.components && sameArray(components, doc.components)) components = doc.components
   } else {
     const byId = new Map<string, ViewComponent>()

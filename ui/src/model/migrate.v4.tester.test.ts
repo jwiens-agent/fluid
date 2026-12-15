@@ -18,10 +18,9 @@ describe('T6 tester: v4 refusals', () => {
       expect(parseDrawing(read('invalid', f)).ok).toBe(false)
     })
   }
-  it('every file in v4/invalid is refused, with or without route repair', () => {
+  it('every file in v4/invalid is refused', () => {
     for (const f of list('invalid')) {
       expect(parseDrawing(read('invalid', f)).ok, f).toBe(false)
-      expect(parseDrawing(read('invalid', f), { repairRoutes: true }).ok, f).toBe(false)
     }
   })
 })
@@ -29,21 +28,21 @@ describe('T6 tester: v4 refusals', () => {
 describe('T6 tester: engine-invalid examples do not crash the loader', () => {
   for (const f of list('engine-invalid')) {
     it(`engine-invalid/${f} returns a result object, never throws`, () => {
-      const r = parseDrawing(read('engine-invalid', f), { repairRoutes: true })
+      const r = parseDrawing(read('engine-invalid', f))
       expect(typeof r.ok).toBe('boolean')
       if (r.ok) expect(JSON.stringify(r.doc)).not.toContain('"mode"')
     })
   }
   it('self-connected-pipe.json and ac5-two-rooms.json both open', () => {
-    expect(parseDrawing(read('engine-invalid', 'self-connected-pipe.json'), { repairRoutes: true }).ok).toBe(true)
-    expect(parseDrawing(read('valid', 'ac5-two-rooms.json'), { repairRoutes: true }).ok).toBe(true)
+    expect(parseDrawing(read('engine-invalid', 'self-connected-pipe.json')).ok).toBe(true)
+    expect(parseDrawing(read('valid', 'ac5-two-rooms.json')).ok).toBe(true)
   })
 })
 
 describe('T6 tester: opened v4 documents round-trip without Mode', () => {
   for (const f of list('valid')) {
     it(`valid/${f} reparses identically after JSON round trip`, () => {
-      const a = parseDrawing(read('valid', f), { repairRoutes: true })
+      const a = parseDrawing(read('valid', f))
       if (!a.ok) return // coil-without-position.json: T8 scope
       const b = parseDrawing(JSON.parse(JSON.stringify(a.doc)))
       expect(b.ok).toBe(true)

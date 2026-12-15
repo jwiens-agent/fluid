@@ -13,7 +13,7 @@ Developer head f3b51db, PR #106 (draft).
 
 ## Tester tests added: `ui/src/model/migrate.v4.tester.test.ts` (51 cases, all PASS)
 - version 5 refused with `Unsupported drawing version 5. Expected 1, 2, 3 or 4.`
-- `*-with-mode`, direct-load load 0, direct-load with airside refused; every file in `v4/invalid` refused with and without route repair
+- `*-with-mode`, direct-load load 0, direct-load with airside refused; every file in `v4/invalid` refused
 - every `v4/engine-invalid` example returns a result and never throws; self-connected-pipe and ac5-two-rooms open
 - every `v4/valid` file round-trips (open, serialise, reparse) identically with no `"mode"`
 
@@ -30,3 +30,9 @@ I migrated all 32 v1/v2/v3 valid fixtures with the UI, then ran the engine's `ca
 ## Handoff notes
 - Handoff followed without problems. Manual browser case 5 was not run.
 - The repo currently has CI on the PR; see the verdict for the check results.
+
+## Fix round 1: mutant runs of the independent AC1 test (`ui/src/t6.round1.test.ts`)
+- doubled load (`migrate.ts:107` `: q * 2`): 32 failures
+- dropped heating negation (`0 - q` to `q`): 26 failures
+- lost `dt_f` (`migrate.ts:131` removed): 23 failures
+- unmutated: 62 pass. Unplaced-coil regression: 4 of 6 cases fail with the old ops.ts/views.ts, all pass with the fix.

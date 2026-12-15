@@ -72,8 +72,7 @@ export async function openDrawingFile(file: File): Promise<OpenResult> {
   } catch {
     return refuse(`${file.name} is not a drawing file: it is not valid JSON.`)
   }
-  // Engine examples carry no geometry check, so Open re-routes a pipe or duct that is off its connectors.
-  const r = parseDrawing(json, { repairRoutes: true })
+  const r = parseDrawing(json)
   if (r.ok === false) return refuse(`${file.name} was not opened: ${r.message}`)
   if (!window.confirm(replaceConfirm(file.name))) return { status: 'cancelled' }
   useFluidStore.getState().loadDocument(r.doc)

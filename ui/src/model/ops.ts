@@ -81,13 +81,11 @@ export function makeComponent(src: {
     out.connectors = k
   }
   out.position = gridPoint(src.position)
-  // An Air side coil always carries (the interim copy of 70.1.5, until T8)
-  // `airside`. A Direct load coil never does (L74, R25.2).
-  if (isCoil(src) && 'coil_type' in src.parameters && src.parameters.coil_type === 'air_side') {
-    const a: Record<string, unknown> = {
-      position: gridPoint(src.airside?.position ?? src.position),
-    }
-    if (src.airside?.connectors !== undefined) {
+  // `airside` is copied when present and never invented here: a coil without it stays unplaced
+  // in the Airside view when edited (R25.4, 70.1.3). A Direct load coil never carries it (L74, R25.2).
+  if (isCoil(src) && 'coil_type' in src.parameters && src.parameters.coil_type === 'air_side' && src.airside) {
+    const a: Record<string, unknown> = { position: gridPoint(src.airside.position) }
+    if (src.airside.connectors !== undefined) {
       const k: Record<string, unknown> = {
         sides: src.airside.connectors.sides,
       }
@@ -98,6 +96,23 @@ export function makeComponent(src: {
   }
   out.parameters = { ...src.parameters }
   return out as unknown as Component
+}
+
+/**
+ * The interim copy of 70.1.5, until T8: a coil newly placed from the Water palette, or switched
+ * from Direct load to Air side, gets `airside` at its water position. Other coils are returned as is.
+ */
+export function withInterimAirside(c: Component): Component {
+  if (!isCoil(c) || c.airside !== undefined) return c
+  const p = c.parameters as unknown as { coil_type?: string }
+  if (p.coil_type !== 'air_side') return c
+  return makeComponent({ ...c, airside: { position: c.position } } as Parameters<typeof makeComponent>[0])
+}
+
+/** True when `next` is an Air side coil that `prev` was not (the Direct load to Air side switch). */
+export function switchedToAirSide(prev: Component, next: Component): boolean {
+  const t = (c: Component): string | undefined => (c.parameters as unknown as { coil_type?: string }).coil_type
+  return isCoil(prev) && t(prev) !== 'air_side' && t(next) === 'air_side'
 }
 
 /** Build a junction with the canonical key order. */
@@ -183,7 +198,7 @@ export function addObject(
         type: object,
       }).defaults() as unknown as SourceParameters,
     })
-    next = withDoc(doc, { components: [...doc.components, comp] })
+    next = withDoc(doc, { components: [...doc.components, withInterimAirside(comp)] })
   }
   return reopens(next) ? { doc: next, id } : null
 }
@@ -236,10 +251,11 @@ export function updateParameters(doc: SystemDescription, id: string, patch: Para
     changed = true
   }
   if (!changed) return doc
-  const updated = makeComponent({
+  const made = makeComponent({
     ...comp,
     parameters: next as unknown as Component['parameters'],
   })
+  const updated = switchedToAirSide(comp, made) ? withInterimAirside(made) : made
   const out = withDoc(doc, {
     components: doc.components.map((c, i) => (i === idx ? updated : c)),
   })
@@ -273,10 +289,11 @@ export function updateParametersMany(
     }
     if (!diff) return c
     changed = true
-    return makeComponent({
+    const made = makeComponent({
       ...c,
       parameters: next as unknown as Component['parameters'],
     })
+    return switchedToAirSide(c, made) ? withInterimAirside(made) : made
   })
   if (!changed) return doc
   const out = withDoc(doc, { components })
@@ -457,7 +474,8 @@ export function setCoilType(doc: SystemDescription, ids: Iterable<string>, type:
   const components = doc.components.map((c) => {
     if (!target.has(c.id) || !isCoil(c) || c.parameters.coil_type === type) return c
     changed.add(c.id)
-    return rebuild(c, type === 'air_side' ? defaultAirSideParameters() : defaultDirectLoadParameters())
+    const made = rebuild(c, type === 'air_side' ? defaultAirSideParameters() : defaultDirectLoadParameters())
+    return type === 'air_side' ? withInterimAirside(made) : made
   })
   if (changed.size === 0) return doc
   let ducts = doc.ducts
