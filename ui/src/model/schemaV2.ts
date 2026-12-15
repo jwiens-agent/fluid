@@ -6,15 +6,8 @@
  * in v3 (points, connectors, junctions, pipes, source parameters) come from
  * `schema.ts`.
  */
-import type {
-  Color,
-  CoilMode,
-  Connectors,
-  GridPoint,
-  Junction,
-  Pipe,
-  SourceParameters,
-} from './schema'
+import type { Color, Connectors, GridPoint, Junction, Pipe, SourceParameters } from './schema'
+import type { CoilMode } from './schemaV3'
 
 /** The schema version of a v2 request. */
 export type SchemaVersion = 2

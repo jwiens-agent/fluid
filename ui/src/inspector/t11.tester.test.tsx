@@ -88,7 +88,7 @@ describe('R2 Airflow field (rooms in series, 67.5)', () => {
     await user.selectOptions(screen.getByLabelText('Airflow mode'), 'transfer')
     none(/^Airflow \(/)
     expect(screen.getByText('Takes the airflow of its duct stream, set by the other rooms in it.')).toBeInTheDocument()
-    expect(room()).toEqual({ mode: 'cooling', load_btu_hr: 4000, setpoint_f: 75, airflow_mode: 'transfer' })
+    expect(room()).toEqual({ load_btu_hr: 4000, setpoint_f: 75, airflow_mode: 'transfer' })
     act(() => st().undo())
     expect(st().doc).toEqual(before)
     await user.selectOptions(screen.getByLabelText('Airflow mode'), 'transfer')

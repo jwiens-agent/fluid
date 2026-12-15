@@ -17,7 +17,7 @@ function junctions(
   components: SystemDescription['components'] = [],
 ): SystemDescription {
   return {
-    version: 3,
+    version: 4,
     components,
     nodes: Object.entries(nodes).map(([id, position]) => ({ id, position })),
     pipes: pipes.map(([id, a, b, r]) => ({
@@ -303,7 +303,7 @@ function generated(rand: () => number): SystemDescription {
     }
     pipes.push(pipe)
   }
-  return { version: 3, components: [], nodes, pipes, rooms: [], duct_nodes: [], ducts: [] } as unknown as SystemDescription
+  return { version: 4, components: [], nodes, pipes, rooms: [], duct_nodes: [], ducts: [] } as unknown as SystemDescription
 }
 
 function randomCase(rand: () => number, doc: SystemDescription) {

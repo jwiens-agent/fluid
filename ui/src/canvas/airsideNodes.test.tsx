@@ -20,20 +20,19 @@ const airCoil: CoilComponent = {
   name: 'Air coil',
   position: { x: 10, y: 10 },
   airside: { position: { x: 10, y: 30 }, connectors: { sides: 'top-bottom' } },
-  parameters: { coil_type: 'air_side', mode: 'cooling', leaving_air_temp_f: 55, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 44, entering_air_temp_f: 78 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
+  parameters: { coil_type: 'air_side', leaving_air_temp_f: 55, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 44, entering_air_temp_f: 78 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
 }
 const directCoil: CoilComponent = {
   id: 'C1',
   type: 'coil',
   name: 'Direct coil',
   position: { x: 30, y: 10 },
-  airside: { position: { x: 30, y: 30 } },
-  parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
+  parameters: { coil_type: 'direct_load', load_btu_hr: -10000, dt_f: 20 },
 }
 const doc = (): SystemDescription => ({
   ...EMPTY_DOC,
   components: [{ id: 'B1', type: 'boiler', position: { x: -10, y: 10 }, parameters: { supply_temp_f: 180 } }, directCoil, airCoil],
-  rooms: [{ id: 'R1', name: 'Lounge', position: { x: 50, y: 30 }, parameters: { mode: 'cooling', load_btu_hr: 12000, setpoint_f: 75 } }],
+  rooms: [{ id: 'R1', name: 'Lounge', position: { x: 50, y: 30 }, parameters: { load_btu_hr: 12000, setpoint_f: 75 } }],
 })
 
 const canvas = () => screen.getByTestId('canvas')
@@ -113,7 +112,7 @@ describe('Pipe tool port rule (AC3)', () => {
   // V2.1.1-T1 (R25.2): the Direct load coil is not in the Airside view, so no duct end can snap to it.
   it('classify finds no port at the place of a Direct load coil in the Airside view, but finds an Air side coil and a room', async () => {
     expect(view().components.some((c) => c.id === 'C1')).toBe(false)
-    const spot = { ...directCoil, position: directCoil.airside.position }
+    const spot = { ...directCoil, position: { x: 30, y: 30 } }
     for (const port of ['in', 'out'] as const) {
       expect(classify(view(), portAnchor(spot, port), 'airside')).not.toMatchObject({ kind: 'port', id: 'C1' })
       expect(classify(view(), portAnchor(air(), port), 'airside')).toMatchObject({ kind: 'port', id: 'C2', port })
@@ -124,7 +123,7 @@ describe('Pipe tool port rule (AC3)', () => {
   it('the Duct tool cannot start or end on a Direct load coil: no end snaps to it', async () => {
     await mount()
     st().setTool({ kind: 'pipe', draft: null })
-    const p = portAnchor({ ...directCoil, position: directCoil.airside.position }, 'out')
+    const p = portAnchor({ ...directCoil, position: { x: 30, y: 30 } }, 'out')
     click(p.x, p.y)
     expect(st().doc.ducts.some((d) => d.a?.id === 'C1' || d.b?.id === 'C1')).toBe(false)
     const draft = (st().tool as { draft: { a?: { id: string } } | null }).draft

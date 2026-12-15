@@ -131,7 +131,7 @@ describe('tester: AC3 code lists', () => {
     expect([...WARNING_CODES].sort()).toEqual([...warnEnum].sort())
     expect(new Set([...ERROR_CODES, ...WARNING_CODES]).size).toBe(33)
   })
-  it('SCHEMA_VERSION is 3', () => expect(SCHEMA_VERSION).toBe(3))
+  it('SCHEMA_VERSION is 4', () => expect(SCHEMA_VERSION).toBe(4))
 })
 
 describe('tester: AC4 v2 result', () => {

@@ -19,7 +19,7 @@ const coil = (id: string, x: number, y: number, connectors?: Component['connecto
     type: 'coil',
     connectors,
     position: { x, y },
-    parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
+    parameters: { coil_type: 'direct_load', load_btu_hr: -10000, dt_f: 20 },
   })
 const boiler = (id: string, x: number, y: number): Component =>
   makeComponent({
@@ -50,7 +50,7 @@ function oneCoilDoc(port: PortName, segs: number, c1: Component): SystemDescript
         ? [start, { x: end.x, y: start.y }, end]
         : [start, { x: start.x + 15, y: start.y }, { x: start.x + 15, y: end.y }, end]
   return {
-    version: 3, rooms: [], duct_nodes: [], ducts: [],
+    version: 4, rooms: [], duct_nodes: [], ducts: [],
     components: [c1, c2],
     nodes: [],
     pipes: [makePipe({ id: 'P1', a: { id: 'C1', port }, b: { id: 'C2', port: 'in' }, route })],
@@ -72,7 +72,7 @@ describe('switch', () => {
     const b = coil('C2', 10, 0)
     const route = [portSpot(a, 'out').point, portSpot(b, 'in').point]
     return {
-      version: 3, rooms: [], duct_nodes: [], ducts: [],
+      version: 4, rooms: [], duct_nodes: [], ducts: [],
       components: [a, b],
       nodes: [],
       pipes: [makePipe({ id: 'P1', a: { id: 'C1', port: 'out' }, b: { id: 'C2', port: 'in' }, route })],
@@ -103,7 +103,7 @@ describe('switch', () => {
     const c = coil('C1', 0, 0)
     const route = [portSpot(c, 'out').point, { x: 5, y: 0 }, { x: 5, y: 3 }, { x: -5, y: 3 }, { x: -5, y: 0 }, portSpot(c, 'in').point]
     const d: SystemDescription = {
-      version: 3, rooms: [], duct_nodes: [], ducts: [],
+      version: 4, rooms: [], duct_nodes: [], ducts: [],
       components: [c],
       nodes: [],
       pipes: [makePipe({ id: 'P1', a: { id: 'C1', port: 'out' }, b: { id: 'C1', port: 'in' }, route })],
@@ -117,7 +117,7 @@ describe('switch', () => {
   it('keeps junction ends and open ends as they are', () => {
     const c = coil('C1', 0, 0)
     const d: SystemDescription = {
-      version: 3, rooms: [], duct_nodes: [], ducts: [],
+      version: 4, rooms: [], duct_nodes: [], ducts: [],
       components: [c],
       nodes: [{ id: 'J1', position: { x: 10, y: 0 } }],
       pipes: [
@@ -182,7 +182,7 @@ describe('sides: edge cases', () => {
       }
       route.push(e)
       const doc: SystemDescription = {
-        version: 3, rooms: [], duct_nodes: [], ducts: [],
+        version: 4, rooms: [], duct_nodes: [], ducts: [],
         components: [c],
         nodes: [],
         pipes: [makePipe({ id: 'P1', a: { id: 'C1', port: 'out' }, b: { id: 'C1', port: 'in' }, route })],
@@ -209,7 +209,7 @@ describe('sides: edge cases', () => {
         b: { id: to.id, port: 'in' },
         route: [s, { x: s.x, y: portSpot(to, 'in').point.y }, portSpot(to, 'in').point],
       })
-    const doc: SystemDescription = { version: 3, rooms: [], duct_nodes: [], ducts: [], components: [c1, c2, c3], nodes: [], pipes: [mk('P1', c2), mk('P2', c3)] }
+    const doc: SystemDescription = { version: 4, rooms: [], duct_nodes: [], ducts: [], components: [c1, c2, c3], nodes: [], pipes: [mk('P1', c2), mk('P2', c3)] }
     mustParse(doc)
     const r = setConnectorLayout(doc, ['C1'], { sides: 'top' })
     expect(r.doc.pipes.map((p) => p.a)).toEqual([undefined, undefined])
@@ -221,7 +221,7 @@ describe('sides: edge cases', () => {
     const c1 = coil('C1', 0, 0)
     const c2 = coil('C2', 10, 0)
     const mk = (route: GridPoint[]): SystemDescription => ({
-      version: 3, rooms: [], duct_nodes: [], ducts: [],
+      version: 4, rooms: [], duct_nodes: [], ducts: [],
       components: [c1, c2],
       nodes: [],
       pipes: [makePipe({ id: 'P1', a: { id: 'C1', port: 'out' }, b: { id: 'C2', port: 'in' }, route })],
@@ -248,7 +248,7 @@ describe('sides: edge cases', () => {
     const c1 = coil('C1', 0, 0)
     const c2 = coil('C2', 20, 0)
     const doc: SystemDescription = {
-      version: 3, rooms: [], duct_nodes: [], ducts: [],
+      version: 4, rooms: [], duct_nodes: [], ducts: [],
       components: [c1, c2],
       nodes: [{ id: 'J1', position: { x: 10, y: 0 } }],
       pipes: [
@@ -278,7 +278,7 @@ describe('arrangement', () => {
     ['bottom', 'opposite', 'top-bottom'],
   ]
   it.each(cases)('%s -> %s gives %s', (from, arr, to) => {
-    const doc: SystemDescription = { version: 3, rooms: [], duct_nodes: [], ducts: [], components: [coil('C1', 0, 0, { sides: from })], nodes: [], pipes: [] }
+    const doc: SystemDescription = { version: 4, rooms: [], duct_nodes: [], ducts: [], components: [coil('C1', 0, 0, { sides: from })], nodes: [], pipes: [] }
     const r = setConnectorLayout(doc, ['C1'], { arrangement: arr })
     expect(sidesOf(find(r.doc, 'C1'))).toBe(to)
     mustParse(r.doc)
@@ -292,7 +292,7 @@ describe('arrangement', () => {
     ['top', 'same'],
     ['bottom', 'same'],
   ] as const)('%s already %s: same doc reference', (from, arr) => {
-    const doc: SystemDescription = { version: 3, rooms: [], duct_nodes: [], ducts: [], components: [coil('C1', 0, 0, { sides: from })], nodes: [], pipes: [] }
+    const doc: SystemDescription = { version: 4, rooms: [], duct_nodes: [], ducts: [], components: [coil('C1', 0, 0, { sides: from })], nodes: [], pipes: [] }
     const r = setConnectorLayout(doc, ['C1'], { arrangement: arr })
     expect(r.doc).toBe(doc)
     expect(r.refused).toBe(false)
@@ -300,7 +300,7 @@ describe('arrangement', () => {
 
   it('keeps switched', () => {
     const doc: SystemDescription = {
-      version: 3, rooms: [], duct_nodes: [], ducts: [],
+      version: 4, rooms: [], duct_nodes: [], ducts: [],
       components: [coil('C1', 0, 0, { sides: 'left-right', switched: true })],
       nodes: [],
       pipes: [],
@@ -312,7 +312,7 @@ describe('arrangement', () => {
 
 describe('no-op, targets, canonical form', () => {
   const doc: SystemDescription = {
-    version: 3, rooms: [], duct_nodes: [], ducts: [],
+    version: 4, rooms: [], duct_nodes: [], ducts: [],
     components: [coil('C1', 0, 0), boiler('B1', 10, 0)],
     nodes: [{ id: 'J1', position: { x: 30, y: 0 } }],
     pipes: [],
@@ -336,17 +336,17 @@ describe('no-op, targets, canonical form', () => {
 
   it('the default layout removes the connectors key; switched only when true; key order kept', () => {
     const named = makeComponent({ ...coil('C1', 0, 0), name: 'Coil', color: '#aabbcc' })
-    const d: SystemDescription = { version: 3, rooms: [], duct_nodes: [], ducts: [], components: [named], nodes: [], pipes: [] }
+    const d: SystemDescription = { version: 4, rooms: [], duct_nodes: [], ducts: [], components: [named], nodes: [], pipes: [] }
     const a = setConnectorLayout(d, ['C1'], { sides: 'bottom' }).doc
     expect(find(a, 'C1').connectors).toEqual({ sides: 'bottom' })
-    expect(Object.keys(find(a, 'C1'))).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'airside', 'parameters'])
+    expect(Object.keys(find(a, 'C1'))).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'parameters'])
     const b = setConnectorLayout(a, ['C1'], { switched: true }).doc
     expect(JSON.stringify(find(b, 'C1').connectors)).toBe('{"sides":"bottom","switched":true}')
     const c = setConnectorLayout(b, ['C1'], { sides: 'left-right' }).doc
     expect(JSON.stringify(find(c, 'C1').connectors)).toBe('{"sides":"left-right","switched":true}')
     const e = setConnectorLayout(c, ['C1'], { switched: false }).doc
     expect('connectors' in find(e, 'C1')).toBe(false)
-    expect(Object.keys(find(e, 'C1'))).toEqual(['id', 'type', 'name', 'color', 'position', 'airside', 'parameters'])
+    expect(Object.keys(find(e, 'C1'))).toEqual(['id', 'type', 'name', 'color', 'position', 'parameters'])
     mustParse(e)
   })
 
@@ -362,7 +362,7 @@ describe('R-VALID', () => {
     // A component whose pipe cut cannot make things invalid, so force a refusal by a doc that is
     // already invalid in a way the gate sees: a position outside the drawing area.
     const c = coil('C1', 5_000_000, 0)
-    const doc: SystemDescription = { version: 3, rooms: [], duct_nodes: [], ducts: [], components: [c], nodes: [], pipes: [] }
+    const doc: SystemDescription = { version: 4, rooms: [], duct_nodes: [], ducts: [], components: [c], nodes: [], pipes: [] }
     const r = setConnectorLayout(doc, ['C1'], { sides: 'top' })
     expect(r.refused).toBe(true)
     expect(r.doc).toBe(doc)

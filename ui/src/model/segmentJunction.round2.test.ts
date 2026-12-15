@@ -7,7 +7,7 @@ import { moveSelected } from './routing'
 const P = (x: number, y: number): GridPoint => ({ x, y })
 const mk = (nodes: Record<string, GridPoint>, pipes: [string, string | undefined, string | undefined, GridPoint[]][]) =>
   ({
-    version: 3,
+    version: 4,
     components: [],
     nodes: Object.entries(nodes).map(([id, position]) => ({ id, position })),
     pipes: pipes.map(([id, a, b, r]) => ({ id, ...(a ? { a: { id: a } } : {}), ...(b ? { b: { id: b } } : {}), route: r })),

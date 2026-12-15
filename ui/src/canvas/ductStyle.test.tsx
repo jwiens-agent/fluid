@@ -16,10 +16,10 @@ const coil: CoilComponent = {
   type: 'coil',
   position: { x: 10, y: 10 },
   airside: { position: { x: 10, y: 30 } },
-  parameters: { coil_type: 'air_side', mode: 'cooling', leaving_air_temp_f: 55, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 44, entering_air_temp_f: 78 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
+  parameters: { coil_type: 'air_side', leaving_air_temp_f: 55, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 44, entering_air_temp_f: 78 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
 }
 const boiler = { id: 'B1', type: 'boiler', position: { x: -10, y: 10 }, parameters: { supply_temp_f: 180 } } as const
-const room = { id: 'R1', position: { x: 40, y: 30 }, parameters: { mode: 'cooling' as const, load_btu_hr: 12000, setpoint_f: 75 } }
+const room = { id: 'R1', position: { x: 40, y: 30 }, parameters: { load_btu_hr: 12000, setpoint_f: 75 } }
 const doc = (): SystemDescription => ({
   ...EMPTY_DOC,
   components: [boiler, coil],

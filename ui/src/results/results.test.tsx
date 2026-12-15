@@ -233,7 +233,7 @@ describe('IssuesPanel', () => {
   it('lists system-level issues first, then errors, then warnings, messages verbatim', () => {
     store().resetDocument(AC5_DOC)
     store().setResult({
-      version: 3,
+      version: 4,
       status: 'invalid',
       results: {},
       errors: [
@@ -313,7 +313,7 @@ describe('CalculateButton', () => {
     expect(sent.components.map((c) => c.id).sort()).toEqual(['B1', 'C1', 'C2', 'C3'])
     expect(sent.pipes).toHaveLength(AC5_DOC.pipes.length)
     expect(sent).toEqual(AC5_DOC)
-    expect(sent.version).toBe(3)
+    expect(sent.version).toBe(4)
     expect(sent.pipes.every((p) => p.route.length >= 2)).toBe(true)
     expect(store().calc.state).toBe('idle')
     expect(screen.getByRole('status')).toHaveTextContent('Calculated')

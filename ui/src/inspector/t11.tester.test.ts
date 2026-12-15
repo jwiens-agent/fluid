@@ -84,7 +84,7 @@ describe('store actions over ops: room airflow mode (R21.2, RC-V9 and RC-V12 set
     fresh()
     expect(rp().airflow_cfm).toBe(1313)
     st().setRoomAirflowMode(['R2'], 'transfer')
-    expect(rp()).toEqual({ mode: 'cooling', load_btu_hr: 4000, setpoint_f: 75, airflow_mode: 'transfer' })
+    expect(rp()).toEqual({ load_btu_hr: 4000, setpoint_f: 75, airflow_mode: 'transfer' })
     st().setRoomAirflowMode(['R2'], 'calculated')
     expect('airflow_mode' in rp()).toBe(false)
     st().setRoomAirflowMode(['R2'], 'user')
@@ -135,7 +135,7 @@ describe('ops: coil type', () => {
     const snap = structuredClone(d0)
     const d1 = setCoilType(d0, ['C1'], 'direct_load')
     expect(d0).toEqual(snap)
-    expect(coilOf(d1, 'C1').parameters).toEqual({ coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' })
+    expect(coilOf(d1, 'C1').parameters).toEqual({ coil_type: 'direct_load', load_btu_hr: -10000, dt_f: 20 })
     const d1a = d1.ducts.find((d) => d.id === 'D1')!
     const d2a = d1.ducts.find((d) => d.id === 'D2')!
     expect(d1a.a).toBeUndefined()
@@ -150,8 +150,7 @@ describe('ops: coil type', () => {
     const back = coilOf(setCoilType(dl, ['C1'], 'air_side'), 'C1').parameters as unknown as Record<string, unknown>
     expect(back).toEqual({
       coil_type: 'air_side',
-      mode: 'cooling',
-      leaving_air_temp_f: 55,
+            leaving_air_temp_f: 55,
       nominal: { capacity_btu_hr: 24000, water_gpm: 4.8, air_cfm: 800, entering_water_temp_f: 44, entering_air_temp_f: 78 },
       configuration: 'counter_flow',
       r_nominal: 2 / 3,
@@ -159,8 +158,8 @@ describe('ops: coil type', () => {
       n_a: 0.8,
     })
     expect('max_water_gpm' in back).toBe(false)
-    const heat = coilOf(setCoilType(loadExample('rc-k-110'), ['C1'], 'direct_load'), 'C1').parameters.mode
-    expect(heat).toBe('heating')
+    const heat = coilOf(setCoilType(loadExample('rc-k-110'), ['C1'], 'direct_load'), 'C1').parameters as { load_btu_hr: number }
+    expect(heat.load_btu_hr).toBe(-10000) // L86: the Direct load default, heat taken from the water
   })
   it('same type is a no-op (same document)', () => {
     const d0 = loadExample('rc-k-110')

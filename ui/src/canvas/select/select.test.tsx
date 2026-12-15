@@ -34,8 +34,7 @@ const comp = (id: string, x: number, y: number): Component =>
         id,
         type: 'coil',
         position: { x, y },
-        airside: { position: { x, y } },
-        parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
+        parameters: { coil_type: 'direct_load', load_btu_hr: -10000, dt_f: 20 },
       }
     : { id, type: 'boiler', position: { x, y }, parameters: { supply_temp_f: 180 } }
 const junction = (id: string, x: number, y: number): Junction => ({ id, position: { x, y } })

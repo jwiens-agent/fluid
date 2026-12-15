@@ -10,10 +10,10 @@ const rect = (r: GridPoint[]): boolean => r.every((p, i) => i === 0 || (p.x === 
 /** B1 out (6,5) -P1-> J (10,5); J -P2-> open (10,9); J -P3-> C1 in (14,5). */
 function doc(): SystemDescription {
   return {
-    version: 3,
+    version: 4,
     components: [
       { id: 'B1', type: 'boiler', position: P(4, 5), parameters: { supply_temp_f: 180 } },
-      { id: 'C1', type: 'coil', position: P(16, 5), airside: { position: P(16, 5) }, parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' } },
+      { id: 'C1', type: 'coil', position: P(16, 5), parameters: { coil_type: 'direct_load', load_btu_hr: -1000, dt_f: 20 } },
     ],
     nodes: [{ id: 'J', position: P(10, 5) }],
     pipes: [

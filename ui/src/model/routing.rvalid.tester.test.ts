@@ -9,7 +9,7 @@ const M = 1_000_000
 const reopens = (d: SystemDescription): boolean => parseDrawing(JSON.parse(JSON.stringify(d))).ok
 
 const junctionDoc = (x: number, y: number): SystemDescription => ({
-  version: 3,
+  version: 4,
   components: [],
   nodes: [{ id: 'J1', position: P(x, y) }],
   pipes: [{ id: 'P1', a: { id: 'J1' }, route: [P(x, y), P(x, y - 3)] }],
@@ -18,7 +18,7 @@ const junctionDoc = (x: number, y: number): SystemDescription => ({
   ducts: [],
 })
 const boilerDoc = (x: number): SystemDescription => ({
-  version: 3,
+  version: 4,
   components: [{ id: 'B1', type: 'boiler', position: P(x, 10), parameters: { supply_temp_f: 180 } }],
   nodes: [{ id: 'J1', position: P(x + 10, 10) }],
   pipes: [{ id: 'P1', a: { id: 'B1', port: 'out' }, b: { id: 'J1' }, route: [P(x + 2, 10), P(x + 10, 10)] }],
@@ -27,7 +27,7 @@ const boilerDoc = (x: number): SystemDescription => ({
   ducts: [],
 })
 const openDoc = (y: number): SystemDescription => ({
-  version: 3,
+  version: 4,
   components: [],
   nodes: [],
   pipes: [{ id: 'P1', route: [P(0, y), P(2, y)] }],
@@ -36,7 +36,7 @@ const openDoc = (y: number): SystemDescription => ({
   ducts: [],
 })
 const coincident = (x0: number): SystemDescription => ({
-  version: 3,
+  version: 4,
   components: [],
   nodes: [
     { id: 'JL', position: P(x0, 0) },

@@ -18,7 +18,7 @@ function build(nodes: Record<string, GridPoint>, pipes: PipeSpec[], ducts: boole
   const list = Object.entries(nodes).map(([id, position]) => ({ id, position }))
   const items = pipes.map(([id, a, b, r]) => ({ id, ...ends(a, b), route: r }))
   return {
-    version: 3,
+    version: 4,
     components: [],
     nodes: ducts ? [] : list,
     pipes: ducts ? [] : items,

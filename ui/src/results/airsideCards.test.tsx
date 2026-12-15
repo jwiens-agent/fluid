@@ -104,7 +104,7 @@ describe('Direct load coil in the Airside view', () => {
       ...RC_S,
       components: RC_S.components.map((c) =>
         c.id === 'C1' && c.type === 'coil'
-          ? { ...c, parameters: { coil_type: 'direct_load', load_btu_hr: 36000, dt_f: 10, mode: 'cooling' } }
+          ? { ...c, parameters: { coil_type: 'direct_load', load_btu_hr: 36000, dt_f: 10 } }
           : c,
       ),
     }

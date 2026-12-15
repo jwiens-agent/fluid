@@ -58,7 +58,7 @@ describe('T1 tester: placement and undo/redo', () => {
     expect(coils(st().doc)[0].airside.position).toEqual({ x: 3, y: 3 })
   })
   it('an Airside placement leaves an existing Direct load coil untouched', async () => {
-    const d: CoilComponent = { id: 'C1', type: 'coil', position: { x: 10, y: 10 }, airside: { position: { x: 12, y: 12 } }, parameters: defaultDirectLoadParameters('heating') }
+    const d: CoilComponent = { id: 'C1', type: 'coil', position: { x: 10, y: 10 }, parameters: defaultDirectLoadParameters() }
     st().resetDocument({ ...EMPTY_DOC, components: [d] })
     st().setView('airside')
     mount()

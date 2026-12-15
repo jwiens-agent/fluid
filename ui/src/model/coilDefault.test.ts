@@ -7,6 +7,7 @@ import { defaultAirSideParameters, defaultParameters } from './defaults'
 import { portAnchor } from './geometry'
 import { addObject } from './ops'
 import { classify } from './pipeTool'
+import { migrateV3toV4 } from './migrate'
 import type { CoilComponent, SystemDescription } from './schema'
 import { viewDoc } from './views'
 import { EMPTY_DOC } from '../store'
@@ -21,15 +22,14 @@ describe('a new coil is Air side (R25.1, L86)', () => {
   it('defaultParameters gives the cooling Air side set', () => {
     expect(defaultParameters('coil')).toEqual({
       coil_type: 'air_side',
-      mode: 'cooling',
-      leaving_air_temp_f: 55,
+            leaving_air_temp_f: 55,
       nominal: { capacity_btu_hr: 24000, water_gpm: 4.8, air_cfm: 800, entering_water_temp_f: 44, entering_air_temp_f: 78 },
       configuration: 'counter_flow',
       r_nominal: 2 / 3,
       n_w: 0.85,
       n_a: 0.8,
     })
-    expect(defaultParameters('coil')).toEqual(defaultAirSideParameters('cooling'))
+    expect(defaultParameters('coil')).toEqual(defaultAirSideParameters())
   })
 
   it('a coil placed in the Water view is Air side, has air connectors in the Airside view, and a duct can end on it', () => {
@@ -82,16 +82,18 @@ describe('older drawings keep their coils (R25.1)', () => {
     }
   })
 
-  it('every v3 fixture opens and saves unchanged', () => {
+  it('every v3 fixture opens as its v4 migration and then saves unchanged (70.1.2; L87: was unchanged as v3)', () => {
     const files = load('v3/valid')
     expect(files.length).toBeGreaterThan(0)
     for (const [name, json] of files) {
       const r = parseDrawing(json)
       expect(r.ok, name).toBe(true)
       if (!r.ok) continue
-      expect(r.migrated, name).toBe(false)
-      expect(r.doc, name).toEqual(json)
-      expect(JSON.parse(JSON.stringify(r.doc)), name).toEqual(json)
+      expect(r.migrated, name).toBe(true)
+      expect(r.doc, name).toEqual(migrateV3toV4(json as never))
+      const again = parseDrawing(JSON.parse(JSON.stringify(r.doc)))
+      expect(again.ok && again.migrated, name).toBe(false)
+      expect(again.ok && again.doc, name).toEqual(r.doc)
     }
   })
 })

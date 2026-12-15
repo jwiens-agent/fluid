@@ -1,6 +1,6 @@
 /**
  * Inspector field validation rules (section 6 and 60.3 of `docs/PLAN.md`):
- * finite number; load > 0; dT > 0; water temperatures 32-250; air
+ * finite number; Direct load coil load non-zero (signed, R31); room load any number; dT > 0; water temperatures 32-250; air
  * temperatures -99.67 to 302; flows and capacities > 0; r and n in (0, 1].
  * Pure; input validation is the only numeric logic here (no calculation).
  * SI limit text is rounded inward (L29).
@@ -9,7 +9,9 @@ import { UNIT_LABEL, fromIP, parseInput, type Quantity, type UnitSystem } from '
 
 export type NumericField =
   | 'supply_temp_f'
+  // Direct load coil load: signed, not 0 (V2.1.1-T6, R31). A room's is `room_load_btu_hr`: any number.
   | 'load_btu_hr'
+  | 'room_load_btu_hr'
   | 'dt_f'
   // V2.1-T11: room and Air side fields (PLAN 60.3).
   | 'setpoint_f'
@@ -44,6 +46,7 @@ export type FieldResult = { ok: true; value: number } | { ok: false; message: st
 export const FIELD_QUANTITY: Record<NumericField, Quantity> = {
   supply_temp_f: 'temp',
   load_btu_hr: 'load',
+  room_load_btu_hr: 'load',
   dt_f: 'deltaT',
   setpoint_f: 'temp',
   airflow_cfm: 'airFlow',
@@ -60,16 +63,32 @@ export const FIELD_QUANTITY: Record<NumericField, Quantity> = {
 }
 
 /** The rule of each field, checked on the IP value (PLAN 57.2, 60.3). */
-type Rule = { kind: 'positive' } | { kind: 'fraction' } | { kind: 'range'; min: number; max: number }
+type Rule =
+  | { kind: 'positive' }
+  | { kind: 'nonzero' }
+  | { kind: 'any' }
+  | { kind: 'fraction' }
+  | { kind: 'range'; min: number; max: number }
 
-const AIR_TEMP: Rule = { kind: 'range', min: AIR_TEMP_MIN_F, max: AIR_TEMP_MAX_F }
-const WATER_TEMP: Rule = { kind: 'range', min: SUPPLY_TEMP_MIN_F, max: SUPPLY_TEMP_MAX_F }
+const AIR_TEMP: Rule = {
+  kind: 'range',
+  min: AIR_TEMP_MIN_F,
+  max: AIR_TEMP_MAX_F,
+}
+const WATER_TEMP: Rule = {
+  kind: 'range',
+  min: SUPPLY_TEMP_MIN_F,
+  max: SUPPLY_TEMP_MAX_F,
+}
 const POSITIVE: Rule = { kind: 'positive' }
 const FRACTION: Rule = { kind: 'fraction' }
+const NONZERO: Rule = { kind: 'nonzero' }
+const ANY: Rule = { kind: 'any' }
 
 const RULES: Record<NumericField, Rule> = {
   supply_temp_f: WATER_TEMP,
-  load_btu_hr: POSITIVE,
+  load_btu_hr: NONZERO,
+  room_load_btu_hr: ANY,
   dt_f: POSITIVE,
   setpoint_f: AIR_TEMP,
   airflow_cfm: POSITIVE,
@@ -117,6 +136,11 @@ export function validateField(field: NumericField, text: string, system: UnitSys
   switch (rule.kind) {
     case 'positive':
       if (value <= 0) return { ok: false, message: 'Must be greater than 0.' }
+      break
+    case 'nonzero':
+      if (value === 0) return { ok: false, message: 'Must not be 0.' }
+      break
+    case 'any':
       break
     case 'fraction':
       if (value <= 0 || value > 1) return { ok: false, message: 'Must be greater than 0 and at most 1.' }

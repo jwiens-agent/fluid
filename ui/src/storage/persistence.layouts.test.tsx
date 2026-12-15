@@ -24,13 +24,13 @@ const LAYOUTS = CONNECTOR_SIDES.flatMap((sides) => [false, true].map((switched) 
 /** One coil per layout, every layout reached through `setConnectorLayout` calls. */
 function buildDoc(): SystemDescription {
   let doc: SystemDescription = {
-    version: 3,
+    version: 4,
     components: LAYOUTS.map((_, i) =>
       makeComponent({
         id: `C${i + 1}`,
         type: 'coil',
         position: { x: i * 10, y: 0 },
-        parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
+        parameters: { coil_type: 'direct_load', load_btu_hr: -10000, dt_f: 20 },
       }),
     ),
     nodes: [],

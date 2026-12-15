@@ -7,7 +7,7 @@ import type { GridPoint, Pipe, SystemDescription } from './schema'
 
 const P = (x: number, y: number): GridPoint => ({ x, y })
 const base = (over: Record<string, unknown>): SystemDescription =>
-  ({ version: 3, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [], ...over }) as unknown as SystemDescription
+  ({ version: 4, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [], ...over }) as unknown as SystemDescription
 const boiler = (id: string, x: number, y: number) => ({ id, type: 'boiler', position: P(x, y), parameters: { supply_temp_f: 180 } })
 
 describe('T9 tester: connectByGeometry', () => {

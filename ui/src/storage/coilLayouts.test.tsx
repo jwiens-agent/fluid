@@ -28,8 +28,7 @@ function airDoc(): SystemDescription {
         airside: { position: { x: 10, y: 30 } },
         parameters: {
           coil_type: 'air_side',
-          mode: 'cooling',
-          leaving_air_temp_f: 55,
+                    leaving_air_temp_f: 55,
           nominal: {
             capacity_btu_hr: 24000,
             water_gpm: 4.8,

@@ -6,11 +6,11 @@ import type { GridPoint, SystemDescription } from './schema'
 
 const P = (x: number, y: number): GridPoint => ({ x, y })
 const coil = (id: string, x: number, y: number) =>
-  ({ id, type: 'coil', position: P(x, y), airside: { position: P(x, y) }, parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' } }) as const
+  ({ id, type: 'coil', position: P(x, y), parameters: { coil_type: 'direct_load', load_btu_hr: -1000, dt_f: 20 } }) as const
 
 function base(): SystemDescription {
   return {
-    version: 3,
+    version: 4,
     components: [{ id: 'B1', type: 'boiler', position: P(7, 11), parameters: { supply_temp_f: 180 } }, coil('C1', 22, 11)],
     nodes: [],
     pipes: [],
@@ -158,7 +158,7 @@ describe('tester: R-VALID refusals (independent)', () => {
   const same = (a: unknown, b: unknown) => expect(JSON.stringify(a)).toBe(JSON.stringify(b))
 
   it('Esc on positive boundary: end at 1000001 refused at click, draft unchanged; 1000000 commits and reloads', () => {
-    const empty = (): SystemDescription => ({ version: 3, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [] })
+    const empty = (): SystemDescription => ({ version: 4, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [] })
     const a = click(empty(), null, P(999999, 0))
     const bad = click(empty(), a.draft, P(1000001, 0))
     expect(bad.doc).toBeUndefined()
@@ -173,7 +173,7 @@ describe('tester: R-VALID refusals (independent)', () => {
   })
 
   it('negative boundary pair', () => {
-    const empty = (): SystemDescription => ({ version: 3, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [] })
+    const empty = (): SystemDescription => ({ version: 4, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [] })
     const a = click(empty(), null, P(-999999, 0))
     const bad = click(empty(), a.draft, P(-1000001, 0))
     expect(bad.doc).toBeUndefined()
@@ -198,7 +198,7 @@ describe('tester: R-VALID refusals (independent)', () => {
 
   it('split at boundary: bend at 1000001 refused, doc unchanged; control at 999999 commits', () => {
     const mk = (): SystemDescription => ({
-      version: 3, components: [],
+      version: 4, components: [],
       nodes: [{ id: 'J1', position: P(1000000, 0) }, { id: 'J2', position: P(1000000, 10) }],
       pipes: [{ id: 'P1', a: { id: 'J1' }, b: { id: 'J2' }, route: [P(1000000, 0), P(1000000, 10)] }],
       rooms: [], duct_nodes: [], ducts: [],
@@ -213,7 +213,7 @@ describe('tester: R-VALID refusals (independent)', () => {
 
   it('port anchor outside range refused; one cell inward commits', () => {
     const mk = (x: number): SystemDescription => ({
-      version: 3, components: [{ id: 'B1', type: 'boiler', position: P(x, 0), parameters: { supply_temp_f: 180 } }], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [],
+      version: 4, components: [{ id: 'B1', type: 'boiler', position: P(x, 0), parameters: { supply_temp_f: 180 } }], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [],
     })
     const bad = play(mk(999999), [[999999, 5], [1000001, 5], [1000001, 0]])
     expect(bad.doc).toEqual(mk(999999))

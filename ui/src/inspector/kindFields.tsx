@@ -10,7 +10,6 @@ import {
   AIRFLOW_MODES,
   type AirflowMode,
   type AirSideParameters,
-  type CoilMode,
   type CoilParameters,
   type CoilType,
   type RoomParameters,
@@ -20,6 +19,7 @@ import { usePrefs } from '../prefs/prefs'
 import { UNIT_LABEL } from '../units/units'
 import { AirSideFields, ParamField } from './AirSideFields'
 import { AIRFLOW_HINT, AIRFLOW_MODE_LABEL, TRANSFER_HINT } from './airflowText'
+import { DIRECT_LOAD_HINT, ROOM_LOAD_HINT } from './loadText'
 import { MultiNumberField } from './MultiNumberField'
 import { NumberField } from './NumberField'
 
@@ -35,7 +35,10 @@ export interface MultiFieldsProps {
   params: unknown[]
 }
 
-const COIL_TYPE_LABEL: Record<CoilType, string> = { direct_load: 'Direct load', air_side: 'Air side' }
+const COIL_TYPE_LABEL: Record<CoilType, string> = {
+  direct_load: 'Direct load',
+  air_side: 'Air side',
+}
 
 /** Boiler and chiller: the supply temperature. */
 export function SupplyFields({ id, params }: FieldsProps) {
@@ -94,6 +97,7 @@ export function CoilFields({ id, params }: FieldsProps) {
           <NumberField
             objectId={id}
             field="load_btu_hr"
+            hint={DIRECT_LOAD_HINT}
             label={`Load (${UNIT_LABEL[units].load})`}
             value={p.load_btu_hr}
             onCommit={(v) => updateParameters(id, { load_btu_hr: v })}
@@ -105,51 +109,9 @@ export function CoilFields({ id, params }: FieldsProps) {
             value={p.dt_f}
             onCommit={(v) => updateParameters(id, { dt_f: v })}
           />
-          <div className="inspector-field">
-            <label htmlFor="inspector-mode">Mode</label>
-            <select
-              id="inspector-mode"
-              value={p.mode}
-              onChange={(e) => updateParameters(id, { mode: e.target.value as CoilMode })}
-            >
-              <option value="heating">heating</option>
-              <option value="cooling">cooling</option>
-            </select>
-          </div>
         </>
       )}
     </>
-  )
-}
-
-/** The shared Mode select of a multi-edit group ("mixed" when the values differ). */
-function MultiModeSelect({
-  ids,
-  htmlId,
-  params,
-  labels,
-}: {
-  ids: string[]
-  htmlId: string
-  params: { mode?: unknown }[]
-  labels: Record<CoilMode, string>
-}) {
-  const updateMany = useFluidStore((s) => s.updateParametersMany)
-  const modes = new Set(params.map((p) => p.mode))
-  const shared = modes.size === 1 ? ([...modes][0] as CoilMode) : 'mixed'
-  return (
-    <div className="inspector-field">
-      <label htmlFor={htmlId}>Mode</label>
-      <select id={htmlId} value={shared} onChange={(e) => updateMany(ids, { mode: e.target.value as CoilMode })}>
-        {shared === 'mixed' && (
-          <option value="mixed" disabled>
-            mixed
-          </option>
-        )}
-        <option value="heating">{labels.heating}</option>
-        <option value="cooling">{labels.cooling}</option>
-      </select>
-    </div>
   )
 }
 
@@ -165,6 +127,7 @@ export function CoilMultiFields({ ids, params }: MultiFieldsProps) {
       <MultiNumberField
         ids={ids}
         field="load_btu_hr"
+        hint={DIRECT_LOAD_HINT}
         label={`Load (${u.load})`}
         values={coils.map((p) => p.load_btu_hr)}
         onCommit={(v) => v !== undefined && updateMany(ids, { load_btu_hr: v })}
@@ -176,17 +139,11 @@ export function CoilMultiFields({ ids, params }: MultiFieldsProps) {
         values={coils.map((p) => p.dt_f)}
         onCommit={(v) => v !== undefined && updateMany(ids, { dt_f: v })}
       />
-      <MultiModeSelect
-        ids={ids}
-        htmlId="inspector-multi-mode"
-        params={coils}
-        labels={{ heating: 'heating', cooling: 'cooling' }}
-      />
     </>
   )
 }
 
-/** The room fields (PLAN 60.3, 67.5): Mode, load, setpoint, Airflow mode and, in User airflow mode only, Airflow. */
+/** The room fields (PLAN 60.3, 67.5): load, setpoint, Airflow mode and, in User airflow mode only, Airflow. */
 export function RoomFields({ id, params }: FieldsProps) {
   const p = params as RoomParameters
   const units = usePrefs((s) => s.units)
@@ -197,16 +154,10 @@ export function RoomFields({ id, params }: FieldsProps) {
   const airflowMode = p.airflow_mode ?? 'calculated'
   return (
     <>
-      <div className="inspector-field">
-        <label htmlFor="inspector-mode">Mode</label>
-        <select id="inspector-mode" value={p.mode} onChange={(e) => update(id, { mode: e.target.value as CoilMode })}>
-          <option value="heating">Heating</option>
-          <option value="cooling">Cooling</option>
-        </select>
-      </div>
       <ParamField
         objectId={id}
-        field="load_btu_hr"
+        field="room_load_btu_hr"
+        hint={ROOM_LOAD_HINT}
         label={`Sensible load (${u.load})`}
         value={p.load_btu_hr}
         onCommit={(v) => v !== undefined && update(id, { load_btu_hr: v })}
@@ -259,15 +210,10 @@ export function RoomMultiFields({ ids, params }: MultiFieldsProps) {
   const sharedAirflowMode = airflowModes.size === 1 ? [...airflowModes][0] : 'mixed'
   return (
     <>
-      <MultiModeSelect
-        ids={ids}
-        htmlId="inspector-multi-mode"
-        params={rooms}
-        labels={{ heating: 'Heating', cooling: 'Cooling' }}
-      />
       <MultiNumberField
         ids={ids}
-        field="load_btu_hr"
+        field="room_load_btu_hr"
+        hint={ROOM_LOAD_HINT}
         label={`Sensible load (${u.load})`}
         values={rooms.map((p) => p.load_btu_hr)}
         onCommit={(v) => v !== undefined && updateMany(ids, { load_btu_hr: v })}

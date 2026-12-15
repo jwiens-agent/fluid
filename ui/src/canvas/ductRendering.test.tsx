@@ -40,9 +40,9 @@ const coil: CoilComponent = {
   type: 'coil',
   position: { x: 10, y: 10 },
   airside: { position: { x: 10, y: 30 } },
-  parameters: { coil_type: 'air_side', mode: 'cooling', leaving_air_temp_f: 55, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 44, entering_air_temp_f: 78 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
+  parameters: { coil_type: 'air_side', leaving_air_temp_f: 55, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 44, entering_air_temp_f: 78 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
 }
-const room = { id: 'R1', position: { x: 40, y: 30 }, parameters: { mode: 'cooling' as const, load_btu_hr: 12000, setpoint_f: 75 } }
+const room = { id: 'R1', position: { x: 40, y: 30 }, parameters: { load_btu_hr: 12000, setpoint_f: 75 } }
 const coilOut = portAnchor({ position: coil.airside.position }, 'out')
 const roomIn = portAnchor(room, 'in')
 const attachedDoc = (): SystemDescription => ({
@@ -266,8 +266,8 @@ describe('airside demo fixture (round 1, item 4)', () => {
     expect(r.doc.rooms).toHaveLength(2)
     expect(r.doc.duct_nodes).toHaveLength(1)
     const direct = coils.find((c) => c.parameters.coil_type === 'direct_load')!
-    // The Direct load coil's `in` port is the one the guide names: grid (6, 17).
-    expect(portAnchor({ position: direct.airside.position, connectors: direct.airside.connectors }, 'in')).toEqual(pt(6, 17))
+    // L74 (L87: replaces the guide's Airside grid (6, 17)): a Direct load coil has no Airside position.
+    expect(direct.airside).toBeUndefined()
     st().setView('airside')
     st().resetDocument(r.doc)
     expect(crossings({ nodes: [], pipes: r.doc.ducts ?? [] })).toHaveLength(1)

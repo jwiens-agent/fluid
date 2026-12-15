@@ -6,7 +6,7 @@ import { parseDrawing } from './checkDrawing'
 const P = (x: number, y: number) => ({ x, y })
 const boiler = { id: 'B1', type: 'boiler', position: P(10, 10), parameters: { supply_temp_f: 180 } }
 const chiller = { id: 'CH1', type: 'chiller', position: P(10, 10), parameters: { supply_temp_f: 44 } }
-const v3 = (over: Record<string, unknown>): unknown => ({ version: 3, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [], ...over })
+const v3 = (over: Record<string, unknown>): unknown => ({ version: 4, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [], ...over })
 
 describe('parseDrawing runs the geometric pass (70.3.2)', () => {
   it('an open end exactly on one matching connector loads with that reference', () => {

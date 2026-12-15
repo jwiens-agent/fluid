@@ -35,7 +35,7 @@ interface Diff {
 }
 
 describe('compatibility (70.3.5, AC5): the pass off versus on', () => {
-  it('differs from the stored references in exactly the two named files', () => {
+  it('differs from the stored references in exactly the named files (v3 and v4 copies of the same two; L87: T4 added the v4 examples)', () => {
     const loaded = { 1: 0, 2: 0, 3: 0 } as Record<number, number>
     const diffs: Diff[] = []
     for (const f of files) {
@@ -64,6 +64,11 @@ describe('compatibility (70.3.5, AC5): the pass off versus on', () => {
     expect(diffs.sort((x, y) => x.file.localeCompare(y.file))).toEqual([
       { file: 'schema/examples/v3/engine-invalid/duct-end-at-chiller.json', pipe: 'D1', end: 'a', from: { id: 'CH1', port: 'out' }, to: { id: 'C1', port: 'out' } },
       { file: 'schema/examples/v3/engine-invalid/pipe-end-at-room.json', pipe: 'P1', end: 'b', from: { id: 'R1', port: 'in' }, to: { id: 'J1' } },
+      { file: 'schema/examples/v4/engine-invalid/duct-end-at-chiller.json', pipe: 'D1', end: 'a', from: { id: 'CH1', port: 'out' }, to: { id: 'C1', port: 'out' } },
+      { file: 'schema/examples/v4/engine-invalid/pipe-end-at-room.json', pipe: 'P1', end: 'b', from: { id: 'R1', port: 'in' }, to: { id: 'J1' } },
+      // coil-without-airside: C1 is unplaced in Airside, so D1.a and D6.b are open by design (70.1.3).
+      { file: 'schema/examples/v4/valid/coil-without-airside.json', pipe: 'D1', end: 'a', from: { id: 'C1', port: 'out' }, to: undefined },
+      { file: 'schema/examples/v4/valid/coil-without-airside.json', pipe: 'D6', end: 'b', from: { id: 'C1', port: 'in' }, to: undefined },
     ])
   })
 })

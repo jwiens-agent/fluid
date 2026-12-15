@@ -2,8 +2,8 @@
  * `fileio.ts`: Save to file and Open file (PLAN E18, 16.15, P2-T16).
  *
  * - Save: downloads `fluid-drawing.json` = `JSON.stringify(doc, null, 2) + "\n"`,
- *   always a version 3 document (opened v1 and v2 files were migrated on open).
- * - Open: parse JSON, `parseDrawing` (migrates v1 and v2 to v3, validates), and only then ask
+ *   always a version 4 document (opened v1, v2 and v3 files were migrated on open).
+ * - Open: parse JSON, `parseDrawing` (migrates v1, v2 and v3 to v4, validates), and only then ask
  *   for confirmation. A file that will be refused never triggers a prompt.
  *   Confirmed files go in with `loadDocument` (one undo step).
  */

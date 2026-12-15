@@ -11,8 +11,8 @@ const st = () => useFluidStore.getState()
 const past = () => st().history.past.length
 
 /** B1 -P1-> C1 (water at 10,10; Airside at 10,30), no air objects yet. */
-const AIR_SIDE: CoilComponent['parameters'] = { coil_type: 'air_side', mode: 'heating', leaving_air_temp_f: 100, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 180, entering_air_temp_f: 60 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 }
-const DIRECT_LOAD: CoilComponent['parameters'] = { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' }
+const AIR_SIDE: CoilComponent['parameters'] = { coil_type: 'air_side', leaving_air_temp_f: 100, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 180, entering_air_temp_f: 60 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 }
+const DIRECT_LOAD: CoilComponent['parameters'] = { coil_type: 'direct_load', load_btu_hr: -10000, dt_f: 20 }
 
 /** coilType defaults to Air side (V2.1.1-T1: the Airside view shows no Direct load coil); the duct tests that need the Airside port rule pass 'air_side'. */
 function base(coilType: 'direct_load' | 'air_side' = 'air_side'): SystemDescription {
@@ -21,7 +21,7 @@ function base(coilType: 'direct_load' | 'air_side' = 'air_side'): SystemDescript
     id: 'C1',
     type: 'coil',
     position: { x: 10, y: 10 },
-    airside: { position: { x: 10, y: 30 } },
+    ...(coilType === 'air_side' ? { airside: { position: { x: 10, y: 30 } } } : {}),
     parameters: coilType === 'air_side' ? AIR_SIDE : DIRECT_LOAD,
   }
   return {
@@ -37,8 +37,8 @@ function base(coilType: 'direct_load' | 'air_side' = 'air_side'): SystemDescript
 function withDuct(coilType: 'direct_load' | 'air_side' = 'air_side'): SystemDescription {
   const d = base(coilType)
   const c = d.components[1] as CoilComponent
-  const out = portAnchor({ position: c.airside.position }, 'out')
-  const room = { id: 'R1', position: { x: 30, y: 30 }, parameters: { mode: 'cooling' as const, load_btu_hr: 12000, setpoint_f: 75 } }
+  const out = portAnchor({ position: c.airside?.position ?? { x: 10, y: 30 } }, 'out')
+  const room = { id: 'R1', position: { x: 30, y: 30 }, parameters: { load_btu_hr: 12000, setpoint_f: 75 } }
   return {
     ...d,
     rooms: [room],
@@ -163,7 +163,7 @@ describe('editing in the Airside view', () => {
     expect(past()).toBe(n + 1)
     expect(st().addObject('junction', { x: 20, y: 40 })).toBe('DJ1')
     expect(past()).toBe(n + 2)
-    expect(st().doc.rooms[0]).toEqual({ id: 'R1', position: { x: 40, y: 30 }, parameters: { mode: 'cooling', load_btu_hr: 12000, setpoint_f: 75 } })
+    expect(st().doc.rooms[0]).toEqual({ id: 'R1', position: { x: 40, y: 30 }, parameters: { load_btu_hr: 12000, setpoint_f: 75 } })
     expect(st().doc.duct_nodes).toEqual([{ id: 'DJ1', position: { x: 20, y: 40 } }])
     expect(st().doc.nodes).toEqual([])
     expect(valid(st().doc)).toBe(true)
@@ -340,7 +340,7 @@ describe('ids over the whole document (L22)', () => {
   it('a water junction does not take the id of a room named J1', () => {
     const doc: SystemDescription = {
       ...EMPTY_DOC,
-      rooms: [{ id: 'J1', position: { x: 0, y: 0 }, parameters: { mode: 'cooling', load_btu_hr: 1000, setpoint_f: 75 } }],
+      rooms: [{ id: 'J1', position: { x: 0, y: 0 }, parameters: { load_btu_hr: 1000, setpoint_f: 75 } }],
     }
     expect(valid(doc)).toBe(true)
     st().resetDocument(doc)

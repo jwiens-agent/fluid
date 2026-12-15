@@ -31,14 +31,14 @@ describe('addObject', () => {
       type: 'coil',
       position: { x: 3, y: -4 },
       airside: { position: { x: 3, y: -4 } },
-      parameters: defaultAirSideParameters('cooling'), // V2.1.1-T1 (R25.1) replaces R22.1's Direct load default
+      parameters: defaultAirSideParameters(), // V2.1.1-T1 (R25.1) replaces R22.1's Direct load default
     })
     expect(Object.keys(c)).toEqual(['id', 'type', 'position', 'airside', 'parameters'])
     mustParse(r.doc)
   })
 
   it('continues each prefix sequence, across components, junctions and pipes', () => {
-    let doc: SystemDescription = { version: 3, rooms: [], duct_nodes: [], ducts: [], components: [], nodes: [], pipes: [] }
+    let doc: SystemDescription = { version: 4, rooms: [], duct_nodes: [], ducts: [], components: [], nodes: [], pipes: [] }
     const ids: string[] = []
     for (const o of ['boiler', 'boiler', 'chiller', 'coil', 'junction', 'junction', 'coil'] as const) {
       const r = addObject(doc, o, { x: ids.length * 5, y: 0 })!
@@ -51,7 +51,7 @@ describe('addObject', () => {
 
   it('never reuses an id in use by another kind of object', () => {
     const doc: SystemDescription = {
-      version: 3, rooms: [], duct_nodes: [], ducts: [],
+      version: 4, rooms: [], duct_nodes: [], ducts: [],
       components: [],
       nodes: [],
       pipes: [{ id: 'J7', route: [{ x: 0, y: 0 }, { x: 1, y: 0 }] }],
@@ -60,7 +60,7 @@ describe('addObject', () => {
   })
 
   it('does not write -0', () => {
-    const r = addObject({ version: 3, rooms: [], duct_nodes: [], ducts: [], components: [], nodes: [], pipes: [] }, 'junction', { x: -0, y: -0 })!
+    const r = addObject({ version: 4, rooms: [], duct_nodes: [], ducts: [], components: [], nodes: [], pipes: [] }, 'junction', { x: -0, y: -0 })!
     expect(Object.is(r.doc.nodes[0].position.x, 0)).toBe(true)
     expect(JSON.stringify(r.doc)).not.toContain('-0')
   })
@@ -146,14 +146,14 @@ describe('updateParameters', () => {
     expect(updateParameters(doc, coil.id, {})).toBe(doc)
   })
 
-  it('updates a boiler and a mode string', () => {
+  it('updates a boiler and a coil load (the Mode field is gone, R31)', () => {
     const doc = fixture('single-loop')
     const boiler = doc.components.find((c) => c.type === 'boiler')!
     const coil = doc.components.find((c) => c.type === 'coil')!
     const a = updateParameters(doc, boiler.id, { supply_temp_f: 160 })
     expect(a.components.find((c) => c.id === boiler.id)!.parameters).toEqual({ supply_temp_f: 160 })
-    const b = updateParameters(doc, coil.id, { mode: 'cooling' })
-    expect((b.components.find((c) => c.id === coil.id)!.parameters as { mode: string }).mode).toBe('cooling')
+    const b = updateParameters(doc, coil.id, { load_btu_hr: -2500 })
+    expect((b.components.find((c) => c.id === coil.id)!.parameters as { load_btu_hr: number }).load_btu_hr).toBe(-2500)
   })
 })
 
@@ -260,7 +260,7 @@ describe('every op output passes parseDrawing and keeps key order', () => {
 })
 
 describe('R-VALID gate at the model boundary', () => {
-  const empty = (): SystemDescription => ({ version: 3, rooms: [], duct_nodes: [], ducts: [], components: [], nodes: [], pipes: [] })
+  const empty = (): SystemDescription => ({ version: 4, rooms: [], duct_nodes: [], ducts: [], components: [], nodes: [], pipes: [] })
   const withParts = (): SystemDescription => {
     let d = addObject(empty(), 'boiler', { x: 0, y: 0 })!.doc
     d = setCoilType(addObject(d, 'coil', { x: 10, y: 0 })!.doc, ['C1'], 'direct_load') // V2.1.1-T1: a new coil is Air side

@@ -11,11 +11,13 @@ export interface NumberFieldProps {
   objectId: string
   field: NumericField
   label: string
+  /** Text under the field. */
+  hint?: string
   value: number
   onCommit: (value: number) => void
 }
 
-export function NumberField({ objectId, field, label, value, onCommit }: NumberFieldProps) {
+export function NumberField({ objectId, field, label, hint, value, onCommit }: NumberFieldProps) {
   const units = usePrefs((s) => s.units)
   const q = FIELD_QUANTITY[field]
   const key = fieldKey(objectId, field)
@@ -40,9 +42,16 @@ export function NumberField({ objectId, field, label, value, onCommit }: NumberF
         type="text"
         inputMode="decimal"
         aria-invalid={error !== null}
-        aria-describedby={error ? `${inputId}-error` : undefined}
+        aria-describedby={
+          [error ? `${inputId}-error` : null, hint ? `${inputId}-hint` : null].filter(Boolean).join(' ') || undefined
+        }
         {...inputProps}
       />
+      {hint && (
+        <div id={`${inputId}-hint`} className="field-hint">
+          {hint}
+        </div>
+      )}
       {error && (
         <div id={`${inputId}-error`} role="alert" className="field-error">
           {error}

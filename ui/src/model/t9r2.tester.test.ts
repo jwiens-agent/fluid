@@ -9,11 +9,11 @@ import type { GridPoint, SystemDescription } from './schema'
 
 const P = (x: number, y: number): GridPoint => ({ x, y })
 const base = (over: Record<string, unknown>): SystemDescription =>
-  ({ version: 3, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [], ...over }) as unknown as SystemDescription
+  ({ version: 4, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [], ...over }) as unknown as SystemDescription
 const boiler = (id: string, x: number, y: number) => ({ id, type: 'boiler', position: P(x, y), parameters: { supply_temp_f: 180 } })
 const dcoil = (id: string, x: number, y: number) => ({
-  id, type: 'coil', position: P(x, y), airside: { position: P(x, y + 30) },
-  parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' },
+  id, type: 'coil', position: P(x, y), 
+  parameters: { coil_type: 'direct_load', load_btu_hr: -1000, dt_f: 20 },
 })
 const pipe = (d: SystemDescription, id: string) => d.pipes.find((p) => p.id === id)!
 

@@ -33,7 +33,7 @@ describe('tester: inspector + JSON in the App shell', () => {
     const before = expected()
     const load = screen.getByLabelText('Load (BTU/hr)')
     await user.clear(load)
-    await user.type(load, '-7')
+    await user.type(load, '0')
     expect(screen.getByRole('alert')).toBeInTheDocument()
     expect(Object.keys(st().invalidFields)).toEqual([`${coilId}.load_btu_hr`])
     expect(expected()).toBe(before)
