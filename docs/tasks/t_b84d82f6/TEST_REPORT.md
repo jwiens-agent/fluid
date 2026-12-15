@@ -82,3 +82,10 @@ Each mutant was applied to `ui/src/model/migrate.ts`, `npx vitest run src/t6.rou
 
 - Required changes 1-4 (paste test, strict F2(a) ends with only the two L91 ends named, independent AC1 on ordered IDs, docs and PR body) are present; OWNER_GUIDE, TEST_HANDOFF and the PR body say schema definitions are unchanged and six example files had route-only edits.
 - Uncovered criteria: none. Handoff issues: none.
+
+## Fix round 3 (docs only), tester
+
+- `git diff 04a9451 8997db4 --stat`: only `docs/tasks/t_b84d82f6/OWNER_GUIDE.md` and `TEST_HANDOFF.md`. No code or test changes. PASS.
+- OWNER_GUIDE line 41 and PR #106 body line 41 both contain the architect's sentence word for word ("A coil newly placed in the Water view (from the palette or by paste), or switched from Direct load to Air side, gets the interim copy. The original coil you copied stays unplaced."). The paste bullet (line 43) is unchanged. TEST_HANDOFF agrees. PASS.
+- CI: `ci.yml` and `portability.yml` both have `paths-ignore: '**/*.md', 'docs/**'`, so a diff touching only `docs/**` does not trigger them, with or without `[skip ci]`. No runs exist for the new head. Last green exact-code runs: `ci` 49576132593 and `portability` 49576132244 on 04a9451, whose code is identical. This report commit is docs-only too, so it triggers no CI either. No empty commit was pushed to force one.
+- No tests were re-run: no code changed since round 2 (154 files, 2958 tests, green).
