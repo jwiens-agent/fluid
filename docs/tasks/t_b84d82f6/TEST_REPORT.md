@@ -54,3 +54,14 @@ Commands (in `ui/`): `npx vitest run` gives 154 files and 2957 tests passed. `np
 OWNER_GUIDE: the engine start command is present (line 16), step 8 describes PSELF as a loop with `invalid_pipe`, and no repair text remains (`grep repairRoute` finds nothing).
 Note: the developer also made route-only edits to two v3/invalid files, because the engine test `contract_v4` requires them to equal the v4 files. I accept this as a necessary and minimal deviation, and the owner should confirm it at merge.
 Uncovered criteria: none. CI: see the verdict.
+
+## Fix round 2: mutant runs (developer)
+Each mutant was applied to `ui/src/model/migrate.ts`, `npx vitest run src/t6.round1.test.ts` was run (63 tests; 63 pass without a mutant), and the file was restored with `git checkout`.
+
+| Mutant | Result |
+|---|---|
+| `migrateV1` returns `pipes: []` | FAIL: 6 failed, 57 passed |
+| doubled v1 load (`load_btu_hr * 2` in `migrateV1`) | FAIL: 6 failed, 57 passed |
+| doubled v2 load (`load_btu_hr * 2` in `migrateV2`) | FAIL: 20 failed, 43 passed |
+| dropped heating negation (`signedLoad` returns `q`) | FAIL: 26 failed, 37 passed |
+| lost `dt_f` (Direct load coil in `migrateV3toV4`) | FAIL: 23 failed, 40 passed |

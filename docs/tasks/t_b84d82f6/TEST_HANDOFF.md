@@ -29,7 +29,7 @@ npm ci
 - Windows/CRLF: the new tests read JSON only; no line-ending sensitive comparisons.
 
 ## For the reviewer
-- The v4 schema trips ajv `strictTypes` and `strictRequired`; the UI relaxes both for v4 (`checkDrawing.ts`). `schema/` and `engine/` are untouched.
+- The v4 schema trips ajv `strictTypes` and `strictRequired`; the UI relaxes both for v4 (`checkDrawing.ts`). Schema *definitions* and `engine/` are unchanged; six example files had route-only edits (four v4, two v3/invalid; see F5).
 - Edited existing tests are listed in OWNER_GUIDE.md under L87.
 
 ## Fix round 1 (architect comment 7738774357)
@@ -45,3 +45,16 @@ Setup: `cd ui && npm ci`. Full suite: `cd ui && npx vitest run` — expected 154
 | F6 | `connect.compat.test.ts` now also lists D1.a and D6.b of `v4/valid/coil-without-airside.json` (open by design, 70.1.3). | `npx vitest run src/model/connect.compat.test.ts` | pass |
 
 Also changed: `ops.ts` (`makeComponent` no longer invents `airside`; new `withInterimAirside` used for palette placement, paste, Direct load to Air side switch via `setCoilType` and `updateParameters`), `views.ts` (`withAirside` only for new coils or coils that were not Air side), `checkDrawing.ts` and `fileio.ts` (repair removed).
+
+## Fix round 2 (architect comment 7739789817)
+Tests and docs only. `git diff a6c777a --name-only` lists only `ui/src/t6.round1.test.ts`, `ui/src/storage/fileio.round1.test.tsx` and `docs/tasks/t_b84d82f6/**`.
+
+| # | Test | Input | Expected |
+|---|---|---|---|
+| R2-1 | Paste (t6.round1.test.ts) | Load `v4/valid/coil-without-airside.json`, Water view, copy C1, paste at (40,40) | C1 still has no `airside` and is not in the Airside `viewDoc`; the pasted coil has `airside.position` equal to its `position` (interim 70.1.5 copy; T8/T13 will change it) |
+| R2-2 | fileio.round1 F2(a) | Open every v4 valid and engine-invalid example except the three refused | Pipe and duct ID lists equal the raw file; every end equals the raw file, except D1.a and D6.b open in coil-without-airside, `duct-end-at-chiller` D1.a = `{C1,out}` and `pipe-end-at-room` P1.b = `{J1}` (L91) |
+| R2-3 | fileio.round1 refusal | `coil-without-position`, `coil-unplaced-water`, `duplicate-id-across-networks` | refused (T8 interim; T8 interim; 16.15) |
+| R2-4 | t6.round1 independent AC1 | Every v1, v2, v3 valid and engine-invalid example | Ordered pipe and duct ID lists equal; v1 `from`/`to` equal v4 `a`/`b`; `a` and `b` compared independently; only the two named L91 triples in `v3/engine-invalid` are exempt (`exempt` count is 2) |
+| R2-5 | Mutants | See TEST_REPORT.md | each mutant makes `t6.round1.test.ts` fail |
+
+Commands (in `ui/`): `npx vitest run` gives 154 files and 2958 tests passed. `npx tsc --noEmit -p .` and `npx eslint src` are clean.
