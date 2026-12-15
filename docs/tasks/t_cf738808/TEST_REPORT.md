@@ -29,3 +29,18 @@ See the card summary for the check results.
 
 ## Round 3 re-test (head 36b4a52)
 Developer fixed the Windows failure (tolerant parsed-JSON compare, CRLF-normalised v3-to-v4 compare). `cargo test --workspace`: 670 passed, 0 failed locally. Windows CI result is in the card summary.
+
+## Round 2 (fix round 2, head c21b41e)
+
+Tests and docs only; `git diff 09756cd..c21b41e` touches OWNER_GUIDE.md, TEST_HANDOFF.md and `engine/tests/contract_v4.rs`. No engine code.
+
+| Case | Result |
+|---|---|
+| R1 raw result versions checked (3/4, bad-version-2 is 2/2); `mask_location` only for `schema_violation` (read in diff; `normalised` and `check_outcome`) | PASS |
+| R2 mutation: `schema/examples/v4/invalid/air-side-bad-configuration.json` set to version 3 | FAILS as required: `raw result version left: 3, right: 4`. Fixture restored (`git status` clean) |
+| R3 v3 side of all four exceptions calculated next to the pinned v4 outcome | PASS (`every_v3_fixture_has...`) |
+| R4 v3 fixture with no counterpart and no exception still fails | PASS (assertion kept in the diff) |
+| R5 OWNER_GUIDE line 6 states the measured scope; `git diff --check b8935f3 HEAD` | PASS (no output) |
+| R6 full suite `cd engine && cargo test -q --workspace` | 672 passed, 0 failed; `cargo fmt --check` clean |
+
+Notes: the PR body line 6 has a stray punctuation slip ("same internal model as before,.") and says "70.4.4 exceptions" where the guide says "70.4.4 Air side exceptions". Cosmetic, not blocking. Handoff says the v3 room-load-zero message includes "(got 0)": matches the test. All card acceptance criteria were covered in earlier rounds and remain covered.
