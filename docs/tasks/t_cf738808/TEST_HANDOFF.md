@@ -68,3 +68,16 @@ The four 70.1.1 exceptions: `invalid/air-side-unknown-field` and `invalid/direct
 **Unsupported-version message (separate from the 70.4.4 Air side exceptions; no golden file holds it):**
 - Before: "This engine understands system description versions 1, 2 and 3, but the document says version N. Set `version` to 3."
 - After: "This engine understands system description versions 1, 2, 3 and 4, but the document says version N. Set `version` to 4." (N is now 5, 0, 6, 99, ...: version 4 is valid.)
+
+## Fix round 2 (architect's required changes 1-3, PR #105)
+
+Tests and docs only. No engine code changed. Setup: `cd engine`.
+
+| # | What | Command | Expected |
+|---|---|---|---|
+| R1 | Migration test checks raw result versions: 3 (v3 side) and 4 (v4 side); `bad-version-2.json` is 2 and 2. `mask_location` applies only to `schema_violation` errors | `cargo test -q -p fluid-engine --test contract_v4 every_v3_fixture_has` | 1 passed |
+| R2 | Relabelled-fixture mutation: `sed -i 's/"version": 4/"version": 3/' schema/examples/v4/invalid/air-side-bad-configuration.json`, rerun R1, then `git checkout -- schema/examples/v4/invalid/air-side-bad-configuration.json` | R1 command | FAILS: `v4/invalid/air-side-bad-configuration.json: raw result version` left 3, right 4. The developer ran this: it failed, and the fixture was restored |
+| R3 | All four exceptions now calculate the v3 side as well, next to the pinned v4 outcome (same test) | R1 command | 1 passed. Legacy v3 outcomes: `air-side-unknown-field` and `direct-load-with-air-field` are `schema_violation` and the expected-field list includes `mode`; `coil-without-airside` is `schema_violation` ("missing field `airside`"); `room-load-zero` is `invalid_parameter` on `parameters.load_btu_hr` ("load must be a number greater than 0 BTU/hr (got 0)") |
+| R4 | A v3 fixture with no counterpart and no exception still fails (F4 above) | as F4 | fails |
+| R5 | OWNER_GUIDE line 6 states the measured scope; no trailing space | `git diff --check origin/main...HEAD` | no output |
+| R6 | Full suite | `cargo test -q` in `engine/` and `api/` | 604 passed, 0 failed (engine + api, whole workspace); `cargo fmt --check` and `cargo clippy --all-targets` clean |
