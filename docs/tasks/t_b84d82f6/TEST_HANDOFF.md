@@ -58,3 +58,5 @@ Tests and docs only. `git diff a6c777a --name-only` lists only `ui/src/t6.round1
 | R2-5 | Mutants | See TEST_REPORT.md | each mutant makes `t6.round1.test.ts` fail |
 
 Commands (in `ui/`): `npx vitest run` gives 154 files and 2958 tests passed. `npx tsc --noEmit -p .` and `npx eslint src` are clean.
+
+Fix round 3 (docs only): OWNER_GUIDE line 41 and the PR body now use the architect's wording (palette or paste; the copied original stays unplaced). This file already agreed (R2-1). No code or test changes; test counts are unchanged from round 2.
