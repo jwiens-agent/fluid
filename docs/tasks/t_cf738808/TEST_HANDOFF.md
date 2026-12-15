@@ -80,4 +80,4 @@ Tests and docs only. No engine code changed. Setup: `cd engine`.
 | R3 | All four exceptions now calculate the v3 side as well, next to the pinned v4 outcome (same test) | R1 command | 1 passed. Legacy v3 outcomes: `air-side-unknown-field` and `direct-load-with-air-field` are `schema_violation` and the expected-field list includes `mode`; `coil-without-airside` is `schema_violation` ("missing field `airside`"); `room-load-zero` is `invalid_parameter` on `parameters.load_btu_hr` ("load must be a number greater than 0 BTU/hr (got 0)") |
 | R4 | A v3 fixture with no counterpart and no exception still fails (F4 above) | as F4 | fails |
 | R5 | OWNER_GUIDE line 6 states the measured scope; no trailing space | `git diff --check origin/main...HEAD` | no output |
-| R6 | Full suite | `cargo test -q` in `engine/` and `api/` | 604 passed, 0 failed (engine + api, whole workspace); `cargo fmt --check` and `cargo clippy --all-targets` clean |
+| R6 | Full suite | `cargo test -q --workspace` | 672 passed, 0 failed (604 of them in `engine/`); `cargo fmt --check` and `cargo clippy --all-targets` clean |
