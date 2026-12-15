@@ -945,7 +945,7 @@ fn the_engine_invalid_fixtures_report_the_documented_issues() {
 
 #[test]
 fn version_4_is_unsupported_with_the_new_text() {
-    for v in [4, 0, -1, 99] {
+    for v in [5, 0, -1, 99] {
         let (_, mut doc) = fixture("v3/valid/water-only.json");
         doc["version"] = json!(v);
         let r = calculate_json(&doc.to_string());
@@ -956,16 +956,16 @@ fn version_4_is_unsupported_with_the_new_text() {
         assert_eq!(
             r.errors[0].message,
             format!(
-                "This engine understands system description versions 1, 2 and 3, but the \
-                 document says version {v}. Set `version` to 3."
+                "This engine understands system description versions 1, 2, 3 and 4, but the \
+                 document says version {v}. Set `version` to 4."
             ),
             "{v}"
         );
         assert_eq!(r.version, 3, "{v}");
     }
-    // (a) the v2 shape labelled 4 stays in a version 2 envelope.
+    // (a) the v2 shape labelled 5 stays in a version 2 envelope.
     let (_, mut doc) = fixture("v2/valid/single-loop.json");
-    doc["version"] = json!(4);
+    doc["version"] = json!(5);
     let r = calculate_json(&doc.to_string());
     assert_eq!(r.version, 2);
     assert_eq!(r.errors.len(), 1);
@@ -973,12 +973,12 @@ fn version_4_is_unsupported_with_the_new_text() {
     assert_eq!(r.errors[0].object_id, None);
     assert_eq!(
         r.errors[0].message,
-        "This engine understands system description versions 1, 2 and 3, but the document says \
-         version 4. Set `version` to 3."
+        "This engine understands system description versions 1, 2, 3 and 4, but the document says \
+         version 5. Set `version` to 4."
     );
-    // (b) a v1-shaped document labelled 4 is neither readable: one schema_violation.
+    // (b) a v1-shaped document labelled 5 is neither readable: one schema_violation.
     let (_, mut doc) = fixture("valid/single-loop.json");
-    doc["version"] = json!(4);
+    doc["version"] = json!(5);
     let r = calculate_json(&doc.to_string());
     assert_eq!(r.errors.len(), 1);
     assert_eq!(r.errors[0].code, IssueCode::SchemaViolation);
@@ -987,9 +987,9 @@ fn version_4_is_unsupported_with_the_new_text() {
         "{:?}",
         r.errors
     );
-    // (c) trailing text after a v3-shaped version-4 document stays one schema_violation, not unsupported_version.
+    // (c) trailing text after a v3-shaped version-5 document stays one schema_violation, not unsupported_version.
     let (_, mut doc) = fixture("v3/valid/water-only.json");
-    doc["version"] = json!(4);
+    doc["version"] = json!(5);
     let r = calculate_json(&format!("{doc} x"));
     assert_eq!(r.errors.len(), 1);
     assert_eq!(r.errors[0].code, IssueCode::SchemaViolation);
@@ -999,9 +999,9 @@ fn version_4_is_unsupported_with_the_new_text() {
         "{:?}",
         r.errors
     );
-    // (d) an unknown field in a v3-shaped version-4 document stays a schema_violation.
+    // (d) an unknown field in a v3-shaped version-5 document stays a schema_violation.
     let (_, mut doc) = fixture("v3/valid/rc-s.json");
-    doc["version"] = json!(4);
+    doc["version"] = json!(5);
     doc["rooms"][0]["parameters"]["setpint_f"] = json!(70);
     let r = calculate_json(&doc.to_string());
     assert_eq!(r.errors.len(), 1);

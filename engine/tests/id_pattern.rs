@@ -82,9 +82,11 @@ fn id_pattern_equals_every_schema() {
         "system-description.v1.schema.json",
         "system-description.v2.schema.json",
         "system-description.v3.schema.json",
+        "system-description.v4.schema.json",
         "calculation-result.v1.schema.json",
         "calculation-result.v2.schema.json",
         "calculation-result.v3.schema.json",
+        "calculation-result.v4.schema.json",
     ] {
         let schema = schema_json(file);
         assert_eq!(
@@ -413,9 +415,9 @@ fn a_64_character_id_calculates_and_its_result_key_validates() {
 fn control_ids_keep_todays_answers() {
     // Same document, valid ids: calculates.
     assert_eq!(result(&fixture(V2)).status, Status::Ok);
-    // Version 4, valid ids: unchanged `unsupported_version` (v3-shaped).
+    // Version 5, valid ids: unchanged `unsupported_version` (v3-shaped).
     let mut v4 = fixture("v3/valid/water-only.json");
-    v4["version"] = json!(4);
+    v4["version"] = json!(5);
     let r = result(&v4);
     assert_eq!(r.errors.len(), 1);
     assert_eq!(r.errors[0].code, IssueCode::UnsupportedVersion);
@@ -424,8 +426,8 @@ fn control_ids_keep_todays_answers() {
 #[test]
 fn version_four_with_a_bad_id_is_a_v2_envelope_schema_violation() {
     let mut doc = fixture(V2);
-    doc["version"] = json!(4);
-    // Control: a v2-shaped version 4 document with valid ids is unsupported_version.
+    doc["version"] = json!(5);
+    // Control: a v2-shaped version 5 document with valid ids is unsupported_version.
     let r = result(&doc);
     assert_eq!(r.errors.len(), 1);
     assert_eq!(r.errors[0].code, IssueCode::UnsupportedVersion);

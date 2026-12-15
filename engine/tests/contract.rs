@@ -1147,14 +1147,14 @@ fn version_dispatch_converts_v1_and_keeps_v2() {
         parse_system(&doc.to_string()).unwrap_err().code,
         IssueCode::SchemaViolation
     );
-    // Version 3 is a different document (rooms and ducts); version 4 is not
+    // Version 3 is a different document (rooms and ducts); version 5 is not
     // understood at all.
     let mut doc: Value = fixtures("v2/valid")[0].2.clone();
-    doc["version"] = json!(4);
+    doc["version"] = json!(5);
     let r = calculate_json(&doc.to_string());
     assert_eq!(r.status, Status::Invalid);
     assert_eq!(r.errors[0].code, IssueCode::UnsupportedVersion);
-    assert!(r.errors[0].message.contains("versions 1, 2 and 3"));
+    assert!(r.errors[0].message.contains("versions 1, 2, 3 and 4"));
     // Version 1.0 is the integer 1.
     let mut doc: Value = serde_json::from_str(&v1_text).unwrap();
     doc["version"] = json!(1.0);

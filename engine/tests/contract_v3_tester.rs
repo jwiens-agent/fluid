@@ -79,16 +79,16 @@ fn v2_shaped_doc_with_version_3_is_schema_violation() {
 }
 
 #[test]
-fn v2_shaped_version_4_is_unsupported_with_exact_message() {
+fn v2_shaped_version_5_is_unsupported_with_exact_message() {
     let mut d = load("v2/valid/ac5-bent.json");
-    d["version"] = json!(4);
+    d["version"] = json!(5);
     let r = calculate_json(&d.to_string());
     assert_eq!(r.status, Status::Invalid);
     assert_eq!(r.errors.len(), 1);
     assert_eq!(r.errors[0].code, IssueCode::UnsupportedVersion);
     assert_eq!(
         r.errors[0].message,
-        "This engine understands system description versions 1, 2 and 3, but the document says version 4. Set `version` to 3."
+        "This engine understands system description versions 1, 2, 3 and 4, but the document says version 5. Set `version` to 4."
     );
     assert!(r.errors[0].object_id.is_none());
 }

@@ -53,11 +53,16 @@ pub fn parse_system(json: &str) -> Result<SystemDescription, Issue> {
             "This is a version 3 document, which has rooms and ducts that a version 2 \
              system description cannot hold. Parse it with `parse_drawing`.",
         )),
+        Some(drawing::SCHEMA_VERSION_V4) => Err(Issue::system(
+            IssueCode::SchemaViolation,
+            "This is a version 4 document, which has rooms and ducts that a version 2 \
+             system description cannot hold. Parse it with `parse_drawing_v4`.",
+        )),
         _ => parse_doc(json),
     }
 }
 
-pub use drawing::{Drawing, parse_drawing};
+pub use drawing::{Drawing, DrawingV4, parse_drawing, parse_drawing_v4};
 
 /// Reads only `version`. `None` when the document has no readable version
 /// (the full parse then reports the real problem).
@@ -332,8 +337,8 @@ pub(crate) fn unsupported_version(version: i64) -> Issue {
     Issue::system(
         IssueCode::UnsupportedVersion,
         format!(
-            "This engine understands system description versions 1, 2 and 3, but the document \
-             says version {version}. Set `version` to 3."
+            "This engine understands system description versions 1, 2, 3 and 4, but the \
+             document says version {version}. Set `version` to 4."
         ),
     )
 }
@@ -343,6 +348,12 @@ pub(crate) fn unsupported_version(version: i64) -> Issue {
 /// before; version 3 gives a `version: 3` result (see [`drawing`] and [`system`]). A structural parse failure becomes an `invalid` result
 /// with the single `schema_violation`.
 pub fn calculate_json(json: &str) -> CalculationResult {
+    if probe_version(json) == Some(drawing::SCHEMA_VERSION_V4) {
+        return match parse_drawing_v4(json) {
+            Ok(d) => drawing::calculate_drawing_v4(&d),
+            Err(issue) => CalculationResult::invalid(vec![issue], Vec::new()).with_version(4),
+        };
+    }
     if probe_version(json) == Some(drawing::SCHEMA_VERSION) {
         return match parse_drawing(json) {
             Ok(d) => drawing::calculate_drawing(&d),
@@ -367,6 +378,15 @@ pub fn calculate_json(json: &str) -> CalculationResult {
                 && let Ok(d) = parse_drawing(json)
             {
                 return drawing::calculate_drawing(&d);
+            }
+            // A well-formed v4-shaped document (no `mode`) labelled with
+            // another version is read with the v4 types, so the answer is
+            // `unsupported_version` in a version 4 envelope.
+            if issue.code == IssueCode::SchemaViolation
+                && other_version
+                && let Ok(d) = parse_drawing_v4(json)
+            {
+                return drawing::calculate_drawing_v4(&d);
             }
             CalculationResult::invalid(vec![issue], Vec::new())
         }
