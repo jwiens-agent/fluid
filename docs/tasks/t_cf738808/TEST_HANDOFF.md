@@ -49,7 +49,7 @@ No engine code changed. `git diff b8935f3 -- engine/src api/src` prints nothing.
 |---|---|---|---|---|
 | F1 | Airside pin: an Air side coil with no `airside` whose ducts still reference it gives the same result as the placed control | `cargo test -q -p fluid-engine --test contract_v4_tester t1b` | 1 passed; status `ok` both, results equal, no `coil_no_air_flow` | 1 |
 | F2 | Water pin (existing) | `... --test contract_v4_tester t1_` | 1 passed | 1 |
-| F3 | Migration coverage: all 65 v3 fixtures (`valid/` 18, `engine-invalid/` 18, `invalid/` 29) | `cargo test -q -p fluid-engine --test contract_v4 every_v3_fixture_has` | 1 passed: 61 pairs exactly equal after `version` and the serde ` at line N column M` are masked; 4 listed exceptions each with an exact v4 status, code, field, message | 2 |
+| F3 | Migration coverage: all 65 v3 fixtures (`valid/` 18, `engine-invalid/` 18, `invalid/` 29) | `cargo test -q -p fluid-engine --test contract_v4 every_v3_fixture_has` | 1 passed: 61 pairs (60 `3 → 4` plus the version-2 control) byte-equal after `version` and the serde ` at line N column M` are masked; 4 listed exceptions each with an exact v4 status, code, field, message | 2 |
 | F4 | A fixture with no counterpart and no exception fails | copy any `schema/examples/v3/invalid/*.json` to a new name (e.g. `zzz.json`), run F3, delete the copy | F3 fails: "v3/invalid/zzz.json has no v4 counterpart and is not a listed exception" | 2 |
 | F5 | Docs | `docs/SCHEMA.md` 9.1 (`position`, `airside` rows) and 9.2; the `position`/`airside`/coil descriptions in `schema/system-description.v4.schema.json`; the `description` of `schema/calculation-result.v4.schema.json` ("version 4 request") | state the three unplaced-coil points; the masking rule and the four exceptions; no "version 3 request" | 1, 2, 4 |
 
@@ -76,8 +76,24 @@ Tests and docs only. No engine code changed. Setup: `cd engine`.
 | # | What | Command | Expected |
 |---|---|---|---|
 | R1 | Migration test checks raw result versions: 3 (v3 side) and 4 (v4 side); `bad-version-2.json` is 2 and 2. `mask_location` applies only to `schema_violation` errors | `cargo test -q -p fluid-engine --test contract_v4 every_v3_fixture_has` | 1 passed |
-| R2 | Relabelled-fixture mutation: `sed -i 's/"version": 4/"version": 3/' schema/examples/v4/invalid/air-side-bad-configuration.json`, rerun R1, then `git checkout -- schema/examples/v4/invalid/air-side-bad-configuration.json` | R1 command | FAILS: `v4/invalid/air-side-bad-configuration.json: raw result version` left 3, right 4. The developer ran this: it failed, and the fixture was restored |
+| R2 | Relabelled-fixture mutation: `sed -i 's/"version": 4/"version": 3/' ../schema/examples/v4/invalid/air-side-bad-configuration.json`, rerun R1, then `git checkout -- ../schema/examples/v4/invalid/air-side-bad-configuration.json` | R1 command | FAILS: `v4/invalid/air-side-bad-configuration.json: raw result version` left 3, right 4. The developer ran this: it failed, and the fixture was restored |
 | R3 | All four exceptions now calculate the v3 side as well, next to the pinned v4 outcome (same test) | R1 command | 1 passed. Legacy v3 outcomes: `air-side-unknown-field` and `direct-load-with-air-field` are `schema_violation` and the expected-field list includes `mode`; `coil-without-airside` is `schema_violation` ("missing field `airside`"); `room-load-zero` is `invalid_parameter` on `parameters.load_btu_hr` ("load must be a number greater than 0 BTU/hr (got 0)") |
 | R4 | A v3 fixture with no counterpart and no exception still fails (F4 above) | as F4 | fails |
 | R5 | OWNER_GUIDE line 6 states the measured scope; no trailing space | `git diff --check origin/main...HEAD` | no output |
 | R6 | Full suite | `cargo test -q --workspace` | 672 passed, 0 failed (604 of them in `engine/`); `cargo fmt --check` and `cargo clippy --all-targets` clean |
+
+## Fix round 3 (architect's required changes 1-3, PR #105)
+
+Tests and docs only. No engine code changed. Run from the repo root unless noted; `cd engine` for cargo is fine too, then use `../schema/...`.
+
+| # | What | Command | Expected |
+|---|---|---|---|
+| S1 | Ordinary pairs now compare the **serialized** results (`serde_json::to_string`, in memory, so no CRLF dependence), not `Value`s. Raw-version checks, version handling, `schema_violation`-only mask, four exception pins and the unpaired-fixture failure are unchanged | `cargo test -q -p fluid-engine --test contract_v4` | 24 passed (23 before + new `byte_comparison_tells_negative_zero_from_zero`) |
+| S2 | -0.0 vs 0.0 fails the assertion. Mutation (scratch, not committed): in `normalised`, before the final `serde_json::to_string`, add `v["zz"] = if want == 4 { json!(-0.0) } else { json!(0.0) };` | `cargo test -q -p fluid-engine --test contract_v4 every_v3_fixture_has` | FAILS: `v3/valid/ac5-parallel-coils.json and its v4 counterpart differ`. The developer ran it; reverted. (No current result contains an exact zero, so the mutation injects one; `Value` equality accepts that pair, see S3) |
+| S3 | Value equality cannot tell the zeros apart; bytes can | `cargo test -q -p fluid-engine --test contract_v4 byte_comparison` | 1 passed |
+| S4 | Relabel mutation still fails: `sed -i 's/"version": 4/"version": 3/' schema/examples/v4/invalid/air-side-bad-configuration.json`, run S2's test, then `git checkout -- schema/examples/v4/invalid/air-side-bad-configuration.json` | `cargo test -q -p fluid-engine --test contract_v4 every_v3_fixture_has` | FAILS: `v4/invalid/air-side-bad-configuration.json: raw result version` left 3, right 4. The developer ran it; restored |
+| S5 | R2 paths fixed (it ran `cd engine` with repo-root paths); now `../schema/examples/...` | read the R2 row | consistent |
+| S6 | OWNER_GUIDE: "60 `3 → 4` pairs plus the unchanged version-2 control". PR body: same, `before,.` fixed, "70.4.4 Air side exceptions" | `gh pr view 105 --json body -q .body \| grep -n "70.4.4\|before,\."` | one "70.4.4 Air side exceptions"; no `before,.` |
+| S7 | Full suite | `cargo test -q --workspace` | 673 passed, 0 failed; `cargo fmt --check` and `cargo clippy --all-targets` clean |
+
+**Cross-platform note:** the compared bytes come from the shared engine and serde_json's float printing (shortest round-trip), run on both sides in the same process, so both sides use the same platform arithmetic. A platform difference would hit both sides equally; it cannot cause a false mismatch, and nothing here is loosened. The goldens' own cross-platform float behaviour is unchanged and covered elsewhere (`portability (windows)`).

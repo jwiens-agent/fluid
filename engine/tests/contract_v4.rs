@@ -358,9 +358,11 @@ fn mask_location(msg: &str) -> String {
     )
 }
 
-/// The result of a calculation as JSON, with `version` and the serde
-/// locations masked, so a v3 and a v4 answer compare for exact equality.
-fn normalised(text: &str, want: u64, what: &str) -> Value {
+/// The result of a calculation serialized to a JSON string (in memory, so no
+/// line-ending dependence), with `version` and the serde locations masked.
+/// A v3 and a v4 answer compare as bytes, not as `Value`s: `Value` equality
+/// treats `0.0` and `-0.0` as equal, the serialized text does not.
+fn normalised(text: &str, want: u64, what: &str) -> String {
     let mut v = serde_json::to_value(calculate_json(text)).unwrap();
     assert_eq!(v["version"], want, "{what}: raw result version");
     v["version"] = json!(0);
@@ -374,7 +376,17 @@ fn normalised(text: &str, want: u64, what: &str) -> Value {
             }
         }
     }
-    v
+    serde_json::to_string(&v).unwrap()
+}
+
+#[test]
+fn byte_comparison_tells_negative_zero_from_zero() {
+    let (a, b) = (json!({"x": 0.0}), json!({"x": -0.0}));
+    assert_eq!(a, b, "Value equality cannot tell them apart");
+    assert_ne!(
+        serde_json::to_string(&a).unwrap(),
+        serde_json::to_string(&b).unwrap()
+    );
 }
 
 /// `(status, code, field, message)`; an empty code means no error and an
