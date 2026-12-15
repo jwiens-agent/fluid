@@ -36,3 +36,21 @@ I migrated all 32 v1/v2/v3 valid fixtures with the UI, then ran the engine's `ca
 - dropped heating negation (`0 - q` to `q`): 26 failures
 - lost `dt_f` (`migrate.ts:131` removed): 23 failures
 - unmutated: 62 pass. Unplaced-coil regression: 4 of 6 cases fail with the old ops.ts/views.ts, all pass with the fix.
+
+## Fix round 1 (head 43ddef7)
+
+Tester re-ran the developer's fix-round-1 tests (F1-F6 in TEST_HANDOFF.md); no new test files were needed, because `ui/src/t6.round1.test.ts` and `ui/src/storage/fileio.round1.test.tsx` already cover each criterion.
+
+| Case | Result |
+|---|---|
+| F1 unplaced coil stays unplaced (rename, edit, Water move/merge) | PASS |
+| F2 (a) all v4 valid/engine-invalid open strictly, (b) v2 geometry-invalid refused, (c) ac5 and PSELF open, PSELF ends kept | PASS |
+| F3 independent AC1 (reads original JSON, no migrate*, non-zero load count) | PASS |
+| F4 mutants: doubled load, dropped negation, lost dt_f | PASS: 32, 26 and 23 failures (I ran each myself and restored the file) |
+| F5 `git diff origin/main -- schema/examples/v4/results engine api` empty | PASS (0 bytes) |
+| F6 connect.compat | PASS |
+
+Commands (in `ui/`): `npx vitest run` gives 154 files and 2957 tests passed. `npx tsc --noEmit -p .` and `npx eslint src` are clean. `npx vitest run src/t6.round1.test.ts` gives 62 passed without mutants.
+OWNER_GUIDE: the engine start command is present (line 16), step 8 describes PSELF as a loop with `invalid_pipe`, and no repair text remains (`grep repairRoute` finds nothing).
+Note: the developer also made route-only edits to two v3/invalid files, because the engine test `contract_v4` requires them to equal the v4 files. I accept this as a necessary and minimal deviation, and the owner should confirm it at merge.
+Uncovered criteria: none. CI: see the verdict.
