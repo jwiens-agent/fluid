@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { EMPTY_DOC, useFluidStore } from '../store'
 import { DrawingMenu } from './DrawingMenu'
-import { migrateV2 } from '../model/migrate'
+import { migrateV2toV4 } from '../model/migrate'
 import { STORAGE_KEY, V2_STORAGE_KEY, usePersistence } from './persistence'
 
 function Harness() {
@@ -30,7 +30,7 @@ describe('every v2 valid and engine-invalid example loads from storage', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       expect(window.localStorage.getItem(V2_STORAGE_KEY)).toBe(raw)
       expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull()
-      expect(useFluidStore.getState().doc).toEqual(migrateV2(JSON.parse(raw)))
+      expect(useFluidStore.getState().doc).toEqual(migrateV2toV4(JSON.parse(raw)))
     },
   )
 })

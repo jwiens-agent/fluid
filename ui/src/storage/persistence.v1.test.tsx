@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY_DOC, useFluidStore } from '../store'
-import { migrateV2 } from '../model/migrate'
+import { migrateV2toV4 } from '../model/migrate'
 import { STORAGE_KEY, V1_STORAGE_KEY, usePersistence } from './persistence'
 
 function Harness() {
@@ -29,7 +29,7 @@ describe('v1 key fallback (P2-10)', () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
     const removeItem = vi.spyOn(Storage.prototype, 'removeItem')
     render(<Harness />)
-    expect(st().doc).toEqual(migrateV2(JSON.parse(read('v2/valid/ac5-parallel-coils.json'))))
+    expect(st().doc).toEqual(migrateV2toV4(JSON.parse(read('v2/valid/ac5-parallel-coils.json'))))
     expect(st().history).toEqual({ past: [], future: [], coalesceKey: null })
     expect(screen.queryByRole('alert')).toBeNull()
     expect(confirm).not.toHaveBeenCalled()
@@ -52,7 +52,7 @@ describe('v1 key fallback (P2-10)', () => {
       window.localStorage.clear()
       window.localStorage.setItem(V1_STORAGE_KEY, read(`valid/${f}.json`))
       const { unmount } = render(<Harness />)
-      expect(st().doc, f).toEqual(migrateV2(JSON.parse(read(`v2/valid/${f}.json`))))
+      expect(st().doc, f).toEqual(migrateV2toV4(JSON.parse(read(`v2/valid/${f}.json`))))
       unmount()
     }
   })
@@ -73,7 +73,7 @@ describe('v1 key fallback (P2-10)', () => {
   })
 
   it('v3 takes precedence over v1', () => {
-    const v2 = JSON.stringify(migrateV2(JSON.parse(read('v2/valid/single-loop.json'))))
+    const v2 = JSON.stringify(migrateV2toV4(JSON.parse(read('v2/valid/single-loop.json'))))
     window.localStorage.setItem(STORAGE_KEY, v2)
     window.localStorage.setItem(V1_STORAGE_KEY, read('valid/ac5-parallel-coils.json'))
     render(<Harness />)

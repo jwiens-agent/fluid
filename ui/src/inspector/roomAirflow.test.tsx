@@ -158,7 +158,7 @@ describe('switching the mode', () => {
     expect(past()).toBe(steps + 1)
     expect('airflow_mode' in params()).toBe(false)
     expect('airflow_cfm' in params()).toBe(false)
-    const result: CalculationResult = { version: 3, status: 'ok', results: {}, errors: [], warnings: [] }
+    const result: CalculationResult = { version: 4, status: 'ok', results: {}, errors: [], warnings: [] }
     act(() => st().setResult(result))
     await user.selectOptions(modeSelect(), 'user')
     expect(airflow().value).toBe('')

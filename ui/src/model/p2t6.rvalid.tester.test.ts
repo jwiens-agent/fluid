@@ -4,7 +4,7 @@ import { addObject, updateParameters, rename, setColor, deleteObjects, setCoilTy
 import { pasteComponents, copyComponents } from './clipboard'
 import type { SystemDescription } from './schema'
 
-const empty = (): SystemDescription => ({ version: 3, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [] }) as unknown as SystemDescription
+const empty = (): SystemDescription => ({ version: 4, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [] }) as unknown as SystemDescription
 const ok = (d: SystemDescription) => parseDrawing(JSON.parse(JSON.stringify(d))).ok
 
 describe('R-VALID independent re-verification (tester)', () => {

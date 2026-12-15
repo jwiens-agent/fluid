@@ -19,7 +19,7 @@ describe('T1 tester: defaults', () => {
   it('a placed coil is Air side with the cooling set, in either view, at the given grid point', () => {
     const r = addObject(EMPTY_DOC, 'coil', { x: 3, y: 4 })!
     const c = r.doc.components[0] as CoilComponent
-    expect(c.parameters).toEqual(defaultAirSideParameters('cooling'))
+    expect(c.parameters).toEqual(defaultAirSideParameters())
     expect(c.position).toEqual({ x: 3, y: 4 })
   })
   it('a boiler and chiller are unchanged', () => {
@@ -27,8 +27,8 @@ describe('T1 tester: defaults', () => {
     expect(defaultParameters('chiller')).toEqual({ supply_temp_f: 44 })
   })
   it('a Direct load coil made by a type switch keeps its old defaults and the given mode', () => {
-    expect(defaultDirectLoadParameters('heating')).toEqual({ coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' })
-    expect(defaultDirectLoadParameters('cooling').mode).toBe('cooling')
+    expect(defaultDirectLoadParameters()).toEqual({ coil_type: 'direct_load', load_btu_hr: -10000, dt_f: 20 })
+    expect(defaultDirectLoadParameters()).not.toHaveProperty('mode')
   })
 })
 

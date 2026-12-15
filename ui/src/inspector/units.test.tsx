@@ -58,7 +58,7 @@ describe('single edit in SI (criterion 1)', () => {
   it('coil: 3 kW stores 3 / KW_PER_BTU_HR and 10 K stores 18', () => {
     act(() => st().select('C1'))
     render(<Inspector />)
-    expect((screen.getByLabelText('Load (kW)') as HTMLInputElement).value).toBe('17.5843')
+    expect((screen.getByLabelText('Load (kW)') as HTMLInputElement).value).toBe('-17.5843')
     expect((screen.getByLabelText('Design dT (K)') as HTMLInputElement).value).toBe('11.1111')
     fireEvent.change(screen.getByLabelText('Load (kW)'), { target: { value: '3' } })
     fireEvent.blur(screen.getByLabelText('Load (kW)'))
@@ -87,7 +87,7 @@ describe('single edit in SI (criterion 1)', () => {
     setUnits('ip')
     act(() => st().select('C1'))
     render(<Inspector />)
-    expect((screen.getByLabelText('Load (BTU/hr)') as HTMLInputElement).value).toBe('60000')
+    expect((screen.getByLabelText('Load (BTU/hr)') as HTMLInputElement).value).toBe('-60000')
     expect((screen.getByLabelText('Design dT (F)') as HTMLInputElement).value).toBe('20')
   })
 })
@@ -126,7 +126,7 @@ describe('limits (criterion 2)', () => {
     expect(top.ok).toBe(true)
     for (const t of ['-0.01', '121.12', '130'])
       expect(validateField('supply_temp_f', t, 'si')).toEqual({ ok: false, message: MSG })
-    expect(validateField('load_btu_hr', '0', 'si')).toEqual({ ok: false, message: 'Must be greater than 0.' })
+    expect(validateField('load_btu_hr', '0', 'si')).toEqual({ ok: false, message: 'Must not be 0.' })
     expect(validateField('dt_f', '0', 'si')).toEqual({ ok: false, message: 'Must be greater than 0.' })
     expect(validateField('dt_f', 'abc', 'si')).toEqual({ ok: false, message: 'Enter a number.' })
   })
@@ -170,7 +170,7 @@ describe('limits (criterion 2)', () => {
     fireEvent.change(screen.getByLabelText('Load (kW)'), { target: { value: '0' } })
     fireEvent.change(screen.getByLabelText('Design dT (K)'), { target: { value: '0' } })
     expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([
-      'Must be greater than 0.',
+'Must not be 0.',
       'Must be greater than 0.',
     ])
   })
@@ -200,9 +200,9 @@ describe('switching (criterion 3)', () => {
     const doc = st().doc
     const history = st().history
     setUnits('si')
-    expect((screen.getByLabelText('Load (kW)') as HTMLInputElement).value).toBe('17.5843')
+    expect((screen.getByLabelText('Load (kW)') as HTMLInputElement).value).toBe('-17.5843')
     setUnits('ip')
-    expect((screen.getByLabelText('Load (BTU/hr)') as HTMLInputElement).value).toBe('60000')
+    expect((screen.getByLabelText('Load (BTU/hr)') as HTMLInputElement).value).toBe('-60000')
     expect(st().doc).toBe(doc)
     expect(st().history).toBe(history)
   })

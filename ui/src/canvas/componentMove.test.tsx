@@ -39,8 +39,7 @@ const coil = (id: string, x: number, y: number): Component => ({
   id,
   type: 'coil',
   position: P(x, y),
-  airside: { position: P(x, y) },
-  parameters: { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' },
+  parameters: { coil_type: 'direct_load', load_btu_hr: -10000, dt_f: 20 },
 })
 const junction = (id: string, x: number, y: number): Junction => ({ id, position: P(x, y) })
 
@@ -106,7 +105,7 @@ describe('V2.1.1-11: a dragged component leaves its pipes behind', () => {
     drag('B1', [10, 14], [10, 10])
     expect(pipe('P1').a).toEqual({ id: 'B1', port: 'out' })
     // Press Calculate with the API mocked, and read the body that was posted.
-    const result = { version: 3, status: 'ok', results: {}, errors: [], warnings: [] }
+    const result = { version: 4, status: 'ok', results: {}, errors: [], warnings: [] }
     const fetchMock = vi.fn(async () => ({ status: 200, json: async () => result }))
     vi.stubGlobal('fetch', fetchMock)
     try {
@@ -165,9 +164,9 @@ describe('layout change from the Inspector model action never removes a section'
       type: 'coil',
       position: P(40, 10),
       airside: { position: P(40, 30) },
-      parameters: { coil_type: 'air_side', mode: 'heating', leaving_air_temp_f: 100, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 180, entering_air_temp_f: 60 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
+      parameters: { coil_type: 'air_side', leaving_air_temp_f: 100, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 180, entering_air_temp_f: 60 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
     }
-    const room = { id: 'R1', position: P(70, 30), parameters: { mode: 'cooling' as const, load_btu_hr: 12000, setpoint_f: 75 } }
+    const room = { id: 'R1', position: P(70, 30), parameters: { load_btu_hr: 12000, setpoint_f: 75 } }
     const b = boiler('B2', 10, 10)
     const air: SystemDescription = {
       ...EMPTY_DOC,

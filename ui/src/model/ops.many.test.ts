@@ -9,7 +9,7 @@ const mustParse = (d: SystemDescription): void => {
   if (r.ok) expect(JSON.stringify(r.doc)).toBe(JSON.stringify(d))
 }
 
-const coil = (id: string, x: number, load: number, mode: 'heating' | 'cooling' = 'heating'): Component =>
+const coil = (id: string, x: number, load: number): Component =>
   makeComponent({
     id,
     type: 'coil',
@@ -17,14 +17,14 @@ const coil = (id: string, x: number, load: number, mode: 'heating' | 'cooling' =
     color: '#112233',
     connectors: { sides: 'top', switched: true },
     position: { x, y: 0 },
-    parameters: { coil_type: 'direct_load', load_btu_hr: load, dt_f: 20, mode },
+    parameters: { coil_type: 'direct_load', load_btu_hr: load, dt_f: 20 },
   })
 const boiler = (id: string, x: number, t: number): Component =>
   makeComponent({ id, type: 'boiler', position: { x, y: 10 }, parameters: { supply_temp_f: t } })
 
 const doc: SystemDescription = {
-  version: 3, rooms: [], duct_nodes: [], ducts: [],
-  components: [coil('C1', 0, 1000), coil('C2', 10, 2000), coil('C3', 20, 3000, 'cooling'), boiler('B1', 30, 180)],
+  version: 4, rooms: [], duct_nodes: [], ducts: [],
+  components: [coil('C1', 0, 1000), coil('C2', 10, 2000), coil('C3', 20, 3000), boiler('B1', 30, 180)],
   nodes: [{ id: 'J1', position: { x: 50, y: 0 } }],
   pipes: [{ id: 'P1', route: [{ x: 60, y: 0 }, { x: 61, y: 0 }] }],
 }
@@ -49,7 +49,6 @@ describe('updateParametersMany', () => {
     expect(r.components.slice(0, 3).map((c) => (c.parameters as { load_btu_hr: number }).load_btu_hr)).toEqual([
       1000, 2000, 3000,
     ])
-    expect(param(r, 'C3', 'mode')).toBe('cooling')
     mustParse(r)
   })
 
@@ -57,19 +56,11 @@ describe('updateParametersMany', () => {
     const r = updateParametersMany(doc, ['C1', 'C2'], { load_btu_hr: 2000 })
     expect(r.components[0]).not.toBe(doc.components[0])
     expect(r.components[1]).toBe(doc.components[1]) // already 2000
-    expect(Object.keys(r.components[0])).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'airside', 'parameters'])
+    expect(Object.keys(r.components[0])).toEqual(['id', 'type', 'name', 'color', 'connectors', 'position', 'parameters'])
     expect(r.components[0].connectors).toEqual({ sides: 'top', switched: true })
-    expect(Object.keys(r.components[0].parameters)).toEqual(['coil_type', 'load_btu_hr', 'dt_f', 'mode'])
+    expect(Object.keys(r.components[0].parameters)).toEqual(['coil_type', 'load_btu_hr', 'dt_f'])
   })
 
-  it('applies a mode patch to coils', () => {
-    const r = updateParametersMany(doc, ['C1', 'C2', 'C3'], { mode: 'cooling' })
-    expect(r.components.slice(0, 3).map((c) => (c.parameters as { mode: string }).mode)).toEqual([
-      'cooling',
-      'cooling',
-      'cooling',
-    ])
-  })
 
   it('skips components whose type lacks a key of the patch', () => {
     const r = updateParametersMany(doc, ['C1', 'B1'], { load_btu_hr: 7000 })
@@ -93,7 +84,6 @@ describe('updateParametersMany', () => {
   it('refuses invalid values for the whole call (same doc)', () => {
     for (const patch of [
       { load_btu_hr: 0 },
-      { load_btu_hr: -5 },
       { load_btu_hr: NaN },
       { load_btu_hr: Infinity },
       { dt_f: 0 },

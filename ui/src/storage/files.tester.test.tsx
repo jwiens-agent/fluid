@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { render } from '@testing-library/react'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { migrateV2 } from '../model/migrate'
+import { migrateV2toV4 } from '../model/migrate'
 import { EMPTY_DOC, useFluidStore } from '../store'
 import { DrawingMenu } from './DrawingMenu'
 import { openDrawingFile, useFileError } from './fileio'
@@ -12,7 +12,7 @@ import { AUTOSAVE_DEBOUNCE_MS, STORAGE_KEY, V1_STORAGE_KEY, usePersistence } fro
 const ex = `${process.cwd()}/../schema/examples`
 const list = (d: string) => readdirSync(`${ex}/${d}`).filter((f) => f.endsWith('.json')).sort()
 const read = (p: string) => readFileSync(`${ex}/${p}`, 'utf8')
-const v3 = (p: string) => migrateV2(JSON.parse(read(p)))
+const v3 = (p: string) => migrateV2toV4(JSON.parse(read(p)))
 const st = () => useFluidStore.getState()
 const file = (text: string, name: string) => new File([text], name, { type: 'application/json' })
 

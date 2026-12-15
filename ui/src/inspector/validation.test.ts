@@ -6,7 +6,7 @@ const cases: [NumericField, string, number | null][] = [
   ['load_btu_hr', ' 2.5 ', 2.5],
   ['load_btu_hr', '1e3', 1000],
   ['load_btu_hr', '0', null],
-  ['load_btu_hr', '-5', null],
+  ['load_btu_hr', '-5', -5],
   ['load_btu_hr', '', null],
   ['load_btu_hr', '   ', null],
   ['load_btu_hr', 'abc', null],

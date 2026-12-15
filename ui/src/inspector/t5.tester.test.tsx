@@ -15,8 +15,8 @@ beforeEach(() => {
   st().resetDocument({
     ...EMPTY_DOC,
     rooms: [
-      { id: 'R1', position: { x: 50, y: 30 }, parameters: { mode: 'cooling', load_btu_hr: 12000, setpoint_f: 75 } },
-      { id: 'R2', position: { x: 80, y: 30 }, parameters: { mode: 'cooling', load_btu_hr: 6000, setpoint_f: 75 } },
+      { id: 'R1', position: { x: 50, y: 30 }, parameters: { load_btu_hr: 12000, setpoint_f: 75 } },
+      { id: 'R2', position: { x: 80, y: 30 }, parameters: { load_btu_hr: 6000, setpoint_f: 75 } },
     ],
   })
   st().setTool({ kind: 'select' })

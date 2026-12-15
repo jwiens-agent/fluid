@@ -30,7 +30,7 @@ export type RoomComponent = Room & { type: 'room' }
 export type ViewComponent = Component | RoomComponent
 
 export interface ViewDoc {
-  version: 3
+  version: 4
   components: ViewComponent[]
   nodes: Junction[]
   pipes: Pipe[]
@@ -95,11 +95,8 @@ export function viewDoc(doc: SystemDescription, view: View): ViewDoc {
     out = doc
   } else {
     out = {
-      version: 3,
-      components: [
-        ...rooms(doc).map(roomComponent),
-        ...doc.components.filter(isAirSideCoil).map(airsideCoil),
-      ],
+      version: 4,
+      components: [...rooms(doc).map(roomComponent), ...doc.components.filter((c): c is CoilComponent => isAirSideCoil(c) && c.airside !== undefined).map(airsideCoil)],
       nodes: ductNodes(doc),
       pipes: ducts(doc),
     }
@@ -154,7 +151,8 @@ function coilFromAirside(orig: CoilComponent, e: ViewComponent): CoilComponent {
   out.position = orig.position
   const air: Record<string, unknown> = { position }
   if (connectors !== undefined) air.connectors = connectors
-  out.airside = air
+  // A coil switched to Direct load in this view loses its `airside` (L74).
+  if ((edited.parameters as { coil_type?: string }).coil_type !== 'direct_load') out.airside = air
   out.parameters = edited.parameters
   return out as unknown as CoilComponent
 }
@@ -172,9 +170,9 @@ function roomFrom(e: RoomComponent): Room {
   return out as unknown as Room
 }
 
-/** A water-view coil without `airside` (a coil added in the Water view) gets one at its own position (L21). */
+/** An Air side coil without `airside` (one added in the Water view) gets one at its own position (L21). */
 function withAirside(c: Component): Component {
-  if (c.type !== 'coil' || (c as Partial<CoilComponent>).airside !== undefined) return c
+  if (c.type !== 'coil' || (c as Partial<CoilComponent>).airside !== undefined || !isAirSideCoil(c)) return c
   const out: Record<string, unknown> = { id: c.id, type: 'coil' }
   if (c.name !== undefined) out.name = c.name
   if (c.color !== undefined) out.color = c.color
@@ -197,7 +195,9 @@ export function applyViewDoc(doc: SystemDescription, view: View, edited: ViewDoc
   let components: Component[]
   let roomList: Room[] = rooms(doc)
   if (view === 'water') {
-    components = sameArray(edited.components, doc.components) ? doc.components : (edited.components as Component[]).map(withAirside)
+    components = sameArray(edited.components, doc.components)
+      ? doc.components
+      : (edited.components as Component[]).map(withAirside)
     if (components !== doc.components && sameArray(components, doc.components)) components = doc.components
   } else {
     const byId = new Map<string, ViewComponent>()
@@ -213,8 +213,8 @@ export function applyViewDoc(doc: SystemDescription, view: View, edited: ViewDoc
         out.push(c)
         continue
       }
-      // A Direct load coil is not in the Airside view: it stays as it is (R25.2).
-      if (!isAirSideCoil(c)) {
+      // A Direct load coil is not in the Airside view: it stays as it is (R25.2). Neither is an Air side coil without `airside` (70.1.3).
+      if (!isAirSideCoil(c) || c.airside === undefined) {
         out.push(c)
         continue
       }
@@ -280,7 +280,11 @@ export function viewOf(doc: SystemDescription, id: string): View | 'both' | null
   const c = doc.components.find((x) => x.id === id)
   if (c) return c.type === 'coil' ? 'both' : 'water'
   if (doc.nodes.some((n) => n.id === id) || doc.pipes.some((p) => p.id === id)) return 'water'
-  if (rooms(doc).some((r) => r.id === id) || ductNodes(doc).some((n) => n.id === id) || ducts(doc).some((d) => d.id === id)) {
+  if (
+    rooms(doc).some((r) => r.id === id) ||
+    ductNodes(doc).some((n) => n.id === id) ||
+    ducts(doc).some((d) => d.id === id)
+  ) {
     return 'airside'
   }
   return null

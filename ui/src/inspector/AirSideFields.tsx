@@ -9,7 +9,7 @@
  * There is no coil calculation here: the cross-field rules are the engine's.
  */
 import { useFluidStore } from '../store'
-import type { AirSideParameters, CoilConfiguration, CoilMode } from '../model/schema'
+import type { AirSideParameters, CoilConfiguration } from '../model/schema'
 import { usePrefs } from '../prefs/prefs'
 import { UNIT_LABEL, inputText } from '../units/units'
 import { useDraftField } from './useDraftField'
@@ -120,17 +120,6 @@ export function AirSideFields({ id, params }: { id: string; params: AirSideParam
   )
   return (
     <>
-      <div className="inspector-field">
-        <label htmlFor="inspector-mode">Mode</label>
-        <select
-          id="inspector-mode"
-          value={params.mode}
-          onChange={(e) => update(id, { mode: e.target.value as CoilMode })}
-        >
-          <option value="heating">heating</option>
-          <option value="cooling">cooling</option>
-        </select>
-      </div>
       {top('leaving_air_temp_f', `Leaving air temperature (${u.temp})`)}
       <fieldset className="inspector-group" data-testid="inspector-nominal">
         <legend>Nominal condition</legend>

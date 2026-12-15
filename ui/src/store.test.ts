@@ -15,7 +15,7 @@ const fixture = (name: string): SystemDescription => {
   if ('message' in r) throw new Error(r.message)
   return r.doc
 }
-const RESULT: CalculationResult = { version: 3, status: 'ok', results: {}, errors: [], warnings: [] }
+const RESULT: CalculationResult = { version: 4, status: 'ok', results: {}, errors: [], warnings: [] }
 const st = () => useFluidStore.getState()
 const past = () => st().history.past.length
 
@@ -31,7 +31,7 @@ beforeEach(() => {
 
 describe('initial state', () => {
   it('starts with an empty v3 document and no history', () => {
-    expect(st().doc).toEqual({ version: 3, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [] })
+    expect(st().doc).toEqual({ version: 4, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [] })
     expect(st().history).toEqual({ past: [], future: [], coalesceKey: null })
     expect(st().selection).toEqual([])
     expect(st().tool).toEqual({ kind: 'select' })
@@ -100,7 +100,7 @@ describe('no-ops add no history entry and keep the result', () => {
 
   const noops: [string, () => void][] = [
     ['deleteSelection with empty selection', () => st().deleteSelection()],
-    ['updateParameters with the same value', () => st().updateParameters('C1', { load_btu_hr: 60000 })],
+    ['updateParameters with the same value', () => st().updateParameters('C1', { load_btu_hr: -60000 })],
     ['updateParameters with an invalid value (refused)', () => st().updateParameters('C1', { dt_f: 0 })],
     ['updateParameters on an unknown id', () => st().updateParameters('Z9', { dt_f: 1 })],
     ['rename to the same name', () => st().rename('C1', 'Coil 1')],
@@ -242,7 +242,7 @@ describe('coalescing (Inspector field edits, E17)', () => {
     st().undo()
     expect(st().doc.components.find((c) => c.id === 'C1')?.parameters).toMatchObject({ load_btu_hr: 123 })
     st().undo()
-    expect(st().doc.components.find((c) => c.id === 'C1')?.parameters).toMatchObject({ load_btu_hr: 60000 })
+    expect(st().doc.components.find((c) => c.id === 'C1')?.parameters).toMatchObject({ load_btu_hr: -60000 })
   })
 
   it('a different key starts a new step', () => {
@@ -462,10 +462,10 @@ describe('invalid fields', () => {
 describe('T9 fix round 2: a selected pipe moves whole in a store drag (70.3.3)', () => {
   it('moving a component with its pipe, the far end outside the group, is one undo step', () => {
     const doc = {
-      version: 3,
+      version: 4,
       components: [
         { id: 'B1', type: 'boiler', position: { x: 10, y: 10 }, parameters: { supply_temp_f: 180 } },
-        { id: 'C1', type: 'coil', position: { x: 30, y: 10 }, airside: { position: { x: 30, y: 40 } }, parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' } },
+        { id: 'C1', type: 'coil', position: { x: 30, y: 10 }, parameters: { coil_type: 'direct_load', load_btu_hr: -1000, dt_f: 20 } },
       ],
       nodes: [],
       pipes: [{ id: 'P1', a: { id: 'B1', port: 'out' }, b: { id: 'C1', port: 'in' }, route: [{ x: 12, y: 10 }, { x: 28, y: 10 }] }],

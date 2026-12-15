@@ -56,11 +56,11 @@ function snapshot(): Record<string, string> {
 }
 
 describe('Air side coil fields', () => {
-  it('shows the Coil type select, Mode, leaving air, the nominal group, Configuration and Advanced', () => {
+  it('shows the Coil type select (no Mode), leaving air, the nominal group, Configuration and Advanced', () => {
     show('C1')
     render(<Harness />)
     expect((screen.getByLabelText('Coil type') as HTMLSelectElement).value).toBe('air_side')
-    expect(screen.getByLabelText('Mode')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Mode')).toBeNull() // R31
     expect(screen.getByLabelText('Leaving air temperature (F)')).toHaveValue('55')
     const group = screen.getByRole('group', { name: 'Nominal condition' })
     expect(within(group).getByLabelText('Capacity (BTU/hr)')).toHaveValue('60000')
@@ -127,7 +127,7 @@ describe('AC1: the same fields in the Water and the Airside view (R20.3)', () =>
 })
 
 describe('AC2: type change', () => {
-  it('Direct load to Air side gives the 60.6 defaults for the coil mode, as one undo step', async () => {
+  it('Direct load to Air side gives the 60.6 defaults for the coil, as one undo step', async () => {
     const doc = structuredClone(rcS)
     act(() => st().resetDocument(doc))
     show('C1')
@@ -136,14 +136,13 @@ describe('AC2: type change', () => {
     await userEvent.setup().selectOptions(select, 'direct_load')
     expect(coilOf(st().doc, 'C1').parameters).toEqual({
       coil_type: 'direct_load',
-      load_btu_hr: 10000,
+      load_btu_hr: -10000,
       dt_f: 20,
-      mode: 'cooling',
-    })
+          })
     expect(past()).toBe(1)
     const direct = structuredClone(st().doc)
     await userEvent.setup().selectOptions(screen.getByLabelText('Coil type'), 'air_side')
-    expect(coilOf(st().doc, 'C1').parameters).toEqual(defaultAirSideParameters('cooling'))
+    expect(coilOf(st().doc, 'C1').parameters).toEqual(defaultAirSideParameters())
     expect(past()).toBe(2)
     expect(screen.getByLabelText('Capacity (BTU/hr)')).toHaveValue('24000')
     act(() => st().undo())
@@ -152,21 +151,20 @@ describe('AC2: type change', () => {
     expect(st().doc).toEqual(doc)
   })
 
-  it('heating coils get the heating defaults', () => {
+  it('a switched coil gets the L86 Air side defaults (no Mode; L87: replaces the heating defaults)', () => {
     const doc = structuredClone(rcS)
-    const c = coilOf(doc, 'C2')
-    c.parameters = defaultDirectLoadParameters('heating')
+    coilOf(doc, 'C2').parameters = defaultDirectLoadParameters()
     st().resetDocument(doc)
     act(() => st().setCoilType(['C2'], 'air_side'))
-    expect(coilOf(st().doc, 'C2').parameters).toEqual(defaultAirSideParameters('heating'))
-    expect(defaultAirSideParameters('heating')).toMatchObject({
-      leaving_air_temp_f: 95,
-      nominal: { capacity_btu_hr: 40000, water_gpm: 4, air_cfm: 1000, entering_water_temp_f: 180, entering_air_temp_f: 60 },
+    expect(coilOf(st().doc, 'C2').parameters).toEqual(defaultAirSideParameters())
+    expect(defaultAirSideParameters()).toMatchObject({
+      leaving_air_temp_f: 55,
+      nominal: { capacity_btu_hr: 24000, water_gpm: 4.8, air_cfm: 800, entering_water_temp_f: 44, entering_air_temp_f: 78 },
       r_nominal: 2 / 3,
       n_w: 0.85,
       n_a: 0.8,
     })
-    expect('max_water_gpm' in defaultAirSideParameters('heating')).toBe(false)
+    expect('max_water_gpm' in defaultAirSideParameters()).toBe(false)
   })
 
   it('Air side to Direct load keeps the duct routes and opens their ends on the coil; undo restores everything', async () => {
@@ -317,7 +315,7 @@ describe('AC6: Enter or blur (48.7) for an Air side nominal field', () => {
 describe('AC7: multi-edit of coils', () => {
   it('a mix of Air side and Direct load coils shows the mixed view', () => {
     const doc = structuredClone(rcS)
-    coilOf(doc, 'C2').parameters = defaultDirectLoadParameters('cooling')
+    coilOf(doc, 'C2').parameters = defaultDirectLoadParameters()
     st().resetDocument(doc)
     act(() => st().setSelection(['C1', 'C2']))
     render(<Inspector />)
@@ -328,8 +326,8 @@ describe('AC7: multi-edit of coils', () => {
 
   it('two Direct load coils still edit together', () => {
     const doc = structuredClone(rcS)
-    coilOf(doc, 'C1').parameters = defaultDirectLoadParameters('cooling')
-    coilOf(doc, 'C2').parameters = defaultDirectLoadParameters('cooling')
+    coilOf(doc, 'C1').parameters = defaultDirectLoadParameters()
+    coilOf(doc, 'C2').parameters = defaultDirectLoadParameters()
     st().resetDocument(doc)
     act(() => st().setSelection(['C1', 'C2']))
     render(<Inspector />)
