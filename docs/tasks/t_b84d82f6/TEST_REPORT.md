@@ -65,3 +65,20 @@ Each mutant was applied to `ui/src/model/migrate.ts`, `npx vitest run src/t6.rou
 | doubled v2 load (`load_btu_hr * 2` in `migrateV2`) | FAIL: 20 failed, 43 passed |
 | dropped heating negation (`signedLoad` returns `q`) | FAIL: 26 failed, 37 passed |
 | lost `dt_f` (Direct load coil in `migrateV3toV4`) | FAIL: 23 failed, 40 passed |
+
+## Fix round 2: tester verification (head c82270f)
+- Diff since a6c777a: only `ui/src/t6.round1.test.ts`, `ui/src/storage/fileio.round1.test.tsx` and `docs/tasks/t_b84d82f6/**`. No production code.
+- `npx vitest run src/t6.round1.test.ts src/storage/fileio.round1.test.tsx`: 108 pass.
+- Full suite `npx vitest run` (ui): 154 files, 2958 tests pass.
+- Mutants re-run independently on `ui/src/model/migrate.ts` (restored with `git checkout` after each); the two test files fail under all of them:
+
+| Mutant | Result |
+|---|---|
+| v1 to v2 returns `pipes: []` | 6 failed |
+| doubled v1 load | 6 failed |
+| doubled v2 load | 20 failed |
+| dropped heating negation | 26 failed |
+| lost `dt_f` | 23 failed |
+
+- Required changes 1-4 (paste test, strict F2(a) ends with only the two L91 ends named, independent AC1 on ordered IDs, docs and PR body) are present; OWNER_GUIDE, TEST_HANDOFF and the PR body say schema definitions are unchanged and six example files had route-only edits.
+- Uncovered criteria: none. Handoff issues: none.
