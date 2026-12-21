@@ -3,18 +3,21 @@
  * `docs/PLAN.md`). Display only: every number is formatted from the engine's
  * raw value, in the chosen units and decimals (always every row, R16.3).
  */
-import { resultGroups, useDisplayOptions } from './format'
+import { useDuty } from './duty'
+import { formatDuty, resultGroups, useDisplayOptions } from './format'
 import { useObjectResult } from './issues'
 import './results.css'
 
 export function ObjectResults({ id }: { id: string }) {
   const { result, issues } = useObjectResult(id)
   const opts = useDisplayOptions()
+  const duty = useDuty(id, result)
   return (
     <>
       {result && (
         <section className="object-results" aria-label="Results">
           <h3>Results</h3>
+          {duty && <div className="inspector-field">Duty: {formatDuty(duty)}</div>}
           {resultGroups(result, opts).map((g, n) => (
             <div key={g.title ?? n} className="object-results-group" role={g.title ? 'group' : undefined} aria-label={g.title}>
               {g.title && <h4 className="object-results-group-title">{g.title}</h4>}

@@ -7,11 +7,13 @@
  *
  * The component's colour applies to its outline and type label; the fill
  * stays the theme's. After a calculation the results show in a small block
- * below the box, and errors/warnings give a dashed red/amber halo + tooltip.
+ * below the box, with the derived duty of a coil or room as its last line
+ * (R31.4), and errors/warnings give a dashed red/amber halo + tooltip.
  */
 import type { NodeProps } from '@xyflow/react'
 import { usePrefs } from '../../prefs/prefs'
-import { resultLines, useDisplayOptions } from '../../results/format'
+import { useDuty } from '../../results/duty'
+import { formatDuty, resultLines, useDisplayOptions } from '../../results/format'
 import { issueClass, issueTooltip, useObjectResult } from '../../results/issues'
 import type { FlowNode } from '../nodes'
 import { layoutOf } from '../../model/connectors'
@@ -26,6 +28,7 @@ export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
   const cardValues = usePrefs((s) => s.cardValues)
   const opts = useDisplayOptions()
   const view = useFluidStore((s) => s.view)
+  const duty = useDuty(id, result)
   if (data.kind !== 'component') return null
   const c = data.component
   const outline = issueClass(issues)
@@ -57,6 +60,15 @@ export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
           {lines.map((l) => (
             <span key={l}>{l}</span>
           ))}
+        </div>
+      )}
+      {duty && lines.length > 0 && (
+        <div
+          className="node-duty"
+          data-testid={`duty-${id}`}
+          style={{ '--card-lines': lines.length } as React.CSSProperties}
+        >
+          Duty: {formatDuty(duty)}
         </div>
       )}
     </>
