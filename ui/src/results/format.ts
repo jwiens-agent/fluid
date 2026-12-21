@@ -23,6 +23,7 @@ import {
   type Quantity,
   type UnitSystem,
 } from '../units/units'
+import type { Duty } from './duty'
 
 export interface DisplayOptions {
   units: UnitSystem
@@ -138,6 +139,13 @@ const AIRFLOW_MODE_LABEL: Record<RoomResult['airflow_mode'], string> = {
   calculated: 'Calculated',
   user: 'User airflow',
   transfer: 'Transfer',
+}
+
+const DUTY_LABEL: Record<Duty, string> = { cooling: 'Cooling', heating: 'Heating', none: 'None' }
+
+/** The derived duty as shown in the Results: `Cooling`, `Heating` or `None` (R31.4). */
+export function formatDuty(duty: Duty): string {
+  return DUTY_LABEL[duty]
 }
 
 /**
