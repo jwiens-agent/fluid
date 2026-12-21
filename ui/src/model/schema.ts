@@ -1,5 +1,5 @@
 /**
- * TypeScript mirror of the version 2 JSON Schema contract in `schema/`
+ * TypeScript mirror of the version 4 JSON Schema contract in `schema/`
  * (section 14 of `docs/PLAN.md`, documented in `docs/SCHEMA.md`). The JSON
  * Schemas are the source of truth; `schema.v2.test.ts` checks every shared v2
  * fixture against them with ajv, and checks the constants below against the
@@ -8,13 +8,12 @@
  */
 
 /** The current schema version of both documents. */
-export type SchemaVersion = 3
-export const SCHEMA_VERSION: SchemaVersion = 3
+export type SchemaVersion = 4
+export const SCHEMA_VERSION: SchemaVersion = 4
 
 // ---------------------------------------------------------------- request
 
 export type ComponentType = 'boiler' | 'chiller' | 'coil'
-export type CoilMode = 'heating' | 'cooling'
 export type PortName = 'in' | 'out'
 
 /**
@@ -40,11 +39,10 @@ export type CoilType = 'direct_load' | 'air_side'
 /** A Direct load coil: the v2 coil (PLAN 59.1). */
 export interface DirectLoadParameters {
   coil_type: 'direct_load'
-  /** Coil load, BTU/hr. Greater than 0. */
+  /** Signed coil load, BTU/hr: positive = heat added to the fluid (a cooling load), negative = heat removed. Not 0. */
   load_btu_hr: number
   /** Design temperature difference, F. Greater than 0. */
   dt_f: number
-  mode: CoilMode
 }
 
 export type CoilConfiguration =
@@ -66,7 +64,6 @@ export interface NominalCondition {
 /** An Air side coil (PLAN 57.2). Every field is required except `max_water_gpm`. */
 export interface AirSideParameters {
   coil_type: 'air_side'
-  mode: CoilMode
   /** Air temperature, F, −99.67…302. */
   leaving_air_temp_f: number
   nominal: NominalCondition
@@ -89,8 +86,10 @@ export type AirflowMode = (typeof AIRFLOW_MODES)[number]
 
 /** A room's parameters (PLAN 59.1, 67.4.1). */
 export interface RoomParameters {
-  mode: CoilMode
-  /** BTU/hr, greater than 0. */
+  /**
+   * Signed load, BTU/hr, any number: positive = heat gained by the room, which warms the air (a
+   * cooling load); negative = heat lost (a heating load).
+   */
   load_btu_hr: number
   /** Air temperature, F, −99.67…302. */
   setpoint_f: number
@@ -147,7 +146,8 @@ export interface AirsidePlacement {
 
 export interface CoilComponent extends ComponentBase {
   type: 'coil'
-  airside: AirsidePlacement
+  /** Optional (v4): absent on a Direct load coil, and on an Air side coil not yet placed in the Airside view. */
+  airside?: AirsidePlacement
   parameters: CoilParameters
 }
 
@@ -181,7 +181,7 @@ export interface Pipe {
   route: GridPoint[]
 }
 
-/** The v3 request document sent to the engine. */
+/** The v4 request document sent to the engine. */
 export interface SystemDescription {
   version: SchemaVersion
   components: Component[]
@@ -323,7 +323,7 @@ export type ObjectResult = ComponentResult | JunctionResult | PipeResult
 
 export type AirObjectResult = RoomResult | DuctJunctionResult | DuctResult
 
-/** Every result kind of the v3 result schema. */
+/** Every result kind of the v4 result schema. */
 export type AnyObjectResult = ObjectResult | AirObjectResult
 
 /** The response document. The body of every API response has this shape. */

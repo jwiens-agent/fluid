@@ -18,10 +18,10 @@ const st = () => useFluidStore.getState()
 const past = () => st().history.past.length
 const maxWater = (id = 'C1') => (coilOf(st().doc, id).parameters as { max_water_gpm?: number }).max_water_gpm
 
-/** A heating Air side coil with the 60.6 defaults (nominal 4 GPM, so 2 × nominal = 8 GPM). */
+/** An Air side coil with the L86 defaults (nominal 4.8 GPM, so 2 × nominal = 9.6 GPM; L87: was the 4 GPM heating default). */
 function heatingDoc(): SystemDescription {
   const doc = structuredClone(loadExample('rc-s'))
-  coilOf(doc, 'C1').parameters = defaultAirSideParameters('heating')
+  coilOf(doc, 'C1').parameters = defaultAirSideParameters()
   return doc
 }
 
@@ -50,18 +50,18 @@ afterEach(() => {
 })
 
 describe('placeholder', () => {
-  it('is empty with a "2 × nominal = 8 GPM" placeholder and a hint, and the doc has no max_water_gpm', () => {
+  it('is empty with a "2 × nominal = 9.6 GPM" placeholder and a hint, and the doc has no max_water_gpm', () => {
     render(<Harness />)
     expect(field().value).toBe('')
-    expect(field().placeholder).toBe('2 × nominal = 8 GPM')
+    expect(field().placeholder).toBe('2 × nominal = 9.6 GPM')
     expect(screen.getByText('Default: 2 × nominal water flow. Leave empty to use it.')).toBeInTheDocument()
     expect('max_water_gpm' in coilOf(st().doc, 'C1').parameters).toBe(false)
   })
 
-  it('reads "2 × nominal = 0.5047 L/s" in SI', () => {
+  it('reads "2 × nominal = 0.6057 L/s" in SI', () => {
     usePrefs.setState({ units: 'si' })
     render(<Harness />)
-    expect(field('Maximum water flow (L/s)').placeholder).toBe('2 × nominal = 0.5047 L/s')
+    expect(field('Maximum water flow (L/s)').placeholder).toBe('2 × nominal = 0.6057 L/s')
   })
 
   it('follows the nominal water flow once it is committed, and the doc still has no max_water_gpm', async () => {
@@ -171,7 +171,7 @@ describe('the engine-only rule', () => {
     const message =
       'Coil C1: the maximum water flow (3.00 GPM) must be at least the nominal water flow (4.00 GPM). Raise the maximum water flow.'
     const result: CalculationResult = {
-      version: 3,
+      version: 4,
       status: 'invalid',
       results: {},
       errors: [{ code: 'invalid_parameter', message, object_id: 'C1', field: 'parameters.max_water_gpm', related_ids: [] }],

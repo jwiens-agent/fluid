@@ -11,11 +11,10 @@ const coil = (id: string, x: number, y: number): Component => ({
   id,
   type: 'coil',
   position: P(x, y),
-  airside: { position: P(x, y + 30) },
-  parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' },
+  parameters: { coil_type: 'direct_load', load_btu_hr: -1000, dt_f: 20 },
 })
 const doc = (over: Partial<SystemDescription>): SystemDescription => ({
-  version: 3,
+  version: 4,
   components: [],
   nodes: [],
   pipes: [],
@@ -87,7 +86,7 @@ describe('connectByGeometry: pipes', () => {
 
   it('rule B: the reviewer repro (B1 out and B2 in on (12,10)) keeps both pipe references', () => {
     const d = doc({
-      components: [boiler('B1', 10, 10), { ...boiler('B2', 14, 10), type: 'coil', parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' } } as unknown as Component],
+      components: [boiler('B1', 10, 10), { ...boiler('B2', 14, 10), type: 'coil', parameters: { coil_type: 'direct_load', load_btu_hr: -1000, dt_f: 20 } } as unknown as Component],
       pipes: [
         { id: 'P1', a: { id: 'B1', port: 'out' }, route: [P(12, 10), P(12, 4)] },
         { id: 'P2', b: { id: 'B2', port: 'in' }, route: [P(20, 4), P(12, 10)] },
@@ -136,10 +135,10 @@ describe('connectByGeometry: pipes', () => {
 })
 
 describe('connectByGeometry: ducts', () => {
-  const room = { id: 'R1', position: P(50, 40), parameters: { mode: 'cooling', load_btu_hr: 12000, setpoint_f: 75 } }
+  const room = { id: 'R1', position: P(50, 40), parameters: { load_btu_hr: 12000, setpoint_f: 75 } }
   const air = (): SystemDescription =>
     doc({
-      components: [{ ...coil('C1', 20, 0), parameters: { ...coil('C1', 0, 0).parameters, coil_type: 'air_side' } } as Component],
+      components: [{ ...coil('C1', 20, 0), airside: { position: P(20, 30) }, parameters: { ...coil('C1', 0, 0).parameters, coil_type: 'air_side' } } as Component],
       rooms: [room] as never,
       ducts: [{ id: 'D1', route: [P(22, 30), P(22, 40), P(48, 40)] }] as never,
     })

@@ -21,7 +21,7 @@ beforeEach(() => {
   st().resetDocument(EMPTY_DOC)
   coilId = st().addObject('coil', { x: 0, y: 0 })
   st().setCoilType([coilId], 'direct_load') // V2.1.1-T1: a new coil is Air side (R25.1); these tests need Direct load
-  st().updateParameters(coilId, { mode: 'heating' }) // the old Direct load default mode
+  st().updateParameters(coilId, { }) // the old Direct load default mode
   boilerId = st().addObject('boiler', { x: 10, y: 0 })
   st().setSelection([])
   st().resetDocument(st().doc) // no history from the setup
@@ -74,7 +74,7 @@ describe('Inspector', () => {
   it('shows a pipe, a junction and their kind in the title', () => {
     act(() => {
       st().resetDocument({
-        version: 3,
+        version: 4,
         components: [],
         nodes: [{ id: 'J1', position: { x: 0, y: 0 } }],
         pipes: [{ id: 'P1', route: [{ x: 0, y: 0 }, { x: 3, y: 0 }] }],
@@ -122,18 +122,17 @@ describe('Inspector', () => {
     await user.clear(load)
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a number.')
     expect(st().invalidFields).toHaveProperty(`${coilId}.load_btu_hr`)
-    expect(coil(coilId).parameters.load_btu_hr).toBe(10000)
+    expect(coil(coilId).parameters.load_btu_hr).toBe(-10000)
     await user.type(load, '25000')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(st().invalidFields).toEqual({})
-    expect(coil(coilId).parameters.load_btu_hr).toBe(10000) // still a draft
+    expect(coil(coilId).parameters.load_btu_hr).toBe(-10000) // still a draft
     await user.tab()
     expect(coil(coilId).parameters.load_btu_hr).toBe(25000)
   })
 
   it.each([
     ['Load (BTU/hr)', '0', 'load_btu_hr'],
-    ['Load (BTU/hr)', '-3', 'load_btu_hr'],
     ['Load (BTU/hr)', 'abc', 'load_btu_hr'],
     ['Load (BTU/hr)', 'Infinity', 'load_btu_hr'],
     ['Design dT (F)', '0', 'dt_f'],
@@ -171,15 +170,6 @@ describe('Inspector', () => {
     expect(b?.type === 'boiler' && b.parameters.supply_temp_f).toBe(200)
   })
 
-  it('commits mode changes as one undo step', async () => {
-    const user = userEvent.setup()
-    act(() => st().select(coilId))
-    render(<Inspector />)
-    await user.selectOptions(screen.getByLabelText('Mode'), 'cooling')
-    expect(coil(coilId).parameters.mode).toBe('cooling')
-    expect(st().history.past).toHaveLength(1)
-  })
-
   it('typing a new load is one undo step; undo restores the old value in the field', async () => {
     const user = userEvent.setup()
     act(() => st().select(coilId))
@@ -191,8 +181,8 @@ describe('Inspector', () => {
     expect(st().history.past).toHaveLength(1)
     expect(coil(coilId).parameters.load_btu_hr).toBe(25000)
     act(() => st().undo())
-    expect(coil(coilId).parameters.load_btu_hr).toBe(10000)
-    expect(screen.getByLabelText('Load (BTU/hr)')).toHaveValue('10000')
+    expect(coil(coilId).parameters.load_btu_hr).toBe(-10000)
+    expect(screen.getByLabelText('Load (BTU/hr)')).toHaveValue('-10000')
   })
 
   it('blur ends the edit session: the next edit is a new undo step', async () => {

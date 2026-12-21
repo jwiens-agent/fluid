@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { migrateV2 } from './migrate'
+import { migrateV2toV4 } from './migrate'
 import { parseDrawing } from './checkDrawing'
 import { anchorOf } from './geometry'
 import { dragSegment, moveObjects, moveSelected } from './routing'
@@ -8,7 +8,7 @@ import type { GridPoint, SystemDescription } from './schema'
 
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 const ac5 = (): SystemDescription =>
-  migrateV2(JSON.parse(readFileSync(`${process.cwd()}/../schema/examples/v2/valid/ac5-bent.json`, 'utf8')) as never)
+  migrateV2toV4(JSON.parse(readFileSync(`${process.cwd()}/../schema/examples/v2/valid/ac5-bent.json`, 'utf8')) as never)
 const P = (x: number, y: number): GridPoint => ({ x, y })
 const route = (d: SystemDescription, id: string): GridPoint[] => d.pipes.find((p) => p.id === id)!.route
 
@@ -41,10 +41,10 @@ function invariant(d: SystemDescription): void {
 /** Small drawing: B1 (4,5) out(6,5) -> P1 -> C1 in (10,5) at C1 (12,5); open pipe P2. */
 function small(): SystemDescription {
   return {
-    version: 3,
+    version: 4,
     components: [
       { id: 'B1', type: 'boiler', position: P(4, 5), parameters: { supply_temp_f: 180 } },
-      { id: 'C1', type: 'coil', position: P(12, 5), airside: { position: P(12, 5) }, parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' } },
+      { id: 'C1', type: 'coil', position: P(12, 5), parameters: { coil_type: 'direct_load', load_btu_hr: -1000, dt_f: 20 } },
     ],
     nodes: [{ id: 'J1', position: P(8, 9) }],
     pipes: [
@@ -336,7 +336,7 @@ describe('randomized: 500 moves and drags over ac5-bent (fixed seed)', () => {
 describe('boundary: unrepresentable edits are refused (R-VALID)', () => {
   const M = 1_000_000
   const nodeDoc = (positions: Record<string, GridPoint>, pipes: SystemDescription['pipes'] = []): SystemDescription => ({
-    version: 3,
+    version: 4,
     components: [],
     nodes: Object.entries(positions).map(([id, position]) => ({ id, position })),
     pipes,
@@ -366,7 +366,7 @@ describe('boundary: unrepresentable edits are refused (R-VALID)', () => {
 
   function boilerDoc(x: number): SystemDescription {
     return {
-      version: 3,
+      version: 4,
       components: [{ id: 'B1', type: 'boiler', position: P(x, 0), parameters: { supply_temp_f: 180 } }],
       nodes: [{ id: 'J1', position: P(x - 10, 0) }],
       pipes: [

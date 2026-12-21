@@ -1,20 +1,20 @@
 /**
  * `usePersistence` hook: autosave/load behaviour against localStorage key
- * `fluid.drawing.v3` (PLAN 16.15, P2-T9, 59.5, V2.1-T8).
+ * `fluid.drawing.v4` (PLAN 16.15, P2-T9, 59.5, V2.1-T8, V2.1.1-T6).
  *
  * - On start the stored drawing goes through `parseDrawing` (schema, ids,
- *   geometry; a v1 or v2 document is migrated to v3) and is installed with
+ *   geometry; a v1 or v2 document is migrated to v4) and is installed with
  *   `resetDocument`, which empties the history. Loading never writes.
  * - Unreadable or invalid data starts an empty drawing, raises a dismissible
  *   notice, and leaves the stored value untouched until the user edits.
  * - Every document change (not selection) is saved as `JSON.stringify(doc)`,
  *   debounced 500 ms, and flushed on `pagehide`.
  *
- * Read order: `fluid.drawing.v3`, then `fluid.drawing.v2`, then `fluid.drawing.v1`.
+ * Read order: `fluid.drawing.v4`, then `fluid.drawing.v3`, then `fluid.drawing.v2`, then `fluid.drawing.v1`.
  * A value found under an older key is migrated by `parseDrawing` with no
- * prompt, and the first edit writes `fluid.drawing.v3`. Only the v3 key is
- * ever written: the v2 and v1 keys are never written or deleted, so an older
- * build keeps its own drawing. A corrupt v3 value is not skipped over: it
+ * prompt, and the first edit writes `fluid.drawing.v4`. Only the v4 key is
+ * ever written: the v3, v2 and v1 keys are never written or deleted, so an older
+ * build keeps its own drawing. A corrupt v4 value is not skipped over: it
  * starts an empty drawing and shows the notice, as before.
  * File open/save lives in `fileio.ts` (P2-T16).
  */
@@ -24,7 +24,9 @@ import { parseDrawing } from '../model/checkDrawing'
 import type { SystemDescription } from '../model/schema'
 import { EMPTY_DOC, useFluidStore } from '../store'
 
-export const STORAGE_KEY = 'fluid.drawing.v3'
+export const STORAGE_KEY = 'fluid.drawing.v4'
+/** Read only, never written or deleted (V2.1.1-T6). */
+export const V3_STORAGE_KEY = 'fluid.drawing.v3'
 /** Read only, never written or deleted (PLAN 59.5). */
 export const V2_STORAGE_KEY = 'fluid.drawing.v2'
 /** Read only, never written or deleted (PLAN E6). */
@@ -51,6 +53,7 @@ export function readStoredDrawing(): LoadResult {
   let raw: string | null
   try {
     raw = window.localStorage.getItem(STORAGE_KEY)
+    if (raw === null) raw = window.localStorage.getItem(V3_STORAGE_KEY)
     if (raw === null) raw = window.localStorage.getItem(V2_STORAGE_KEY)
     if (raw === null) raw = window.localStorage.getItem(V1_STORAGE_KEY)
   } catch {

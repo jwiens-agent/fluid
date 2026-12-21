@@ -12,13 +12,13 @@ const P = (x: number, y: number): GridPoint => ({ x, y })
 
 const boiler = (id: string, x: number, y: number) => ({ id, type: 'boiler', position: P(x, y), parameters: { supply_temp_f: 180 } })
 const dcoil = (id: string, x: number, y: number) => ({
-  id, type: 'coil', position: P(x, y), airside: { position: P(x, y + 100) },
-  parameters: { coil_type: 'direct_load', load_btu_hr: 1000, dt_f: 20, mode: 'heating' },
+  id, type: 'coil', position: P(x, y), 
+  parameters: { coil_type: 'direct_load', load_btu_hr: -1000, dt_f: 20 },
 })
 const airCoil = (id: string, ax: number, ay: number) =>
   ({
     id, type: 'coil', position: P(ax, ay - 100), airside: { position: P(ax, ay) },
-    parameters: { coil_type: 'air_side', mode: 'heating', leaving_air_temp_f: 100, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 180, entering_air_temp_f: 60 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
+    parameters: { coil_type: 'air_side', leaving_air_temp_f: 100, nominal: { capacity_btu_hr: 60000, water_gpm: 12, air_cfm: 2500, entering_water_temp_f: 180, entering_air_temp_f: 60 }, configuration: 'counter_flow', r_nominal: 0.6666666666666666, n_w: 0.85, n_a: 0.8 },
   }) as unknown as CoilComponent
 const doc = (over: Record<string, unknown>): SystemDescription =>
   ({ ...EMPTY_DOC, components: [], nodes: [], pipes: [], rooms: [], duct_nodes: [], ducts: [], ...over }) as unknown as SystemDescription

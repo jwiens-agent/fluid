@@ -36,17 +36,16 @@ function twoCoils(): SystemDescription {
     id: 'C1',
     type: 'coil',
     position: { x: 10, y: 10 },
-    airside: { position: { x: 10, y: 30 } },
-    parameters: defaultDirectLoadParameters('cooling'),
+    parameters: defaultDirectLoadParameters(),
   }
   const c2: CoilComponent = {
     id: 'C2',
     type: 'coil',
     position: { x: 30, y: 10 },
     airside: { position: { x: 30, y: 30 } },
-    parameters: defaultAirSideParameters('cooling'),
+    parameters: defaultAirSideParameters(),
   }
-  const room = { id: 'R1', position: { x: 50, y: 30 }, parameters: { mode: 'cooling' as const, load_btu_hr: 12000, setpoint_f: 75 } }
+  const room = { id: 'R1', position: { x: 50, y: 30 }, parameters: { load_btu_hr: 12000, setpoint_f: 75 } }
   return {
     ...EMPTY_DOC,
     components: [c1, c2],
@@ -54,9 +53,8 @@ function twoCoils(): SystemDescription {
     ducts: [
       {
         id: 'D1',
-        a: { id: 'C1', port: 'out' },
         b: { id: 'R1', port: 'in' },
-        route: [portAnchor({ position: c1.airside.position }, 'out'), portAnchor(room, 'in')],
+        route: [portAnchor({ position: { x: 10, y: 30 } }, 'out'), portAnchor(room, 'in')],
       },
     ],
   }
@@ -130,22 +128,21 @@ describe('a Direct load coil is not in the Airside view (criterion 3)', () => {
     }
   })
 
-  it('switching to Air side brings it back at its saved Airside position; switching back hides it and opens its duct ends', () => {
+  it('switching to Air side gives it the interim Airside copy of its water position (L74; L87: replaces the kept Airside position); switching back hides it', () => {
     st().resetDocument(twoCoils())
     st().setView('airside')
     const before = past()
     st().setCoilType(['C1'], 'air_side')
     expect(past()).toBe(before + 1)
-    let c1 = selectViewDoc(st()).components.find((c) => c.id === 'C1')!
-    expect(c1.position).toEqual({ x: 10, y: 30 })
-    expect(st().doc.ducts[0].a).toEqual({ id: 'C1', port: 'out' })
+    let c1 = selectViewDoc(st()).components.find((c) => c.id === 'C1')
+    expect(c1?.position).toEqual({ x: 10, y: 10 }) // the interim copy of its water position until the Coils tab (T8)
     st().setCoilType(['C1'], 'direct_load')
     expect(past()).toBe(before + 2)
-    c1 = selectViewDoc(st()).components.find((c) => c.id === 'C1')!
+    c1 = selectViewDoc(st()).components.find((c) => c.id === 'C1')
     expect(c1).toBeUndefined()
     expect(st().doc.ducts[0].a).toBeUndefined() // an open end
     expect(st().doc.ducts[0].b).toEqual({ id: 'R1', port: 'in' })
-    expect(coilsOf(st().doc).find((c) => c.id === 'C1')!.airside.position).toEqual({ x: 10, y: 30 })
+    expect(coilsOf(st().doc).find((c) => c.id === 'C1')!.airside).toBeUndefined()
   })
 })
 

@@ -7,7 +7,7 @@ import { defaultAirSideParameters } from './defaults'
 import { applyViewDoc, viewDoc } from './views'
 
 const doc = {
-  version: 3,
+  version: 4,
   components: [
     { id: 'B1', type: 'boiler', position: { x: 2, y: 2 }, parameters: { supply_temp_f: 180 } },
     {
@@ -15,7 +15,7 @@ const doc = {
       type: 'coil',
       position: { x: 10, y: 2 },
       airside: { position: { x: 10, y: 2 } },
-      parameters: defaultAirSideParameters('cooling'), // V2.1.1-T1: the Airside view shows Air side coils only
+      parameters: defaultAirSideParameters(), // V2.1.1-T1: the Airside view shows Air side coils only
     },
   ],
 } as unknown as SystemDescription

@@ -21,12 +21,10 @@ const dcoil = (id: string, x: number, y: number) => ({
   id,
   type: "coil",
   position: P(x, y),
-  airside: { position: P(x, y + 100) },
   parameters: {
     coil_type: "direct_load",
-    load_btu_hr: 1000,
+    load_btu_hr: -1000,
     dt_f: 20,
-    mode: "heating",
   },
 });
 const doc = (over: Record<string, unknown>): SystemDescription =>

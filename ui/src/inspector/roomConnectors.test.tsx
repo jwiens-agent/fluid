@@ -28,8 +28,7 @@ function airDoc(): SystemDescription {
         airside: { position: { x: 20, y: 30 } },
         parameters: {
           coil_type: 'air_side',
-          mode: 'cooling',
-          leaving_air_temp_f: 55,
+                    leaving_air_temp_f: 55,
           nominal: {
             capacity_btu_hr: 24000,
             water_gpm: 4.8,
@@ -45,7 +44,7 @@ function airDoc(): SystemDescription {
       },
     ],
     rooms: [
-      { id: 'R1', position: { x: 50, y: 30 }, parameters: { mode: 'cooling', load_btu_hr: 12000, setpoint_f: 75 } },
+      { id: 'R1', position: { x: 50, y: 30 }, parameters: { load_btu_hr: 12000, setpoint_f: 75 } },
     ],
     ducts: [
       {

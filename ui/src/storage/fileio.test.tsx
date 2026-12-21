@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { migrateV2 } from '../model/migrate'
+import { migrateV2toV4 } from '../model/migrate'
 import { EMPTY_DOC, useFluidStore } from '../store'
 import { DrawingMenu } from './DrawingMenu'
 import {
@@ -16,7 +16,7 @@ import {
 
 const root = `${process.cwd()}/../schema/examples`
 const read = (p: string) => readFileSync(`${root}/${p}`, 'utf8')
-const v3 = (p: string) => migrateV2(JSON.parse(read(p)))
+const v3 = (p: string) => migrateV2toV4(JSON.parse(read(p)))
 const st = () => useFluidStore.getState()
 const file = (text: string, name = 'drawing.json') =>
   new File([text], name, { type: 'application/json' })
@@ -133,12 +133,12 @@ describe('openDrawingFile', () => {
     expect(st().history.past).toHaveLength(0)
   })
 
-  it('a v1 file is migrated to v3 grid coordinates', async () => {
+  it('a v1 file is migrated to v4 grid coordinates', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     const r = await openDrawingFile(file(read('valid/ac5-parallel-coils.json'), 'v1.json'))
     expect(r.status).toBe('loaded')
     expect(st().doc).toEqual(v3('v2/valid/ac5-parallel-coils.json'))
-    expect(st().doc.version).toBe(3)
+    expect(st().doc.version).toBe(4)
   })
 
   it('a file with open ends loads (engine problems are not refusals)', async () => {

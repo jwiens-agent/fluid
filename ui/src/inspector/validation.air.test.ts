@@ -44,7 +44,7 @@ describe('water temperature: 32 to 250 F', () => {
 })
 
 describe('positive quantities', () => {
-  const fields = ['capacity_btu_hr', 'water_gpm', 'air_cfm', 'load_btu_hr', 'airflow_cfm', 'max_water_gpm'] as const
+  const fields = ['capacity_btu_hr', 'water_gpm', 'air_cfm', 'airflow_cfm', 'max_water_gpm'] as const
   for (const field of fields) {
     it(`${field} must be greater than 0`, () => {
       expect(msg(validateField(field, '0'))).toBe('Must be greater than 0.')
@@ -72,4 +72,17 @@ describe('r_nominal, n_w and n_a: 0 < x <= 1', () => {
       expect(msg(validateField(field, '-0.5', 'si'))).toBe('Must be greater than 0 and at most 1.')
     })
   }
+})
+
+describe('signed loads (R31; L87: replaces "load_btu_hr must be greater than 0")', () => {
+  it('a Direct load coil load is any non-zero number', () => {
+    expect(validateField('load_btu_hr', '0')).toEqual({ ok: false, message: 'Must not be 0.' })
+    expect(validateField('load_btu_hr', '-1')).toEqual({ ok: true, value: -1 })
+    expect(validateField('load_btu_hr', '5000')).toEqual({ ok: true, value: 5000 })
+  })
+  it('a room load is any number, zero included', () => {
+    expect(validateField('room_load_btu_hr', '-5000')).toEqual({ ok: true, value: -5000 })
+    expect(validateField('room_load_btu_hr', '0')).toEqual({ ok: true, value: 0 })
+    expect(validateField('room_load_btu_hr', 'abc')).toEqual({ ok: false, message: 'Enter a number.' })
+  })
 })

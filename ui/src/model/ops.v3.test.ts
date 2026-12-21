@@ -16,7 +16,7 @@ const withAir = (): SystemDescription => ({
 
 describe('defaults', () => {
   it('a new coil is Direct load with today\'s values (L24)', () => {
-    expect(defaultParameters('coil')).toEqual(defaultAirSideParameters('cooling'))
+    expect(defaultParameters('coil')).toEqual(defaultAirSideParameters())
     expect(Object.keys(defaultParameters('coil'))[0]).toBe('coil_type')
   })
   it('sources are unchanged', () => {
@@ -24,7 +24,7 @@ describe('defaults', () => {
     expect(defaultParameters('chiller')).toEqual({ supply_temp_f: 44 })
   })
   it('a room is cooling, 12,000 BTU/hr, setpoint 75 F (60.6)', () => {
-    expect(defaultRoomParameters()).toEqual({ mode: 'cooling', load_btu_hr: 12000, setpoint_f: 75 })
+    expect(defaultRoomParameters()).toEqual({ load_btu_hr: 12000, setpoint_f: 75 })
   })
 })
 
@@ -38,7 +38,7 @@ describe('addObject', () => {
       type: 'coil',
       position: { x: 7, y: 9 },
       airside: { position: { x: 7, y: 9 } },
-      parameters: defaultAirSideParameters('cooling'),
+      parameters: defaultAirSideParameters(),
     })
     expect(parseDrawing(JSON.parse(JSON.stringify(r.doc))).ok).toBe(true)
   })

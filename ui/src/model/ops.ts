@@ -13,10 +13,7 @@
  * Optional keys are omitted, never set to undefined or null.
  */
 import { canonicalConnectors, DEFAULT_LAYOUT, type Layout } from './connectors'
-import {
-  defaultAirSideParameters,
-  defaultDirectLoadParameters,
-} from './defaults'
+import { defaultAirSideParameters, defaultDirectLoadParameters } from './defaults'
 import { nextId } from './ids'
 import { isCoil, isCoilOfType, isKindId, isRoom, kindOf, type KindId } from './kinds'
 import { idKind, reopens, takenIds } from './lens'
@@ -84,12 +81,14 @@ export function makeComponent(src: {
     out.connectors = k
   }
   out.position = gridPoint(src.position)
-  // A v3 coil (it has `coil_type`, or an `airside` was given) always carries
-  // `airside`. A coil without `coil_type` is a v2-shaped coil and stays v2.
-  if (isCoil(src) && (src.airside !== undefined || 'coil_type' in src.parameters)) {
-    const a: Record<string, unknown> = { position: gridPoint(src.airside?.position ?? src.position) }
-    if (src.airside?.connectors !== undefined) {
-      const k: Record<string, unknown> = { sides: src.airside.connectors.sides }
+  // `airside` is copied when present and never invented here: a coil without it stays unplaced
+  // in the Airside view when edited (R25.4, 70.1.3). A Direct load coil never carries it (L74, R25.2).
+  if (isCoil(src) && 'coil_type' in src.parameters && src.parameters.coil_type === 'air_side' && src.airside) {
+    const a: Record<string, unknown> = { position: gridPoint(src.airside.position) }
+    if (src.airside.connectors !== undefined) {
+      const k: Record<string, unknown> = {
+        sides: src.airside.connectors.sides,
+      }
       if (src.airside.connectors.switched !== undefined) k.switched = src.airside.connectors.switched
       a.connectors = k
     }
@@ -97,6 +96,23 @@ export function makeComponent(src: {
   }
   out.parameters = { ...src.parameters }
   return out as unknown as Component
+}
+
+/**
+ * The interim copy of 70.1.5, until T8: a coil newly placed from the Water palette, or switched
+ * from Direct load to Air side, gets `airside` at its water position. Other coils are returned as is.
+ */
+export function withInterimAirside(c: Component): Component {
+  if (!isCoil(c) || c.airside !== undefined) return c
+  const p = c.parameters as unknown as { coil_type?: string }
+  if (p.coil_type !== 'air_side') return c
+  return makeComponent({ ...c, airside: { position: c.position } } as Parameters<typeof makeComponent>[0])
+}
+
+/** True when `next` is an Air side coil that `prev` was not (the Direct load to Air side switch). */
+export function switchedToAirSide(prev: Component, next: Component): boolean {
+  const t = (c: Component): string | undefined => (c.parameters as unknown as { coil_type?: string }).coil_type
+  return isCoil(prev) && t(prev) !== 'air_side' && t(next) === 'air_side'
 }
 
 /** Build a junction with the canonical key order. */
@@ -165,7 +181,9 @@ export function addObject(
   let next: SystemDescription
   if (object === 'junction') {
     id = nextId(idKind('junction'), usedIds(doc))
-    next = withDoc(doc, { nodes: [...doc.nodes, makeJunction({ id, position: at })] })
+    next = withDoc(doc, {
+      nodes: [...doc.nodes, makeJunction({ id, position: at })],
+    })
   } else {
     if (!isKindId(object)) return null // not a component kind (defensive: the type forbids it)
     id = nextId(object, usedIds(doc))
@@ -176,10 +194,11 @@ export function addObject(
       type: object as ComponentType,
       ...(connectors ? { connectors } : {}),
       position: at,
-      parameters:
-        kindOf({ type: object }).defaults() as unknown as SourceParameters,
+      parameters: kindOf({
+        type: object,
+      }).defaults() as unknown as SourceParameters,
     })
-    next = withDoc(doc, { components: [...doc.components, comp] })
+    next = withDoc(doc, { components: [...doc.components, withInterimAirside(comp)] })
   }
   return reopens(next) ? { doc: next, id } : null
 }
@@ -232,8 +251,14 @@ export function updateParameters(doc: SystemDescription, id: string, patch: Para
     changed = true
   }
   if (!changed) return doc
-  const updated = makeComponent({ ...comp, parameters: next as unknown as Component['parameters'] })
-  const out = withDoc(doc, { components: doc.components.map((c, i) => (i === idx ? updated : c)) })
+  const made = makeComponent({
+    ...comp,
+    parameters: next as unknown as Component['parameters'],
+  })
+  const updated = switchedToAirSide(comp, made) ? withInterimAirside(made) : made
+  const out = withDoc(doc, {
+    components: doc.components.map((c, i) => (i === idx ? updated : c)),
+  })
   return reopens(out) ? out : doc
 }
 
@@ -264,7 +289,11 @@ export function updateParametersMany(
     }
     if (!diff) return c
     changed = true
-    return makeComponent({ ...c, parameters: next as unknown as Component['parameters'] })
+    const made = makeComponent({
+      ...c,
+      parameters: next as unknown as Component['parameters'],
+    })
+    return switchedToAirSide(c, made) ? withInterimAirside(made) : made
   })
   if (!changed) return doc
   const out = withDoc(doc, { components })
@@ -285,7 +314,11 @@ export function rename(doc: SystemDescription, id: string, name: string): System
   if (comp) {
     if (comp.name === next) return doc
     const updated = makeComponent({ ...comp, name: next })
-    return gate(withDoc(doc, { components: doc.components.map((c) => (c === comp ? updated : c)) }))
+    return gate(
+      withDoc(doc, {
+        components: doc.components.map((c) => (c === comp ? updated : c)),
+      }),
+    )
   }
   const node = doc.nodes.find((n) => n.id === id)
   if (node) {
@@ -330,7 +363,6 @@ export function setColor(doc: SystemDescription, ids: Iterable<string>, color: C
 
 // ---------------------------------------------------------------- V2.1-T11
 
-
 /** Replace components of a view (or full) document by id; same document when nothing is replaced or the result does not reopen. */
 function replaceComponents(doc: SystemDescription, edit: (c: Component) => Component | null): SystemDescription {
   let changed = false
@@ -349,7 +381,11 @@ const rebuild = (c: Component, parameters: unknown): Component =>
   makeComponent({ ...c, parameters: parameters as Component['parameters'] })
 
 /** `holder` with `key` set to `value`, or removed when `value` is undefined; null when nothing changes. */
-function withKey(holder: Record<string, unknown>, key: string, value: number | undefined): Record<string, unknown> | null {
+function withKey(
+  holder: Record<string, unknown>,
+  key: string,
+  value: number | undefined,
+): Record<string, unknown> | null {
   if (holder[key] === value) return null
   const next = { ...holder }
   if (value === undefined) delete next[key]
@@ -388,7 +424,11 @@ export function setAirSideField(
  * too (absent is Calculated). A room already in the mode is untouched; the same document when no
  * room changes.
  */
-export function setRoomAirflowMode(doc: SystemDescription, ids: Iterable<string>, mode: AirflowMode): SystemDescription {
+export function setRoomAirflowMode(
+  doc: SystemDescription,
+  ids: Iterable<string>,
+  mode: AirflowMode,
+): SystemDescription {
   const target = new Set(ids)
   return replaceComponents(doc, (c) => {
     if (!target.has(c.id) || !isRoom(c)) return null
@@ -405,7 +445,11 @@ export function setRoomAirflowMode(doc: SystemDescription, ids: Iterable<string>
  * Set or remove (`undefined`) `airflow_cfm` on every listed room in User airflow mode. A room in
  * another mode is untouched (a stale draft must not write a value the mode does not use).
  */
-export function setRoomAirflow(doc: SystemDescription, ids: Iterable<string>, cfm: number | undefined): SystemDescription {
+export function setRoomAirflow(
+  doc: SystemDescription,
+  ids: Iterable<string>,
+  cfm: number | undefined,
+): SystemDescription {
   const target = new Set(ids)
   return replaceComponents(doc, (c) => {
     if (!target.has(c.id) || !isRoom(c)) return null
@@ -419,8 +463,8 @@ export function setRoomAirflow(doc: SystemDescription, ids: Iterable<string>, cf
 /**
  * Change the coil type of every listed coil that is not already of `type` (PLAN 60.3, Q-V2.1-5).
  * Works on the FULL document, because ducts live in it whichever view is shown.
- *  - to Air side: the 60.6 defaults for the coil's current mode;
- *  - to Direct load: today's defaults with the mode kept, and every duct end on that coil becomes
+ *  - to Air side: the L86 defaults (its `airside` is the interim copy of its water position, until T8);
+ *  - to Direct load: the L86 defaults, `airside` removed (L74), and every duct end on that coil becomes
  *    an open end (the duct keeps its route).
  * Same document when nothing changes or the result would not reopen.
  */
@@ -430,8 +474,8 @@ export function setCoilType(doc: SystemDescription, ids: Iterable<string>, type:
   const components = doc.components.map((c) => {
     if (!target.has(c.id) || !isCoil(c) || c.parameters.coil_type === type) return c
     changed.add(c.id)
-    const mode = c.parameters.mode
-    return rebuild(c, type === 'air_side' ? defaultAirSideParameters(mode) : defaultDirectLoadParameters(mode))
+    const made = rebuild(c, type === 'air_side' ? defaultAirSideParameters() : defaultDirectLoadParameters())
+    return type === 'air_side' ? withInterimAirside(made) : made
   })
   if (changed.size === 0) return doc
   let ducts = doc.ducts
@@ -439,7 +483,11 @@ export function setCoilType(doc: SystemDescription, ids: Iterable<string>, type:
     const onCoil = (e: PipeEnd | undefined): boolean => e !== undefined && changed.has(e.id)
     ducts = doc.ducts.map((d) =>
       onCoil(d.a) || onCoil(d.b)
-        ? makePipe({ ...d, a: onCoil(d.a) ? undefined : d.a, b: onCoil(d.b) ? undefined : d.b })
+        ? makePipe({
+            ...d,
+            a: onCoil(d.a) ? undefined : d.a,
+            b: onCoil(d.b) ? undefined : d.b,
+          })
         : d,
     )
   }

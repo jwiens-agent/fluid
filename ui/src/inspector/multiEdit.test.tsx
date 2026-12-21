@@ -18,7 +18,7 @@ beforeEach(() => {
   st().resetDocument(EMPTY_DOC)
   coils = [0, 10, 20].map((x) => st().addObject('coil', { x, y: 0 }))
   st().setCoilType(coils, 'direct_load') // V2.1.1-T1: a new coil is Air side (R25.1)
-  st().updateParametersMany(coils, { mode: 'heating' }) // the old Direct load default mode
+  st().updateParametersMany(coils, { }) // the old Direct load default mode
   boilers = [0, 10].map((x) => st().addObject('boiler', { x, y: 20 }))
   chiller = st().addObject('chiller', { x: 0, y: 40 })
   // coils: equal dt (20), differing load; boilers differ in supply temp.
@@ -101,21 +101,9 @@ describe('shared and mixed display', () => {
     expect(load().placeholder).toBe('mixed')
   })
 
-  it('mode select shows a disabled "mixed" option while modes differ', () => {
-    st().updateParameters(coils[0], { mode: 'cooling' })
-    st().resetDocument(st().doc)
-    st().setSelection(coils)
+  it('multi-edit has no Mode field (R31; L87, replaces the mode select tests)', () => {
     render(<Inspector />)
-    const sel = screen.getByLabelText('Mode') as HTMLSelectElement
-    expect(sel.value).toBe('mixed')
-    const mixed = Array.from(sel.options).find((o) => o.value === 'mixed')!
-    expect(mixed.disabled).toBe(true)
-  })
-
-  it('mode select shows the shared mode', () => {
-    render(<Inspector />)
-    expect((screen.getByLabelText('Mode') as HTMLSelectElement).value).toBe('heating')
-    expect(Array.from((screen.getByLabelText('Mode') as HTMLSelectElement).options).some((o) => o.value === 'mixed')).toBe(false)
+    expect(screen.queryByLabelText('Mode')).toBeNull()
   })
 
   it('Connectors group shows the shared layout', () => {
@@ -182,17 +170,6 @@ describe('commit to all', () => {
     act(() => st().undo())
     expect(load().value).toBe('')
     expect(load().placeholder).toBe('mixed')
-  })
-
-  it('mode select commits to all as one undo step', async () => {
-    const user = userEvent.setup()
-    render(<Inspector />)
-    const before = pastLen()
-    await user.selectOptions(screen.getByLabelText('Mode'), 'cooling')
-    expect(coils.map((c) => params(c).mode)).toEqual(['cooling', 'cooling', 'cooling'])
-    expect(pastLen()).toBe(before + 1)
-    act(() => st().undo())
-    expect(coils.map((c) => params(c).mode)).toEqual(['heating', 'heating', 'heating'])
   })
 
   it('boilers: supply temperature commits to both', async () => {

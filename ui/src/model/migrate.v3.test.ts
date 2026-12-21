@@ -2,8 +2,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
-import { migrateToV3, migrateV1, migrateV2 } from './migrate'
-import type { SystemDescription } from './schema'
+import { migrateToV3, migrateV1, migrateV2, migrateV3toV4 } from './migrate'
+import type { SystemDescription } from './schemaV3'
 import type { SystemDescription as V1 } from './schemaV1'
 import type { SystemDescription as V2 } from './schemaV2'
 
@@ -87,7 +87,7 @@ describe('migrateV2: the 59.5 rule', () => {
 
 describe('migrateToV3', () => {
   it('returns a v3 document unchanged: the same reference', () => {
-    const doc = parse(read('v3/valid/water-only.json')).doc
+    const doc = read('v3/valid/water-only.json') as SystemDescription
     expect(migrateToV3(doc)).toBe(doc)
   })
 
@@ -136,7 +136,7 @@ describe('migrateV2 on every v2 fixture (deep-equal to the v3 rule)', () => {
         // And the loader gives the same document and says it migrated.
         const loaded = parse(v2)
         expect(loaded.migrated).toBe(true)
-        expect(loaded.doc).toEqual(v3)
+        expect(loaded.doc).toEqual(migrateV3toV4(v3)) // L87: the loader now goes on to v4 (70.1.2)
       })
     }
   }
@@ -162,7 +162,7 @@ describe('migrateV2 on every v2 fixture (deep-equal to the v3 rule)', () => {
     for (const f of names('valid')) {
       const loaded = parse(read(`valid/${f}`))
       expect(loaded.migrated, f).toBe(true)
-      expect(loaded.doc, f).toEqual(migrateV2(read(`v2/valid/${f}`) as V2))
+      expect(loaded.doc, f).toEqual(migrateV3toV4(migrateV2(read(`v2/valid/${f}`) as V2)))
     }
   })
 })
@@ -197,14 +197,13 @@ describe('parseDrawing on v3 files', () => {
   it('there are v3 valid examples', () => expect(valid.length).toBeGreaterThanOrEqual(4))
 
   for (const f of valid) {
-    it(`round-trips v3/valid/${f}: loads, not migrated, content unchanged`, () => {
+    it(`v3/valid/${f}: loads, is migrated to v4 (L87: was not migrated), saved text reopens identically`, () => {
       const raw = read(`v3/valid/${f}`)
       const direct = parseDrawing(raw)
       expect(direct.ok, f).toBe(true) // fixtures are orthogonal (G1 applies to ducts)
-      const json = raw
-      const r = parse(json)
-      expect(r.migrated).toBe(false)
-      expect(r.doc).toEqual(json)
+      const r = parse(raw)
+      expect(r.migrated).toBe(true)
+      expect(r.doc).toEqual(migrateV3toV4(raw as SystemDescription))
       // Save text reopens to the same document.
       const saved = JSON.stringify(r.doc, null, 2) + '\n'
       expect(parse(JSON.parse(saved)).doc).toEqual(r.doc)
@@ -232,9 +231,9 @@ describe('parseDrawing on v3 files', () => {
     })
   }
 
-  it('an unsupported version 4 is refused', () => {
-    const r = parseDrawing({ version: 4 })
-    expect(r).toEqual({ ok: false, message: 'Unsupported drawing version 4. Expected 1, 2 or 3.' })
+  it('an unsupported version 5 is refused', () => {
+    const r = parseDrawing({ version: 5 })
+    expect(r).toEqual({ ok: false, message: 'Unsupported drawing version 5. Expected 1, 2, 3 or 4.' })
   })
 
   it('a diagonal duct is refused like a diagonal pipe (G1 applies to ducts)', () => {

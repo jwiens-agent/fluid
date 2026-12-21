@@ -4,14 +4,14 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { connectByGeometry } from './connect'
 import { portAnchor } from './geometry'
-import { migrateV2 } from './migrate'
+import { migrateV2toV4 } from './migrate'
 import { moveObjects } from './routing'
 import type { GridPoint, PipeEnd, SystemDescription } from './schema'
 
 const DIR = `${process.cwd()}/../schema/examples/v2/valid`
 const fixtures = readdirSync(DIR)
   .filter((f) => f.endsWith('.json'))
-  .map((f) => ({ name: f, doc: migrateV2(JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8')) as never) as SystemDescription }))
+  .map((f) => ({ name: f, doc: migrateV2toV4(JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8')) as never) as SystemDescription }))
 
 function rng(seed: number): () => number {
   let s = seed >>> 0

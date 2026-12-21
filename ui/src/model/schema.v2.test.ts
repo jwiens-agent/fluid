@@ -118,16 +118,16 @@ describe('v2 schemas compile', () => {
     expect(typeof validateResult).toBe('function')
   })
 
-  it('the v2 schemas keep version const 2; SCHEMA_VERSION is 3 and matches the v3 schema const', () => {
+  it('the v2 schemas keep version const 2; SCHEMA_VERSION is 4 and matches the v4 schema const', () => {
     const v = (requestSchema as { properties: { version: { const: number } } }).properties.version
     expect(v.const).toBe(2)
     const rv = (resultSchema as { properties: { version: { const: number } } }).properties.version
     expect(rv.const).toBe(2)
-    expect(SCHEMA_VERSION).toBe(3)
+    expect(SCHEMA_VERSION).toBe(4)
     const v3 = (requestSchemaV3 as { properties: { version: { const: number } } }).properties.version
-    expect(v3.const).toBe(SCHEMA_VERSION)
+    expect(v3.const).toBe(3) // L87: the v3 file keeps its own version; SCHEMA_VERSION is now 4
     const rv3 = (resultSchemaV3 as { properties: { version: { const: number } } }).properties.version
-    expect(rv3.const).toBe(SCHEMA_VERSION)
+    expect(rv3.const).toBe(3)
   })
 })
 

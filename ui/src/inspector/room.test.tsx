@@ -40,12 +40,12 @@ beforeEach(() => {
 afterEach(() => usePrefs.setState({ units: DEFAULT_PREFERENCES.units }))
 
 describe('room fields', () => {
-  it('shows Name, Mode, Sensible load, Room setpoint and Airflow mode', () => {
+  it('shows Name, Sensible load, Room setpoint and Airflow mode (no Mode field, R31)', () => {
     show(['R1'])
     render(<Harness />)
     expect(screen.getByTestId('inspector-id')).toHaveTextContent('R1')
     expect(screen.getByLabelText('Name')).toHaveValue('Office')
-    expect(screen.getByLabelText('Mode')).toHaveValue('cooling')
+    expect(screen.queryByLabelText('Mode')).toBeNull()
     expect(screen.getByLabelText('Sensible load (BTU/hr)')).toHaveValue('24000')
     expect(screen.getByLabelText('Room setpoint (F)')).toHaveValue('75')
     expect(screen.getByLabelText('Airflow mode')).toHaveValue('calculated')
@@ -58,17 +58,6 @@ describe('room fields', () => {
     render(<Harness />)
     expect(screen.getByLabelText('Sensible load (kW)')).toBeInTheDocument()
     expect(screen.getByLabelText('Room setpoint (°C)')).toHaveValue('23.8889')
-  })
-
-  it('the mode select is one undo step and undo restores', async () => {
-    show(['R1'])
-    render(<Harness />)
-    const before = structuredClone(st().doc)
-    await userEvent.setup().selectOptions(screen.getByLabelText('Mode'), 'heating')
-    expect(roomOf(st().doc, 'R1').parameters.mode).toBe('heating')
-    expect(past()).toBe(1)
-    act(() => st().undo())
-    expect(st().doc).toEqual(before)
   })
 
   it('20 °C as a room setpoint stores 68', async () => {
@@ -145,9 +134,9 @@ describe('AC6: a room field follows Enter or blur', () => {
     render(<Harness />)
     const user = userEvent.setup()
     await user.clear(load())
-    await user.type(load(), '-1')
+    await user.type(load(), 'abc')
     await user.keyboard('{Enter}')
-    expect(screen.getByRole('alert')).toHaveTextContent('Must be greater than 0.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a number.')
     expect(roomOf(st().doc, 'R1').parameters.load_btu_hr).toBe(24000)
     expect(past()).toBe(0)
     expect(screen.getByRole('button', { name: /calculate/i })).toBeDisabled()
@@ -159,7 +148,7 @@ describe('AC7: two rooms edit together', () => {
     show(['R1', 'R2'])
     render(<Harness />)
     expect(screen.getByTestId('inspector-multi')).toHaveTextContent('2 rooms selected')
-    expect(screen.getByLabelText('Mode')).toHaveValue('cooling')
+    expect(screen.queryByLabelText('Mode')).toBeNull() // R31
     const load = screen.getByLabelText('Sensible load (BTU/hr)') as HTMLInputElement
     expect(load.value).toBe('')
     expect(load.placeholder).toBe('mixed')
@@ -175,13 +164,10 @@ describe('AC7: two rooms edit together', () => {
     expect(roomOf(st().doc, 'R2').parameters.load_btu_hr).toBe(12000)
   })
 
-  it('the setpoint and mode edit both rooms', async () => {
+  it('the setpoint edits both rooms', async () => {
     show(['R1', 'R2'])
     render(<Harness />)
     const user = userEvent.setup()
-    await user.selectOptions(screen.getByLabelText('Mode'), 'heating')
-    expect(roomOf(st().doc, 'R1').parameters.mode).toBe('heating')
-    expect(roomOf(st().doc, 'R2').parameters.mode).toBe('heating')
     const sp = screen.getByLabelText('Room setpoint (F)')
     await user.type(sp, '70')
     await user.keyboard('{Enter}')

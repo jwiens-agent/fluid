@@ -22,10 +22,10 @@ function rng(seed: number): () => number {
   }
 }
 
-const direct = { coil_type: 'direct_load', load_btu_hr: 10000, dt_f: 20, mode: 'heating' } as const
+const direct = { coil_type: 'direct_load', load_btu_hr: -10000, dt_f: 20 } as const
 
 function coil(id: string, at: GridPoint, air: GridPoint, extra: Partial<CoilComponent> = {}): CoilComponent {
-  return { id, type: 'coil', position: at, airside: { position: air }, parameters: defaultAirSideParameters('cooling'), ...extra } // V2.1.1-T1: the Airside view shows Air side coils only
+  return { id, type: 'coil', position: at, airside: { position: air }, parameters: defaultAirSideParameters(), ...extra } // V2.1.1-T1: the Airside view shows Air side coils only
 }
 
 function straight(from: GridPoint, to: GridPoint): GridPoint[] {
@@ -54,7 +54,7 @@ function randomDoc(seed: number): SystemDescription {
   }
   const nr = int(4)
   for (let i = 1; i <= nr; i++) {
-    const room: Room = { id: `R${i}`, position: { x: 10 * i, y: 80 }, parameters: { mode: 'cooling', load_btu_hr: 12000, setpoint_f: 75 } }
+    const room: Room = { id: `R${i}`, position: { x: 10 * i, y: 80 }, parameters: { load_btu_hr: 12000, setpoint_f: 75 } }
     if (r() < 0.5) room.name = `Room ${i}`
     rooms.push(room)
   }
@@ -78,7 +78,7 @@ function randomDoc(seed: number): SystemDescription {
     })
   }
   return {
-    version: 3,
+    version: 4,
     components,
     nodes: [{ id: 'J1', position: { x: -30, y: 5 } }],
     pipes,
@@ -133,13 +133,13 @@ describe('Water view', () => {
     expect(v.pipes).toBe(doc.pipes)
   })
 
-  it('a coil added in the Water view gets airside at its own position (L21)', () => {
+  it('a Direct load coil added in the Water view gets no airside (L74; L87: replaces L21 for Direct load)', () => {
     const doc = randomDoc(5)
     const v = viewDoc(doc, 'water')
     const bare = { id: 'C9', type: 'coil', position: { x: 33, y: 7 }, parameters: { ...direct } } as unknown as Component
     const next = applyViewDoc(doc, 'water', { ...v, components: [...v.components, bare] })
     const added = next.components.find((c) => c.id === 'C9') as CoilComponent
-    expect(added.airside).toEqual({ position: { x: 33, y: 7 } })
+    expect(added.airside).toBeUndefined()
     expect(parseDrawing(JSON.parse(JSON.stringify(next))).ok).toBe(true)
   })
 })
@@ -196,10 +196,10 @@ describe('Airside view', () => {
     const v = viewDoc(doc, 'airside')
     if (doc.rooms.length === 0) throw new Error('seed 7 has no room')
     const edited = v.components.map((c) =>
-      c.id === 'R1' ? { ...c, parameters: { mode: 'heating' as const, load_btu_hr: 5000, setpoint_f: 70 } } : c,
+      c.id === 'R1' ? { ...c, parameters: { load_btu_hr: -5000, setpoint_f: 70 } } : c,
     ) as ViewDoc['components']
     const next = applyViewDoc(doc, 'airside', { ...v, components: edited })
-    expect(next.rooms[0]).toEqual({ ...doc.rooms[0], parameters: { mode: 'heating', load_btu_hr: 5000, setpoint_f: 70 } })
+    expect(next.rooms[0]).toEqual({ ...doc.rooms[0], parameters: { load_btu_hr: -5000, setpoint_f: 70 } })
     expect(next.rooms[0]).not.toHaveProperty('type')
     expect(next.components).toBe(doc.components)
   })

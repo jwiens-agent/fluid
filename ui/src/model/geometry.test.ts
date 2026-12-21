@@ -25,7 +25,7 @@ const boiler: Component = {
 
 function doc(pipes: Pipe[], nodes: { id: string; x: number; y: number }[] = []): SystemDescription {
   return {
-    version: 3,
+    version: 4,
     rooms: [],
     duct_nodes: [],
     ducts: [],
