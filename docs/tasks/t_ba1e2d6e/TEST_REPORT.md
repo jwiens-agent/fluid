@@ -51,6 +51,6 @@ In `ui/`: `npm ci`, `npm run typecheck`, `npm run lint`, `npm run build`, `npx v
 
 ## Handoff notes
 
-- The API defaults to port 8080, which another card's `fluid-api` held during this run. My first server failed to bind, so the first browser run and the `curl` check reached that other API. The browser run was repeated against this branch's API with `FLUID_ADDR=127.0.0.1:8181` and `FLUID_API_URL=http://127.0.0.1:8181` (42 of 42). The handoff's `curl` check was **not** repeated against this branch's API: the retry was stopped by a command deny rule. This branch changes nothing in `engine/` or `api/`.
+- The API defaults to port 8080, which another card's `fluid-api` held during this run. My first server failed to bind, so the first browser run and the `curl` check reached that other API. A second browser run still went through my first Vite process, which had not stopped, so it reached that API too. The final browser run used a new Vite and this branch's API (`FLUID_ADDR=127.0.0.1:8181`, `FLUID_API_URL=http://127.0.0.1:8181`): 42 of 42. The handoff should say to check that both ports are free. The handoff's `curl` check was **not** repeated against this branch's API: the retry was stopped by a command deny rule. This branch changes nothing in `engine/` or `api/`.
 - `npx vitest run --silent <file>` fails in this Vitest version; use `--silent=true`.
 - Dragging a tab row with touch was not tested.
