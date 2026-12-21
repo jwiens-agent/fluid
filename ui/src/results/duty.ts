@@ -4,6 +4,7 @@
  * from the drawing's inputs and the result temperatures. Display only.
  */
 import type { AnyObjectResult, Component, Room } from '../model/schema'
+import { useFluidStore } from '../store'
 
 export type Duty = 'cooling' | 'heating' | 'none'
 
@@ -36,4 +37,12 @@ export function dutyOf(object: Component | Room, result: AnyObjectResult | undef
   if (object.parameters.coil_type === 'direct_load') return dutyOfLoad(object.parameters.load_btu_hr)
   if (result.kind !== 'coil' || !result.air_side) return undefined
   return dutyOfTemps(result.air_side.entering_air_temp_f, result.air_side.leaving_air_temp_f)
+}
+
+/** `dutyOf` for the object with this id, read from the drawing (a canvas node only has a room's placement, not its load). */
+export function useDuty(id: string, result: AnyObjectResult | undefined): Duty | undefined {
+  const object = useFluidStore((s) =>
+    result ? (s.doc.components.find((c) => c.id === id) ?? s.doc.rooms.find((r) => r.id === id)) : undefined,
+  )
+  return object ? dutyOf(object, result) : undefined
 }

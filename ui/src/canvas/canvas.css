@@ -142,6 +142,7 @@
 }
 
 /* Results / issue overlays. The overlay sits outside the node box so node size is unchanged. */
+.node-duty,
 .node-result {
   position: absolute;
   top: 100%;
@@ -161,6 +162,12 @@
   border-radius: 2px;
   pointer-events: none;
   font-variant-numeric: tabular-nums;
+}
+
+/* The duty is the card's last line: the same box moved down by the card's height
+   (its lines at line-height 1.2, plus 2px padding), inside the scale so it holds at every zoom. */
+.node-duty {
+  transform: translateX(-50%) scale(var(--result-scale, 1)) translateY(calc(var(--card-lines) * 1.2em + 2px));
 }
 
 .junction-result { margin-top: 4px; }

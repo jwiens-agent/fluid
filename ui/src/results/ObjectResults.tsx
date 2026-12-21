@@ -3,17 +3,15 @@
  * `docs/PLAN.md`). Display only: every number is formatted from the engine's
  * raw value, in the chosen units and decimals (always every row, R16.3).
  */
-import { useFluidStore } from '../store'
-import { dutyOf } from './duty'
+import { useDuty } from './duty'
 import { formatDuty, resultGroups, useDisplayOptions } from './format'
 import { useObjectResult } from './issues'
 import './results.css'
 
 export function ObjectResults({ id }: { id: string }) {
   const { result, issues } = useObjectResult(id)
-  const object = useFluidStore((s) => s.doc.components.find((c) => c.id === id) ?? s.doc.rooms.find((r) => r.id === id))
   const opts = useDisplayOptions()
-  const duty = object && dutyOf(object, result)
+  const duty = useDuty(id, result)
   return (
     <>
       {result && (
