@@ -51,12 +51,20 @@ export function clickSelection(selection: readonly string[], hit: string | null,
   return [hit]
 }
 
-/** Drop ids that no longer exist in `doc` (after delete, undo or redo). */
-export function pruneSelection(selection: readonly string[], doc: SystemDescription): string[] {
+/**
+ * Drop ids that no longer exist in `doc` (after delete, undo or redo). `unplaced`: the coils of the
+ * view's "Coils (n)" tab, which can be selected although the view document does not hold them.
+ */
+export function pruneSelection(
+  selection: readonly string[],
+  doc: SystemDescription,
+  unplaced: readonly { id: string }[] = [],
+): string[] {
   const ids = new Set<string>([
     ...doc.components.map((c) => c.id),
     ...doc.nodes.map((n) => n.id),
     ...doc.pipes.map((p) => p.id),
+    ...unplaced.map((c) => c.id),
   ])
   return selection.filter((s) => ids.has(s))
 }

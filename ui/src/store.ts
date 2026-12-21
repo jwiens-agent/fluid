@@ -31,7 +31,8 @@ import {
 } from './model/layout'
 import {
   addObject as addObjectOp,
-  deleteObjects,
+  deleteInView,
+  placeCoil as placeCoilOp,
   rename as renameOp,
   setColor as setColorOp,
   updateParameters as updateParametersOp,
@@ -59,7 +60,7 @@ import type {
   SystemDescription,
 } from './model/schema'
 import { SCHEMA_VERSION } from './model/schema'
-import { applyViewDoc, viewDoc, type View, type ViewComponent, type ViewDoc } from './model/views'
+import { applyViewDoc, unplacedCoils, viewDoc, type View, type ViewComponent, type ViewDoc } from './model/views'
 import {
   addSegments,
   addToSelection,
@@ -76,7 +77,8 @@ export type CalcState = { state: 'idle' | 'running' | 'error'; message?: string 
 
 export type Tool =
   | { kind: 'select' }
-  | { kind: 'place'; object: ComponentType | 'junction' | 'room' }
+  /** `coilId`: an existing coil dragged from the "Coils (n)" tab (70.1.4); absent: a new object. */
+  | { kind: 'place'; object: ComponentType | 'junction' | 'room'; coilId?: string }
   | { kind: 'pipe'; draft: PipeDraft | null }
 
 export type Gesture =
@@ -151,7 +153,15 @@ export interface EditorStore {
 
   // Document actions: one undo step each.
   addObject: (object: ComponentType | 'junction' | 'room', at: GridPoint, layout?: Layout) => string
-  /** Deletes `selectedObjectIds`: the whole pipe of a selected segment goes too. */
+  /**
+   * Places a coil of the shown view's "Coils (n)" tab, centred on `at` (70.1.4), and selects it.
+   * False when nothing was placed: not an unplaced coil here, or outside the drawing area (with a notice).
+   */
+  placeCoil: (id: string, at: GridPoint, layout?: Layout) => boolean
+  /**
+   * Deletes `selectedObjectIds`: the whole pipe of a selected segment goes too, and a selected coil goes
+   * from both views, whether it is on the canvas or in the "Coils (n)" tab.
+   */
   deleteSelection: () => void
   setConnectorLayout: (ids: string[], change: LayoutChange) => void
   updateParametersMany: (ids: string[], patch: ParameterPatch, coalesceKey?: string) => void
@@ -226,6 +236,27 @@ function editView(s: Pick<EditorStore, 'doc' | 'view'>, op: Edit): SystemDescrip
   return out === v ? s.doc : applyViewDoc(s.doc, s.view, out as unknown as ViewDoc)
 }
 
+/**
+ * `editView` for an edit of the objects `ids`, which may include coils that are not placed in the shown
+ * view (selected in its "Coils (n)" tab). The view document does not hold those, so the same operation
+ * runs for them on the full document, where an edit never changes a coil's placement (R25.4).
+ */
+function editObjects(
+  s: Pick<EditorStore, 'doc' | 'view'>,
+  ids: readonly string[],
+  op: (d: SystemDescription, ids: string[]) => SystemDescription,
+): SystemDescription {
+  const waiting = new Set(unplacedCoils(s.doc, s.view).map((c) => c.id))
+  const loose = ids.filter((id) => waiting.has(id))
+  const next = editView(s, (d) => op(d, ids.filter((id) => !waiting.has(id))))
+  return loose.length === 0 ? next : op(next, loose)
+}
+
+/** `selection` without the ids that `view` neither shows nor lists in its "Coils (n)" tab. */
+function prune(selection: readonly string[], doc: SystemDescription, view: View): string[] {
+  return pruneSelection(selection, viewDoc(doc, view) as unknown as SystemDescription, unplacedCoils(doc, view))
+}
+
 const shownPipes = (doc: SystemDescription, view: View) => viewDoc(doc, view).pipes
 
 /** Refs that point at a segment of a pipe (or duct) of the shown view in `doc`, without duplicates. */
@@ -264,7 +295,7 @@ function applyDoc(
     doc: next,
     history: commit(s.history, s.doc, next, key),
     result: null,
-    selection: pruneSelection(selection ?? s.selection, viewDoc(next, s.view) as unknown as SystemDescription),
+    selection: prune(selection ?? s.selection, next, s.view),
     segments:
       segments ??
       keepSegments(
@@ -281,7 +312,7 @@ function replaced(s: EditorStore, doc: SystemDescription, history: History): Pat
     doc,
     history,
     revision: s.revision + 1,
-    selection: pruneSelection(s.selection, viewDoc(doc, s.view) as unknown as SystemDescription),
+    selection: prune(s.selection, doc, s.view),
     segments: keepSegments(
       s.segments,
       viewDoc(s.doc, s.view) as unknown as SystemDescription,
@@ -322,8 +353,20 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
     return added.id
   },
 
+  placeCoil: (id, at, layout) => {
+    const s = get()
+    const next = placeCoilOp(s.doc, s.view, id, at, layout)
+    if (next === null) {
+      set({ notice: NOTICE_NO_ROOM })
+      return false
+    }
+    if (next === s.doc) return false
+    set(applyDoc(s, next, undefined, [id], []))
+    return true
+  },
+
   deleteSelection: () =>
-    set((s) => applyDoc(s, editView(s, (d) => deleteObjects(d, selectedObjectIdsOf(s.selection, s.segments))))),
+    set((s) => applyDoc(s, deleteInView(s.doc, s.view, selectedObjectIdsOf(s.selection, s.segments)))),
 
   setConnectorLayout: (ids, change) =>
     set((s) => {
@@ -333,9 +376,10 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
     }),
 
   updateParametersMany: (ids, patch, coalesceKey) =>
-    set((s) => applyDoc(s, editView(s, (d) => updateParametersManyOp(d, ids, patch)), coalesceKey)),
+    set((s) => applyDoc(s, editObjects(s, ids, (d, some) => updateParametersManyOp(d, some, patch)), coalesceKey)),
 
-  setAirSideField: (ids, path, value) => set((s) => applyDoc(s, editView(s, (d) => setAirSideFieldOp(d, ids, path, value)))),
+  setAirSideField: (ids, path, value) =>
+    set((s) => applyDoc(s, editObjects(s, ids, (d, some) => setAirSideFieldOp(d, some, path, value)))),
 
   setRoomAirflowMode: (ids, mode) => set((s) => applyDoc(s, editView(s, (d) => setRoomAirflowModeOp(d, ids, mode)))),
 
@@ -345,11 +389,14 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
   setCoilType: (ids, type) => set((s) => applyDoc(s, setCoilTypeOp(s.doc, ids, type))),
 
   updateParameters: (id, patch, coalesceKey) =>
-    set((s) => applyDoc(s, editView(s, (d) => updateParametersOp(d, id, patch)), coalesceKey)),
+    set((s) => applyDoc(s, editObjects(s, [id], (d, [one]) => (one === undefined ? d : updateParametersOp(d, one, patch))), coalesceKey)),
 
-  rename: (id, name, coalesceKey) => set((s) => applyDoc(s, editView(s, (d) => renameOp(d, id, name)), coalesceKey)),
+  rename: (id, name, coalesceKey) =>
+    set((s) =>
+      applyDoc(s, editObjects(s, [id], (d, [one]) => (one === undefined ? d : renameOp(d, one, name))), coalesceKey),
+    ),
 
-  setColor: (ids, color) => set((s) => applyDoc(s, editView(s, (d) => setColorOp(d, ids, color as Color | null)))),
+  setColor: (ids, color) => set((s) => applyDoc(s, editObjects(s, ids, (d, some) => setColorOp(d, some, color as Color | null)))),
 
   moveSelection: (delta) =>
     set((s) => {
@@ -475,11 +522,10 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
     set((s) => {
       if (view === s.view) return {}
       const next = s.stash[view]
-      const target = viewDoc(s.doc, view) as unknown as SystemDescription
       return {
         view,
         stash: { ...s.stash, [s.view]: { selection: s.selection, segments: s.segments } },
-        selection: pruneSelection(next.selection, target),
+        selection: prune(next.selection, s.doc, view),
         segments: validSegments(next.segments, s.doc, view),
         tool: { kind: 'select' },
         gesture: null,

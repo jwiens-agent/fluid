@@ -1,12 +1,13 @@
 /**
  * App shell (section 6 of `docs/PLAN.md`): a toolbar on top (Calculate
  * button + status, drawing menu), a canvas in the centre with a palette,
- * and a right side panel with tabs Inspector | JSON | Issues. T1 mounts a
+ * and a right side panel with tabs Inspector | JSON | Issues | Coils (n). T1 mounts a
  * placeholder from every UI module listed in `docs/PLAN.md` section 7;
  * later tasks wire real behaviour into these same files.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import './App.css';
+import { CoilsTab, CoilsTabLabel } from './coils/CoilsTab';
 import { Canvas } from './canvas/Canvas';
 import { Palette } from './canvas/Palette';
 import { DrawingMenu } from './storage/DrawingMenu';
@@ -22,12 +23,13 @@ import { bindPrefsCss } from './prefs/prefs';
 import { ResultsToggle } from './prefs/ResultsToggle';
 import { PrefsButton } from './prefs/PrefsButton';
 
-type SideTab = 'inspector' | 'json' | 'issues';
+type SideTab = 'inspector' | 'json' | 'issues' | 'coils';
 
-const SIDE_TABS: { id: SideTab; label: string }[] = [
+const SIDE_TABS: { id: SideTab; label: ReactNode }[] = [
   { id: 'inspector', label: 'Inspector' },
   { id: 'json', label: 'JSON' },
   { id: 'issues', label: 'Issues' },
+  { id: 'coils', label: <CoilsTabLabel /> },
 ];
 
 function App() {
@@ -71,6 +73,7 @@ function App() {
             {tab === 'inspector' && <Inspector />}
             {tab === 'json' && <JsonView />}
             {tab === 'issues' && <IssuesPanel />}
+            {tab === 'coils' && <CoilsTab />}
           </div>
         </aside>
       </main>

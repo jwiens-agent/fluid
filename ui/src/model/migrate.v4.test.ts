@@ -102,7 +102,6 @@ describe('criterion 4: v4 documents open directly', () => {
   for (const f of names('examples/v4/valid')) {
     it(`v4/valid/${f} opens unmigrated`, () => {
       const r = parseDrawing(read(`examples/v4/valid/${f}`))
-      if (f === 'coil-without-position.json') return expect(r.ok).toBe(false) // an Airside-only coil needs the Coils tab (T8)
       expect(r.ok).toBe(true)
       if (r.ok) expect(r.migrated).toBe(false)
     })

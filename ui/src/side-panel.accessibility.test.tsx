@@ -8,7 +8,7 @@ describe('side-panel tab control', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    for (const label of ['Inspector', 'JSON', 'Issues']) {
+    for (const label of ['Inspector', 'JSON', 'Issues', 'Coils (0)']) {
       await user.click(screen.getByRole('tab', { name: label }));
 
       const selected = screen.getByRole('tab', { name: label });

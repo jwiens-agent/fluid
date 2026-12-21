@@ -12,15 +12,16 @@
  *   pipe      `id, name, color, a, b, route`
  * Optional keys are omitted, never set to undefined or null.
  */
-import { canonicalConnectors, DEFAULT_LAYOUT, type Layout } from './connectors'
+import { canonicalConnectors, DEFAULT_LAYOUT, layoutOf, type Layout } from './connectors'
 import { defaultAirSideParameters, defaultDirectLoadParameters } from './defaults'
 import { nextId } from './ids'
 import { isCoil, isCoilOfType, isKindId, isRoom, kindOf, type KindId } from './kinds'
-import { idKind, reopens, takenIds } from './lens'
+import { idKind, reopens, takenIds, withLens } from './lens'
 import type {
   AirflowMode,
   AirSideParameters,
   AirsidePlacement,
+  CoilComponent,
   CoilType,
   RoomParameters,
   DirectLoadParameters,
@@ -36,6 +37,7 @@ import type {
   SourceParameters,
   SystemDescription,
 } from './schema'
+import { applyViewDoc, unplacedCoils, viewDoc, type View, type ViewDoc } from './views'
 
 /** Longest accepted name (schema limit). */
 export const MAX_NAME_LENGTH = 64
@@ -66,8 +68,9 @@ export function makeComponent(src: {
   name?: string
   color?: Color
   connectors?: Connectors
-  position: GridPoint
-  /** Coils only. Default: the water position, no air connectors (PLAN L21). */
+  /** Absent only on a coil that is not placed in the Water view (L73). */
+  position?: GridPoint
+  /** Coils only. Absent: not placed in the Airside view. */
   airside?: AirsidePlacement
   parameters: SourceParameters | CoilParameters
 }): Component {
@@ -80,7 +83,7 @@ export function makeComponent(src: {
     if (src.connectors.switched !== undefined) k.switched = src.connectors.switched
     out.connectors = k
   }
-  out.position = gridPoint(src.position)
+  if (src.position !== undefined) out.position = gridPoint(src.position)
   // `airside` is copied when present and never invented here: a coil without it stays unplaced
   // in the Airside view when edited (R25.4, 70.1.3). A Direct load coil never carries it (L74, R25.2).
   if (isCoil(src) && 'coil_type' in src.parameters && src.parameters.coil_type === 'air_side' && src.airside) {
@@ -96,23 +99,6 @@ export function makeComponent(src: {
   }
   out.parameters = { ...src.parameters }
   return out as unknown as Component
-}
-
-/**
- * The interim copy of 70.1.5, until T8: a coil newly placed from the Water palette, or switched
- * from Direct load to Air side, gets `airside` at its water position. Other coils are returned as is.
- */
-export function withInterimAirside(c: Component): Component {
-  if (!isCoil(c) || c.airside !== undefined) return c
-  const p = c.parameters as unknown as { coil_type?: string }
-  if (p.coil_type !== 'air_side') return c
-  return makeComponent({ ...c, airside: { position: c.position } } as Parameters<typeof makeComponent>[0])
-}
-
-/** True when `next` is an Air side coil that `prev` was not (the Direct load to Air side switch). */
-export function switchedToAirSide(prev: Component, next: Component): boolean {
-  const t = (c: Component): string | undefined => (c.parameters as unknown as { coil_type?: string }).coil_type
-  return isCoil(prev) && t(prev) !== 'air_side' && t(next) === 'air_side'
 }
 
 /** Build a junction with the canonical key order. */
@@ -198,7 +184,7 @@ export function addObject(
         type: object,
       }).defaults() as unknown as SourceParameters,
     })
-    next = withDoc(doc, { components: [...doc.components, withInterimAirside(comp)] })
+    next = withDoc(doc, { components: [...doc.components, comp] })
   }
   return reopens(next) ? { doc: next, id } : null
 }
@@ -232,6 +218,56 @@ export function deleteObjects(doc: SystemDescription, ids: Iterable<string>): Sy
 }
 
 /**
+ * Delete `ids` as seen from `view`, on the FULL document: the shown objects through the lens, then the
+ * coils not placed in `view` (selected in its "Coils (n)" tab, 70.1.4). A coil goes everywhere, with
+ * every pipe and duct on it (R20.3). The same document when nothing is deleted or the result would not reopen.
+ */
+export function deleteInView(doc: SystemDescription, view: View, ids: readonly string[]): SystemDescription {
+  const shown = viewDoc(doc, view) as unknown as SystemDescription
+  const edited = withLens(doc, view, () => deleteObjects(shown, ids))
+  const next = edited === shown ? doc : applyViewDoc(doc, view, edited as unknown as ViewDoc)
+  const gone = new Set(unplacedCoils(next, view).filter((c) => ids.includes(c.id)).map((c) => c.id))
+  if (gone.size === 0) return next
+  const stays = (p: Pipe): boolean => !(p.a && gone.has(p.a.id)) && !(p.b && gone.has(p.b.id))
+  const out: SystemDescription = {
+    ...next,
+    components: next.components.filter((c) => !gone.has(c.id)),
+    pipes: next.pipes.filter(stays),
+    ducts: next.ducts.filter(stays),
+  }
+  return reopens(out) ? out : doc
+}
+
+/** The layout an unplaced coil gets in `view`: the Water layout it already stores, else `fallback`. */
+export function layoutWhenPlaced(coil: CoilComponent, view: View, fallback: Layout): Layout {
+  return view === 'water' && coil.connectors !== undefined ? layoutOf(coil) : fallback
+}
+
+/**
+ * Give coil `id`, unplaced in `view`, its placement there, centred on grid point `at` (70.1.4). Works on
+ * the FULL document; the other view's placement is not touched. The same document when the coil is not in
+ * the view's "Coils (n)" list; null when the result would not reopen (outside the drawing area).
+ */
+export function placeCoil(
+  doc: SystemDescription,
+  view: View,
+  id: string,
+  at: GridPoint,
+  layout: Layout = DEFAULT_LAYOUT,
+): SystemDescription | null {
+  const coil = unplacedCoils(doc, view).find((c) => c.id === id)
+  if (coil === undefined) return doc
+  const connectors = canonicalConnectors(layoutWhenPlaced(coil, view, layout))
+  const placed = makeComponent(
+    view === 'water'
+      ? { ...coil, connectors, position: at }
+      : { ...coil, airside: { position: at, ...(connectors ? { connectors } : {}) } },
+  )
+  const out: SystemDescription = { ...doc, components: doc.components.map((c) => (c === coil ? placed : c)) }
+  return reopens(out) ? out : null
+}
+
+/**
  * Apply a parameter patch to one component. Keys keep their order; unknown
  * keys for the component's type and `undefined` values are ignored. Same
  * document when the component is missing, nothing changes, or the result
@@ -251,11 +287,10 @@ export function updateParameters(doc: SystemDescription, id: string, patch: Para
     changed = true
   }
   if (!changed) return doc
-  const made = makeComponent({
+  const updated = makeComponent({
     ...comp,
     parameters: next as unknown as Component['parameters'],
   })
-  const updated = switchedToAirSide(comp, made) ? withInterimAirside(made) : made
   const out = withDoc(doc, {
     components: doc.components.map((c, i) => (i === idx ? updated : c)),
   })
@@ -289,11 +324,10 @@ export function updateParametersMany(
     }
     if (!diff) return c
     changed = true
-    const made = makeComponent({
+    return makeComponent({
       ...c,
       parameters: next as unknown as Component['parameters'],
     })
-    return switchedToAirSide(c, made) ? withInterimAirside(made) : made
   })
   if (!changed) return doc
   const out = withDoc(doc, { components })
@@ -463,7 +497,7 @@ export function setRoomAirflow(
 /**
  * Change the coil type of every listed coil that is not already of `type` (PLAN 60.3, Q-V2.1-5).
  * Works on the FULL document, because ducts live in it whichever view is shown.
- *  - to Air side: the L86 defaults (its `airside` is the interim copy of its water position, until T8);
+ *  - to Air side: the L86 defaults and no `airside`: it waits in the Airside "Coils (n)" tab (70.1.6);
  *  - to Direct load: the L86 defaults, `airside` removed (L74), and every duct end on that coil becomes
  *    an open end (the duct keeps its route).
  * Same document when nothing changes or the result would not reopen.
@@ -474,8 +508,7 @@ export function setCoilType(doc: SystemDescription, ids: Iterable<string>, type:
   const components = doc.components.map((c) => {
     if (!target.has(c.id) || !isCoil(c) || c.parameters.coil_type === type) return c
     changed.add(c.id)
-    const made = rebuild(c, type === 'air_side' ? defaultAirSideParameters() : defaultDirectLoadParameters())
-    return type === 'air_side' ? withInterimAirside(made) : made
+    return rebuild(c, type === 'air_side' ? defaultAirSideParameters() : defaultDirectLoadParameters())
   })
   if (changed.size === 0) return doc
   let ducts = doc.ducts

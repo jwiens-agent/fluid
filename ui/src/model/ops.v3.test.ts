@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
 import { defaultAirSideParameters, defaultParameters, defaultRoomParameters } from './defaults'
-import { addObject, deleteObjects, updateParameters } from './ops'
+import { addObject, deleteObjects, placeCoil, updateParameters } from './ops'
 import type { Room, SystemDescription } from './schema'
 import { EMPTY_DOC } from '../store'
 
@@ -29,15 +29,15 @@ describe('defaults', () => {
 })
 
 describe('addObject', () => {
-  it('a coil gets coil_type air_side and airside at its position, in the model key order', () => {
+  // L87 (R20.3 → R25.3, V2.1.1-T8): replaces "and airside at its position".
+  it('a coil gets coil_type air_side and no airside, in the model key order', () => {
     const r = addObject(EMPTY_DOC, 'coil', { x: 7, y: 9 })!
     const c = r.doc.components[0]
-    expect(Object.keys(c)).toEqual(['id', 'type', 'position', 'airside', 'parameters'])
+    expect(Object.keys(c)).toEqual(['id', 'type', 'position', 'parameters'])
     expect(c).toEqual({
       id: 'C1',
       type: 'coil',
       position: { x: 7, y: 9 },
-      airside: { position: { x: 7, y: 9 } },
       parameters: defaultAirSideParameters(),
     })
     expect(parseDrawing(JSON.parse(JSON.stringify(r.doc))).ok).toBe(true)
@@ -71,7 +71,8 @@ describe('addObject', () => {
 
 describe('edits keep the Airside arrays', () => {
   it('updateParameters on a coil keeps airside and the other arrays', () => {
-    const doc = addObject(withAir(), 'coil', { x: 0, y: 0 })!.doc
+    // Placed by hand since V2.1.1-T8: a new coil has no automatic airside (L87).
+    const doc = placeCoil(addObject(withAir(), 'coil', { x: 0, y: 0 })!.doc, 'airside', 'C1', { x: 0, y: 0 })!
     const next = updateParameters(doc, 'C1', { load_btu_hr: 5000 })
     const c = next.components[0]
     expect(c.type === 'coil' && c.airside).toEqual({ position: { x: 0, y: 0 } })

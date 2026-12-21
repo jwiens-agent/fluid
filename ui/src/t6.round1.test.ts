@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseDrawing } from "./model/checkDrawing";
 import type { CoilComponent, SystemDescription } from "./model/schema";
-import { viewDoc } from "./model/views";
+import { unplacedCoils, viewDoc } from "./model/views";
 import { EMPTY_DOC, useFluidStore } from "./store";
 
 const st = () => useFluidStore.getState();
@@ -91,9 +91,9 @@ describe("fix round 1: an unplaced coil stays unplaced when edited", () => {
     ).toBeDefined();
   });
 
-  // Interim 70.1.5 behaviour: a coil pasted in the Water view is a Water placement and gets the copy.
-  // T8/T13 (70.5.3) redefine paste and will change this test.
-  it("pasting C1 in the Water view leaves C1 unplaced; the pasted coil gets the interim airside copy", () => {
+  // L87 (R20.3 → R25.3, 70.1.5): V2.1.1-T8 removed the interim copy, so the pasted coil is placed in the
+  // Water view only and waits in the Airside "Coils (n)" tab. T13 (70.5.3) adds the full paste rules.
+  it("pasting C1 in the Water view leaves C1 unplaced; the pasted coil is unplaced in Airside too", () => {
     loadUnplaced();
     st().setView("water");
     st().setSelection(["C1"]);
@@ -104,15 +104,15 @@ describe("fix round 1: an unplaced coil stays unplaced when edited", () => {
     expect(added).toHaveLength(1);
     const pasted = added[0] as CoilComponent;
     expect(pasted.position).toEqual({ x: 40, y: 40 });
-    expect(pasted.airside).toBeDefined();
-    expect(pasted.airside!.position).toEqual(pasted.position);
+    expect(pasted).not.toHaveProperty("airside");
     const c1 = st().doc.components.find((c) => c.id === "C1") as CoilComponent;
     expect(c1.airside).toBeUndefined();
     const air = viewDoc(st().doc, "airside") as unknown as {
       components: { id: string }[];
     };
     expect(air.components.map((c) => c.id)).not.toContain("C1");
-    expect(air.components.map((c) => c.id)).toContain(pasted.id);
+    expect(air.components.map((c) => c.id)).not.toContain(pasted.id);
+    expect(unplacedCoils(st().doc, "airside").map((c) => c.id)).toEqual(["C1", pasted.id]);
   });
 });
 

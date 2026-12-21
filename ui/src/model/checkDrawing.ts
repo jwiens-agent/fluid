@@ -60,6 +60,12 @@ function kindMap(doc: SystemDescription): Map<string, Kind> {
   return m
 }
 
+/** Anchor of a pipe end. Null for a coil that is not placed in the Water view: it has no water connectors there. */
+function waterAnchorOf(doc: SystemDescription, end: PipeEnd): GridPoint | null {
+  const c = doc.components.find((x) => x.id === end.id)
+  return c !== undefined && c.position === undefined ? null : anchorOf(doc, end)
+}
+
 /** Anchor of a duct end: a room or a coil's air port, or a duct junction's position. */
 function airAnchorOf(doc: SystemDescription, end: PipeEnd): GridPoint | null {
   const room = doc.rooms.find((r) => r.id === end.id)
@@ -106,19 +112,9 @@ function checkV4(input: SystemDescription): { ok: true; doc: SystemDescription }
     }
   }
 
-  // A coil with no water `position` (placed in the Airside view only, 70.1.4) needs the Coils tab of V2.1.1-T8.
-  for (const c of doc.components) {
-    if (c.type === 'coil' && (c as { position?: GridPoint }).position === undefined) {
-      return {
-        ok: false,
-        message: `Coil ${c.id} has no Water view position. Opening a coil that is placed in the Airside view only is not supported yet.`,
-      }
-    }
-  }
-
   const kinds = kindMap(doc)
   const lines: [Pipe[], string, (e: PipeEnd) => GridPoint | null][] = [
-    [doc.pipes, 'Pipe', (e) => anchorOf(doc, e)],
+    [doc.pipes, 'Pipe', (e) => waterAnchorOf(doc, e)],
     [doc.ducts, 'Duct', (e) => airAnchorOf(doc, e)],
   ]
   for (const [list, label, anchor] of lines) {

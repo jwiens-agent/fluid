@@ -7,10 +7,11 @@ import App from './App';
 const INSPECTOR_HINT = 'Select a component, junction or pipe to edit it.';
 
 describe('App', () => {
-  it('renders the three side-panel tabs with Inspector selected', () => {
+  // V2.1.1-T8 (R25.4, 70.1.4): the fourth tab, "Coils (n)", is always there.
+  it('renders the four side-panel tabs with Inspector selected', () => {
     render(<App />);
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Inspector', 'JSON', 'Issues']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Inspector', 'JSON', 'Issues', 'Coils (0)']);
     expect(screen.getByRole('tab', { name: 'Inspector' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByRole('tab', { name: 'Issues' })).toHaveAttribute('aria-selected', 'false');

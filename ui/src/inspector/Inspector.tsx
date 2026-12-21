@@ -11,7 +11,7 @@
  */
 import { selectedObjectIds, useFluidStore } from '../store'
 import type { SystemDescription } from '../model/schema'
-import { viewDoc } from '../model/views'
+import { unplacedCoils, viewDoc } from '../model/views'
 import { hasConnectors, kindOf } from '../model/kinds'
 import { deleteSelectionGuarded } from '../canvas/deleteGuard'
 import { ColorRow } from './ColorRow'
@@ -59,7 +59,9 @@ function Details({ id }: { id: string }) {
   const result = useFluidStore((s) => s.result)
   // The shown view's objects: in the Airside view rooms are components and ducts are pipes (60.1).
   const vdoc = viewDoc(doc, view)
-  const comp = vdoc.components.find((c) => c.id === id)
+  // A coil that waits in the view's "Coils (n)" tab has the same fields, but no connectors here (70.1.4).
+  const placed = vdoc.components.find((c) => c.id === id)
+  const comp = placed ?? unplacedCoils(doc, view).find((c) => c.id === id)
   const obj = comp ?? vdoc.nodes.find((n) => n.id === id) ?? vdoc.pipes.find((p) => p.id === id)
   if (!obj) return null
   const name = obj.name ?? ''
@@ -94,7 +96,7 @@ function Details({ id }: { id: string }) {
         </>
       )}
       {(comp || pipe) && <ColorRow ids={[id]} current={(comp ?? pipe)?.color ?? undefined} />}
-      {comp && hasConnectors(comp, view) && <ConnectorsGroup ids={[id]} />}
+      {placed && hasConnectors(placed, view) && <ConnectorsGroup ids={[id]} />}
       {comp && <KindFields id={id} params={comp.parameters} type={comp.type} />}
       <ObjectResults id={id} />
       <button type="button" className="inspector-delete" onClick={deleteSelectionGuarded}>
@@ -109,7 +111,9 @@ function MultiView({ ids }: { ids: string[] }) {
   const view = useFluidStore((s) => s.view)
   // The shown view's objects: Airside rooms are components and ducts are pipes (60.1).
   const vdoc = viewDoc(doc, view)
-  const find = (i: string) => vdoc.components.find((c) => c.id === i) ?? vdoc.pipes.find((p) => p.id === i)
+  const waiting = unplacedCoils(doc, view)
+  const find = (i: string) =>
+    vdoc.components.find((c) => c.id === i) ?? vdoc.pipes.find((p) => p.id === i) ?? waiting.find((c) => c.id === i)
   const colourable = ids.filter((i) => find(i) !== undefined)
   const colours = new Set(colourable.map((i) => find(i)?.color))
   const current = colours.size === 1 ? [...colours][0] : null
