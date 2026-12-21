@@ -47,6 +47,8 @@ Setup: `cd ui && npm ci`. Full suite: `cd ui && npx vitest run` — expected 154
 Also changed: `ops.ts` (`makeComponent` no longer invents `airside`; new `withInterimAirside` used for palette placement, paste, Direct load to Air side switch via `setCoilType` and `updateParameters`), `views.ts` (`withAirside` only for new coils or coils that were not Air side), `checkDrawing.ts` and `fileio.ts` (repair removed).
 
 ## Fix round 2 (architect comment 7739789817)
+> **R2-1 and R2-3 changed in V2.1.1-T8 (card t_ba1e2d6e, L87).** The pasted coil has no `airside` (no interim copy), and only `duplicate-id-across-networks` is still refused.
+
 Tests and docs only. `git diff a6c777a --name-only` lists only `ui/src/t6.round1.test.ts`, `ui/src/storage/fileio.round1.test.tsx` and `docs/tasks/t_b84d82f6/**`.
 
 | # | Test | Input | Expected |

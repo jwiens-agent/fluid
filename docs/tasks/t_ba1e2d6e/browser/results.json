@@ -1,0 +1,212 @@
+[
+ {
+  "name": "airside: the tab of the view it was placed in",
+  "ok": true,
+  "detail": "\"Coils (0)\""
+ },
+ {
+  "name": "airside: the tab of the other view",
+  "ok": true,
+  "detail": "\"Coils (1)\""
+ },
+ {
+  "name": "airside: no coil on the canvas",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "name": "airside: the four tabs fit on one line",
+  "ok": true,
+  "detail": "{\"rows\":1,\"inside\":true}"
+ },
+ {
+  "name": "airside: a ghost follows the drag",
+  "ok": true,
+  "detail": "1"
+ },
+ {
+  "name": "airside: Escape removes the ghost",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "name": "airside: Escape, then release: nothing placed",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"position\":{\"x\":24,\"y\":19},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]}]"
+ },
+ {
+  "name": "airside: drop on the side panel: nothing placed",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"position\":{\"x\":24,\"y\":19},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]},0]"
+ },
+ {
+  "name": "airside: drop on the top bar: nothing placed",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"position\":{\"x\":24,\"y\":19},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]},0]"
+ },
+ {
+  "name": "airside: drop on the outside the window: nothing placed",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"position\":{\"x\":24,\"y\":19},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]},0]"
+ },
+ {
+  "name": "airside: a later canvas click places nothing",
+  "ok": true,
+  "detail": "\"Coils (1)\""
+ },
+ {
+  "name": "airside: a row click shows the fields",
+  "ok": true,
+  "detail": "\"C1\""
+ },
+ {
+  "name": "airside: Delete removes the coil everywhere",
+  "ok": true,
+  "detail": "[\"Coils (0)\",[]]"
+ },
+ {
+  "name": "airside: one undo brings it back",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"position\":{\"x\":24,\"y\":19},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]}]"
+ },
+ {
+  "name": "airside: the unplaced coil is calculated",
+  "ok": true,
+  "detail": "C1:port_unconnected C1:port_unconnected C1:coil_no_air_flow"
+ },
+ {
+  "name": "airside: the drop places it on a grid point",
+  "ok": true,
+  "detail": "{\"x\":24,\"y\":19}"
+ },
+ {
+  "name": "airside: the tab is empty, the node is shown",
+  "ok": true,
+  "detail": "[\"Coils (0)\",1]"
+ },
+ {
+  "name": "airside: the node is under the pointer (within one grid square)",
+  "ok": true,
+  "detail": "1.0 px"
+ },
+ {
+  "name": "airside: one undo returns it to the tab",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"position\":{\"x\":24,\"y\":19},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]}]"
+ },
+ {
+  "name": "airside: the line connects to the coil",
+  "ok": true,
+  "detail": "{\"id\":\"C1\",\"port\":\"in\"}"
+ },
+ {
+  "name": "airside: no page errors",
+  "ok": true,
+  "detail": "[]"
+ },
+ {
+  "name": "water: the tab of the view it was placed in",
+  "ok": true,
+  "detail": "\"Coils (0)\""
+ },
+ {
+  "name": "water: the tab of the other view",
+  "ok": true,
+  "detail": "\"Coils (1)\""
+ },
+ {
+  "name": "water: no coil on the canvas",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "name": "water: the four tabs fit on one line",
+  "ok": true,
+  "detail": "{\"rows\":1,\"inside\":true}"
+ },
+ {
+  "name": "water: a ghost follows the drag",
+  "ok": true,
+  "detail": "1"
+ },
+ {
+  "name": "water: Escape removes the ghost",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "name": "water: Escape, then release: nothing placed",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"airside\":{\"position\":{\"x\":24,\"y\":19}},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]}]"
+ },
+ {
+  "name": "water: drop on the side panel: nothing placed",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"airside\":{\"position\":{\"x\":24,\"y\":19}},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]},0]"
+ },
+ {
+  "name": "water: drop on the top bar: nothing placed",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"airside\":{\"position\":{\"x\":24,\"y\":19}},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]},0]"
+ },
+ {
+  "name": "water: drop on the outside the window: nothing placed",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"airside\":{\"position\":{\"x\":24,\"y\":19}},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]},0]"
+ },
+ {
+  "name": "water: a later canvas click places nothing",
+  "ok": true,
+  "detail": "\"Coils (1)\""
+ },
+ {
+  "name": "water: a row click shows the fields",
+  "ok": true,
+  "detail": "\"C1\""
+ },
+ {
+  "name": "water: Delete removes the coil everywhere",
+  "ok": true,
+  "detail": "[\"Coils (0)\",[]]"
+ },
+ {
+  "name": "water: one undo brings it back",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"airside\":{\"position\":{\"x\":24,\"y\":19}},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]}]"
+ },
+ {
+  "name": "water: the unplaced coil is calculated",
+  "ok": true,
+  "detail": "C1:port_unconnected C1:port_unconnected C1:coil_no_air_flow"
+ },
+ {
+  "name": "water: the drop places it on a grid point",
+  "ok": true,
+  "detail": "{\"x\":24,\"y\":19}"
+ },
+ {
+  "name": "water: the tab is empty, the node is shown",
+  "ok": true,
+  "detail": "[\"Coils (0)\",1]"
+ },
+ {
+  "name": "water: the node is under the pointer (within one grid square)",
+  "ok": true,
+  "detail": "1.0 px"
+ },
+ {
+  "name": "water: one undo returns it to the tab",
+  "ok": true,
+  "detail": "[\"Coils (1)\",{\"version\":4,\"components\":[{\"id\":\"C1\",\"type\":\"coil\",\"airside\":{\"position\":{\"x\":24,\"y\":19}},\"parameters\":{\"coil_type\":\"air_side\",\"leaving_air_temp_f\":55,\"nominal\":{\"capacity_btu_hr\":24000,\"water_gpm\":4.8,\"air_cfm\":800,\"entering_water_temp_f\":44,\"entering_air_temp_f\":78},\"configuration\":\"counter_flow\",\"r_nominal\":0.6666666666666666,\"n_w\":0.85,\"n_a\":0.8}}],\"nodes\":[],\"pipes\":[],\"rooms\":[],\"duct_nodes\":[],\"ducts\":[]}]"
+ },
+ {
+  "name": "water: the line connects to the coil",
+  "ok": true,
+  "detail": "{\"id\":\"C1\",\"port\":\"in\"}"
+ },
+ {
+  "name": "water: no page errors",
+  "ok": true,
+  "detail": "[]"
+ }
+]

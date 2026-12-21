@@ -308,6 +308,24 @@ describe('editing and deleting an unplaced coil', () => {
     expect([st().doc.rooms, st().doc.components]).toEqual([[], []])
   })
 
+  it('move, copy and cut do nothing to a selected unplaced coil', () => {
+    for (const view of ['water', 'airside'] as const) {
+      st().resetDocument(EMPTY_DOC)
+      st().setView(view === 'water' ? 'airside' : 'water')
+      st().addObject('coil', { x: 10, y: 10 })
+      st().setView(view)
+      st().select('C1')
+      const before = st().doc
+      const n = past()
+      st().moveSelection({ x: 1, y: 0 })
+      st().copy()
+      st().cut()
+      expect(st().doc, view).toBe(before)
+      expect(past()).toBe(n)
+      expect(st().clipboard).toBeNull()
+    }
+  })
+
   it('an unplaced coil stays selected across a view switch and back', () => {
     st().addObject('coil', { x: 10, y: 10 })
     st().setView('airside')
