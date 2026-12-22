@@ -13,7 +13,7 @@
  */
 import { create } from 'zustand'
 import type { KindId } from './model/kinds'
-import { copyComponents, cutComponents, pasteComponents, type ClipObject } from './model/clipboard'
+import { copyInView, cutInView, pasteComponents, type ClipObject } from './model/clipboard'
 import { withLens } from './model/lens'
 import { connectByGeometry } from './model/connect'
 import type { Layout } from './model/connectors'
@@ -447,11 +447,11 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
 
   cut: () =>
     set((s) => {
-      const r = lensed(s, (d) => cutComponents(d, selectedObjectIdsOf(s.selection, s.segments)))
+      const r = cutInView(s.doc, s.view, selectedObjectIdsOf(s.selection, s.segments))
       return r === null
         ? {}
         : {
-            ...applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc)),
+            ...applyDoc(s, r.doc),
             clipboard: r.clipboard,
             clipboardView: s.view,
           }
@@ -517,7 +517,7 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
 
   copy: () =>
     set((s) => {
-      const c = lensed(s, (d) => copyComponents(d, selectedObjectIdsOf(s.selection, s.segments)))
+      const c = copyInView(s.doc, s.view, selectedObjectIdsOf(s.selection, s.segments))
       return c === null ? {} : { clipboard: c, clipboardView: s.view }
     }),
 

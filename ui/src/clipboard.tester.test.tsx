@@ -6,6 +6,7 @@ import { Canvas } from './canvas/Canvas'
 import { parseDrawing } from './model/checkDrawing'
 import { connectByGeometry } from './model/connect'
 import { defaultAirSideParameters, defaultDirectLoadParameters } from './model/defaults'
+import { everyId } from './model/lens'
 import { changeType } from './model/ops'
 import type { GridPoint, Pipe, SystemDescription } from './model/schema'
 import { unplacedCoils, viewDoc, type View } from './model/views'
@@ -253,22 +254,37 @@ it('no unplaced coil ever gets a pipe or duct: 600 random copy, cut, paste, view
   let s = 7
   const rnd = (k: number) => (s = (s * 48271) % 2147483647) % k
   let pastes = 0
+  let tabTakes = 0
+  let tabPastes = 0
+  const tabIds = () => unplacedCoils(st().doc, st().view).map((c) => c.id)
+  const tabSelected = () => tabIds().some((id) => st().selection.includes(id))
   for (let i = 0; i < 600; i++) {
     const op = rnd(8)
     const d = shown()
-    if (op <= 1) st().setSelection([...d.components, ...d.nodes, ...d.pipes].filter(() => rnd(3) === 0).map((o) => o.id))
-    else if (op === 2) key('c')
-    else if (op === 3 && rnd(2)) key('x')
-    else if (op === 4 && d.components.length < 25) {
+    if (op <= 1) {
+      const all = [...d.components, ...d.nodes, ...d.pipes].map((o) => o.id)
+      st().setSelection([...all, ...tabIds()].filter(() => rnd(3) === 0))
+    } else if (op === 2) {
+      if (tabSelected()) tabTakes++
+      key('c')
+    } else if (op === 3 && rnd(2)) {
+      if (tabSelected()) tabTakes++
+      const cut = st().selection
+      key('x')
+      expect(everyId(st().doc).filter((id) => cut.includes(id))).toEqual([])
+    } else if (op === 4 && d.components.length < 25) {
       const n = past()
       pasteAt(8 + 2 * rnd(12), 8 + 2 * rnd(4))
       if (past() > n) pastes++
+      if (past() > n && st().clipboard!.some((o) => 'type' in o && o.position === undefined)) tabPastes++
     } else if (op === 5) st().setView(st().view === 'water' ? 'airside' : 'water')
     else if (op === 6) key('z')
     else if (op === 7) key('y')
     settled()
   }
   expect(pastes).toBeGreaterThan(20)
+  expect(tabTakes).toBeGreaterThanOrEqual(10)
+  expect(tabPastes).toBeGreaterThanOrEqual(10)
 })
 
 // PM note from V2.1.1-T10 (not a T13 pass condition): the type change itself drops the duct end.

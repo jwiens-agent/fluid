@@ -93,13 +93,14 @@ describe('ids and editing beside a coil that is in one view only', () => {
     expect(past()).toBe(n + 1)
   })
 
-  it('cut with a canvas component and a tab coil both selected cuts only the canvas component', () => {
+  // L87 (T8 interim → R29.1, R29.3, V2.1.1-T13): was "... cuts only the canvas component".
+  it('cut with a canvas component and a tab coil both selected cuts both, the canvas component first', () => {
     addIn('airside', 10, 10)
     const boiler = st().addObject('boiler', { x: 30, y: 10 })
     st().setSelection([boiler, 'C1'])
     st().cut()
-    expect(st().doc.components.map((c) => c.id)).toEqual(['C1'])
-    expect((st().clipboard as { id: string }[]).map((c) => c.id)).toEqual([boiler])
+    expect(st().doc.components).toEqual([])
+    expect((st().clipboard as { id: string }[]).map((c) => c.id)).toEqual([boiler, 'C1'])
   })
 })
 
