@@ -108,7 +108,8 @@ describe('no-ops add no history entry and keep the result', () => {
     ['setColor on a junction', () => st().setColor(['J1'], '#0090ff')],
     ['moveSelection with nothing selected', () => st().moveSelection({ x: 1, y: 1 })],
     ['moveSelection past the drawing area (refused)', () => (st().setSelection(['C1']), st().moveSelection({ x: 2_000_000, y: 0 }))],
-    ['cut with no component selected', () => (st().setSelection(['J1']), st().cut())],
+    // L87 (R2 → R29.3, V2.1.1-T13): was "no component selected", with J1 selected. A junction alone is now cut.
+    ['cut with nothing selected', () => (st().setSelection([]), st().cut())],
     ['paste with an empty clipboard', () => st().paste({ x: 1, y: 1 })],
     ['pipeClick while the pipe tool is off', () => st().pipeClick({ x: 1, y: 1 })],
     ['undo with nothing to undo', () => st().undo()],
@@ -340,14 +341,20 @@ describe('selection actions', () => {
 describe('copy, cut and paste', () => {
   beforeEach(() => st().resetDocument(fixture('ac5-bent')))
 
-  it('copy fills the clipboard with components only and leaves the doc alone', () => {
+  // L87 (R2 → R29.1, V2.1.1-T13): junctions and pipes are copied too. Was "with components only".
+  it('copy fills the clipboard with every selected object and leaves the doc alone', () => {
+    const doc = st().doc
     st().setSelection(['C1', 'J1', 'P1'])
     st().copy()
-    expect(st().clipboard?.map((c) => c.id)).toEqual(['C1'])
+    expect(st().clipboard?.map((c) => c.id)).toEqual(['C1', 'J1', 'P1'])
     expect(past()).toBe(0)
-    st().setSelection(['J1'])
+    expect(st().doc).toBe(doc)
+    st().setSelection([])
     st().copy() // empty result leaves the clipboard unchanged
-    expect(st().clipboard?.map((c) => c.id)).toEqual(['C1'])
+    expect(st().clipboard?.map((c) => c.id)).toEqual(['C1', 'J1', 'P1'])
+    st().setSelection(['J1'])
+    st().copy() // a junction alone is a copy
+    expect(st().clipboard?.map((c) => c.id)).toEqual(['J1'])
   })
 
   it('cut removes the components and their pipes in one step and fills the clipboard', () => {

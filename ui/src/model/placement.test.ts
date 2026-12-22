@@ -308,7 +308,8 @@ describe('editing and deleting an unplaced coil', () => {
     expect([st().doc.rooms, st().doc.components]).toEqual([[], []])
   })
 
-  it('move, copy and cut do nothing to a selected unplaced coil', () => {
+  // L87 (T8 interim → R29.1, R29.3, V2.1.1-T13): was "move, copy and cut do nothing to a selected unplaced coil".
+  it('a selected unplaced coil does not move; copy takes it without a place, and cut deletes it', () => {
     for (const view of ['water', 'airside'] as const) {
       st().resetDocument(EMPTY_DOC)
       st().setView(view === 'water' ? 'airside' : 'water')
@@ -318,11 +319,19 @@ describe('editing and deleting an unplaced coil', () => {
       const before = st().doc
       const n = past()
       st().moveSelection({ x: 1, y: 0 })
-      st().copy()
-      st().cut()
       expect(st().doc, view).toBe(before)
       expect(past()).toBe(n)
-      expect(st().clipboard).toBeNull()
+      const copied = [{ id: 'C1', type: 'coil', parameters: coil().parameters }]
+      useFluidStore.setState({ clipboard: null })
+      st().copy()
+      expect(st().doc, view).toBe(before)
+      expect(past()).toBe(n)
+      expect(st().clipboard).toStrictEqual(copied)
+      useFluidStore.setState({ clipboard: null })
+      st().cut()
+      expect(st().doc.components).toEqual([])
+      expect(past()).toBe(n + 1)
+      expect(st().clipboard).toStrictEqual(copied)
     }
   })
 

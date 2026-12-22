@@ -34,17 +34,19 @@ function base(): SystemDescription {
 }
 
 describe('copyComponents', () => {
-  it('copies the selected components in document order, ignoring junctions and pipes', () => {
+  // L87 (R2 → R29.1, V2.1.1-T13): junctions and pipes are copied too.
+  it('copies the selected components, junctions and pipes, each in document order', () => {
     const doc = base()
     const clip = copyComponents(doc, ['P1', 'C2', 'J1', 'B1'])!
-    expect(clip.map((c) => c.id)).toEqual(['B1', 'C2'])
+    expect(clip.map((c) => c.id)).toEqual(['B1', 'C2', 'J1', 'P1'])
     expect(clip[0]).toEqual(doc.components[0])
   })
 
-  it('returns null when no component is selected', () => {
+  // L87 (R2 → R29.1, V2.1.1-T13): was "when no component is selected".
+  it('returns null when nothing is selected', () => {
     const doc = base()
     expect(copyComponents(doc, [])).toBeNull()
-    expect(copyComponents(doc, ['J1', 'P1'])).toBeNull()
+    expect(copyComponents(doc, ['J1', 'P1'])!.map((c) => c.id)).toEqual(['J1', 'P1'])
     expect(copyComponents(doc, ['ZZ'])).toBeNull()
   })
 
@@ -65,15 +67,17 @@ describe('cutComponents', () => {
   it('removes the components and their attached pipes, and returns the clipboard', () => {
     const doc = base()
     const r = cutComponents(doc, ['B1', 'J1'])!
-    expect(r.clipboard.map((c) => c.id)).toEqual(['B1'])
+    // L87 (R2 → R29.3, V2.1.1-T13): cut is copy plus Delete, so the selected junction is cut too.
+    expect(r.clipboard.map((c) => c.id)).toEqual(['B1', 'J1'])
     expect(r.doc.components.map((c) => c.id)).toEqual(['C1', 'C2'])
-    expect(r.doc.pipes.map((p) => p.id)).toEqual(['P2']) // P1 was attached to B1
-    expect(r.doc.nodes.map((n) => n.id)).toEqual(['J1']) // the selected junction is NOT cut
+    expect(r.doc.pipes).toEqual([]) // P1 was attached to B1, both pipes to J1
+    expect(r.doc.nodes).toEqual([])
     mustParse(r.doc)
   })
 
-  it('does nothing when no component is selected', () => {
-    expect(cutComponents(base(), ['J1', 'P1'])).toBeNull()
+  // L87 (R2 → R29.3, V2.1.1-T13): was "when no component is selected".
+  it('does nothing when nothing is selected', () => {
+    expect(cutComponents(base(), ['J1', 'P1'])!.clipboard.map((c) => c.id)).toEqual(['J1', 'P1'])
     expect(cutComponents(base(), [])).toBeNull()
   })
 

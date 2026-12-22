@@ -297,12 +297,16 @@ describe('segment keeping after other edits, undo, redo (25.5)', () => {
     expect(st().segments).toEqual([ref('P2', 1)])
   })
 
-  it('a ref of a pipe removed with its cut component is dropped, one on an untouched pipe stays', () => {
+  // L87 (R2 → R28.1, R29.1, R29.3, V2.1.1-T13): a pipe selected by a segment is cut whole. Was "one on an untouched pipe stays".
+  it('a cut takes the pipes selected by a segment with the component and drops their refs; an unselected pipe elsewhere stays', () => {
+    const onC1 = (p: SystemDescription['pipes'][number]) => p.a?.id === 'C1' || p.b?.id === 'C1'
+    const rest = BENT.pipes.filter((p) => !onC1(p) && p.id !== 'P3')
+    expect(rest.length).toBeGreaterThan(0)
     st().setSelection(['C1'], [ref('P2', 1), ref('P3', 1)]) // P2 ends at C1, P3 at C2
     st().cut()
-    expect(st().doc.pipes.map((p) => p.id)).not.toContain('P2')
-    expect(st().doc.pipes.map((p) => p.id)).toContain('P3')
-    expect(st().segments).toEqual([ref('P3', 1)])
+    expect(st().clipboard?.map((o) => o.id)).toEqual(['C1', 'P2', 'P3'])
+    expect(st().doc.pipes).toEqual(rest) // P2 and P3 are gone, the unselected pipes elsewhere are unchanged
+    expect(st().segments).toEqual([])
   })
 })
 

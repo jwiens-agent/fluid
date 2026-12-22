@@ -13,7 +13,7 @@
  */
 import { create } from 'zustand'
 import type { KindId } from './model/kinds'
-import { copyComponents, cutComponents, pasteComponents } from './model/clipboard'
+import { copyInView, cutInView, pasteComponents, type ClipObject } from './model/clipboard'
 import { withLens } from './model/lens'
 import { connectByGeometry } from './model/connect'
 import type { Layout } from './model/connectors'
@@ -62,7 +62,7 @@ import type {
   SystemDescription,
 } from './model/schema'
 import { SCHEMA_VERSION } from './model/schema'
-import { applyViewDoc, unplacedCoils, viewDoc, type View, type ViewComponent, type ViewDoc } from './model/views'
+import { applyViewDoc, unplacedCoils, viewDoc, type View, type ViewDoc } from './model/views'
 import {
   addSegments,
   addToSelection,
@@ -93,8 +93,13 @@ export const NOTICE_NO_ROOM = 'Not enough room here: the drawing area ends at ±
 /** Shown once when a move (drag or arrow key) would leave the drawing area (R-VALID, PLAN 25.6). */
 export const NOTICE_MOVE_REFUSED = 'That move would leave the drawing area.'
 
-/** Shown when a paste would cross from one view to the other (PLAN 60.1). */
-export const NOTICE_PASTE_OTHER_VIEW = 'Copied objects can only be pasted in the view they came from.'
+/** Shown when a paste left out objects that do not belong in the shown view (R29.4, PLAN 70.5.3). */
+export function noticePasteSkipped(count: number, view: View): string {
+  const name = view === 'water' ? 'Water' : 'Airside'
+  return count === 1
+    ? `1 copied object doesn't belong in the ${name} view and was not pasted.`
+    : `${count} copied objects don't belong in the ${name} view and were not pasted.`
+}
 
 export interface ViewportState {
   x: number
@@ -137,8 +142,8 @@ export interface EditorStore {
   gesture: Gesture | null
   /** Last pointer grid point over the canvas; null when outside. */
   pointer: GridPoint | null
-  clipboard: ViewComponent[] | null
-  /** The view the clipboard was copied in; paste into the other view is refused. */
+  clipboard: ClipObject[] | null
+  /** The view the clipboard was copied in: its junctions and pipes belong in that view only (70.5.3). */
   clipboardView: View | null
   /** The shown view (R20.1). Not in the history, the autosave or files. */
   view: View
@@ -442,11 +447,11 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
 
   cut: () =>
     set((s) => {
-      const r = lensed(s, (d) => cutComponents(d, copyable(s)))
+      const r = cutInView(s.doc, s.view, selectedObjectIdsOf(s.selection, s.segments))
       return r === null
         ? {}
         : {
-            ...applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc)),
+            ...applyDoc(s, r.doc),
             clipboard: r.clipboard,
             clipboardView: s.view,
           }
@@ -455,12 +460,15 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
   paste: (at) =>
     set((s) => {
       if (s.clipboard === null) return {}
-      if ((s.clipboardView ?? 'water') !== s.view) return { notice: NOTICE_PASTE_OTHER_VIEW }
-      const clip = s.clipboard
-      const r = lensed(s, (d) => pasteComponents(d, clip as never, at))
-      return r === null
-        ? { notice: NOTICE_NO_ROOM }
-        : applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc), undefined, r.ids)
+      const { clipboard, clipboardView } = s
+      const r = lensed(s, (d) => pasteComponents(d, clipboard, at, clipboardView ?? 'water', s.view))
+      if (r === null) return { notice: NOTICE_NO_ROOM }
+      return {
+        ...(r.ids.length > 0
+          ? applyDoc(s, applyViewDoc(s.doc, s.view, r.doc as unknown as ViewDoc), undefined, r.ids, [])
+          : {}),
+        ...(r.skipped > 0 ? { notice: noticePasteSkipped(r.skipped, s.view) } : {}),
+      }
     }),
 
   loadDocument: (doc) =>
@@ -509,7 +517,7 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
 
   copy: () =>
     set((s) => {
-      const c = lensed(s, (d) => copyComponents(d, copyable(s)))
+      const c = copyInView(s.doc, s.view, selectedObjectIdsOf(s.selection, s.segments))
       return c === null ? {} : { clipboard: c, clipboardView: s.view }
     }),
 
@@ -573,16 +581,6 @@ function docSize(d: SystemDescription): number {
     (d.duct_nodes?.length ?? 0) +
     (d.ducts?.length ?? 0)
   )
-}
-
-/**
- * The selection a copy or cut works on. In the Airside view coils are left
- * out (coils are created in the Water view), so only rooms are copied.
- */
-function copyable(s: Pick<EditorStore, 'doc' | 'view' | 'selection'>): string[] {
-  if (s.view === 'water') return s.selection
-  const rooms = new Set((s.doc.rooms ?? []).map((r) => r.id))
-  return s.selection.filter((id) => rooms.has(id))
 }
 
 /** The shown view of the document (PLAN 60.1). Memoized per (doc, view): safe as a selector. */
