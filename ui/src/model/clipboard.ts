@@ -3,7 +3,7 @@
  * selected components only. Pure.
  */
 import { reopens, takenIds } from './lens'
-import { deleteObjects, makeComponent, withInterimAirside } from './ops'
+import { deleteObjects, makeComponent } from './ops'
 import { nextId } from './ids'
 import type { Component, GridPoint, SystemDescription } from './schema'
 
@@ -61,7 +61,7 @@ export function pasteComponents(
     const id = nextId(c.type, used)
     used.push(id)
     added.push(
-      withInterimAirside(makeComponent({ ...c, airside: undefined, id, position: { x: c.position.x + dx, y: c.position.y + dy } })),
+      makeComponent({ ...c, airside: undefined, id, position: { x: c.position.x + dx, y: c.position.y + dy } }),
     )
   }
   const next: SystemDescription = {

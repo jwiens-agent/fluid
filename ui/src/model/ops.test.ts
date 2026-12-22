@@ -29,11 +29,10 @@ describe('addObject', () => {
     expect(c).toEqual({
       id: r.id,
       type: 'coil',
-      position: { x: 3, y: -4 },
-      airside: { position: { x: 3, y: -4 } },
+      position: { x: 3, y: -4 }, // the shown view only: no Airside copy (L87: R20.3 → R25.3, V2.1.1-T8)
       parameters: defaultAirSideParameters(), // V2.1.1-T1 (R25.1) replaces R22.1's Direct load default
     })
-    expect(Object.keys(c)).toEqual(['id', 'type', 'position', 'airside', 'parameters'])
+    expect(Object.keys(c)).toEqual(['id', 'type', 'position', 'parameters'])
     mustParse(r.doc)
   })
 

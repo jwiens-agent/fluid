@@ -69,7 +69,8 @@
 
 .tabs {
   display: flex;
-  gap: 0.25rem;
+  flex-wrap: wrap;
+  gap: 0.1rem;
   margin-bottom: 0.5rem;
   border-bottom: 1px solid var(--border);
 }
@@ -79,7 +80,8 @@
   border-bottom: none;
   background: none;
   color: var(--text);
-  padding: 0.25rem 0.75rem;
+  padding: 0.25rem 0.4rem;
+  white-space: nowrap;
   cursor: pointer;
 }
 

@@ -1351,8 +1351,8 @@ pressed one is the view you see. They are two views of **one** drawing:
 
 | | Water view | Airside view |
 |---|---|---|
-| Shows | boilers, chillers, coils, junctions, pipes | rooms, every coil, duct junctions, ducts |
-| Palette | Boiler, Chiller, Coil, Junction, Pipe | Room, Duct junction, Duct |
+| Shows | boilers, chillers, placed coils, junctions, pipes | rooms, placed Air side coils, duct junctions, ducts |
+| Palette | Boiler, Chiller, Coil, Junction, Pipe | Room, Coil, Duct junction, Duct |
 | Not shown | rooms and ducts | boilers, chillers, pipes |
 
 - **Each view remembers its own pan, zoom and selection.** Switching views
@@ -1366,7 +1366,8 @@ pressed one is the view you see. They are two views of **one** drawing:
   Show results, nudge step and the rest of section 17). No preference is per
   view.
 - **Copy and paste stay inside a view.** In the Airside view Ctrl+C copies
-  rooms only (coils are created in the Water view). Pasting into the other view
+  rooms only. A coil pasted in the Water view is placed there only and waits in
+  the Airside **Coils (n)** tab. Pasting into the other view
   shows the notice "Copied objects can only be pasted in the view they came
   from." and pastes nothing.
 - **The Issues tab switches views for you.** Clicking an issue whose object
@@ -1430,9 +1431,10 @@ junction does with water.
 ### 19.5 Coils in both views, and the two coil types
 
 A coil is **one object with one id and one set of parameters**, but it has a
-position in each view. You place coils in the **Water** view; they appear in the
-Airside view automatically, at the same grid position, and you can move them
-there independently (this can put a coil on top of a room: move it). The
+position in each view. You can place a coil in either view. It is placed in that
+view only; in the other view it waits in the side panel's **Coils (n)** tab
+until you drag it onto the canvas (V2.1.1-T8). The Airside tab lists Air side
+coils only. The two positions are independent. The
 Inspector shows the **same fields in both views.** Deleting a coil in either
 view deletes it everywhere, together with its pipes **and** ducts; one Ctrl+Z
 brings everything back.

@@ -132,6 +132,15 @@ coil to Direct load keeps its ducts but opens their ends on that coil. All of
 these fields follow the Enter-or-leave rule above. Two or more rooms edit
 together; so do two or more Direct load coils.
 
+**Unplaced coils (V2.1.1-T8).** A new coil is placed only in the view you put
+it in. In the other view it waits in the side panel's **Coils (n)** tab: the
+Water tab lists every coil without a Water position, the Airside tab every Air
+side coil without an Airside position. Drag a row onto the canvas to place it
+(Escape, or a drop outside the canvas, cancels); click a row to see and edit its
+fields; press Delete to remove the coil everywhere. An unplaced coil is still
+calculated, so until it is connected Calculate reports the missing pipes or
+ducts. Changing a coil to Air side puts it in the Airside tab.
+
 **One component base (V2.1.1-T5).** Boiler, chiller, coil and room are built on
 one registry, `ui/src/model/kinds.ts`. The node, the connector markers, the
 Connectors group, selection, placement, the palette, the Inspector and the

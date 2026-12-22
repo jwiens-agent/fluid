@@ -68,13 +68,15 @@ function derive(pipes: Pipe[], at: Map<string, Target[]>): Pipe[] {
  * same count `connectByGeometry` makes (rule B, L90).
  */
 export function targetCountAt(
-  components: readonly { id: string; type: string; position: GridPoint; connectors?: Connectors }[],
+  components: readonly { id: string; type: string; position?: GridPoint; connectors?: Connectors }[],
   nodes: readonly { position: GridPoint }[],
   domain: 'water' | 'airside',
   g: GridPoint,
 ): number {
   let n = 0
-  for (const c of components) {
+  for (const { position, ...rest } of components) {
+    if (position === undefined) continue
+    const c = { ...rest, position }
     for (const port of portsOf(c as Parameters<typeof portsOf>[0], domain)) {
       const p = portAnchor(c, port)
       if (p.x === g.x && p.y === g.y) n++
@@ -94,9 +96,13 @@ export function connectByGeometry(doc: SystemDescription): SystemDescription {
   const water = new Map<string, Target[]>()
   const air = new Map<string, Target[]>()
   for (const c of doc.components) {
-    for (const port of portsOf(c, 'water')) {
-      const p = portAnchor(c, port)
-      add(water, p.x, p.y, { id: c.id, port })
+    // A coil with no `position` is not in the Water view: it has no water connectors there.
+    const { position, connectors } = c
+    if (position !== undefined) {
+      for (const port of portsOf(c, 'water')) {
+        const p = portAnchor({ position, connectors }, port)
+        add(water, p.x, p.y, { id: c.id, port })
+      }
     }
     // A component with air connectors keeps them in its `airside` block.
     const airPorts = portsOf(c, 'airside')

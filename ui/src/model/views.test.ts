@@ -204,13 +204,13 @@ describe('Airside view', () => {
     expect(next.components).toBe(doc.components)
   })
 
-  // V2.1.1-T1 (70.1.5, interim) replaces "coils that appear only in an edited Airside document are ignored".
-  it('a coil that appears only in an edited Airside document is added, with its water position a copy', () => {
+  // L87 (R20.3 → R25.3, V2.1.1-T8) replaces T1's interim "with its water position a copy" (70.1.5).
+  it('a coil that appears only in an edited Airside document is added, without a water position', () => {
     const v = viewDoc(doc, 'airside')
     const added = coil('C77', { x: 2, y: 2 }, { x: 2, y: 2 })
     const next = applyViewDoc(doc, 'airside', { ...v, components: [...v.components, added] })
     const got = next.components.find((c) => c.id === 'C77') as CoilComponent
-    expect(got.position).toEqual({ x: 2, y: 2 })
+    expect(got).not.toHaveProperty('position')
     expect(got.airside).toEqual({ position: { x: 2, y: 2 } })
     expect(parseDrawing(JSON.parse(JSON.stringify(next))).ok).toBe(true)
   })

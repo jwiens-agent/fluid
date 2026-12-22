@@ -30,9 +30,8 @@ describe("(a) every v4 example opens with plain parseDrawing", () => {
     ...ls("v4/valid").map((f) => `v4/valid/${f}`),
     ...ls("v4/engine-invalid").map((f) => `v4/engine-invalid/${f}`),
   ];
-  // Three files are refused on purpose (see the refusal test below), so they are not opened here.
-  const refused =
-    /coil-without-position|coil-unplaced-water|duplicate-id-across-networks/;
+  // One file is refused on purpose (see the refusal test below), so it is not opened here.
+  const refused = /duplicate-id-across-networks/;
   // L91 (owner-confirmed, 70.3.5): the geometric pass rewrites exactly one end in each of these two files.
   const l91: Record<string, { obj: string; end: "a" | "b"; expect: End }> = {
     "v4/engine-invalid/duct-end-at-chiller.json": {
@@ -61,10 +60,13 @@ describe("(a) every v4 example opens with plain parseDrawing", () => {
         ).toEqual((raw[arr] ?? []).map((x) => x.id));
         for (const o of raw[arr] ?? []) {
           const n = doc[arr].find((x) => x.id === o.id)!;
-          // C1 is unplaced in Airside in coil-without-airside: D1.a and D6.b are open by design.
+          // C1 is unplaced in Airside in coil-without-airside (D1.a, D6.b) and in Water in
+          // coil-without-position (P1.b, P2.a): those ends are open by design.
           const open =
-            p.endsWith("coil-without-airside.json") &&
-            ((o.id === "D1" && "a") || (o.id === "D6" && "b"));
+            (p.endsWith("coil-without-airside.json") &&
+              ((o.id === "D1" && "a") || (o.id === "D6" && "b"))) ||
+            (p.endsWith("coil-without-position.json") &&
+              ((o.id === "P1" && "b") || (o.id === "P2" && "a")));
           for (const end of ["a", "b"] as const) {
             const ex = l91[p];
             if (ex && ex.obj === o.id && ex.end === end)
@@ -77,13 +79,13 @@ describe("(a) every v4 example opens with plain parseDrawing", () => {
       }
     });
   }
-  it("the three refused files are refused, never repaired (coil-unplaced-water: interim T8 refusal; duplicate-id: 16.15; coil-without-position: T8)", () => {
-    for (const f of [
-      "v4/valid/coil-without-position.json",
-      "v4/engine-invalid/coil-unplaced-water.json",
-      "v4/engine-invalid/duplicate-id-across-networks.json",
-    ])
-      expect(parseDrawing(JSON.parse(text(f))).ok, f).toBe(false);
+  // L87 (R25.4, V2.1.1-T8): the two files with a coil unplaced in Water open now; only the duplicate id is refused.
+  it("the one refused file is refused, never repaired (duplicate-id: 16.15)", () => {
+    expect(
+      parseDrawing(
+        JSON.parse(text("v4/engine-invalid/duplicate-id-across-networks.json")),
+      ).ok,
+    ).toBe(false);
   });
   it("there are examples to check", () => {
     expect(files.length).toBeGreaterThan(10);

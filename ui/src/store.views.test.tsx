@@ -411,12 +411,14 @@ describe('clipboard and views', () => {
     expect(st().notice).toBe(NOTICE_PASTE_OTHER_VIEW)
   })
 
-  it('a Water copy pastes in the Water view as before, a coil gets an airside placement', () => {
+  // L87 (R20.3 → R25.3, V2.1.1-T8): replaces "a coil gets an airside placement".
+  it('a Water copy pastes in the Water view as before, a coil is placed in the Water view only', () => {
     st().setSelection(['C1'])
     st().copy()
     st().paste({ x: 40, y: 0 })
     const c = st().doc.components.find((x) => x.id === 'C2') as CoilComponent
-    expect(c.airside).toEqual({ position: { x: 40, y: 0 } })
+    expect(c.position).toEqual({ x: 40, y: 0 })
+    expect(c).not.toHaveProperty('airside')
     expect(valid(st().doc)).toBe(true)
   })
 

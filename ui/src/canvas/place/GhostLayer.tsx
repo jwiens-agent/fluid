@@ -6,6 +6,8 @@
 import { useEffect } from 'react'
 import { GRID } from '../../model/defaults'
 import { kindOf } from '../../model/kinds'
+import { layoutWhenPlaced } from '../../model/ops'
+import { unplacedCoils } from '../../model/views'
 import { usePrefs } from '../../prefs/prefs'
 import { useFluidStore } from '../../store'
 import { isEditableTarget } from '../gestures'
@@ -17,6 +19,8 @@ import '../canvas.css'
 export function GhostLayer() {
   const tool = useFluidStore((s) => s.tool)
   const pointer = useFluidStore((s) => s.pointer)
+  const doc = useFluidStore((s) => s.doc)
+  const view = useFluidStore((s) => s.view)
   const defaultLayout = usePrefs((s) => s.defaultLayout)
   const placing = tool.kind === 'place'
 
@@ -31,6 +35,8 @@ export function GhostLayer() {
   }, [placing])
 
   if (tool.kind !== 'place' || pointer === null) return null
+  const coil = tool.coilId === undefined ? undefined : unplacedCoils(doc, view).find((c) => c.id === tool.coilId)
+  const layout = coil === undefined ? defaultLayout : layoutWhenPlaced(coil, view, defaultLayout)
   const isJunction = tool.object === 'junction'
   const w = isJunction ? JUNCTION_PX : COMPONENT_PX.w
   const h = isJunction ? JUNCTION_PX : COMPONENT_PX.h
@@ -48,7 +54,7 @@ export function GhostLayer() {
         <span className="junction-dot" />
       ) : (
         <>
-          <ConnectorMarkers layout={defaultLayout} />
+          <ConnectorMarkers layout={layout} />
           <span className="node-label">
             <span className="node-type">{kindOf({ type: tool.object }).typeText}</span>
           </span>

@@ -69,6 +69,9 @@ describe('compatibility (70.3.5, AC5): the pass off versus on', () => {
       // coil-without-airside: C1 is unplaced in Airside, so D1.a and D6.b are open by design (70.1.3).
       { file: 'schema/examples/v4/valid/coil-without-airside.json', pipe: 'D1', end: 'a', from: { id: 'C1', port: 'out' }, to: undefined },
       { file: 'schema/examples/v4/valid/coil-without-airside.json', pipe: 'D6', end: 'b', from: { id: 'C1', port: 'in' }, to: undefined },
+      // coil-without-position: C1 is unplaced in Water, so P1.b and P2.a are open by design (L87: it opens since V2.1.1-T8).
+      { file: 'schema/examples/v4/valid/coil-without-position.json', pipe: 'P1', end: 'b', from: { id: 'C1', port: 'in' }, to: undefined },
+      { file: 'schema/examples/v4/valid/coil-without-position.json', pipe: 'P2', end: 'a', from: { id: 'C1', port: 'out' }, to: undefined },
     ])
   })
 })

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { parseDrawing } from './checkDrawing'
 import { defaultAirSideParameters, defaultParameters } from './defaults'
 import { portAnchor } from './geometry'
-import { addObject } from './ops'
+import { addObject, placeCoil } from './ops'
 import { classify } from './pipeTool'
 import { migrateV3toV4 } from './migrate'
 import type { CoilComponent, SystemDescription } from './schema'
@@ -32,12 +32,13 @@ describe('a new coil is Air side (R25.1, L86)', () => {
     expect(defaultParameters('coil')).toEqual(defaultAirSideParameters())
   })
 
-  it('a coil placed in the Water view is Air side, has air connectors in the Airside view, and a duct can end on it', () => {
+  // L87 (R20.3 → R25.3, V2.1.1-T8): the coil has no automatic Airside position; it is placed there first.
+  it('a coil placed in the Water view is Air side; once placed in the Airside view it has air connectors there, and a duct can end on it', () => {
     const r = addObject(EMPTY_DOC, 'coil', { x: 5, y: 5 })!
     const c = r.doc.components[0] as CoilComponent
     expect(c.parameters.coil_type).toBe('air_side')
-    expect(c.airside).toEqual({ position: { x: 5, y: 5 } })
-    const air = viewDoc(r.doc, 'airside')
+    expect(c).not.toHaveProperty('airside')
+    const air = viewDoc(placeCoil(r.doc, 'airside', r.id, { x: 5, y: 5 })!, 'airside')
     const shown = air.components.find((x) => x.id === r.id)!
     expect(shown).toBeDefined()
     for (const port of ['in', 'out'] as const) {

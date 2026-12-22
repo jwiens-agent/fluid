@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defaultDirectLoadParameters } from '../../model/defaults'
 import type { CoilComponent, SystemDescription } from '../../model/schema'
+import { unplacedCoils } from '../../model/views'
 import { EMPTY_DOC, selectViewDoc, useFluidStore } from '../../store'
 import { Canvas } from '../Canvas'
 import { Palette } from '../Palette'
@@ -69,13 +70,15 @@ describe('T1 tester: placement and undo/redo', () => {
     expect(coils(st().doc).find((c) => c.id === 'C1')).toEqual(d)
     expect(selectViewDoc(st()).components.map((c) => c.id)).not.toContain('C1')
   })
-  it('a Water-palette coil: one undo removes it and Airside shows it with its node', async () => {
+  // L87 (R20.3 → R25.3, V2.1.1-T8): replaces "and Airside shows it with its node".
+  it('a Water-palette coil: Airside lists it as unplaced, and one undo removes it', async () => {
     mount()
     await userEvent.click(screen.getByRole('button', { name: 'Coil' }))
     clickPx(5 * 20, 5 * 20)
     const id = coils(st().doc)[0].id
     st().setView('airside')
-    expect(selectViewDoc(st()).components.map((c) => c.id)).toContain(id)
+    expect(selectViewDoc(st()).components.map((c) => c.id)).not.toContain(id)
+    expect(unplacedCoils(st().doc, 'airside').map((c) => c.id)).toEqual([id])
     st().undo()
     expect(coils(st().doc)).toHaveLength(0)
   })

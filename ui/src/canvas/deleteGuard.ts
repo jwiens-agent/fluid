@@ -2,10 +2,9 @@
  * Confirm large deletes (PLAN 47.3, SPEC P3.2-6). One guarded Delete command
  * shared by the keyboard and every Inspector Delete button.
  */
-import { withLens } from '../model/lens'
-import { deleteObjects } from '../model/ops'
+import { deleteInView } from '../model/ops'
 import type { SystemDescription } from '../model/schema'
-import { applyViewDoc, viewDoc, type View, type ViewDoc } from '../model/views'
+import type { View } from '../model/views'
 import { usePrefs } from '../prefs/prefs'
 import { selectedObjectIds, useFluidStore } from '../store'
 
@@ -22,9 +21,7 @@ const size = (d: SystemDescription): number =>
  * duct removed because it was attached (a coil takes both kinds with it).
  */
 export function deleteCount(doc: SystemDescription, ids: readonly string[], view: View = 'water'): number {
-  const v = viewDoc(doc, view) as unknown as SystemDescription
-  const out = withLens(doc, view, () => deleteObjects(v, ids))
-  return size(doc) - size(applyViewDoc(doc, view, out as unknown as ViewDoc))
+  return size(doc) - size(deleteInView(doc, view, ids))
 }
 
 export function deleteConfirmText(n: number): string {

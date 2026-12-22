@@ -7,6 +7,7 @@ import { defaultAirSideParameters, defaultDirectLoadParameters } from '../../mod
 import { portAnchor } from '../../model/geometry'
 import { classify } from '../../model/pipeTool'
 import type { CoilComponent, SystemDescription } from '../../model/schema'
+import { unplacedCoils } from '../../model/views'
 import { EMPTY_DOC, selectViewDoc, useFluidStore } from '../../store'
 import { Canvas } from '../Canvas'
 import { Palette } from '../Palette'
@@ -81,7 +82,7 @@ describe('the Airside palette Coil button (criterion 2)', () => {
     const c = coilsOf(st().doc)[0]
     expect(c.parameters.coil_type).toBe('air_side')
     expect(c.airside.position).toEqual({ x: 7, y: 9 })
-    expect(c.position).toEqual({ x: 7, y: 9 }) // the interim copy (70.1.5)
+    expect(c).not.toHaveProperty('position') // one view only (70.1.5; L87: V2.1.1-T8 removed the interim copy)
     expect(past()).toBe(before + 1)
     expect(screen.getByTestId(`node-${c.id}`)).toBeInTheDocument()
     st().undo()
@@ -89,26 +90,29 @@ describe('the Airside palette Coil button (criterion 2)', () => {
     expect(past()).toBe(before)
   })
 
-  it('the coil is in the Water view at the same grid point', async () => {
+  // L87 (R20.3 → R25.3, V2.1.1-T8): replaces "the coil is in the Water view at the same grid point".
+  it('the coil waits in the Water tab, not on the Water canvas', async () => {
     st().setView('airside')
     mount()
     await userEvent.click(screen.getByRole('button', { name: 'Coil' }))
     clickPx(7 * 20, 9 * 20)
     const id = coilsOf(st().doc)[0].id
     st().setView('water')
-    const shown = selectViewDoc(st()).components.find((c) => c.id === id)!
-    expect(shown.position).toEqual({ x: 7, y: 9 })
-    expect(shown.parameters).toMatchObject({ coil_type: 'air_side' })
+    expect(selectViewDoc(st()).components.map((c) => c.id)).not.toContain(id)
+    const [waiting] = unplacedCoils(st().doc, 'water')
+    expect(waiting.id).toBe(id)
+    expect(waiting.parameters).toMatchObject({ coil_type: 'air_side' })
   })
 
-  it('a coil placed from the Water palette is Air side too, and is in the Airside view', async () => {
+  it('a coil placed from the Water palette is Air side too, and waits in the Airside tab (L87, V2.1.1-T8)', async () => {
     mount()
     await userEvent.click(screen.getByRole('button', { name: 'Coil' }))
     clickPx(4 * 20, 4 * 20)
     const c = coilsOf(st().doc)[0]
     expect(c.parameters.coil_type).toBe('air_side')
     st().setView('airside')
-    expect(selectViewDoc(st()).components.some((x) => x.id === c.id)).toBe(true)
+    expect(selectViewDoc(st()).components.some((x) => x.id === c.id)).toBe(false)
+    expect(unplacedCoils(st().doc, 'airside').map((x) => x.id)).toEqual([c.id])
   })
 })
 
@@ -128,18 +132,19 @@ describe('a Direct load coil is not in the Airside view (criterion 3)', () => {
     }
   })
 
-  it('switching to Air side gives it the interim Airside copy of its water position (L74; L87: replaces the kept Airside position); switching back hides it', () => {
+  it('switching to Air side puts it in the Airside tab, unplaced (70.1.6; L87: V2.1.1-T8 replaces the interim copy); switching back removes it from the tab', () => {
     st().resetDocument(twoCoils())
     st().setView('airside')
     const before = past()
     st().setCoilType(['C1'], 'air_side')
     expect(past()).toBe(before + 1)
-    let c1 = selectViewDoc(st()).components.find((c) => c.id === 'C1')
-    expect(c1?.position).toEqual({ x: 10, y: 10 }) // the interim copy of its water position until the Coils tab (T8)
+    const onCanvas = () => selectViewDoc(st()).components.some((c) => c.id === 'C1')
+    expect(onCanvas()).toBe(false)
+    expect(unplacedCoils(st().doc, 'airside').map((c) => c.id)).toEqual(['C1'])
     st().setCoilType(['C1'], 'direct_load')
     expect(past()).toBe(before + 2)
-    c1 = selectViewDoc(st()).components.find((c) => c.id === 'C1')
-    expect(c1).toBeUndefined()
+    expect(onCanvas()).toBe(false)
+    expect(unplacedCoils(st().doc, 'airside')).toEqual([])
     expect(st().doc.ducts[0].a).toBeUndefined() // an open end
     expect(st().doc.ducts[0].b).toEqual({ id: 'R1', port: 'in' })
     expect(coilsOf(st().doc).find((c) => c.id === 'C1')!.airside).toBeUndefined()

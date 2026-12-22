@@ -138,14 +138,16 @@ export interface ChillerComponent extends ComponentBase {
   parameters: SourceParameters
 }
 
-/** A coil's Airside placement and air-port layout. Required on every coil. */
+/** A coil's Airside placement and air-port layout. */
 export interface AirsidePlacement {
   position: GridPoint
   connectors?: Connectors
 }
 
-export interface CoilComponent extends ComponentBase {
+export interface CoilComponent extends Omit<ComponentBase, 'position'> {
   type: 'coil'
+  /** Water view placement, optional (v4, L73): absent on a coil not yet placed in the Water view. */
+  position?: GridPoint
   /** Optional (v4): absent on a Direct load coil, and on an Air side coil not yet placed in the Airside view. */
   airside?: AirsidePlacement
   parameters: CoilParameters
