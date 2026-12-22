@@ -2,6 +2,47 @@
 
 Card: `t_2667bcd8` · branch: `feat/v2-1-1-t10` · base: `3aee0e1`
 
+## Fix round 1 (card `t_660cbb61`): retest this first
+
+Fixes Finding 1 of `TEST_REPORT.md`. The cause was confirmed: `changeType` cleared
+the old references before the geometric pass, so 70.3 rule B had no stored
+reference to break the tie on a shared point. Now, in the current view, each end on
+a changed component gets the new id with the same port. It opens only if the new
+type has no such port. References in the other view are still cleared, because the
+component leaves that view. All of this happens before the lens runs, so its delete
+cascade finds no old id. Only `ui/src/model/ops.ts` changed in production code.
+
+From `ui/` (after Setup below):
+
+```bash
+npm test --silent -- src/model/changeType
+```
+
+Expected: **34 passed (3 files)**. `changeType.tester.test.ts` is unedited; its two
+"shared with a second connector" cases now pass.
+
+New file `ui/src/model/changeType.shared.test.ts` (15 cases). Every case also checks:
+one history step, the same route ids and points in both networks, a file that
+reopens unchanged, and exact Undo and Redo.
+
+| Test/input | Exact expected result | Acceptance |
+|---|---|---|
+| Boiler → chiller, coil → boiler (Water), room → coil, coil → room (Airside). Components 1–4 at x = 10, 14, 30, 34, y = 10; one route from 1.out (shared with 2.in) to 4.in (shared with 3.out). Change 1 and 4 | a = new id 1, `out`; b = new id 2, `in` | 1, 2, 3, 4 |
+| Same, change all four | a = new id 1, `out`; b = new id 4, `in` | 1, 2, 3, 4 |
+| Same, change only 2 and 3 | a and b stay on the old 1.out and 4.in | 1, 2, 4 |
+| New type without `out`: B1 and B2 → chiller, with the registry entry narrowed by a test stub (every real type has both ports) | P1 on lone B1.out opens; P2 on B2.out, shared with B3.in, becomes `{B3, in}`; P3 on B1.in becomes `{CH1, in}`; no route deleted | 1, 4 |
+| C1.out on C2.in in both views; C1 → chiller in Water, and C1 → room in Airside | Current view: both ends follow to the new id. Other view: the shared end becomes `{C2, in}`, the lone end opens; no route deleted | 1, 2, 4 |
+
+Browser retest (not repeated by the developer), servers as in "Real-browser checks":
+
+1. Water: place a boiler B1 and draw a pipe P1 from B1.out to empty grid.
+2. Drag a second boiler B2 so that B2.in lands on B1.out. P1 stays on B1.out.
+3. Set B1's Type to Chiller. Expected: `P1.a = {CH1, out}` in the saved JSON.
+4. Undo once. Expected: B1 is back and `P1.a = {B1, out}`.
+5. Set B2's Type to Chiller instead. Expected: P1 stays on `{B1, out}`.
+6. Repeat in Airside with two rooms, a duct D1 on R1.out, and Type Coil.
+   Expected: `D1.a = {C1, out}`.
+
 ## Setup (Mac, bash/zsh)
 
 ```bash
@@ -34,10 +75,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace -q
 ```
 
-Expected: focused suite **12 passed (2 files)**; full UI **3078 passed (165 files)**;
-Rust **673 passed, 0 failed, 0 ignored** over 56 test targets including empty/doc
-targets. All other commands exit 0. Vite's >500 kB bundle warning is pre-existing
-and non-fatal. The implementation full runs produced those counts.
+Expected: focused suite **12 passed (2 files)**; full UI **3110 passed (168 files)**
+after fix round 1; Rust **673 passed, 0 failed, 0 ignored** over 56 test targets
+including empty/doc targets. All other commands exit 0. Vite's >500 kB bundle warning
+is pre-existing and non-fatal. The UI count is from the fix round; the Rust count is
+from the first implementation run and was not rerun, because no Rust code changed.
 
 ### Test coverage / exact oracles
 

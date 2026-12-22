@@ -15,7 +15,7 @@
 import { canonicalConnectors, DEFAULT_LAYOUT, layoutOf, type Layout } from './connectors'
 import { defaultAirSideParameters, defaultDirectLoadParameters } from './defaults'
 import { nextId } from './ids'
-import { isCoil, isCoilOfType, isKindId, isRoom, kindOf, type KindId } from './kinds'
+import { isCoil, isCoilOfType, isKindId, isRoom, kindOf, portsOf, type KindId } from './kinds'
 import { idKind, reopens, takenIds, withLens } from './lens'
 import type {
   AirflowMode,
@@ -192,8 +192,12 @@ export function addObject(
 /**
  * Change placed components of one kind (R26.4, L77/L78). The lens owns placement:
  * a new coil exists only in this view, and a departing coil disappears in both.
- * Clear the old references BEFORE applying the lens, so its deletion cascade
- * cannot delete pipes/ducts. Routes stay put; the store re-derives both media.
+ * Move the references off the old ids BEFORE applying the lens, so its deletion
+ * cascade cannot delete pipes/ducts. In this view an end follows to the new id:
+ * layout and position are kept, so the same port is on the same grid point, and
+ * the reference still breaks the tie on a shared point (70.3 rule B). An end whose
+ * port the new type lacks opens, as does every such end in the other view. Routes
+ * stay put; the store re-derives both media.
  * `ids` in the result are the replacements, in caller order, for selection.
  */
 export function changeType(
@@ -226,12 +230,15 @@ export function changeType(
       parameters: kindOf({ type }).defaults() as SourceParameters,
     }))
   }
-  const open = (pipes: Pipe[]): Pipe[] => pipes.map((p) => makePipe({
-    ...p,
-    a: p.a && selected.has(p.a.id) ? undefined : p.a,
-    b: p.b && selected.has(p.b.id) ? undefined : p.b,
-  }))
-  const base = { ...doc, pipes: open(doc.pipes), ducts: open(doc.ducts) }
+  const moveEnd = (end: PipeEnd | undefined, inView: boolean): PipeEnd | undefined => {
+    const to = end && replacements.get(end.id)
+    if (!end || !to) return end
+    const { port } = end
+    return inView && port !== undefined && portsOf(to, view).includes(port) ? { id: to.id, port } : undefined
+  }
+  const moveEnds = (pipes: Pipe[], inView: boolean): Pipe[] =>
+    pipes.map((p) => makePipe({ ...p, a: moveEnd(p.a, inView), b: moveEnd(p.b, inView) }))
+  const base = { ...doc, pipes: moveEnds(doc.pipes, view === 'water'), ducts: moveEnds(doc.ducts, view === 'airside') }
   const edited: ViewDoc = {
     ...shown,
     components: shown.components.map((c) => replacements.get(c.id) ?? c),
