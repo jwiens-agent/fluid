@@ -242,7 +242,7 @@ describe('the tab in the app', () => {
     expect(st().notice).toMatch(/Not enough room/)
   })
 
-  it('each type switch from the Inspector is one undo step and moves the coil out of and into the Airside tab', async () => {
+  it('each Coil type switch through the store is one undo step and moves the coil out of and into the Airside tab', async () => {
     render(<App />)
     act(() => {
       st().resetDocument(EMPTY_DOC)

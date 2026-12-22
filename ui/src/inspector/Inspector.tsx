@@ -14,6 +14,7 @@ import type { SystemDescription } from '../model/schema'
 import { unplacedCoils, viewDoc } from '../model/views'
 import { hasConnectors, kindOf } from '../model/kinds'
 import { deleteSelectionGuarded } from '../canvas/deleteGuard'
+import { TypeField } from './TypeField'
 import { ColorRow } from './ColorRow'
 import { SameTypeView, hasAirSideCoil, sameComponentType } from './SameTypeView'
 import type { PipeEnd } from '../model/schema'
@@ -77,6 +78,7 @@ function Details({ id }: { id: string }) {
         <code data-testid="inspector-id">{id}</code>
       </div>
       <NameField id={id} name={name} />
+      {placed && <TypeField ids={[id]} type={kindOf(placed).id} />}
       {pipe && (
         <>
           <div className="inspector-field">
@@ -117,11 +119,13 @@ function MultiView({ ids }: { ids: string[] }) {
   const colourable = ids.filter((i) => find(i) !== undefined)
   const colours = new Set(colourable.map((i) => find(i)?.color))
   const current = colours.size === 1 ? [...colours][0] : null
+  const type = sameComponentType(vdoc as unknown as SystemDescription, ids)
   return (
     <div className="inspector">
       <h2 className="inspector-title" data-testid="inspector-multi">
         {ids.length} objects selected
       </h2>
+      {type !== null && <TypeField ids={ids} type={type} />}
       {colourable.length > 0 && <ColorRow ids={colourable} current={current} />}
       <button type="button" className="inspector-delete" onClick={deleteSelectionGuarded}>
         Delete

@@ -159,15 +159,21 @@ describe('Air side coil: Maximum water flow and same fields in both views', () =
     expect(past()).toBe(p0 + 2)
   })
 
-  it('Water and Airside views show identical fields', () => {
+  it('Water and Airside views show identical fields apart from the view-specific Type dropdown (R26.4)', () => {
+    const fields = (container: HTMLElement) => {
+      const inspector = container.querySelector('.inspector')!.cloneNode(true) as HTMLElement
+      // R26.4 replaces field equality ONLY for Type, whose options depend on the view.
+      inspector.querySelector('#inspector-type')!.closest('.inspector-field')!.remove()
+      return inspector.innerHTML
+    }
     st().resetDocument(structuredClone(k))
     show(['C1'], 'water')
     const a = render(<Harness />)
-    const water = a.container.querySelector('.inspector')!.innerHTML
+    const water = fields(a.container)
     a.unmount()
     show(['C1'], 'airside')
     const b = render(<Harness />)
-    expect(b.container.querySelector('.inspector')!.innerHTML).toBe(water)
+    expect(fields(b.container)).toBe(water)
     expect(coilOf(st().doc, 'C1').parameters.coil_type).toBe('air_side')
   })
 })

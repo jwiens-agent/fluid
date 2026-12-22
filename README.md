@@ -116,6 +116,27 @@ back. An out-of-range value is not saved; its message stays and **Calculate**
 stays greyed out until it is fixed. Dropdowns and checkboxes still apply at
 once.
 
+## Changing component Type (V2.1.1-T10)
+
+Select a placed component to use **Type** in the Inspector. Water offers
+Boiler, Chiller and Coil; Airside offers Room and Coil. This is separate from
+**Coil type**, which chooses Air side or Direct load within a coil.
+Changing Type assigns a new id with the new type's prefix and resets its
+parameters to the new type's defaults, while keeping name, colour, position
+and connector layout. Pipes and ducts stay where they are: matching endpoints
+connect by geometry and the rest open. A new coil waits in the other view's
+**Coils (n)** tab; a coil changed to another type disappears from the other
+view, opening its old connections there. Select several placed components of
+one type to change them together in one undo step (including Air side coils).
+Mixed selections and unplaced coils do not offer Type. Undo restores the
+previous document exactly. Before using undo/redo shortcuts, move focus out
+of the native dropdown and onto the canvas; editor shortcuts do nothing
+while a select has focus.
+
+See [the T10 owner guide](docs/tasks/t_2667bcd8/OWNER_GUIDE.md) for a walkthrough
+and [the tester handoff](docs/tasks/t_2667bcd8/TEST_HANDOFF.md) for checks and
+Chromium evidence.
+
 ## Rooms and Air side coils in the Inspector
 
 Select a **room** (Airside view) to set its Mode, Sensible load, Room setpoint

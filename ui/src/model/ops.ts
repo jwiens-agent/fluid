@@ -190,6 +190,58 @@ export function addObject(
 }
 
 /**
+ * Change placed components of one kind (R26.4, L77/L78). The lens owns placement:
+ * a new coil exists only in this view, and a departing coil disappears in both.
+ * Clear the old references BEFORE applying the lens, so its deletion cascade
+ * cannot delete pipes/ducts. Routes stay put; the store re-derives both media.
+ * `ids` in the result are the replacements, in caller order, for selection.
+ */
+export function changeType(
+  doc: SystemDescription,
+  view: View,
+  ids: readonly string[],
+  type: KindId,
+): { doc: SystemDescription; ids: string[] } {
+  const unchanged = { doc, ids: [...ids] }
+  if (!isKindId(type) || !kindOf({ type }).views.includes(view) || ids.length === 0) return unchanged
+  const selected = new Set(ids)
+  if (selected.size !== ids.length) return unchanged
+  const shown = viewDoc(doc, view)
+  const comps = ids.map((id) => shown.components.find((c) => c.id === id))
+  if (comps.some((c) => !c) || !comps.every((c) => c!.type === comps[0]!.type)) return unchanged
+  if (comps[0]!.type === type) return unchanged
+
+  const used = allIds(doc)
+  const replacements = new Map<string, Component>()
+  for (const c of comps) {
+    const id = nextId(type, used)
+    used.push(id)
+    replacements.set(c!.id, makeComponent({
+      id,
+      type: type as ComponentType,
+      ...(c!.name !== undefined ? { name: c!.name } : {}),
+      ...(c!.color !== undefined ? { color: c!.color } : {}),
+      ...(c!.connectors !== undefined ? { connectors: c!.connectors } : {}),
+      position: c!.position,
+      parameters: kindOf({ type }).defaults() as SourceParameters,
+    }))
+  }
+  const open = (pipes: Pipe[]): Pipe[] => pipes.map((p) => makePipe({
+    ...p,
+    a: p.a && selected.has(p.a.id) ? undefined : p.a,
+    b: p.b && selected.has(p.b.id) ? undefined : p.b,
+  }))
+  const base = { ...doc, pipes: open(doc.pipes), ducts: open(doc.ducts) }
+  const edited: ViewDoc = {
+    ...shown,
+    components: shown.components.map((c) => replacements.get(c.id) ?? c),
+    pipes: view === 'water' ? base.pipes : base.ducts,
+  }
+  const next = applyViewDoc(base, view, edited)
+  return reopens(next) ? { doc: next, ids: ids.map((id) => replacements.get(id)!.id) } : unchanged
+}
+
+/**
  * Delete components, junctions and pipes by id. Every pipe with an end on a
  * deleted component or junction goes too (cascade). Unknown ids are ignored.
  * Returns the same document when nothing is deleted or when the result would
