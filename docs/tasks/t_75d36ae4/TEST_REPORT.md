@@ -58,3 +58,51 @@ folder. Servers were stopped afterwards.
 - Not tested: Safari, Firefox, desktop Chrome, Cmd keys on a Mac.
 
 CI runs on the push of this report; its results are in the card's completion summary.
+
+## Review round 1 (card `t_e5227b93`): tab coils
+
+Developer head tested: `315001606de172f0d661a41dabac5dc4c21a0bd4`.
+
+### Result: all local checks pass
+
+New tests: `ui/src/coils/coilsTabClipboard.tester.test.tsx` (15 tests). They use the real App,
+tab rows, canvas pointer events and keys.
+
+| Handoff case / check | Result | Covered by |
+|---|---|---|
+| 10 tab coil copy and paste at the pointer, both views | pass | developer UI test; tester: double paste, pointer off canvas, deleted original |
+| 11 two tab coils, 3 apart | pass | `clipboard.views.test.ts` |
+| 12 canvas group plus tab coils; group does not shift | pass | `clipboard.views.test.ts`; tester by mouse, both views |
+| 13 Ctrl+X on a tab coil equals Delete | pass | developer UI test |
+| 14 tab coil plus canvas object, cut | pass | developer UI test; tester by mouse (row click, then Ctrl+click), both views |
+| 15, 16 Direct load tab coil | pass | `clipboard.views.test.ts`; tester through the tab row |
+| 17 Air side coil, either tab to either view | pass | `clipboard.views.test.ts` |
+| Edge: coil below the drawing limit refuses the whole paste | pass | tester |
+| Edge: copy or cut with nothing selected keeps the clipboard | pass | tester |
+| Random steps with tab coils and counters | pass | `clipboard.tester.test.tsx` |
+| Cases 1 to 9 (round 0) | pass | full suite |
+
+Canvas-only selections against `e9534a7` (throwaway probe, not committed): the old and new
+`clipboard.ts` were run side by side on random selections in both views. 3412 copies, their
+pastes and 1681 cuts gave identical results.
+
+Every criterion (1 to 5) and architect changes 1 to 7 have a test or a check above.
+Change 8: application code changed only in `clipboard.ts` and `store.ts`; nothing under
+`engine/`, `api/` or `schema/`. Of the tests that existed before this PR, this round edited
+only the two approved L87 ones.
+
+### Commands (from `ui/`)
+
+| Command | Result |
+|---|---|
+| `npm test --silent` | 3227 passed, 173 files (developer's 3212 plus 15) |
+| `npm test --silent -- src/model/clipboard src/store src/coils/coilsTabClipboard` | 257 passed, 12 files |
+| `npm run typecheck`, `npm run lint`, `npm run build` | exit 0 |
+| `node browser-check.mjs` (headless Chromium, API on 18213, UI on 15213) | 19 of 19 ok |
+
+### Handoff notes
+
+- The handoff could be followed. `npm ci` was not repeated; the worktree's `node_modules` was used.
+- Not tested: Safari, Firefox, desktop Chrome by hand, Cmd keys on a Mac.
+
+CI runs on the push of this report; its results are in the card's completion summary.
