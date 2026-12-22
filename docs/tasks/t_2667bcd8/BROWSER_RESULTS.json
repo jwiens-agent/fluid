@@ -1,0 +1,131 @@
+{
+  "browser": "161.0.8219.4",
+  "baseURL": "http://127.0.0.1:15173",
+  "api": "127.0.0.1:18081",
+  "results": [
+    {
+      "check": "isolated API through Vite proxy",
+      "result": {
+        "status": "ok",
+        "engine_version": "0.1.0",
+        "schema_version": 4
+      }
+    },
+    {
+      "check": "water: boiler → chiller",
+      "newId": "CH1",
+      "options": [
+        "boiler",
+        "chiller",
+        "coil"
+      ],
+      "oneStep": true,
+      "exactUndoRedo": true,
+      "routesRetained": true,
+      "otherViewOpen": true
+    },
+    {
+      "check": "water: boiler → coil",
+      "newId": "C1",
+      "options": [
+        "boiler",
+        "chiller",
+        "coil"
+      ],
+      "oneStep": true,
+      "exactUndoRedo": true,
+      "routesRetained": true,
+      "otherViewOpen": true
+    },
+    {
+      "check": "water: chiller → boiler",
+      "newId": "B1",
+      "options": [
+        "boiler",
+        "chiller",
+        "coil"
+      ],
+      "oneStep": true,
+      "exactUndoRedo": true,
+      "routesRetained": true,
+      "otherViewOpen": true
+    },
+    {
+      "check": "water: chiller → coil",
+      "newId": "C1",
+      "options": [
+        "boiler",
+        "chiller",
+        "coil"
+      ],
+      "oneStep": true,
+      "exactUndoRedo": true,
+      "routesRetained": true,
+      "otherViewOpen": true
+    },
+    {
+      "check": "water: coil → boiler",
+      "newId": "B1",
+      "options": [
+        "boiler",
+        "chiller",
+        "coil"
+      ],
+      "oneStep": true,
+      "exactUndoRedo": true,
+      "routesRetained": true,
+      "otherViewOpen": true
+    },
+    {
+      "check": "water: coil → chiller",
+      "newId": "CH1",
+      "options": [
+        "boiler",
+        "chiller",
+        "coil"
+      ],
+      "oneStep": true,
+      "exactUndoRedo": true,
+      "routesRetained": true,
+      "otherViewOpen": true
+    },
+    {
+      "check": "airside: room → coil",
+      "newId": "C1",
+      "options": [
+        "room",
+        "coil"
+      ],
+      "oneStep": true,
+      "exactUndoRedo": true,
+      "routesRetained": true,
+      "otherViewOpen": true
+    },
+    {
+      "check": "airside: coil → room",
+      "newId": "R1",
+      "options": [
+        "room",
+        "coil"
+      ],
+      "oneStep": true,
+      "exactUndoRedo": true,
+      "routesRetained": true,
+      "otherViewOpen": true
+    },
+    {
+      "check": "three boilers → chillers",
+      "oneStep": true,
+      "exactUndoRedo": true
+    },
+    {
+      "check": "mixed selection",
+      "typeDropdownCount": 0
+    },
+    {
+      "check": "native select focus ignores Delete/Undo",
+      "unchanged": true
+    }
+  ],
+  "pageErrors": []
+}

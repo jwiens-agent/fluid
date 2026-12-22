@@ -14,6 +14,7 @@ import type { SystemDescription } from '../model/schema'
 import { viewDoc } from '../model/views'
 import { hasConnectors, isCoil, isCoilOfType, kindOf, type KindId } from '../model/kinds'
 import { deleteSelectionGuarded } from '../canvas/deleteGuard'
+import { TypeField } from './TypeField'
 import { ColorRow } from './ColorRow'
 import { ConnectorsGroup } from './ConnectorsGroup'
 import './inspector.css'
@@ -66,6 +67,7 @@ export function SameTypeView({ ids }: { ids: string[] }) {
       <h2 className="inspector-title" data-testid="inspector-multi">
         {comps.length} {kind.plural} selected
       </h2>
+      <TypeField ids={ids} type={type} />
       <ColorRow ids={ids} current={colour} />
       {comps.every((c) => hasConnectors(c, view)) && <ConnectorsGroup ids={ids} />}
       <kind.MultiFields ids={ids} params={comps.map((c) => c.parameters)} />

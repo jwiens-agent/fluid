@@ -12,6 +12,7 @@
  * are not undo steps. No calculation and no DOM here.
  */
 import { create } from 'zustand'
+import type { KindId } from './model/kinds'
 import { copyComponents, cutComponents, pasteComponents } from './model/clipboard'
 import { withLens } from './model/lens'
 import { connectByGeometry } from './model/connect'
@@ -31,6 +32,7 @@ import {
 } from './model/layout'
 import {
   addObject as addObjectOp,
+  changeType as changeTypeOp,
   deleteInView,
   placeCoil as placeCoilOp,
   rename as renameOp,
@@ -172,7 +174,9 @@ export interface EditorStore {
   setRoomAirflowMode: (ids: string[], mode: AirflowMode) => void
   /** V2.1-T11: set or clear Airflow of rooms in User airflow mode. One undo step. */
   setRoomAirflow: (ids: string[], cfm: number | undefined) => void
-  /** V2.1-T11: change the type of coils (60.3). One undo step; ducts on a coil that becomes Direct load get open ends. */
+  /** V2.1.1-T10: change component kind, giving new ids; one undo step. */
+  changeType: (ids: string[], type: KindId) => void
+  /** V2.1-T11: change Coil type (Air side / Direct load); ducts on a Direct load coil open. */
   setCoilType: (ids: string[], type: CoilType) => void
   rename: (id: string, name: string, coalesceKey?: string) => void
   setColor: (ids: string[], color: string | null) => void
@@ -384,6 +388,11 @@ export const useFluidStore = create<EditorStore>((set, get) => ({
   setRoomAirflowMode: (ids, mode) => set((s) => applyDoc(s, editView(s, (d) => setRoomAirflowModeOp(d, ids, mode)))),
 
   setRoomAirflow: (ids, cfm) => set((s) => applyDoc(s, editView(s, (d) => setRoomAirflowOp(d, ids, cfm)))),
+
+  changeType: (ids, type) => set((s) => {
+    const changed = changeTypeOp(s.doc, s.view, ids, type)
+    return applyDoc(s, changed.doc, undefined, changed.ids)
+  }),
 
   // Ducts live in the full document, so the type change works on it, not on the shown view.
   setCoilType: (ids, type) => set((s) => applyDoc(s, setCoilTypeOp(s.doc, ids, type))),
