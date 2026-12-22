@@ -192,6 +192,69 @@ for (const view of ['water', 'airside']) {
     await shot(`browser-${view}-coils-tab`)
     return { notice: text, tabs: { [other]: there, [view]: here } }
   })
+
+  // Coils selected in the Coils tab. C1 is placed in the other view only, with a line there.
+  const place = { position: P(30, 10) }
+  const inTab = {
+    components: [
+      { id: 'C1', type: 'coil', name: 'AHU', ...(w ? { airside: place } : place), parameters: coilParams },
+      ...(w ? [src(1, 10, 10)] : []),
+    ],
+    ...(w ? {} : { rooms: [src(1, 10, 10)] }),
+    [w ? 'ducts' : 'pipes']: [{ id: 'X1', a: { id: 'C1', port: 'in' }, route: [P(28, 10), P(20, 10)] }],
+  }
+  const other = w ? 'airside' : 'water'
+  const openTab = () => page.getByRole('tab', { name: /^Coils \(\d+\)$/ }).click()
+  const tabRows = () => page.locator('.coil-row-id').allInnerTexts()
+  const pickRow = async (id) => {
+    await openTab()
+    await page.locator('.coil-row', { hasText: id }).click()
+    assert.deepEqual((await S()).selection, [id])
+  }
+  const placed = (s, id) => {
+    const c = s.doc.components.find((k) => k.id === id)
+    return { here: w ? c.position : c.airside?.position, there: w ? c.airside : c.position }
+  }
+
+  await check(`${view}: tab coil, Ctrl+C and Ctrl+V: at the pointer, selected, listed in the other view's tab`, async () => {
+    await load(view, inTab)
+    await pickRow('C1')
+    await key('Control+c')
+    const s = await oneStep(async () => {
+      await paste(P(40, 30))
+      assert.deepEqual((await S()).selection, ['C2'])
+    })
+    assert.deepEqual(placed(s, 'C2'), { here: P(40, 30), there: undefined })
+    assert.equal(s.notice, null)
+    await openTab()
+    assert.deepEqual(await tabRows(), ['C1'])
+    await shot(`browser-${view}-tab-paste`)
+    await show(other)
+    await openTab()
+    assert.deepEqual(await tabRows(), ['C2'])
+  })
+  await check(`${view}: tab coil, Ctrl+X removes it from both views; Ctrl+V places it`, async () => {
+    await load(view, inTab)
+    await pickRow('C1')
+    const cut = await oneStep(() => key('Control+x'))
+    assert.deepEqual(cut.doc.components.map((c) => c.id), w ? ['B1'] : [])
+    const s = await oneStep(() => paste(P(40, 30)))
+    assert.deepEqual(placed(s, 'C1'), { here: P(40, 30), there: undefined })
+  })
+  await check(`${view}: tab coil plus a canvas object: cut takes both; the paste puts the coil 6 right of the object`, async () => {
+    await load(view, inTab)
+    await pickRow('C1')
+    await page.keyboard.down('Control')
+    await page.mouse.click(...(await at(P(10, 10))))
+    await page.keyboard.up('Control')
+    assert.deepEqual([...(await S()).selection].sort(), [`${N.S}1`, 'C1'].sort())
+    const cut = await oneStep(() => key('Control+x'))
+    assert.deepEqual([cut.doc.components, cut.doc.rooms], [[], []])
+    const s = await oneStep(() => paste(P(40, 30)))
+    const object = (w ? s.doc.components : s.doc.rooms).find((o) => o.id === `${N.S}1`)
+    assert.deepEqual(object.position, P(40, 30))
+    assert.deepEqual(placed(s, 'C1'), { here: P(46, 30), there: undefined })
+  })
 }
 
 await check('Calculate reaches the API with a pasted copy of a complete system', async () => {
@@ -217,6 +280,23 @@ await check('Calculate reaches the API with a pasted copy of a complete system',
   await page.waitForTimeout(200)
   await shot('browser-calculate')
   assert.deepEqual([res.status(), body.status, body.errors], [200, 'ok', []])
+})
+await check('a Direct load coil from the Water tab: skipped in Airside with the notice, placed in Water, never in the Airside tab', async () => {
+  await load('water', { components: [{ id: 'C1', type: 'coil', parameters: { coil_type: 'direct_load', load_btu_hr: -10000, dt_f: 20 } }] })
+  await page.getByRole('tab', { name: 'Coils (1)' }).click()
+  await page.locator('.coil-row').click()
+  await key('Control+c')
+  await show('airside')
+  const before = await S()
+  await paste(P(40, 30))
+  const skipped = await S()
+  assert.deepEqual([skipped.doc, skipped.past], [before.doc, before.past])
+  assert.equal(skipped.notice, "1 copied object doesn't belong in the Airside view and was not pasted.")
+  await show('water')
+  const s = await oneStep(() => paste(P(40, 30)))
+  assert.deepEqual(s.doc.components[1].position, P(40, 30))
+  await show('airside')
+  await page.getByRole('tab', { name: 'Coils (0)' }).waitFor({ timeout: 2000 })
 })
 await check('no page errors', async () => assert.deepEqual(pageErrors, []))
 

@@ -1,7 +1,7 @@
 {
   "chromium": "161.0.8219.4",
-  "passed": 12,
-  "total": 12,
+  "passed": 19,
+  "total": 19,
   "results": [
     {
       "name": "water: AC1 copy and paste a group with a junction, internal lines and one outside line",
@@ -31,6 +31,18 @@
       }
     },
     {
+      "name": "water: tab coil, Ctrl+C and Ctrl+V: at the pointer, selected, listed in the other view's tab",
+      "pass": true
+    },
+    {
+      "name": "water: tab coil, Ctrl+X removes it from both views; Ctrl+V places it",
+      "pass": true
+    },
+    {
+      "name": "water: tab coil plus a canvas object: cut takes both; the paste puts the coil 6 right of the object",
+      "pass": true
+    },
+    {
       "name": "airside: AC1 copy and paste a group with a junction, internal lines and one outside line",
       "pass": true
     },
@@ -58,7 +70,23 @@
       }
     },
     {
+      "name": "airside: tab coil, Ctrl+C and Ctrl+V: at the pointer, selected, listed in the other view's tab",
+      "pass": true
+    },
+    {
+      "name": "airside: tab coil, Ctrl+X removes it from both views; Ctrl+V places it",
+      "pass": true
+    },
+    {
+      "name": "airside: tab coil plus a canvas object: cut takes both; the paste puts the coil 6 right of the object",
+      "pass": true
+    },
+    {
       "name": "Calculate reaches the API with a pasted copy of a complete system",
+      "pass": true
+    },
+    {
+      "name": "a Direct load coil from the Water tab: skipped in Airside with the notice, placed in Water, never in the Airside tab",
       "pass": true
     },
     {
