@@ -5,7 +5,7 @@ import { parseDrawing } from './model/checkDrawing'
 import { deleteCount } from './canvas/deleteGuard'
 import { portAnchor } from './model/geometry'
 import type { CoilComponent, SystemDescription } from './model/schema'
-import { EMPTY_DOC, NOTICE_PASTE_OTHER_VIEW, selectShownDoc, selectViewDoc, useFluidStore } from './store'
+import { EMPTY_DOC, selectShownDoc, selectViewDoc, useFluidStore } from './store'
 
 const st = () => useFluidStore.getState()
 const past = () => st().history.past.length
@@ -367,26 +367,36 @@ describe('ids over the whole document (L22)', () => {
 describe('clipboard and views', () => {
   beforeEach(() => st().resetDocument(withDuct()))
 
-  it('an Airside copy of a room and a coil holds the room only', () => {
+  // L87 (R2 → R29.1, V2.1.1-T13): copy takes every selected object. Was "holds the room only".
+  it('an Airside copy of a room and a coil holds both', () => {
     st().setView('airside')
     st().setSelection(['R1', 'C1'])
     st().copy()
-    expect(st().clipboard?.map((c) => c.id)).toEqual(['R1'])
+    expect(st().clipboard?.map((c) => c.id)).toEqual(['R1', 'C1'])
     expect(st().clipboardView).toBe('airside')
   })
 
-  it('pastes the room in the Airside view as R2', () => {
+  // L87 (R2 → R29.1, R29.4, V2.1.1-T13): the coil is pasted with the room. Was "pastes the room ... as R2".
+  it('pastes the room and the coil in the Airside view as R2 and C2', () => {
     st().setView('airside')
     st().setSelection(['R1', 'C1'])
     st().copy()
+    const n = past()
     st().paste({ x: 60, y: 60 })
+    expect(past()).toBe(n + 1)
     expect(st().doc.rooms.map((r) => r.id)).toEqual(['R1', 'R2'])
-    expect(st().doc.rooms[1].position).toEqual({ x: 60, y: 60 })
-    expect(st().doc.components.map((c) => c.id)).toEqual(['B1', 'C1'])
-    expect(st().selection).toEqual(['R2'])
+    // R1 (30,30) and C1 (10,30): their centre (20,30) lands on the pointer
+    expect(st().doc.rooms[1].position).toEqual({ x: 70, y: 60 })
+    expect(st().doc.components.map((c) => c.id)).toEqual(['B1', 'C1', 'C2'])
+    const c2 = st().doc.components[2] as CoilComponent
+    expect(c2.airside?.position).toEqual({ x: 50, y: 60 })
+    expect(c2).not.toHaveProperty('position') // unplaced in the Water view (R25.4)
+    expect(st().doc.ducts.map((d) => d.id)).toEqual(['D1']) // D1 was not selected
+    expect(st().selection).toEqual(['R2', 'C2'])
     expect(valid(st().doc)).toBe(true)
   })
 
+  // L87 (PLAN 60.1 → R29.4, V2.1.1-T13): the count notice replaces NOTICE_PASTE_OTHER_VIEW.
   it('refuses to paste an Airside copy in the Water view, with the notice', () => {
     st().setView('airside')
     st().setSelection(['R1'])
@@ -397,18 +407,20 @@ describe('clipboard and views', () => {
     st().paste({ x: 60, y: 60 })
     expect(st().doc).toBe(doc)
     expect(past()).toBe(n)
-    expect(st().notice).toBe(NOTICE_PASTE_OTHER_VIEW)
-    expect(NOTICE_PASTE_OTHER_VIEW).toBe('Copied objects can only be pasted in the view they came from.')
+    expect(st().notice).toBe("1 copied object doesn't belong in the Water view and was not pasted.")
   })
 
+  // L87 (PLAN 60.1 → R29.4, V2.1.1-T13): the count notice replaces NOTICE_PASTE_OTHER_VIEW.
   it('refuses to paste a Water copy in the Airside view', () => {
     st().setSelection(['B1'])
     st().copy()
     st().setView('airside')
+    const n = past()
     const doc = st().doc
     st().paste({ x: 60, y: 60 })
     expect(st().doc).toBe(doc)
-    expect(st().notice).toBe(NOTICE_PASTE_OTHER_VIEW)
+    expect(past()).toBe(n)
+    expect(st().notice).toBe("1 copied object doesn't belong in the Airside view and was not pasted.")
   })
 
   // L87 (R20.3 → R25.3, V2.1.1-T8): replaces "a coil gets an airside placement".
@@ -422,13 +434,21 @@ describe('clipboard and views', () => {
     expect(valid(st().doc)).toBe(true)
   })
 
-  it('cutting in the Airside view cuts rooms only', () => {
+  // L87 (R2 → R29.3, V2.1.1-T13): cut is copy plus Delete, so the coil goes too, in both views. Was "cuts rooms only".
+  it('cutting in the Airside view cuts the room and the coil', () => {
     st().setView('airside')
     st().setSelection(['R1', 'C1'])
+    const before = structuredClone(st().doc)
+    const n = past()
     st().cut()
     expect(st().doc.rooms).toEqual([])
-    expect(st().doc.components.map((c) => c.id)).toEqual(['B1', 'C1'])
-    expect(st().clipboard?.map((c) => c.id)).toEqual(['R1'])
+    expect(st().doc.components.map((c) => c.id)).toEqual(['B1'])
+    expect([...st().doc.pipes, ...st().doc.ducts].flatMap((p) => [p.a?.id, p.b?.id])).not.toContain('C1')
+    expect(st().clipboard?.map((c) => c.id)).toEqual(['R1', 'C1'])
+    expect(valid(st().doc)).toBe(true)
+    expect(past()).toBe(n + 1)
+    st().undo()
+    expect(st().doc).toEqual(before)
   })
 })
 

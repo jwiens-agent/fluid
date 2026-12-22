@@ -452,12 +452,23 @@ clear any Calculate results.
 
 ### 7.5 Copy, cut and paste
 
-Ctrl/Cmd+C copies the selected **components** (junctions and pipes are not
-copied). Ctrl/Cmd+X cuts them (the cut components' pipes are removed, in one
-undo step). Ctrl/Cmd+V pastes the copies centred on the pointer (or the middle
-of the view if the pointer is not over the canvas), as one undo step. Each copy
-gets the next free id and keeps its name, parameters and colour. Pasted objects
-are not connected to anything and become the new selection.
+Ctrl/Cmd+C copies every selected object: components, junctions, and whole pipes
+or ducts. Ctrl/Cmd+X copies them and then deletes them, in one undo step.
+Ctrl/Cmd+V pastes the copies centred on the pointer (or the middle of the view
+if the pointer is not over the canvas), as one undo step. Each copy gets the
+next free id and keeps its name, parameters and colour, and the copies become
+the new selection.
+
+- A pipe or duct between two copied objects connects to their copies. An end
+  that was on an object you did not copy is open in the paste. An open end that
+  lands on a connector or junction connects to it, unless several objects share
+  that point.
+- A pasted coil is placed in the view you paste into. It waits in the other
+  view's **Coils** tab.
+- Pasting into the other view keeps only what belongs there: boilers, chillers
+  and coils in Water; rooms and Air side coils in Airside. Junctions, pipes and
+  ducts belong only in the view they came from. A notice says how many objects
+  were left out.
 
 ### 7.6 Dragging a pipe segment
 

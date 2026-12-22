@@ -226,6 +226,15 @@ describe.each(['water', 'airside'] as const)('%s view', (view) => {
       expect(st().clipboard!.map((o) => o.id)).toEqual(objects)
     })
 
+    it('a junction alone is cut, with the lines that end on it', () => {
+      group()
+      st().setSelection([`${n.J}1`])
+      oneStep(() => st().cut())
+      expect(st().clipboard!.map((o) => o.id)).toEqual([`${n.J}1`])
+      expect(shown().nodes).toEqual([])
+      expect(shown().pipes.map((p) => p.id)).toEqual([L(3)])
+    })
+
     it('a line alone, by segment click, is cut alone', () => {
       group()
       st().selectSegment({ pipeId: L(2), index: 0 })
