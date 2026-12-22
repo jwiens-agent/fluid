@@ -142,3 +142,36 @@ describe('a type change keeps a connection on a point shared with a second conne
     expect(st().doc.ducts![0].a).toEqual({ id: 'C1', port: 'out' })
   })
 })
+
+describe('round 2: repeated type changes on a shared connector point (70.3 rule B)', () => {
+  it.each([
+    { view: 'water', from: 'boiler', chain: ['chiller', 'coil', 'boiler'] },
+    { view: 'airside', from: 'room', chain: ['coil', 'room', 'coil'] },
+  ] as const)('$view: the route stays on component 2 through $chain and every step undoes exactly', ({ view, from, chain }) => {
+    st().setView(view)
+    const first = st().addObject(from, { x: 10, y: 10 })
+    const second = st().addObject(from, { x: 14, y: 10 }) // second.in on first.out
+    const net = view === 'water' ? 'pipes' : 'ducts'
+    const route: Pipe = { id: view === 'water' ? 'P1' : 'D1', a: { id: second, port: 'in' }, route: [{ x: 12, y: 10 }, { x: 12, y: 4 }] }
+    st().resetDocument({ ...st().doc, [net]: [route] })
+    const states = [clone()]
+    let id: string = second
+    for (const to of chain) {
+      st().changeType([id], to)
+      id = st().selection[0]
+      expect(st().doc[net]![0].a).toEqual({ id, port: 'in' })
+      expect(st().doc[net]![0].route).toEqual(route.route)
+      expectNoDanglingRefs(st().doc)
+      expect(viewDoc(st().doc, view).components.map((c) => c.id)).toContain(first)
+      states.push(clone())
+    }
+    for (let i = chain.length - 1; i >= 0; i--) {
+      st().undo()
+      expect(st().doc).toEqual(states[i])
+    }
+    for (let i = 1; i <= chain.length; i++) {
+      st().redo()
+      expect(st().doc).toEqual(states[i])
+    }
+  })
+})

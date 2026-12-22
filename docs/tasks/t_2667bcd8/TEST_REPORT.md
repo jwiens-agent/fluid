@@ -2,7 +2,44 @@
 
 Tester card `t_a44ce2d6`, developer head `62a17a991f4f0a596e61e692b24020e3dc20344a`, PR #110.
 
-## Verdict: FAIL (one finding)
+## Round 2 (retest of fix `t_660cbb61`, developer head `e73c59a3030952012695b7c22e62bd2ccf30e401`)
+
+**Local verdict: PASS.** Finding 1 is fixed in both views. The round 1 sections below are
+kept as history. CI for the final head is recorded on the tester card.
+
+| Case | Result |
+|---|---|
+| Round 1 failing cases (shared point, Water and Airside), test code unchanged | pass |
+| Developer's 15 cases in `model/changeType.shared.test.ts` (multi-select on shared points, unchanged neighbour, missing port, coil leaving the other view) | pass |
+| New: three successive type changes on a shared point, Water and Airside, with step-by-step undo and redo (`model/changeType.tester.test.ts`, 2 cases) | pass |
+| Browser: all 8 directed changes, with exact undo/redo and no dangling reference | pass |
+| Browser: three boilers to chillers in one step; mixed selection has no Type; Delete/undo ignored while Type has focus | pass |
+| Browser, Water: B2 dragged onto B1.out, B1 to Chiller keeps `P1.a = {CH1, out}`; exact undo/redo; changing B2 instead leaves `{B1, out}` | pass |
+| Browser, Airside: R2 dragged onto R1.out, R1 to Coil keeps `D1.a = {C1, out}`; exact undo/redo | pass |
+| Browser: no page errors | pass |
+
+Browser: 20 of 20 checks passed (headless Chromium, own API on 127.0.0.1:18392, Vite on
+127.0.0.1:15392).
+
+| Command (from `ui/`) | Result |
+|---|---|
+| `npm test --silent` | 3112 passed, 0 failed |
+| `npm test --silent -- src/model/changeType` | 36 passed, 3 files |
+| `npm run typecheck --silent` | pass |
+| `npm run lint --silent` | pass |
+| `npm run build --silent` | pass (existing >500 kB warning) |
+
+The Rust suite was not run locally (no Rust change); CI covers it. Criteria 1 to 5 are all
+covered and pass.
+
+Notes, not blocking:
+
+- The handoff says `changeType` gives 34 passed; it is now 36 with the two new cases.
+- `OWNER_GUIDE.md` still says 3078 tests and that `ops.ts` clears references (now it moves
+  them to the new id).
+- Servers left running from round 1, although reported stopped, were stopped in this round.
+
+## Round 1 verdict: FAIL (one finding)
 
 ## Finding 1: a type change opens a connection on a point shared with a second connector
 
