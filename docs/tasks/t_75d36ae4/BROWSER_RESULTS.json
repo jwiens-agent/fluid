@@ -1,0 +1,69 @@
+{
+  "chromium": "161.0.8219.4",
+  "passed": 12,
+  "total": 12,
+  "results": [
+    {
+      "name": "water: AC1 copy and paste a group with a junction, internal lines and one outside line",
+      "pass": true
+    },
+    {
+      "name": "water: AC2 cut then paste gives the same group; the cut is one undo step",
+      "pass": true
+    },
+    {
+      "name": "water: AC5 a pasted open end connects on a lone connector and stays open on a shared point",
+      "pass": true
+    },
+    {
+      "name": "water: a copied group with a shared point keeps the line on its own copy",
+      "pass": true
+    },
+    {
+      "name": "water: AC3, AC4 paste into the other view keeps only the coil, with the notice; it waits in the Coils tab here",
+      "pass": true,
+      "detail": {
+        "notice": "5 copied objects don't belong in the Airside view and were not pasted.",
+        "tabs": {
+          "airside": "Coils (2)",
+          "water": "Coils (1)"
+        }
+      }
+    },
+    {
+      "name": "airside: AC1 copy and paste a group with a junction, internal lines and one outside line",
+      "pass": true
+    },
+    {
+      "name": "airside: AC2 cut then paste gives the same group; the cut is one undo step",
+      "pass": true
+    },
+    {
+      "name": "airside: AC5 a pasted open end connects on a lone connector and stays open on a shared point",
+      "pass": true
+    },
+    {
+      "name": "airside: a copied group with a shared point keeps the line on its own copy",
+      "pass": true
+    },
+    {
+      "name": "airside: AC3, AC4 paste into the other view keeps only the coil, with the notice; it waits in the Coils tab here",
+      "pass": true,
+      "detail": {
+        "notice": "5 copied objects don't belong in the Water view and were not pasted.",
+        "tabs": {
+          "water": "Coils (2)",
+          "airside": "Coils (1)"
+        }
+      }
+    },
+    {
+      "name": "Calculate reaches the API with a pasted copy of a complete system",
+      "pass": true
+    },
+    {
+      "name": "no page errors",
+      "pass": true
+    }
+  ]
+}
