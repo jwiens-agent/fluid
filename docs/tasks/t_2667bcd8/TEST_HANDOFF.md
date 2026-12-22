@@ -124,8 +124,9 @@ screenshots, plus `browser-demo-open.png` from the actual file-input check.
 The demo open was separately validated as v4 with all four components/networks.
 Playwright and Chromium were installed/executed outside the repo in scratch.
 8080 was occupied; 18081/15173 were explicitly bind-checked free before startup.
-No page errors occurred. Developer's temporary servers and scratch are cleaned
-up; tester should start their own instances.
+No page errors occurred. Developer's temporary servers were stopped; scratch
+cleanup was denied by the sandbox's recursive-delete approval policy (its
+normal retention cleanup can remove it). Tester should start their own instances.
 
 ## Existing-test edits (L87) and scope
 
