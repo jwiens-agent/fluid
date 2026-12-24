@@ -1,0 +1,20 @@
+import { start, finish, check } from './lib.mjs'
+const h = await start()
+const { page } = h
+await h.btn('New drawing'); await h.view('Water'); await h.place('Boiler', 30, 20); await h.btn('Pipe'); await h.at(8, 10); await h.at(12, 10); await page.keyboard.press('Enter'); await h.esc()
+console.log(JSON.stringify(await h.doc()))
+console.log('pressed tool', await page.locator('.palette [aria-pressed=true]').allInnerTexts()); if (await page.locator('.palette [aria-pressed=true]').count()) await h.btn('Pipe'); await h.drag([30, 20], [10, 10])
+console.log(JSON.stringify(await h.doc()), await h.openEnds())
+check('edge self-connect: both ends landed', (await h.openEnds()).length === 0, await h.openEnds())
+await h.calc(); const iss = await h.issues()
+check('edge self-connect message', iss.includes('Pipe P1: both of its ends are on `B1`. Connect the pipe to two different objects.'), iss.slice(0, 400))
+await h.shot('edge-self-connect')
+// docs/tasks/t_08891cd5 step 1 view switch and t_ba1e2d6e steps 9-11
+await h.btn('New drawing'); await h.view('Water'); await h.place('Coil', 12, 12); await h.btn('Calculate'); await page.waitForTimeout(500)
+await h.tab('Issues'); const n = await h.panel()
+check('t_ba1e2d6e step 9: two missing-pipe errors and one no-air error on C1', /no air flows/.test(n) && (n.match(/has no pipe/g) ?? []).length === 2, n)
+await h.clickNode('C1'); await h.select('Coil type', 'Direct load'); await h.view('Airside')
+check('step 10 Direct load: Coils (0)', (await h.coilsTab().innerText()) === 'Coils (0)')
+await h.view('Water'); await h.clickNode('C1'); await h.select('Coil type', 'Air side'); await h.view('Airside')
+check('step 10 Air side: Coils (1)', (await h.coilsTab().innerText()) === 'Coils (1)')
+await finish(h)

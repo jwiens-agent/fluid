@@ -38,9 +38,9 @@ Open the address that the second terminal prints.
 6. Drag again and let go on the canvas. *Expected:* C1 is placed there and the tab says "Coils (0)".
 7. Press Cmd+Z once. *Expected:* C1 is back in the tab.
 8. Click the row for C1 and change its name. *Expected:* its fields show under the list, and it stays in the tab.
-9. Click **Calculate**. *Expected:* errors on C1: two for missing pipes and one for no air flow.
-10. In **Water**, set C1's Coil type to Direct load. *Expected:* the Airside tab says "Coils (0)". Set it back to Air side: "Coils (1)".
-11. Repeat steps 2 to 7 starting in **Airside**. *Expected:* the same, with the coil waiting in the Water tab.
+9. Click **Calculate**, then open the **Issues** tab. *Expected:* errors on C1: two for missing pipes and one for no air flow.
+10. In **Water**, click C1 on the canvas and open the **Inspector** tab. Set its Coil type to Direct load. *Expected:* the Airside tab says "Coils (0)". Go back to **Water**, click C1 and set it back to Air side. *Expected:* the Airside tab says "Coils (1)".
+11. Click **New drawing** and confirm. Repeat steps 2 to 7 starting in **Airside**. *Expected:* the same, with the coil waiting in the Water tab.
 
 Screenshots from the automated browser run are in `docs/tasks/t_ba1e2d6e/browser/`.
 
@@ -55,11 +55,10 @@ Screenshots from the automated browser run are in `docs/tasks/t_ba1e2d6e/browser
 
 ## Known limits
 
-- **Paste.** A coil pasted in Water is placed there only and waits in the Airside tab. Coils still cannot be copied in Airside. The full copy and paste rules come with T13.
+- **Paste.** A coil pasted in Water is placed there only and waits in the Airside tab. Since T13, coils can be copied in both views and from the tab; see section 21.6 of the main owner guide.
 - A coil that is only in Airside and becomes Direct load is on no canvas. It waits in the Water tab.
 - Placing needs a pointer; there is no keyboard way to place a waiting coil. The plan does not ask for one.
 - In a narrow window the four tabs can wrap onto two lines.
-- Older sections of the main owner guide (`docs/OWNER_GUIDE.md`, 19.4 and 19.5) still say a Direct load coil is dimmed in Airside and is the default type. That was already out of date before this card, and I left it.
 
 ## Not tested
 

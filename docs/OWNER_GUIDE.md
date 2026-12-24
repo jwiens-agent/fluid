@@ -1,4 +1,4 @@
-# fluid (v2 Phase 1): owner guide
+# fluid (v2 Phase 1.1): owner guide
 
 fluid lets you draw a boiler or chiller system on a grid and see the water
 flow and temperatures worked out for you. Since v2 Phase 1 you can also draw
@@ -22,7 +22,9 @@ preferences, 18 Phase 3.1 and 3.2 traceability (P3.1-1 to P3.1-3 and P3.2-1 to
 P3.2-8), 19 v2 Phase 1: the Airside view (rooms, ducts, coil types, the
 calculation, rooms in series, how directions are decided, errors, a
 walk-through and limitations), 20 v2 Phase 1 traceability (R19 to R24 and
-V2.1-1 to V2.1-10).
+V2.1-1 to V2.1-10), **21 v2 Phase 1.1: what changed and how to check it**
+(start here if you already know the app), 22 v2 Phase 1.1 traceability
+(V2.1.1-1 to V2.1.1-12).
 
 ---
 
@@ -102,7 +104,7 @@ there):
 curl.exe http://localhost:5173/api/v1/health
 ```
 
-Expected: `{"status":"ok","engine_version":"0.1.0","schema_version":3}`. That
+Expected: `{"status":"ok","engine_version":"0.1.0","schema_version":4}`. That
 request went to the UI server, which passed it on to the engine, so it proves
 the whole chain works.
 
@@ -117,8 +119,9 @@ Open **http://localhost:5173** in your browser. You see:
   **Chiller**, **Coil**, **Junction**, **Pipe**;
 - the grid canvas in the middle (the window is filled with no page
   scrollbars, down to 1024×640);
-- a side panel on the right with three tabs: **Inspector**, **JSON**,
-  **Issues**.
+- a side panel on the right with four tabs: **Inspector**, **JSON**,
+  **Issues** and **Coils (n)**. The last one lists the coils that are not yet
+  placed in the view you are looking at (section 21.2).
 
 To stop, press Ctrl-C in each terminal.
 
@@ -175,12 +178,19 @@ Click an object (with no palette button or Pipe tool active). The
 | Object | Field | Value |
 |---|---|---|
 | Boiler `B1` | Supply temperature | 180 (already the default) |
-| Coil `C1` | Load (BTU/hr) | 60000 |
+| Coil `C1` | Coil type | **Direct load** (do this first; the next two fields then appear) |
+| Coil `C1` | Load (BTU/hr) | -60000 |
 | Coil `C1` | Design dT (F) | 20 (already the default) |
-| Coil `C2` | Load (BTU/hr) | 40000 |
+| Coil `C2` | Coil type | **Direct load** |
+| Coil `C2` | Load (BTU/hr) | -40000 |
 | Coil `C2` | Design dT (F) | 15 |
-| Coil `C3` | Load (BTU/hr) | 25000 |
+| Coil `C3` | Coil type | **Direct load** |
+| Coil `C3` | Load (BTU/hr) | -25000 |
 | Coil `C3` | Design dT (F) | 10 |
+
+**The minus sign matters.** The load is the heat added to the water. A heating
+coil takes heat out of the water, so its load is negative. A cooling coil's
+load is positive (section 21.7).
 
 **How typed values are saved.** A typed field (name, supply temperature,
 load, design dT) saves only when you press **Enter** or leave the field (click
@@ -190,8 +200,9 @@ inside a field puts the stored value back. An out-of-range value is not
 saved: its message stays and **Calculate** stays greyed out until it is fixed.
 Dropdowns and checkboxes apply at once.
 
-A new coil starts at 10,000 BTU/hr, dT 20 F, heating. Leave every coil's mode
-on **heating**. A bad value (empty, text, zero or negative load or dT, a
+A new coil is an **Air side** coil (section 19.5). When you switch it to
+**Direct load** it starts at -10,000 BTU/hr and dT 20 F. A bad value (empty,
+text, a zero load, a zero or negative dT, a
 supply temperature outside 32 to 250 F) shows a red message under the field
 and is not saved. Calculate stays greyed out until every field is valid.
 
@@ -282,7 +293,7 @@ block of numbers under its box, and every pipe has a one-line label.
 | Where | What it shows |
 |---|---|
 | Boiler or chiller | mass flow (lb/hr), GPM at the supply temperature, return temperature → supply temperature |
-| Coil | mass flow (lb/hr), GPM at the coil inlet temperature, inlet → outlet temperature |
+| Coil | mass flow (lb/hr), GPM at the coil inlet temperature, inlet → outlet temperature, then **Duty: Cooling** or **Duty: Heating** (section 21.7) |
 | **Junction** | **mass flow (lb/hr) and mixed temperature only. Junctions show no GPM.** |
 | Pipe | mass flow (lb/hr), GPM at the pipe temperature, temperature |
 
@@ -303,7 +314,7 @@ arrow, a small distance off the pipe so it does not touch it. Result text
 (cards and pipe labels) keeps the same size on screen when you zoom: zooming
 changes the drawing, not the text. The default is 10 pt. In the Preferences
 dialog (section 17) you can choose the text size, which values the cards show
-(mass flow, flow, temperature) and how many decimals to show, and you can hide
+(mass flow, flow, temperature, duty) and how many decimals to show, and you can hide
 all result text with **Show results**. The Inspector's Results section always
 lists every value.
 
@@ -377,10 +388,10 @@ Common messages and what to do:
 | `flow_undetermined` | no coil fixes the split of the flow (two sources in parallel on a common header, a bypass or decoupler with no coil) | give each source branch its own coil, or remove the bypass |
 | `flow_conflict` | two series coils need different flows (more than 0.5% apart), or the coil flows cannot balance at a junction | make the series coils' load/dT agree, or put them in parallel |
 | `reverse_flow` / `zero_flow` | the flow balance needs water to run backwards through a boiler or chiller, or a pipe carries nothing | rearrange the loop, or remove the dead branch |
-| `temperature_out_of_range` | a computed temperature leaves 32 to 250 F (for example a heating coil at 40 F supply with dT 20) | change the supply temperature or dT |
+| `temperature_out_of_range` | a computed temperature leaves 32 to 250 F (for example a coil with a negative load at 40 F supply with dT 20) | change the supply temperature or dT |
 | `invalid_parameter` | a bad number in the engine | the Inspector normally prevents this |
 | `schema_violation` / `unsupported_version` | the engine could not read the request | the app never sends these; they appear only when you call the engine yourself |
-| `mode_conflict` (warning) | a heating coil with no boiler upstream, or a cooling coil with no chiller upstream | check the mode |
+| `mode_conflict` (warning) | a coil that heats the air with no boiler upstream, or one that cools the air with no chiller upstream | check the sign of the coil's load, or connect the right source. The message still says "Change the coil's mode", but there is no Mode field any more (section 21.9) |
 | `source_load_reversed` (warning) | a boiler removing heat or a chiller adding heat (for example two sources in series) | check the layout |
 | `series_dt_adjusted` (warning) | a downstream series coil runs at a different dT than entered, because the flow is set by the upstream coil | informational |
 
@@ -408,13 +419,17 @@ engine (section 3) and press **Calculate** again. The banner goes away.
 | Drag on empty canvas, right to left (crossing) | a dashed blue box; on release everything the box touches is selected, including every pipe or duct it crosses. Pipes and ducts are always selected whole |
 
 With several objects selected, the Inspector shows `N objects selected`, the
-colour row (section 8) and **Delete**.
+colour row (section 8) and **Delete**. Objects of one kind show more: see
+section 15.4.
 
 ### 7.2 Moving and nudging
 
-- **Drag** a selected component or junction: everything selected moves, the
-  pipes attached follow, the JSON updates on release, and the whole drag is
-  **one undo step**. Esc during a drag cancels it.
+- **Drag** a component: only the component moves. **Its pipes and ducts stay
+  where they are**, and each end it leaves behind becomes an open end (a red
+  circle). Drop a connector exactly on an open end and it connects again.
+- **Drag** a junction: its pipes or ducts follow.
+- With several objects selected, everything selected moves. The JSON updates on
+  release, and the whole drag is **one undo step**. Esc during a drag cancels it.
 - **Arrow keys** move the selection exactly one grid square, in every
   direction, including junctions (the v1 bug where a junction moved two
   squares right/down and not at all left/up is fixed). The canvas must have
@@ -516,7 +531,7 @@ your browser and in files you choose to save:
 
 - **Autosave.** The current drawing is saved automatically half a second after
   every change, and when you leave the page, in your browser's `localStorage`
-  under the key `fluid.drawing.v2`. It is loaded when the page opens, so a
+  under the key `fluid.drawing.v4`. It is loaded when the page opens, so a
   drawing survives a reload. It is the same JSON you see in the **JSON** tab,
   so the saved drawing is exactly what you drew.
 - It belongs to one browser profile and one address. `http://localhost:5173`
@@ -551,34 +566,36 @@ your browser and in files you choose to save:
 - Open ends, an unconnected connector and two pipes on one connector are not
   refused by Open file. They load and show as errors, so you can fix them.
 
-### 9.3 v1 drawings
+### 9.3 Older drawings (v1, v2 and v3)
 
-- **At start.** If the browser has no v2 drawing but has an old v1 drawing
-  (key `fluid.drawing.v1`, saved by `release/v1`), it is converted to the new
-  grid format when the page opens, with no prompt. The old v1 entry is only
-  read: it is never changed or deleted. Your edits are saved under
-  `fluid.drawing.v2`. So the **`release/v1` branch still opens your old
-  drawing**, exactly as it was.
+- **At start.** The app looks for a saved drawing under `fluid.drawing.v4`,
+  then `.v3`, `.v2` and `.v1`, and opens the first one it finds. An older one
+  is converted with no prompt. The old entry is only read: it is never changed
+  or deleted. Your edits are saved under `fluid.drawing.v4`. So the
+  **`release/v1` branch still opens your old drawing**, exactly as it was.
+- Section 21.8 says what changes when a v2 or v3 drawing opens.
 - **From a file.** **Open file…** also accepts a v1 file (for example
   `schema/examples/valid/ac5-parallel-coils.json`) and converts it.
-- **How it is converted.** Ids, names, parameters and component order are kept.
+- **How a v1 drawing is converted.** Ids, names and component order are kept.
+  A coil's mode becomes the sign of its load: heating is negative, cooling is
+  positive.
   Positions become whole grid squares (the old pixel position divided by 20 and
   rounded). Each v1 pipe becomes a pipe between the same two connectors, with
   v1 `from` as end `a` and `to` as end `b`, and a square-cornered route that
   bends halfway between the two ends (like the v1 pipe did). Nothing is
   coloured. The converted drawing calculates to the same numbers. The exact
   rules are in `docs/PLAN.md` section 14.5 and `docs/SCHEMA.md` ("version 1").
-- If the v2 key exists but is corrupted, the app starts empty and does **not**
-  fall back to v1 (the v2 key wins, even when broken).
+- If the newest saved drawing is damaged, the app starts empty and does **not**
+  fall back to an older one.
 - The engine itself still accepts v1 requests.
 
 ### 9.4 Reset
 
 - Click **New drawing** in the toolbar and confirm. This clears the canvas and
   replaces the saved drawing with an empty one. It is one undo step.
-- To also stop a v1 drawing from being converted again, use **New drawing**
-  rather than deleting storage keys: if you remove `fluid.drawing.v2` and reload
-  while `fluid.drawing.v1` still exists, the app converts the v1 drawing again.
+- To also stop an old drawing from being converted again, use **New drawing**
+  rather than deleting storage keys: if you remove `fluid.drawing.v4` and reload
+  while an older key still exists, the app converts the older drawing again.
 
 Build output goes to `target/` (Rust) and `ui/node_modules/`, `ui/dist/`
 (UI). All three are git-ignored and safe to delete.
@@ -593,7 +610,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Expected: no formatting or lint output, then **597 passed, 0 failed** across
+Expected: no formatting or lint output, then **673 passed, 0 failed** across
 all test files (engine and API; add up the `test result` lines).
 
 ```
@@ -605,11 +622,11 @@ npm run build
 cd ..
 ```
 
-Expected: no lint or type errors, **2424 passed (119 test files)**, and a
+Expected: no lint or type errors, **3266 passed (174 test files)**, and a
 finished build. (On Windows PowerShell type `npm.cmd` instead of `npm`.)
 
-(Test counts are for v2 Phase 1 on main at the time of writing (merge 7d2b69d);
-they grow if tests are added. Phase 3.2 had 306 engine and 1858 UI tests.)
+(Test counts are for v2 Phase 1.1 on main at the time of writing (`e8344b2`);
+they grow if tests are added. v2 Phase 1 had 597 engine and 2424 UI tests.)
 
 The `portability` workflow (`.github/workflows/portability.yml`) repeats the
 build and tests on real macOS and Windows runners for every code pull request.
@@ -693,9 +710,10 @@ Pull requests that change only Markdown skip CI by design.
   shown and typed; the file stays in IP.
 - A component dot takes exactly one pipe. Branch with junctions or by landing
   a pipe on a pipe.
-- Coil mode (heating/cooling) is set by you and only checked, with a
-  `mode_conflict` warning. A boiler and a chiller in one loop is allowed when
-  the layout is well-posed.
+- Heating or cooling follows from the sign of a Direct load coil's load, and
+  from the calculated temperatures of an Air side coil. It is only checked,
+  with a `mode_conflict` warning. A boiler and a chiller in one loop is allowed
+  when the layout is well-posed.
 - One drawing at a time in the browser. Save to file and Open file give you
   copies; the JSON tab is read-only (you cannot edit the JSON to change the
   canvas).
@@ -841,7 +859,9 @@ the drawing.
    a coil. Expect all three highlighted and the Inspector saying `3 objects selected`.
 3. Press any one of the three and drag it **left or right**. Expect all three to move
    (each segment only across its own direction), the highlights to stay,
-   and every pipe to stay horizontal and vertical.
+   and every pipe to stay horizontal and vertical. The coil's own pipes stay
+   behind with open ends (red circles), because moving a component does not
+   drag its pipes (section 21.4).
 4. Press Ctrl/Cmd+Z once. Expect the drawing back exactly as it was.
 5. Select the same three again as in steps 1 and 2 (undo drops segments whose
    pipe changed), then click one of them without moving. Expect only it
@@ -854,12 +874,14 @@ the drawing.
 
 ### 15.2 The Connectors group and the 12 layouts
 
+(Since Phase 1.1 rooms have the same group; section 21.4.)
+
 Every connector now shows a small **triangle**: on the `in` connector it
 points **into** the box, on the `out` connector it points **out** of it. The
 triangles show on the canvas and on the placement ghost, in both themes, in
 the component's colour.
 
-Select one boiler, chiller or coil: the Inspector has a **Connectors** group
+Select one boiler, chiller, coil or room: the Inspector has a **Connectors** group
 with three controls.
 
 1. **Switch in/out** (one checkbox) swaps which of the two connectors is `in`.
@@ -905,24 +927,20 @@ Try it:
   on the left connector, which is now `out`). No notice, and it is one undo
   step. Selecting such a pipe shows the other port in its **Ends** row.
 - **Changing the arrangement or the side** moves both connectors of that
-  component (see Q-P3-1). For each connector that moved, the **end section**
-  of the pipe attached to it is deleted. The rest of that pipe stays, with
-  an open end where the section was (a red open circle, an error until you
-  reconnect it). A pipe of one segment is removed whole. Pipes on other
-  components are untouched. A notice says how many pipe sections were removed
-  (for example `Connector layout changed: 1 pipe section removed.`). The
-  layout change and the removals are **one undo step**.
+  component (see Q-P3-1). **No pipe is moved or cut** (changed in Phase 1.1).
+  Each pipe stays where it is, and its end becomes an open end (a red open
+  circle, an error until you connect it again). If a moved connector lands
+  exactly on an open end, the two connect. The change is **one undo step**.
 
 Try it: place a boiler, and a coil at least six squares to the right and two
 rows lower (not on the same row). With the Pipe tool click the boiler's `out`
 connector, then the coil's `in` connector: the pipe is an L of two sections
 (section 4.3). Press Esc to turn the Pipe tool off.
 
-1. Select the boiler, click **Same side**. Expect the notice
-   `Connector layout changed: 1 pipe section removed.`, the pipe's section
-   from the boiler to the bend gone, and a red open end at the bend. (A pipe
-   of one straight section is removed whole, with the same notice.)
-2. Press Ctrl/Cmd+Z once. Expect the layout and the pipe back together.
+1. Select the boiler, click **Same side**. Expect the connectors to move to the
+   left edge, the pipe to stay exactly where it was, and a red open circle
+   where the boiler's `out` connector used to be. No notice appears.
+2. Press Ctrl/Cmd+Z once. Expect the old layout back and the pipe connected.
 3. Select the boiler again if needed, then tick **Switch in/out**. Expect the
    triangles to swap, the pipe to stay
    attached, and no notice.
@@ -931,8 +949,10 @@ connector, then the coil's `in` connector: the pipe is an L of two sections
 ### 15.4 Editing several components at once, and "mixed"
 
 Select **only components of one type** (for example three coils, with a box
-selection or Ctrl/Cmd+click). The Inspector then shows that type's fields,
-the Connectors group, colour and Delete. Name and id are not shown.
+selection or Ctrl/Cmd+click). The Inspector then shows the **Type** dropdown
+(section 21.3), that type's fields, the Connectors group, colour and Delete.
+Name and id are not shown. The **Coil type** field is not shown for several
+coils: switch coils between Air side and Direct load one at a time.
 
 - A field shows its value when all of them agree, and an empty box with the
   hint **mixed** when they differ. In the Connectors group a shared choice
@@ -947,9 +967,10 @@ the Connectors group, colour and Delete. Name and id are not shown.
 
 Try it:
 
-1. Place three coils. Give them different Load values and the same Design dT.
-   Box-select all three. Expect `3 coils selected`, the dT shown, and Load
-   empty with the hint `mixed`.
+1. Place three coils. Click each one and set **Coil type** to **Direct load**.
+   Give them different Load values and the same Design dT. Box-select all
+   three. Expect `3 coils selected`, the dT shown, and Load empty with the
+   hint `mixed`.
 2. Type a new dT. Expect all three to change. Click an empty spot of the
    canvas (shortcuts need canvas focus, section 7.3; this also clears the
    selection), press Ctrl/Cmd+Z once, then box-select the three again. Expect
@@ -987,9 +1008,8 @@ These are the Phase 3 decisions (PLAN section 31, "Q-P3") and known gaps.
 The defaults stand until you say otherwise.
 
 - **Q-P3-1: every side change moves both connectors.** No two layouts share a
-  spot, so a change of arrangement or side always cuts both attached end
-  sections (a switch never cuts). Sharing spots so a pipe survives some
-  changes is not done.
+  spot, so a change of arrangement or side leaves both attached pipes with an
+  open end (a switch never does).
 - **Q-P3-2: a Phase 2 build cannot open a drawing that uses layouts.** Its
   schema rejects the `connectors` field. Drawings that use only default
   layouts are identical to Phase 2 and open in both. The `release/v1` build
@@ -1120,12 +1140,12 @@ hiding the text.
 |---|---|---|---|---|
 | Display | Result text size | 8 to 16 pt, whole points | 10 pt | Size of result cards and pipe labels, constant on screen at every zoom |
 | Display | Show results | on / off | on | Shows or hides all result cards and pipe labels |
-| Display | Values on result cards | Mass flow, Flow, Temperature (three checkboxes) | all on | Leaves an unticked value off the cards and pipe labels. If none is left for an object, it shows no card. Junctions have no Flow line. The Inspector's Results section still lists everything. |
+| Display | Values on result cards | Mass flow, Flow, Temperature, Duty (four checkboxes) | all on | Leaves an unticked value off the cards and pipe labels. If none is left for an object, it shows no card. Junctions have no Flow line. **Duty** is only on the canvas cards of coils and rooms. The Inspector's Results section still lists everything, Duty included, whatever you tick. |
 | Display | Decimal places | Standard, 0, 1, 2, 3 | Standard | Standard is the usual look (section 5 for IP; section 17.7 for SI). 0 to 3 gives every result value that many decimals, with thousands commas. Applies to cards, pipe labels and the Inspector's Results, not to input fields. |
 | Display | Component label size | 8 to 16 pt, whole points | 8 pt | Size of the type and name text inside component boxes, constant on screen. Long names are cut with `…` at the box width. |
 | Display | Theme | System, Light, Dark | System | Same as the toolbar switch |
 | Display | Show grid | on / off | on | Hides or shows the grid lines. Snapping and placement do not change. |
-| Editing | Default connector layout | the controls of section 15.2 (Switch in/out, Arrangement, Sides) | in on the left, out on the right | New boilers, chillers and coils, and the ghost that follows the pointer, use it |
+| Editing | Default connector layout | the controls of section 15.2 (Switch in/out, Arrangement, Sides) | in on the left, out on the right | New boilers, chillers, coils and rooms, and the ghost that follows the pointer, use it |
 | Editing | Shift+arrow step | 2 to 10 squares | 5 | Distance of one Shift+arrow move (section 7.2) |
 | Editing | Confirm large deletes | on / off | off | When on, deleting more than N objects asks first |
 | Editing | Ask when deleting more than | 2 to 50 objects | 5 | N for the line above. The box is greyed out while Confirm large deletes is off. |
@@ -1135,8 +1155,9 @@ Some defaults to know:
 
 - **Component labels are 8 pt**, not 10 px (7.5 pt) as before: SPEC asks for a
   range of 8 to 16 pt, and 8 pt is the nearest value inside it.
-- **Cards show three values** (mass flow, flow, temperature). Load is not a
-  card value and stays in the Inspector's Results.
+- **Cards show up to four values** (mass flow, flow, temperature, and Duty on
+  coils and rooms). Load is not a card value and stays in the Inspector's
+  Results.
 - The grid setting is called **Show grid** and hides the grid **lines** (the
   canvas has always drawn lines, not dots).
 - **Cut (Ctrl/Cmd+X) is never asked about.** Only Delete, Backspace and the
@@ -1347,7 +1368,8 @@ can be an **Air side** coil that is rated like a real heat exchanger: you give
 it a leaving-air setpoint and its nameplate data, and the engine works out how
 much water it needs. Sections 1 to 18 still apply as written, except where this
 section says otherwise. Everything here is **sensible heat only** and
-steady state.
+steady state. This section is up to date with Phase 1.1; section 21 lists what
+Phase 1.1 changed and gives steps to check it.
 
 Section 19.16 is a walk-through you can follow on a fresh clone. The rest is
 the reference it uses.
@@ -1355,8 +1377,8 @@ the reference it uses.
 ### 19.1 Start the engine and the UI
 
 Start both as in section 3. The health check now answers
-`{"status":"ok","engine_version":"0.1.0","schema_version":3}`. The drawing
-format is now **version 3**; drawings from earlier versions open unchanged
+`{"status":"ok","engine_version":"0.1.0","schema_version":4}`. The drawing
+format is now **version 4**; drawings from earlier versions still open
 (section 19.11). The example drawings used below are in
 `schema/examples/v3/` in your clone; open one with **Open file…** (section
 4.5).
@@ -1382,11 +1404,9 @@ pressed one is the view you see. They are two views of **one** drawing:
 - **Preferences apply to both views** (label size, grid, decimals, units,
   Show results, nudge step and the rest of section 17). No preference is per
   view.
-- **Copy and paste stay inside a view.** In the Airside view Ctrl+C copies
-  rooms only. A coil pasted in the Water view is placed there only and waits in
-  the Airside **Coils (n)** tab. Pasting into the other view
-  shows the notice "Copied objects can only be pasted in the view they came
-  from." and pastes nothing.
+- **Copy and paste work in both views** (sections 7.5 and 21.6). Pasting into
+  the other view places only the coils that belong there, and a notice counts
+  the objects that were left out.
 - **The Issues tab switches views for you.** Clicking an issue whose object
   lives only in the other view switches to that view and selects the object.
 - **Calculate and Save always use the whole drawing,** whichever view you are in.
@@ -1404,17 +1424,18 @@ Select a room and the Inspector shows:
 | Field | Meaning | New room |
 |---|---|---|
 | Name | Any text | `R1`… |
-| Mode | **heating** or **cooling** | cooling |
-| Sensible load (BTU/hr, kW in SI) | Heat the room gains (cooling) or loses (heating). Must be above 0 | 12,000 |
+| Type | **Room** or **Coil** (section 21.3) | Room |
+| Connectors | which sides the two connectors are on (sections 15.2 and 21.4) | in on the left, out on the right |
+| Sensible load (BTU/hr, kW in SI) | **Positive:** heat the room gains, so it needs cooling. **Negative:** heat the room loses, so it needs heating. Zero is an error in Calculated mode | 12,000 |
 | Room setpoint (F, °C in SI) | The room temperature you want | 75 |
 | Airflow mode | **Calculated**, **User airflow** or **Transfer** (19.9) | Calculated |
 | Airflow (CFM, L/s in SI) | Only in User airflow mode: the air you give the room, **measured at the room's own supply-air temperature** | empty |
 
 A room is a well-mixed volume: its return air leaves at the room temperature.
 In Calculated mode the engine finds the air flow that holds the setpoint:
-m = load ÷ (cp × the difference between the setpoint and the supply air
-temperature), with cp of air 0.240278972 BTU/(lb·F). A room's results (after
-Calculate) are its air mass flow, its CFM (L/s in SI) at the supply
+m = load ÷ (cp × (setpoint − supply air temperature)), with cp of air
+0.240278972 BTU/(lb·F). A room's results (after Calculate) are its **Duty**
+(Cooling, Heating or None), its air mass flow, its CFM (L/s in SI) at the supply
 temperature, its supply and return temperatures, its load and its Airflow mode.
 In User airflow and Transfer modes the return temperature is the *resulting room
 temperature* and is labelled **Room temperature**.
@@ -1438,9 +1459,8 @@ junction does with water.
   with a break (clear background on both sides) so the two never look connected.
 - **Ducts join air connectors only, pipes join water connectors only.** Each
   view shows only its own connectors, so you cannot mix them up. A **Direct
-  load** coil has no air connectors: in the Airside view it is drawn dimmed,
-  says "Direct load" under its name and a click on where its connector would be
-  shows the notice "A Direct load coil has no air connectors".
+  load** coil has no air connectors and is **not shown in the Airside view at
+  all**: not on the canvas and not in the **Coils (n)** tab.
 - After Calculate, a duct carries a label `lb/hr · CFM · F` (L/s and °C in
   SI), and duct junctions carry mass flow and temperature. Duct arrows are not
   drawn in this release (19.17).
@@ -1461,20 +1481,23 @@ Its water connectors are not shown there.
 
 A coil has a **Coil type**:
 
-- **Direct load** (the default for every new coil): today's coil. You type its
-  load and design dT and it behaves exactly as in every earlier version.
-  Drawings from before v2 open with all coils as Direct load, and calculate
-  with identical results.
-- **Air side**: the new rated coil. You give it a leaving-air temperature and
-  nameplate (nominal) data. The air through it comes from the rooms. The
-  engine finds the water flow, and the water dT becomes a **result**.
+- **Air side** (every new coil starts as this): the rated coil. You give it a
+  leaving-air temperature and nameplate (nominal) data. The air through it comes
+  from the rooms. The engine finds the water flow, and the water dT becomes a
+  **result**.
+- **Direct load**: the simple coil. You type its load and design dT. A positive
+  load adds heat to the water (the coil cools the air); a negative load takes
+  heat from the water (the coil heats the air). Drawings from before v2 open
+  with all coils as Direct load, and calculate with identical results.
 
-Changing the type is one undo step. To **Air side**, the coil's fields become
-the defaults of 19.6 for its current mode. To **Direct load**, they become
-today's defaults (the mode stays) and **every duct end on that coil becomes an
-open end**: the ducts stay drawn, so no work is lost, and Calculate reports the
-open ends until you reconnect them. Undo brings the Air side coil and its duct
-ends back.
+Changing the coil type is one undo step.
+
+- **To Air side:** the fields become the defaults of 19.6. The coil waits in the
+  Airside **Coils (n)** tab until you place it.
+- **To Direct load:** the load starts at -10,000 BTU/hr and the design dT at
+  20 F. The coil disappears from the Airside view and **every duct end on it
+  becomes an open end**. The ducts stay drawn, and Calculate reports the open
+  ends until you reconnect them. Undo brings everything back.
 
 ### 19.6 Air side coil inputs: every field, its default and its meaning
 
@@ -1483,29 +1506,33 @@ LBNL Modelica Buildings Library (`DryCoilEffectivenessNTU`, steady state). You
 describe the coil at one rated ("nominal") operating point, and the engine
 derives how the coil behaves at other flows.
 
-| Field (IP unit; SI in brackets) | Meaning | Heating default | Cooling default |
+A new coil starts with the "New coil" values, which suit chilled water. There is
+no separate heating set: for a hot-water coil, type your own values. The last
+column has values you can use.
+
+| Field (IP unit; SI in brackets) | Meaning | New coil | Example for heating |
 |---|---|---|---|
-| Mode | heating or cooling the air | heating | cooling |
-| Leaving air temperature (F; °C) | The air temperature the coil must deliver (the supply-air setpoint). Rooms downstream are fed with it | 95 | 55 |
-| Capacity (BTU/hr; kW) | Nominal condition: heat transferred at the rated point | 40,000 | 24,000 |
-| Water flow (GPM; L/s) | Nominal condition: water flow at the rated point | 4 | 4.8 |
-| Air flow (CFM; L/s) | Nominal condition: air flow at the rated point | 1,000 | 800 |
-| Entering water temperature (F; °C) | Nominal condition: water temperature at the rated point | 180 | 44 |
-| Entering air temperature (F; °C) | Nominal condition: air temperature at the rated point | 60 | 78 |
+| Leaving air temperature (F; °C) | The air temperature the coil must deliver (the supply-air setpoint). Rooms downstream are fed with it | 55 | 95 |
+| Capacity (BTU/hr; kW) | Nominal condition: heat transferred at the rated point | 24,000 | 40,000 |
+| Water flow (GPM; L/s) | Nominal condition: water flow at the rated point | 4.8 | 4 |
+| Air flow (CFM; L/s) | Nominal condition: air flow at the rated point | 800 | 1,000 |
+| Entering water temperature (F; °C) | Nominal condition: water temperature at the rated point | 44 | 180 |
+| Entering air temperature (F; °C) | Nominal condition: air temperature at the rated point | 78 | 60 |
 | Configuration | How water and air pass each other: Counter flow, Parallel flow, Cross flow both unmixed, Cross flow water mixed, Cross flow air mixed | Counter flow | Counter flow |
 | **Advanced:** r_nominal | Ratio of the air-side to the water-side convective coefficient at the rated point (0 to 1) | 2/3 (0.667) | 2/3 |
 | **Advanced:** n_w | Exponent of how the water-side coefficient changes with water flow (0 to 1) | 0.85 | 0.85 |
 | **Advanced:** n_a | The same for the air side (0 to 1) | 0.8 | 0.8 |
-| **Advanced:** Maximum water flow (GPM; L/s) | The most water the coil may use. **Empty** means 2 × the nominal Water flow, and it follows when you edit the nominal flow; a typed value stays put | empty (2 × 4 = 8 GPM) | empty (2 × 4.8 = 9.6 GPM) |
+| **Advanced:** Maximum water flow (GPM; L/s) | The most water the coil may use. **Empty** means 2 × the nominal Water flow, and it follows when you edit the nominal flow; a typed value stays put | empty (2 × 4.8 = 9.6 GPM) | empty (2 × 4 = 8 GPM) |
 
 Notes in owner words:
 
 - The five nominal values tell the engine how big the coil is. At exactly the
   nominal flows and temperatures the coil reproduces its nominal capacity.
 - The engine refuses a nominal capacity the chosen configuration cannot
-  physically give (the message quotes the most it could). The nominal
-  temperatures must fit the mode, for example an entering water temperature
-  above the entering air temperature for a heating coil.
+  physically give (the message quotes the most it could). The nominal entering
+  water and entering air temperatures must differ.
+- Whether the coil heats or cools follows from the calculated air temperatures.
+  The Results show it as **Duty** (section 21.7).
 - **Maximum water flow** must be above 0, and **at least the nominal Water
   flow** (the engine checks this: a value below it is reported on the coil as
   an `invalid_parameter` that says what to edit). There is no upper limit. **Far
@@ -1680,7 +1707,7 @@ fine. It is listed with its example in 19.17 (RC-V19).
   drawing and the undo history stay as they were until you press **Enter** or
   leave the field, and then the final value is **one** undo step. **Esc** puts
   the stored value back. An invalid draft is never stored, shows its message
-  under the field and keeps **Calculate** greyed out. Selects (Mode, Airflow
+  under the field and keeps **Calculate** greyed out. Selects (Type, Airflow
   mode, Coil type, Configuration) apply at once. Typing `1250` in Airflow
   therefore never stores 1, 12 or 125 on the way.
 - **Ids.** The app always writes valid ids (a letter, then letters, digits, `_`
@@ -1688,11 +1715,10 @@ fine. It is listed with its example in 19.17 (RC-V19).
   whose id breaks that pattern is **refused on open** with a message such as
   "The drawing does not match the file format at /components/0/id: must match
   pattern ...", and the engine refuses it too (`schema_violation`, HTTP 422).
-- **Old drawings.** A drawing saved before v2 (version 1 or 2) opens
-  unchanged. Its coils become Direct load coils and its Airside view is empty
-  apart from those coils. It calculates with results identical to before. The
-  next save writes version 3. A version 3 file cannot be opened by an older
-  build.
+- **Old drawings.** A drawing saved before v2 (version 1 or 2) still opens. Its
+  coils become Direct load coils, so its Airside view is empty. It calculates
+  with results identical to before. The next save writes version 4. A version 4
+  file cannot be opened by an older build. Section 21.8 has the details.
 - **Files and saved data** work as in section 9. A drawing without any room,
   duct or Air side coil is calculated exactly as before.
 
@@ -1723,20 +1749,19 @@ error, no numbers are shown.
 
 | What you see (code) | When | What to do |
 |---|---|---|
-| `setpoint_wrong_side`, on a **room** | Cooling room whose supply air is not colder than its setpoint (heating: not warmer). In series: the supply air is the return air of the room before it | Change the setpoints, or set this room to Transfer or User airflow. The text names the upstream room |
-| `setpoint_wrong_side`, on an **Air side coil** | The leaving-air setpoint is on the wrong side of the entering air for the mode | Change the mode or the setpoint |
+| `setpoint_wrong_side`, on a **room** | A room with a positive load whose supply air is not colder than its setpoint (negative load: not warmer). In series: the supply air is the return air of the room before it | Change the setpoints or the sign of the load, or set this room to Transfer or User airflow. The text names the upstream room |
 | `room_dt_too_small` | A Calculated room's setpoint is within 0.1 F of its supply air, so it would need an enormous flow | Move the setpoint or the supply temperature at least 0.1 F apart |
 | `coil_capacity_exceeded` | The coil cannot reach its setpoint even at its maximum water flow (19.8) | Raise the supply water temperature, nominal capacity or maximum water flow, or lower the setpoint |
 | `coil_water_temp_unusable` | The entering water cannot do the job: not warmer (heating) or not colder (cooling) than the setpoint | Change the water temperature, or the setpoint. It names the sources upstream |
 | `coil_no_air_flow` | No duct on the coil's air connectors, or no room on its air loop | Duct its `out` port to a room and the room back to its `in` port |
 | `no_source` on a room, duct or duct junction | A room or duct in a part of the Airside drawing with no Air side coil | Connect it with ducts to a coil's air connectors |
-| `invalid_port` | A duct ends on a Direct load coil (no air connectors), or a pipe on a room | Switch the coil to Air side, or end the duct elsewhere |
+| `invalid_port` | A hand-edited file has a duct on a Direct load coil (no air connectors), or a pipe on a room. You cannot draw this in the app | Switch the coil to Air side, or end the duct elsewhere |
 | `airside_coils_in_series` | Two or more Air side coils share one water stream | Put them in parallel (this is a Phase 1 limit, 19.17) |
 | `flow_conflict`, on rooms | Rooms in series set air flows more than 0.5 CFM apart (19.9). One error on each room involved | Set the later room to Transfer, or User airflow at the quoted CFM, or add a bypass duct |
 | `flow_undetermined`, on Transfer rooms | Nothing sets the flow of their stream (19.9) | Set this room or another one in series with it to Calculated or User airflow |
 | `reverse_flow` | A stream would have to run backwards (19.10) | See the example below |
 | `zero_flow` | Flows cancel exactly on a pipe or duct that nothing else fixes (19.10) | Change a load so they differ, or connect the branch differently |
-| `invalid_parameter` | A field is out of its rule: User airflow with no airflow, airflow at or below 0, maximum water flow below the nominal flow, a nominal capacity the configuration cannot give, nominal temperatures on the wrong side for the mode | The message names the field and the limit |
+| `invalid_parameter` | A field is out of its rule: User airflow with no airflow, airflow at or below 0, maximum water flow below the nominal flow, a nominal capacity the configuration cannot give, equal nominal water and air temperatures, a room load of zero in Calculated mode | The message names the field and the limit |
 | `not_converged` | The water iteration did not settle in 50 passes (a mixing loop through Air side coils) | The message names the coil; simplify the loop |
 | `schema_violation` | A hand-edited file with a bad id or an unknown field | Fix the file (19.11) |
 | `pipe_open_end` | A duct or pipe end is on nothing, for example after switching a coil to Direct load | Reconnect the end, or delete the duct |
@@ -1781,7 +1806,7 @@ only; humidity is ignored).
 
 | # | Question | Answer |
 |---|---|---|
-| 1 | Default coil type for new coils | **Direct load.** A new Air side coil shows "no air flow" until its air side is drawn. Changing the type is one Inspector change. To be revisited in Phase 2 |
+| 1 | Default coil type for new coils | **Air side** since Phase 1.1 (your decision of 2026-12-11; it replaces the first answer). A new coil shows "no air flow" until its air side is drawn. Changing the type is one Inspector change |
 | 2 | Maximum water flow for "cannot reach setpoint" | **A settable maximum on each Air side coil, default 2 × the nominal water flow** (19.6, 19.8). It must be above 0 and at least the nominal flow |
 | 3 | Reference data | **Hand calculation from the Modelica v14.0.0 equations** (`docs/reference/airside_ref.py`), with water properties from IAPWS97, independent of the engine. If you can run Modelica later, send its output and a follow-up task adds it to the tests (expect up to about 0.4 % difference from Modelica's constant water cp) |
 | 4 | Duct junctions | **The existing junction type in its own array** (`duct_nodes`), with ducts as pipes in `ducts` |
@@ -1795,7 +1820,7 @@ only; humidity is ignored).
 | Q-V2.1-12: a room that just takes the flow it is given | **Yes: the Transfer mode** |
 | Q-V2.1-13: pre-fill the Airflow when switching to User airflow? | **No.** The field starts empty |
 | Q-V2.1-14: proxies that cancel exactly | **One rule for every load: its own flow at its seed temperature** (19.10). Zero stays an error (`zero_flow`) |
-| Q-V2.1-15 and 16: directions judged at convergence | The first design was **dropped after its spike** (it failed on the RC-V19 case). A redesign (**V2.1-T18**) is planned after this release; RC-V19 is a known limit (19.17) |
+| Q-V2.1-15 and 16: directions judged at convergence | The first design was **dropped after its spike** (it failed on the RC-V19 case). A redesign (**V2.1-T18**) also failed its spike and is **parked** (your decision of 2026-12-11); RC-V19 stays a known limit (19.17) |
 
 Also decided: typed fields commit on Enter or blur (19.11); the engine checks
 ids against the schema pattern (19.11); the blanket owner approval of
@@ -1819,13 +1844,15 @@ press **Calculate** again when a step says so.
    is empty. Coil `C1` shows `3,334 lb/hr`, `6.66 GPM` and `44.0 → 54.8 F`; the
    chiller `CH1` shows `5,229 lb/hr`, which is `C1` plus `C2`.
 3. Click **Airside**. *Expected:* the chiller and the pipes are gone. The
-   palette now reads **Room**, **Duct junction**, **Duct**. You see three rooms
+   palette now reads **Room**, **Coil**, **Duct junction**, **Duct**. You see three rooms
    (`R1` "Office", `R2` "Conference", `R3` "Lab"), duct junctions, ducts as thick
    outlined lines, and both coils with two markers each. Room `R1` shows
    `4,994 lb/hr`, `1,080 CFM` and `55.0 → 75.0 F`. Coil `C1` shows
    `7,932 lb/hr`, `1,778 CFM` and `73.9 → 55.0 F` (air in → air out). Duct `D2`
    is labelled `4,994 lb/hr · 1,080 CFM · 55.0 F`.
-4. Click coil `C1`. *Expected:* the Inspector's Results show three groups:
+   Every coil and room card ends with `Duty: Cooling`.
+4. Click coil `C1`. *Expected:* the Inspector's Results start with
+   **Duty: Cooling** and then show three groups:
    **Air side** (Air mass flow, Air flow, Entering air, Leaving air, Load),
    **Water side** (with Water dT `10.8 F`) and **Coil** (Effectiveness `0.632`,
    UA `2,451 BTU/hr·F`). Click **Water**, then `C1` again: the same fields and
@@ -1834,7 +1861,7 @@ press **Calculate** again when a step says so.
    *Expected* in the Airside view: `R1` shows `0.629 kg/s`, `509.7 L/s` and
    `12.8 → 23.9 °C`. Click `C1`: UA shows `1,292.8 W/K` and Water dT `6.0 K`.
    Set Unit system back to IP.
-6. **Typed fields.** In the Airside view click `R1`. In **Sensible load**, select
+6. **Typed fields.** In the Airside view click the middle of `R1`. In **Sensible load**, select
    all and type `30000` but do **not** press Enter. *Expected:* nothing else
    changes (the drawing's undo history is untouched). Press **Esc**: the field
    goes back to `24000`. Type `30000` again and press **Enter**. Click the
@@ -1847,7 +1874,8 @@ press **Calculate** again when a step says so.
    **Airside**, click **Calculate**. *Expected:* no issues. This is a coil with
    rooms `R1` and `R2` in series. `R1` shows `5,876 lb/hr`, `1,271 CFM` and
    `55.0 → 72.0 F`; `R2` shows `5,876 lb/hr` (the same air), `1,313 CFM` and
-   `72.0 → 74.8 F`. Click `R2`: **Airflow mode** is User airflow, **Airflow** is
+   `72.0 → 74.8 F`. If `R2` is hidden behind the side panel, zoom out with the
+   mouse wheel first. Click `R2`: **Airflow mode** is User airflow, **Airflow** is
    `1313`, and its Results show **Airflow mode** User airflow and **Room
    temperature** `74.8 F`.
 8. **Make the flows disagree.** With `R2` selected, set **Airflow** to `1250`
@@ -1921,21 +1949,25 @@ press **Calculate** again when a step says so.
 #### Part E: build an Airside drawing yourself
 
 17. **Open** `schema/examples/v3/valid/water-only.json`: boiler `B1` ("Boiler 1")
-    at the left, heating coil `C1` ("AHU-1 HW coil", 60,000 BTU/hr, Direct load)
-    at the right, two pipes. Click **Airside**: `C1` is dimmed with "Direct
-    load" under its name and no markers; the boiler is not shown. Click **Water**.
+    at the left, coil `C1` ("AHU-1 HW coil", Load `-60000`, Direct load)
+    at the right, two pipes. Click **Airside**: the canvas is empty and the last
+    tab reads **Coils (0)**, because a Direct load coil is not shown there.
+    Click **Water**.
 18. Click `C1`. In the Inspector set **Coil type** to **Air side**. *Expected:* the
-    Direct load fields are replaced by **Mode** heating, **Leaving air
-    temperature** `95`, the **Nominal condition** group (Capacity `40000`, Water
-    flow `4`, Air flow `1000`, Entering water temperature `180`, Entering air
-    temperature `60`), **Configuration** Counter flow, and a collapsed
-    **Advanced**.
-19. Click **Airside**. *Expected:* `C1` is at full strength with an `in` marker on
-    its left and an `out` marker on its right. Click **Room** in the palette,
+    Direct load fields are replaced by the Air side fields with the new-coil
+    values of 19.6 (**Leaving air temperature** `55`, and so on). This is a
+    hot-water coil, so type these values and press **Enter** after each:
+    Leaving air temperature `95`, Capacity `40000`, Water flow `4`, Air flow
+    `1000`, Entering water temperature `180`, Entering air temperature `60`.
+19. Click **Airside**, then the **Coils (1)** tab. Drag `C1` from the list onto
+    the canvas, near the left. *Expected:* `C1` appears with an `in` marker on
+    its left and an `out` marker on its right, and the tab reads **Coils (0)**.
+    Click **Room** in the palette,
     then click on the grid **14 squares to the right of `C1`'s centre, same
-    row**. A box "Room" named `R1` appears and is selected. In the Inspector set
-    **Mode** to heating, **Sensible load** to `20000` (Enter) and **Room
-    setpoint** to `70` (Enter). **Airflow mode** stays Calculated.
+    row**. A box "Room" named `R1` appears and is selected. Click the
+    **Inspector** tab. Set **Sensible load** to `-20000` (Enter; the minus sign
+    means the room loses heat) and **Room setpoint** to `70` (Enter).
+    **Airflow mode** stays Calculated.
 20. Click **Duct** in the palette. Draw, as in section 4.3 (counting squares from
     `C1`'s centre, right is +x, down is +y; "empty (x, y)" means click the grid
     crossing at that spot to add a bend):
@@ -1987,7 +2019,7 @@ press **Calculate** again when a step says so.
 - **Undo of the hidden view's edits (19.2).** One undo history covers both
   views, so Ctrl+Z can undo an edit made in the view you are not looking at.
   Check the other view after an undo.
-- **Copy and paste do not cross views**, and Airside copy takes rooms only.
+- **Pasting into the other view places coils only** (section 21.6).
 - **Maximum water flow far above nominal.** There is no upper limit. Far above 2
   × the rated flow the engine extrapolates beyond the rating data and the
   capacity it reports is optimistic (19.6). No warning is shown.
@@ -2000,8 +2032,9 @@ press **Calculate** again when a step says so.
 - **Reverse flow is always an error.** An allow/disallow setting is planned for
   v2 Phase 2 (19.10).
 - **RC-V19: a branch that is forward when settled but backwards on the first
-  guess is refused.** (The "transient reversal"; the redesign V2.1-T18 is
-  planned, and the owner dropped the first attempt V2.1-T16.) Example: a coil
+  guess is refused.** (The "transient reversal". The first attempt V2.1-T16 was
+  dropped, and the redesign V2.1-T18 is parked, both by your decision. Phase 1.1
+  did not change this.) Example: a coil
   feeds rooms `R1` (cooling, 12,000 BTU/hr, 65 F) and a Transfer room `R3`
   (cooling, 2,000 BTU/hr, 62 F) in parallel; both feed a Calculated room `R2`
   (cooling, 16,000 BTU/hr, 75 F) on a common return that goes back to the coil
@@ -2013,7 +2046,7 @@ press **Calculate** again when a step says so.
   either side of `R3` (the numbers in the message are those of the first guess:
   1,664.732 lb/hr). **If you get a `reverse_flow` on a branch you believe is
   fine, this is the known cause.** The drawing itself is not wrong; the engine's
-  first guess is, which is why a redesign is planned. The same family also
+  first guess is. The same family also
   contains some forward drawings
   that a transient room check refuses (`setpoint_wrong_side`,
   `room_dt_too_small`) and some that report `not_converged` on the first
@@ -2116,19 +2149,324 @@ workflows ignore (`paths-ignore`), so it runs no CI by design if the workflows
 skip it; its checks are the tester's walk-through of 19.16, the check that every
 file named in these tables exists, and `tests/portability/check_docs_vs_workflow.sh`.
 
-## V2.1.1-T9: connections come from geometry (supersedes the notes above)
+---
 
-From V2.1.1-T9 a pipe or duct end follows one rule:
+## 21. v2 Phase 1.1: what changed and how to check it
 
-> An end is connected when it lies on the same grid point as exactly one matching connector or junction. Where several are on that point, the end keeps a saved reference that names one of them; otherwise it is open. An end you draw onto such a point is always open.
+This section covers what Phase 1.1 changed (SPEC "v2 Phase 1.1: review
+amendments", requirements R25 to R31). The older sections of this guide are
+updated to match. In short:
 
-The pipe tool decides the
-start end when the pipe is finished, from the drawing as it is then, not from
-the moment of the first click. If you nudge a component so that two connectors
-are on the start point while drawing, the start end stays open instead of
-writing a connection to a stacked point. Dragging or nudging a
-component moves only the component: its pipes and ducts stay where they are,
-with an open end where it left. Dragging a junction still carries its pipes.
-A connector layout change never removes a pipe or duct section, and the
-"Connector layout changed: N pipe sections removed" notice no longer exists.
-See `docs/tasks/t_8511ff06/OWNER_GUIDE.md`.
+- A new coil is an **Air side** coil. A **Direct load** coil is no longer shown
+  in the Airside view.
+- You can place a coil in either view. Until you place it in the other view, it
+  waits there in the **Coils (n)** tab.
+- A component's **Type** can be changed in the Inspector.
+- Pipes and ducts connect by **position**. Moving a component leaves its pipes
+  and ducts where they are.
+- Copy and paste include pipes, ducts and junctions.
+- There is no Mode field any more. Loads have a sign, and the results show
+  **Duty: Cooling** or **Duty: Heating**.
+
+### 21.1 Before you start
+
+1. Open a terminal in the project folder and start the engine. Leave it running:
+
+   ```
+   cargo run -p fluid-api
+   ```
+
+2. Open a second terminal in the project folder. On Windows type:
+
+   ```
+   cd ui
+   npm.cmd ci
+   npm.cmd run dev
+   ```
+
+   (On a Mac, type `npm` instead of `npm.cmd`.)
+3. Open the address it prints, usually `http://localhost:5173`.
+4. Open **Preferences** and click **Reset to defaults**, then **Close**.
+
+On a Mac use Cmd where the steps say Ctrl. When the app asks whether to replace
+or clear the current drawing, click **OK**.
+
+"Squares" are grid squares. Distances are measured between the centres of
+objects. The **JSON** tab shows every position, if you want to check one. If an
+object is hidden behind the side panel, zoom out with the mouse wheel.
+
+### 21.2 Coils in both views and the Coils tab
+
+1. Click **New drawing**, then **Water**. Click **Coil**, then click the canvas.
+   *Expected:* `C1` appears, and its **Coil type** is **Air side**.
+2. Click **Airside**. *Expected:* the canvas is empty and the fourth tab reads
+   **Coils (1)**.
+3. Click that tab and drag `C1` from the list onto the left part of the canvas.
+   *Expected:* the coil is placed. The tab reads **Coils (0)** and says "Every
+   coil is placed in this view."
+4. Click **Room**, then click 10 squares to the right of the coil, in the same
+   row. Click **Duct**, the coil's `out` connector, then the room's `in`
+   connector. Press **Esc**. *Expected:* a duct joins them, with no red circles.
+5. Click **Water**, click `C1`, click the **Inspector** tab and set **Coil type**
+   to **Direct load**. Click **Airside**. *Expected:* the coil is gone, the tab
+   reads **Coils (0)**, and the duct has a red circle where the coil was.
+6. Press **Ctrl+Z** once. *Expected:* the coil is back in its old place and the
+   duct is connected.
+7. Now the other way round. Click **Coil** and click an empty place in the
+   Airside view. Click **Water**. *Expected:* the tab reads **Coils (1)** and
+   lists `C2`. Drag it onto the canvas.
+
+A waiting coil is still part of the drawing. Click its row to edit it. It is
+calculated too, so Calculate reports its missing pipes or air.
+
+### 21.3 The Type dropdown
+
+First make the **practice drawing**. Sections 21.4 and 21.5 use it too.
+
+1. Click **New drawing**, then **Water**. Click **Boiler** and click near the
+   left of the canvas.
+2. Click **Coil** and click 16 squares to the right of the boiler, in the same
+   row. Click **Coil** again and click 6 squares below the first coil.
+3. Click **Pipe**, the boiler's `out` connector, then the `in` connector of `C1`.
+4. Still with the Pipe tool, click the middle of that pipe. Click the empty grid
+   point 6 squares straight below, in the same row as `C2`. Then click the `in`
+   connector of `C2`. Press **Esc**. *Expected:* a junction `J1` where you
+   clicked the pipe. One pipe goes straight down from it and then right to `C2`.
+   There are three pipes and no red circles.
+
+Now change types:
+
+5. Click the boiler. Click the **Inspector** tab. Set **Type** to **Chiller**.
+   *Expected:* it becomes `CH1`, in the same place, with a supply temperature of
+   44 F. Its pipe is still connected.
+6. Set **Type** to **Coil**. Click the dropdown again first: after a change the
+   keyboard focus leaves it. *Expected:* the chiller becomes `C3` and the pipe is
+   still connected.
+7. Press **Ctrl+Z** twice. *Expected:* the boiler `B1` is back, still connected.
+
+What to know:
+
+- Water offers Boiler, Chiller and Coil. Airside offers Room and Coil.
+- The name, colour, place and connector layout are kept. The other fields start
+  at the defaults of the new type.
+- The object gets a new id. Pipes and ducts in this view follow to the new id;
+  they are not cut loose.
+- A coil has pipes and ducts. If you turn it into a room, its water pipes get
+  open ends. If you turn it into a boiler or chiller, its ducts get open ends.
+- Several selected objects of one type change together, as one undo step. If the
+  types differ, there is no Type field.
+
+### 21.4 Connections follow position
+
+The rule: **a pipe or duct end is connected when it lies exactly on one
+connector or junction. Otherwise it is open** and shows a red circle.
+
+If several matching connectors lie on the same point, an end that was already
+connected to one of them stays connected to it. A new end drawn there stays open.
+A pipe that only passes over a connector does not connect to it.
+
+Use the practice drawing of 21.3:
+
+1. Drag the boiler 3 squares up. *Expected:* only the boiler moves. The pipe
+   stays, with a red circle at its left end.
+2. Drag the boiler back to its old place. *Expected:* the red circle disappears.
+   The pipe is connected again.
+3. Press **Ctrl+Z** twice. *Expected:* each press undoes one move.
+4. Click `C1`. Under **Connectors** in the Inspector click **Same side**.
+   *Expected:* the connectors move to one side. The pipe does not move, and its
+   end is now a red circle.
+5. Press **Ctrl+Z**. *Expected:* connected again.
+
+**Rooms** now have the same **Connectors** group:
+
+6. **Open** `schema/examples/v4/valid/rc-r2.json`, click **Airside** and click
+   the room `R1`. Click **Switch in/out**, then **Vertical**, then **Same side**.
+   *Expected:* the triangles move each time. After **Same side** they are on the
+   top edge, and **Top** is already selected. Now click **Bottom**, **Left**,
+   **Right** and, last, **Top**. *Expected:* the triangles move each time. The
+   ducts stay where they are the whole time.
+7. Click `C1` and change its layout. Click **Water**. *Expected:* the layout of
+   `C1` in Water has not changed. A coil has one layout for each view.
+
+### 21.5 Moving junctions, and selecting
+
+Use the practice drawing of 21.3 again.
+
+1. Drag the **vertical piece of pipe below the junction** 2 squares to the right.
+   *Expected:* the junction moves with it. All three pipes stay connected and
+   have only horizontal and vertical pieces.
+2. Press **Ctrl+Z** once. *Expected:* everything is back.
+3. Click the pipe next to the boiler. *Expected:* the Inspector says **Pipe**
+   and `P1`.
+4. Press on an empty place above and to the left of the boiler. Drag down and to
+   the **right**, past the whole boiler but not past the junction. *Expected:*
+   the box has a **solid** edge. Only the boiler is selected, because only the
+   boiler is completely inside.
+5. Click an empty place. Now press between the boiler and the junction, below the
+   pipe. Drag up and to the **left**, across the pipe but not as far as the
+   boiler. *Expected:* the box has a **dashed** edge. The pipe is selected,
+   because the box touches it.
+
+Ducts, rooms and duct junctions work the same way in Airside.
+
+**To select a junction itself**, click its edge on a side where no pipe or duct
+leaves. In the practice drawing that is the **top** edge of `J1`. The centre and
+the other sides select a pipe. If something leaves on all four sides, draw a
+solid box around the junction instead: press on an empty place above and to the
+left of it, then drag down and to the right, just past it.
+
+### 21.6 Copy and paste: please confirm the placing rule
+
+Section 7.5 has the full list of what is copied. These steps show **where pasted
+objects land**.
+
+**A. Objects on the canvas**
+
+1. Click **New drawing**, then **Water**. Place a **Boiler**, and a **Coil** 12
+   squares to its right. Draw a pipe from the boiler's `out` to the coil's `in`
+   connector. Press **Esc**.
+2. Drag a box around everything, from top left to bottom right. Press **Ctrl+C**.
+3. Point at an empty place lower down and press **Ctrl+V**. *Expected:* `B2`,
+   `C2` and `P2` appear, centred on the pointer. The new pipe joins the new
+   objects.
+4. Click **Airside**, point at the canvas and press **Ctrl+V**. *Expected:* only a
+   coil is pasted. A notice says "2 copied objects don't belong in the Airside
+   view and were not pasted."
+
+**B. One waiting coil: it lands on the pointer**
+
+5. Click **New drawing**, then **Airside**. Place one **Coil**. Click **Water**
+   and open the **Coils (1)** tab.
+6. Click the row of `C1` and press **Ctrl+C**. Point at the canvas and press
+   **Ctrl+V**. *Expected:* `C2` lands on the pointer. `C1` still waits in the
+   tab.
+
+**C. A waiting coil together with a canvas object: 6 squares to the right**
+
+7. Press **Ctrl+Z** to remove `C2`. Place a **Boiler** on the canvas.
+8. Click the row of `C1` in the tab. Hold **Ctrl** and click the boiler. Press
+   **Ctrl+C**, point at an empty place and press **Ctrl+V**. *Expected:* a new
+   boiler lands on the pointer. The new coil is 6 squares to its right, in the
+   same row. (With several canvas objects, it is 6 squares to the right of the
+   right edge of the group, level with its top.)
+
+**D. Several waiting coils: 3 squares below each other**
+
+Clicking rows in the tab selects one coil at a time, so this case needs a small
+detour:
+
+9. Click **New drawing**, then **Airside**. Place two coils, one well below the
+   other. Click **Water**.
+10. Drag both coils from the tab onto the canvas. Drag a box around both.
+11. Press **Ctrl+Z** twice. *Expected:* both coils are back in the tab. They are
+    still selected.
+12. Press **Ctrl+C**, point at the canvas and press **Ctrl+V**. *Expected:* `C3`
+    lands on the pointer and `C4` lands 3 squares below it.
+
+**Your decision:** please confirm these three placing rules (on the pointer, 6
+squares to the right, 3 squares below), or say what you want instead.
+
+### 21.7 Signed loads and Duty
+
+There is no Mode field. The sign of the load says which way the heat goes:
+
+| Object | Positive load | Negative load |
+|---|---|---|
+| Room | The room gains heat, so it needs **cooling** | The room loses heat, so it needs **heating** |
+| Direct load coil | The water gains heat: the coil **cools** the air | The water loses heat: the coil **heats** the air |
+
+An Air side coil has no load field. Its duty follows from the calculated air
+temperatures. A room load of 0 is an error in **Calculated** airflow mode.
+
+1. **Open** `schema/examples/v4/valid/rc-s.json`. Click **Calculate**, then
+   **Airside**. *Expected:* the card of every coil and room ends with
+   **Duty: Cooling**.
+2. Open **Preferences**. *Expected:* under **Values on result cards** there are
+   four ticked boxes: **Mass flow**, **Flow**, **Temperature** and **Duty**.
+3. Untick **Duty**. *Expected:* only the Duty lines disappear from the cards.
+4. Tick **Duty** and untick the other three. *Expected:* each coil and room shows
+   only its Duty, directly below the object.
+5. Untick **Duty** too, and close Preferences. Click `C1` and open the
+   **Inspector** tab. *Expected:* there are no cards on the canvas, but the
+   Results still start with **Duty: Cooling**. The four boxes change only the
+   canvas.
+6. Open **Preferences**, click **Reset to defaults** and close it.
+7. **A chiller has no Duty.** Switch to **Water** and click `CH1`. *Expected:* the
+   Results show Mass flow, Flow, the temperatures and Load, and no Duty line. Its
+   card has no Duty either. Boilers are the same.
+8. **A wrong sign.** Click **Airside** and click the middle of `R1`. Set
+   **Sensible load** to `-24000`, press Enter and click **Calculate**.
+   *Expected:* an error on `R1` that starts "Room R1: its load removes heat, so
+   the supply air must be above its 75.0 F setpoint". Press **Ctrl+Z** to go back.
+
+### 21.8 The file format (version 4) and older drawings
+
+- The app now saves **version 4** files. An older build cannot open them.
+- Version 1, 2 and 3 drawings still open, and calculate with the same results.
+- An old coil or room set to heating gets a negative load. One set to cooling gets
+  a positive load.
+- Air side coils keep their place in the Airside view. Direct load coils lose it,
+  because they are no longer shown there. If you change one to Air side later, it
+  waits in the **Coils (n)** tab.
+
+1. **Open** `schema/examples/v3/valid/rc-s.json` and open the **JSON** tab.
+   *Expected:* it starts with `"version": 4`, and there is no `mode` in it.
+2. Click **Calculate**. *Expected:* chiller `CH1` shows `5,229 lb/hr`,
+   `10.44 GPM` and `54.7 → 44.0 F`, the same as for the version 4 file in 21.7.
+
+### 21.9 Known limitations
+
+- **Ctrl+Z does nothing right after you change Coil type.** The keyboard focus is
+  still on the Coil type dropdown. Click an empty place on the canvas, then press
+  Ctrl+Z. (In 21.2 you click **Airside** first, which also moves the focus.) (The Type dropdown gives up the focus by itself.)
+- **A pipe can connect a component to itself.** Connections follow position, so
+  this happens when both ends of a pipe lie on the two connectors of one object.
+  Calculate then reports that both ends are on the same object. Move the object,
+  or delete the pipe.
+- **One message still mentions a mode.** The `mode_conflict` warning ends with
+  "Change the coil's mode or connect it to a chiller" (or boiler). There is no
+  mode to change. Check the sign of the coil's load, or connect the right source.
+- **RC-V19 is unchanged.** Some valid drawings with a Transfer room are still
+  refused with `reverse_flow` (section 19.17). The planned fix, V2.1-T18, is
+  parked by your decision of 2026-12-11.
+- **A junction with pipes or ducts on all four sides is hard to click.** A click on
+  its centre or on the middle of any side selects a pipe or duct. Draw a solid
+  box around the junction instead (see the end of 21.5).
+- **Rows in the Coils tab are selected one at a time** (see 21.6 D).
+- **Placing a waiting coil needs the mouse.** There is no keyboard way.
+- **Crowded drawings.** A pipe, duct or object close below a result card can cover
+  its last line. In a narrow window the four tabs can take two lines.
+- **Not tested:** touch or pen input, and browsers other than Chromium.
+
+---
+
+## 22. v2 Phase 1.1 traceability: V2.1.1-1 to V2.1.1-12
+
+The criteria are in SPEC.md, "v2 Phase 1.1: review amendments". The plan is
+`docs/PLAN.md` Part 7. UI tests are in `ui/src/`, engine tests in
+`engine/tests/`. The folders are under `docs/tasks/` and hold each task's
+`TEST_HANDOFF.md`, `TEST_REPORT.md` and `OWNER_GUIDE.md`. The acceptance walk of
+the whole phase is in `docs/tasks/t_3b8cd5d3/`.
+
+| Criterion | Short wording | Automated tests | Task folders | Manual step here |
+|---|---|---|---|---|
+| V2.1.1-1 | A new coil is Air side and waits in the other view's tab; drag it out and connect ducts | `model/coilDefault.test.ts`, `model/placement.test.ts`, `coils/coilsTab.test.tsx`, `canvas/place/airsideCoil.test.tsx` | T1 `t_00d4bb21/`, T8 `t_ba1e2d6e/` | 21.2 steps 1 to 4, 7 |
+| V2.1.1-2 | Direct load coils are not in Airside; a type switch moves the coil out and back | `model/views.test.ts`, `model/placement.test.ts`, `canvas/airsideNodes.test.tsx` | T1 `t_00d4bb21/`, T8 `t_ba1e2d6e/` | 21.2 steps 5, 6 |
+| V2.1.1-3 | AC5's water side plus two rooms, built in the UI, gives the numbers of the engine case | `coils/unplacedCalc.test.tsx`; engine `contract_v4.rs`; `schema/examples/v4/valid/ac5-two-rooms.json` and its pinned result in `schema/examples/v4/results/` | T4 `t_cf738808/`, T8 `t_ba1e2d6e/`, T14 `t_3b8cd5d3/` (build steps and walk) | open `ac5-two-rooms.json` and Calculate |
+| V2.1.1-4 | Rooms have the Connectors group; a coil's two layouts are independent | `inspector/roomConnectors.test.tsx`, `storage/coilLayouts.test.tsx`, `model/layout.test.ts` | T5 `t_a6393960/`, T9 `t_8511ff06/` | 21.4 steps 6, 7 |
+| V2.1.1-5 | Type dropdown in each view; one component base | `inspector/typeField.tester.test.tsx`, `model/changeType.shared.test.ts`, `model/changeType.tester.test.ts`, `model/kinds.source.test.ts` | T5 `t_a6393960/`, T10 `t_2667bcd8/` | 21.3 |
+| V2.1.1-6 | Moving a segment on a junction moves the junction | `model/segmentJunction.test.ts`, `store.segments.test.tsx` | T11 `t_4eef50bd/` | 21.5 steps 1, 2 |
+| V2.1.1-7 | Click selects a pipe or duct; window and crossing boxes | `canvas/select/pipeClick.test.tsx`, `canvas/select/boxKinds.test.tsx` | T12 `t_be97c7ad/` | 21.5 steps 3 to 5 |
+| V2.1.1-8 | Copy, cut and paste with connections; pasting into the other view | `model/clipboard.test.ts`, `model/clipboard.pipes.test.ts`, `model/clipboard.views.test.ts`, `coils/coilsTabClipboard.test.tsx` | T13 `t_75d36ae4/` | 21.6 |
+| V2.1.1-9 | Older drawings open and calculate unchanged | `model/migrate.v4.test.ts`, `storage/persistence.v4.test.tsx`, `model/connect.compat.test.ts`; engine `golden.rs`, `contract_v4.rs` | T4 `t_cf738808/`, T6 `t_b84d82f6/` | 21.8 |
+| V2.1.1-10 | Tests, browser walk, CI green, guide updated | the whole suite of section 10; `.github/workflows/ci.yml`, `.github/workflows/portability.yml` | every folder above; the walk in `t_3b8cd5d3/` | all of section 21 |
+| V2.1.1-11 | Moving a component leaves open ends; landing on an end connects | `model/connect.test.ts`, `store.connect.test.tsx`, `canvas/componentMove.test.tsx` | T9 `t_8511ff06/` | 21.4 steps 1 to 5 |
+| V2.1.1-12 | No Mode field; signed loads; Duty shown | `inspector/signedLoads.test.tsx`, `results/duty.test.ts`, `results/dutyDisplay.test.tsx`; engine `signed_loads.rs`, `airside_duty.rs` | T2 `t_64b7da31/`, T3 `t_38e8270f/`, T6 `t_b84d82f6/`, T7 `t_08891cd5/`, T15 `t_9256c371/` | 21.7 |
+
+**Where Duty is checked:**
+
+| Requirement | Automated tests | Manual step here |
+|---|---|---|
+| R14: a card keeps its text size on screen, and Duty stays directly below the last value | `canvas/nodes/dutyCard.test.tsx`; in a real browser at zoom 0.5, 1 and 2: `docs/tasks/t_3b8cd5d3/browser/zoom-check.mjs` | 21.7 steps 1, 4 (zoom with the mouse wheel) |
+| R16.3: Duty is the fourth checkbox, ticked by default, for canvas cards only | `prefs/dialog.test.tsx`, `prefs/prefs.test.ts`, `canvas/nodes/dutyCheckbox.tester.test.tsx` | 21.7 steps 2 to 6; section 17.4 |
+| R31.4: which duty is shown, and for which objects | `results/duty.test.ts`, `results/dutyDisplay.test.tsx` | 21.7 steps 1, 5, 7 |
