@@ -33,7 +33,7 @@ Open the address it prints (usually http://localhost:5173).
 
 All files are in `schema/examples/v4/valid/`. Rooms are in the Airside view.
 
-1. **Cooling.** Open `rc-s.json` and press Calculate. Click C1, C2, R1, R2 and R3 in turn. Expected: each shows "Duty: Cooling". Click the chiller CH1. Expected: Results, but no Duty line.
+1. **Cooling.** Open `rc-s.json` and press Calculate. Switch to **Airside** and open the **Inspector** tab. Click C1, C2, R1, R2 and R3 in turn. Expected: each shows "Duty: Cooling". Switch to **Water** and click CH1 (the chiller is not shown in Airside). Expected: Results, but no Duty line.
 2. **Direct load, heating.** Open `ac5-parallel-coils.json` and press Calculate. Click C1, C2 and C3. Expected: "Duty: Heating" on each (their loads are negative). Load in the Results still shows a positive number, as before.
 3. **Direct load, cooling.** Open `ac5-two-rooms.json` and press Calculate. Click C2 and C3. Expected: "Duty: Cooling".
 4. **Air side coil, heating.** Open `rc-r2.json` and press Calculate. Click C1. Expected: "Duty: Heating"; the air goes from 70.0 F to 95.0 F. Click R1. Expected: "Duty: Heating".
