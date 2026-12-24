@@ -5,6 +5,7 @@ const DEFAULTS = {
   resultTextPt: 10,
   showResults: true,
   cardValues: { massFlow: true, flow: true, temperature: true },
+  showDuty: true, // L87 (V2.1.1-T15): R16.3 covers the duty line
   decimals: 'standard',
   labelTextPt: 8,
   showGrid: true,

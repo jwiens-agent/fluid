@@ -36,6 +36,7 @@ describe('defaults', () => {
       resultTextPt: 10,
       showResults: true,
       cardValues: { massFlow: true, flow: true, temperature: true },
+      showDuty: true, // L87 (V2.1.1-T15): R16.3 covers the duty line
       decimals: 'standard',
       labelTextPt: 8,
       showGrid: true,
@@ -68,6 +69,7 @@ describe('validation', () => {
     ['units', ['SI', 'metric', 1, null]],
     ['defaultLayout', [null, 'left-right', [], {}, { sides: 'nope', switched: false }, { sides: 'top', switched: 'no' }]],
     ['cardValues', [null, 'x', 5, []]],
+    ['showDuty', ['false', 0, null, {}]],
   ]
   for (const [key, values] of bad) {
     for (const v of values) {
@@ -93,6 +95,7 @@ describe('validation', () => {
       decimals: 0,
       units: 'si',
       cardValues: { massFlow: false, flow: true, temperature: false },
+      showDuty: false, // L87 (V2.1.1-T15): R16.3 covers the duty line
       defaultLayout: { sides: 'top-bottom', switched: true },
     }
     expect(readPreferences(JSON.stringify(v))).toEqual(v)
@@ -184,6 +187,42 @@ describe('persistence', () => {
     })
     expect(() => usePrefs.getState().setPref('nudgeStep', 8)).not.toThrow()
     expect(usePrefs.getState().nudgeStep).toBe(8)
+  })
+})
+
+describe('showDuty (V2.1.1-T15)', () => {
+  const reload = async () => {
+    vi.resetModules()
+    return (await import('./prefs')).usePrefs.getState()
+  }
+
+  it.each([false, true])('%s survives a reload', async (v) => {
+    usePrefs.getState().setPref('showDuty', !v)
+    usePrefs.getState().setPref('showDuty', v)
+    expect((await reload()).showDuty).toBe(v)
+  })
+
+  it.each([
+    ['without showDuty', {}],
+    ['with an invalid showDuty', { showDuty: 'no' }],
+  ])('an old saved object %s loads Duty on and keeps its other preferences', async (_, extra) => {
+    const old: Partial<Preferences> = {
+      ...D,
+      resultTextPt: 14,
+      showResults: false,
+      cardValues: { massFlow: false, flow: true, temperature: false },
+      units: 'si',
+    }
+    delete old.showDuty
+    window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ ...old, ...extra }))
+    expect(await reload()).toMatchObject({ ...old, showDuty: true })
+  })
+
+  it('resets to on', () => {
+    usePrefs.getState().setPref('showDuty', false)
+    resetPreferences()
+    expect(usePrefs.getState().showDuty).toBe(true)
+    expect(JSON.parse(stored()!).showDuty).toBe(true)
   })
 })
 

@@ -56,6 +56,20 @@ describe('Duty line', () => {
     expect(within(section()).getByText('Duty: Cooling')).toBeInTheDocument()
   })
 
+  // V2.1.1-T15 regression: the canvas checkboxes never reach the Inspector (R16.3).
+  it.each(['C1', 'R1'])('%s keeps its duty and every value with all card values, Duty and Show results off', (id) => {
+    const { unmount } = show(id, RC_S, RC_S_RESULT)
+    const all = section().textContent
+    unmount()
+    const p = usePrefs.getState()
+    p.setPref('showDuty', false)
+    p.setPref('cardValues', { massFlow: false, flow: false, temperature: false })
+    p.setPref('showResults', false)
+    show(id, RC_S, RC_S_RESULT)
+    expect(within(section()).getByText('Duty: Cooling')).toBeInTheDocument()
+    expect(section().textContent).toBe(all)
+  })
+
   it.each(['CH1', 'P1', 'D1', 'DJ1'])('%s has results but no duty', (id) => {
     show(id, RC_S, RC_S_RESULT)
     expect(within(section()).queryByText(/Duty/)).toBeNull()

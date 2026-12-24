@@ -44,7 +44,13 @@ function NumberSelect<K extends 'resultTextPt' | 'labelTextPt' | 'nudgeStep' | '
   )
 }
 
-function Check({ label, pref }: { label: string; pref: 'showResults' | 'showGrid' | 'confirmDeletes' }) {
+function Check({
+  label,
+  pref,
+}: {
+  label: string
+  pref: 'showResults' | 'showDuty' | 'showGrid' | 'confirmDeletes'
+}) {
   const value = usePrefs((s) => s[pref])
   const setPref = usePrefs((s) => s.setPref)
   return (
@@ -137,6 +143,7 @@ export function PreferencesDialog({ onClose }: { onClose: () => void }) {
                 {label}
               </label>
             ))}
+            <Check label="Duty" pref="showDuty" />
           </div>
           <label className="prefs-row">
             <span>Decimal places</span>

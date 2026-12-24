@@ -144,6 +144,8 @@
 /* Results / issue overlays. The overlay sits outside the node box so node size is unchanged. */
 .node-duty,
 .node-result {
+  --card-line-height: 1.2;
+  --card-pad-block: 1px;
   position: absolute;
   top: 100%;
   left: 50%;
@@ -155,19 +157,20 @@
   align-items: center;
   white-space: nowrap;
   font-size: var(--result-font, 10pt);
-  line-height: 1.2;
+  line-height: var(--card-line-height);
   background: var(--overlay-bg);
   color: var(--node-text);
-  padding: 1px 3px;
+  padding: var(--card-pad-block) 3px;
   border-radius: 2px;
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
 
-/* The duty is the card's last line: the same box moved down by the card's height
-   (its lines at line-height 1.2, plus 2px padding), inside the scale so it holds at every zoom. */
-.node-duty {
-  transform: translateX(-50%) scale(var(--result-scale, 1)) translateY(calc(var(--card-lines) * 1.2em + 2px));
+/* The duty is the card's last line: after a numeric box, the same box moved down by that box's height (its
+   lines plus its padding), inside the scale so it holds at every zoom. Alone, it stays at the first line. */
+.node-result + .node-duty {
+  transform: translateX(-50%) scale(var(--result-scale, 1))
+    translateY(calc(var(--card-lines) * var(--card-line-height) * 1em + 2 * var(--card-pad-block)));
 }
 
 .junction-result { margin-top: 4px; }

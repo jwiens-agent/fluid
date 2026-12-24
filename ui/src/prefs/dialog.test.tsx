@@ -1,5 +1,5 @@
 // P3.2-T3 acceptance criteria 1, 2, 3, 5, 6 (docs/PLAN.md Part 5, section 45).
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from '../App'
@@ -233,6 +233,16 @@ describe('controls (45.4)', () => {
     await user.click(cards.getByLabelText('Flow'))
     await user.click(cards.getByLabelText('Temperature'))
     expect(pr().cardValues).toEqual({ massFlow: false, flow: false, temperature: false })
+    // L87 (V2.1.1-T15): R16.3 covers the duty line, on its own checkbox.
+    expect(cards.getAllByRole('checkbox')).toHaveLength(4)
+    const duty = cards.getByRole('checkbox', { name: 'Duty' })
+    expect(duty).toBeChecked()
+    await user.click(duty)
+    expect(duty).not.toBeChecked()
+    expect(pr().showDuty).toBe(false)
+    expect(pr().cardValues).toEqual({ massFlow: false, flow: false, temperature: false })
+    await user.click(duty)
+    expect(pr().showDuty).toBe(true)
   })
 
   it('the delete-count select is disabled while Confirm large deletes is off', async () => {
@@ -311,6 +321,8 @@ describe('Reset to defaults', () => {
     await user.click(d.getByLabelText('Confirm large deletes'))
     await user.selectOptions(d.getByLabelText('Ask when deleting more than'), '30')
     await user.click(d.getByLabelText('Mass flow'))
+    await user.click(d.getByLabelText('Duty')) // L87 (V2.1.1-T15)
+    expect(pr().showDuty).toBe(false)
     await user.click(d.getByLabelText('SI (°C, kW, kg/s, L/s)'))
     await user.click(d.getByLabelText('Switch in/out'))
     await user.click(within(d.getByRole('group', { name: 'Theme' })).getByRole('button', { name: 'Dark' }))
@@ -326,6 +338,7 @@ describe('Reset to defaults', () => {
     expect(d.getByLabelText('Result text size')).toHaveValue('10')
     expect(d.getByLabelText('Decimal places')).toHaveValue('standard')
     expect(d.getByLabelText('Show results')).toBeChecked()
+    expect(d.getByLabelText('Duty')).toBeChecked() // L87 (V2.1.1-T15)
     expect(d.getByLabelText('Confirm large deletes')).not.toBeChecked()
     expect(d.getByLabelText('Ask when deleting more than')).toBeDisabled()
     expect(d.getByLabelText('IP (F, BTU/hr, lb/hr, GPM)')).toBeChecked()
@@ -334,6 +347,27 @@ describe('Reset to defaults', () => {
 })
 
 describe('no drawing effect', () => {
+  it('the Duty checkbox leaves the drawing and undo history alone and writes only the preferences', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    act(() => {
+      st().addObject('coil', { x: 0, y: 0 })
+    })
+    const { doc, revision, history } = st()
+    await user.click(gear())
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    try {
+      await user.click(inDialog().getByLabelText('Duty'))
+      await user.click(inDialog().getByLabelText('Duty'))
+      expect(writes.mock.calls.map(([k]) => k)).toEqual([PREFS_STORAGE_KEY, PREFS_STORAGE_KEY])
+    } finally {
+      writes.mockRestore()
+    }
+    expect(st().doc).toBe(doc)
+    expect(st().revision).toBe(revision)
+    expect(st().history).toBe(history)
+  })
+
   it('preference changes leave doc, revision and history alone and never write the drawing', async () => {
     const user = userEvent.setup()
     render(<App />)

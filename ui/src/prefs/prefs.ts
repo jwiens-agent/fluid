@@ -25,6 +25,8 @@ export interface Preferences {
   resultTextPt: number
   showResults: boolean
   cardValues: CardValues
+  /** The "Duty: ..." line on the canvas cards (R16.3, R31.4). Not in `cardValues`: pipe labels never show it. */
+  showDuty: boolean
   decimals: 'standard' | 0 | 1 | 2 | 3
   labelTextPt: number
   showGrid: boolean
@@ -39,6 +41,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   resultTextPt: 10,
   showResults: true,
   cardValues: Object.freeze({ massFlow: true, flow: true, temperature: true }),
+  showDuty: true,
   decimals: 'standard',
   labelTextPt: 8,
   showGrid: true,
@@ -78,6 +81,7 @@ export function isValidPref<K extends keyof Preferences>(
     case 'confirmDeleteOver':
       return inRange(value, PREF_RANGES[key as keyof typeof PREF_RANGES])
     case 'showResults':
+    case 'showDuty':
     case 'showGrid':
     case 'confirmDeletes':
       return typeof value === 'boolean'
