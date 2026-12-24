@@ -36,3 +36,34 @@ The handoff could be followed and was correct. The walk used ports 15324/18324.
 ## CI
 
 Recorded on the card after the push (the commit has no skip marker).
+
+## Round 2 (commit `10b1c74`): PASS
+
+Only `docs/OWNER_GUIDE.md` and `TEST_HANDOFF.md` changed since round 1. No
+application code differs from main (`git diff --stat e8344b2 -- . ':!docs'` is
+empty), so the rest of the walk and the round 1 suite runs stand. The Rust and UI
+suites were not rerun.
+
+| Case (handoff section 0) | Result | Evidence |
+|---|---|---|
+| 21.4 step 6, word for word: 7 clicks move the triangles, `Top` already selected, duct routes unchanged | pass | `walk/r2-21-4-6-same-side.png` |
+| Practice `J1`: top edge selects the junction | pass | `walk/r2-21-5-top-edge.png` |
+| Practice `J1`: centre, left, right, bottom select a pipe | pass | walk7 |
+| Water, pipe at top: top selects the pipe, bottom the junction | pass | walk7 |
+| Airside, duct at top: the same | pass | walk7 |
+| Water, four sides: centre and each side select a pipe; solid box selects only the junction | pass | `walk/r2-four-sides-water.png` |
+| Airside, four sides: the same with ducts | pass | `walk/r2-four-sides-air.png` |
+| Docs check | pass | `tests/portability/check_docs_vs_workflow.sh` |
+
+Command: `node walk7.mjs` (copy of `browser/`, UI dev server on port 15324, no API):
+all checks pass.
+
+All four acceptance criteria are now covered and pass.
+
+Notes:
+
+- In 21.4 step 6, `rc-r2.json` duct ends come off the moved connectors (open
+  ends) while their routes stay in place. That is the position rule of 21.4.
+- Observation, not a guide error: in Airside the Inspector title of a selected
+  duct reads **Pipe** (`ui/src/inspector/Inspector.tsx`). The guide does not say
+  otherwise. For the PM to decide whether to change it.

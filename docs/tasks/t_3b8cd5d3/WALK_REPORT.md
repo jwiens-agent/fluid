@@ -4,6 +4,9 @@ Branch `feat/v2-1-1-t14` at `65df6c5` (application code equals main `e8344b2`).
 Date 2026-12-24. Headless Chromium 1600 x 1000, real API (`cargo run -p fluid-api`)
 and UI dev server, mouse and keyboard.
 
+**Round 2 (commit `10b1c74`): PASS.** Both guide errors below are fixed; see
+`TEST_REPORT.md`. The text below is the round 1 record.
+
 **Verdict: changes requested.** The product passes every criterion walked. Two
 sentences in the owner guide do not hold on main (below).
 
