@@ -2280,9 +2280,11 @@ Use the practice drawing of 21.3:
 **Rooms** now have the same **Connectors** group:
 
 6. **Open** `schema/examples/v4/valid/rc-r2.json`, click **Airside** and click
-   the room `R1`. Try **Switch in/out**, then **Vertical**, then **Same side**
-   with **Top**, **Bottom**, **Left** and **Right**. *Expected:* the triangles
-   move each time, and the ducts stay where they are.
+   the room `R1`. Click **Switch in/out**, then **Vertical**, then **Same side**.
+   *Expected:* the triangles move each time. After **Same side** they are on the
+   top edge, and **Top** is already selected. Now click **Bottom**, **Left**,
+   **Right** and, last, **Top**. *Expected:* the triangles move each time. The
+   ducts stay where they are the whole time.
 7. Click `C1` and change its layout. Click **Water**. *Expected:* the layout of
    `C1` in Water has not changed. A coil has one layout for each view.
 
@@ -2305,8 +2307,13 @@ Use the practice drawing of 21.3 again.
    boiler. *Expected:* the box has a **dashed** edge. The pipe is selected,
    because the box touches it.
 
-Ducts, rooms and duct junctions work the same way in Airside. To click a
-junction itself, click its edge: its centre belongs to the pipe on top of it.
+Ducts, rooms and duct junctions work the same way in Airside.
+
+**To select a junction itself**, click its edge on a side where no pipe or duct
+leaves. In the practice drawing that is the **top** edge of `J1`. The centre and
+the other sides select a pipe. If something leaves on all four sides, draw a
+solid box around the junction instead: press on an empty place above and to the
+left of it, then drag down and to the right, just past it.
 
 ### 21.6 Copy and paste: please confirm the placing rule
 
@@ -2422,6 +2429,9 @@ temperatures. A room load of 0 is an error in **Calculated** airflow mode.
 - **RC-V19 is unchanged.** Some valid drawings with a Transfer room are still
   refused with `reverse_flow` (section 19.17). The planned fix, V2.1-T18, is
   parked by your decision of 2026-12-11.
+- **A junction with pipes or ducts on all four sides is hard to click.** A click on
+  its centre or on the middle of any side selects a pipe or duct. Draw a solid
+  box around the junction instead (see the end of 21.5).
 - **Rows in the Coils tab are selected one at a time** (see 21.6 D).
 - **Placing a waiting coil needs the mouse.** There is no keyboard way.
 - **Crowded drawings.** A pipe, duct or object close below a result card can cover

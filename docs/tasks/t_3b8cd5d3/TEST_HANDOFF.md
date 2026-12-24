@@ -9,6 +9,23 @@ You do the walk and write the report. Work in a real browser with the real API.
   developer cannot change code on this card.
 - **PASS:** `kanban_complete`.
 
+## 0. Round 2: what to retest
+
+Only guide text changed since your round 1 report. No application code changed, so
+the rest of the walk stands. Use the setup in section 1; the API is not needed.
+
+| Guide text | Do this | Expected |
+|---|---|---|
+| 21.4 step 6 | Word for word on `rc-r2.json` | The triangles move on each of the 7 clicks. **Top** is already selected after **Same side**. The ducts do not move |
+| End of 21.5, practice drawing | Click the top edge of `J1` | The Inspector says **Junction**, `J1` |
+| End of 21.5, practice drawing | Click the centre, left, right and bottom of `J1` | Each selects a pipe |
+| End of 21.5, the rule | Junction with pipes left, right and **top**; click the top, then the bottom edge | Top selects the pipe, bottom selects the junction |
+| End of 21.5, the rule in Airside | The same with a **Duct junction** and three ducts | The same |
+| 21.9, new limit | Junction with pipes on all four sides (then a duct junction with ducts): click the middle of each side, then draw a solid box from 1 square above left to 1 square below right | The clicks select pipes or ducts. The box selects only the junction |
+
+With all four sides in use, only a gap of about 3 px at some corners of the dot still
+selects the junction at zoom 1. That is why the guide gives the box instead.
+
 ## 1. Setup
 
 ```bash
