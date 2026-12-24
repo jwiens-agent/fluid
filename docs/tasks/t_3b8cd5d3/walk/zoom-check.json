@@ -1,0 +1,68 @@
+[
+  {
+    "zoom": 1,
+    "card": "all four",
+    "dutyTextHeight": 15,
+    "lastValueTextHeight": 15,
+    "centreOffset": 0,
+    "centreOffsetFromLastValue": 0,
+    "gapBelowLastValueBox": 0.05,
+    "textOverlap": 0,
+    "gapBelowComponent": 56
+  },
+  {
+    "zoom": 1,
+    "card": "Duty only",
+    "dutyTextHeight": 15,
+    "lastValueTextHeight": null,
+    "centreOffset": 0,
+    "centreOffsetFromLastValue": null,
+    "gapBelowLastValueBox": null,
+    "textOverlap": null,
+    "gapBelowComponent": 6
+  },
+  {
+    "zoom": 0.5,
+    "card": "all four",
+    "dutyTextHeight": 15,
+    "lastValueTextHeight": 15,
+    "centreOffset": 0,
+    "centreOffsetFromLastValue": 0,
+    "gapBelowLastValueBox": 0.05,
+    "textOverlap": 0,
+    "gapBelowComponent": 53
+  },
+  {
+    "zoom": 0.5,
+    "card": "Duty only",
+    "dutyTextHeight": 15,
+    "lastValueTextHeight": null,
+    "centreOffset": 0,
+    "centreOffsetFromLastValue": null,
+    "gapBelowLastValueBox": null,
+    "textOverlap": null,
+    "gapBelowComponent": 3
+  },
+  {
+    "zoom": 2,
+    "card": "all four",
+    "dutyTextHeight": 15,
+    "lastValueTextHeight": 15,
+    "centreOffset": 0,
+    "centreOffsetFromLastValue": 0,
+    "gapBelowLastValueBox": 0.05,
+    "textOverlap": 0,
+    "gapBelowComponent": 62
+  },
+  {
+    "zoom": 2,
+    "card": "Duty only",
+    "dutyTextHeight": 15,
+    "lastValueTextHeight": null,
+    "centreOffset": 0,
+    "centreOffsetFromLastValue": null,
+    "gapBelowLastValueBox": null,
+    "textOverlap": null,
+    "gapBelowComponent": 12
+  }
+]
