@@ -6314,7 +6314,7 @@ The parts of this part:
 | 70 | The design: placement and schema v4 (70.1), the one component base (70.2), geometric connections (70.3), signed loads in the engine (70.4), selection and copy (70.5), and what keeps v2 Phase 2 open (70.6) |
 | 71 | Files, waves, the CI gate and the test strategy |
 | 72 | Risks and open questions for the owner |
-| 73 | Task cards V2.1.1-T1 to V2.1.1-T14 |
+| 73 | Task cards V2.1.1-T1 to V2.1.1-T15 (T15 lands before T14) |
 | 74 | Traceability |
 
 Everything in Parts 1–6 still applies unless this part changes it. Units are IP.
@@ -6334,13 +6334,16 @@ The owner can't test calculations until a coil connects on the air side, so the 
 
   This needs no format change, and it unblocks the owner's testing in the first wave. The UI lane then builds the one component base (R26), geometric connections (R30), the junction move (R27) and selection (R28). None of these needs v4.
 - **Engine lane.** It runs R31 in the engine (T2, T3) and then the v4 format (T4). The engine accepts v4 before the UI saves v4.
-- **After T4,** the UI moves to v4 (T6). The parts of R25/R26 that need an unplaced coil follow: the "Coils (n)" tab (T8) and the Type dropdown (T10). Copy and paste (T13) and the guide with the acceptance walk (T14) come last.
+- **After T4,** the UI moves to v4 (T6). The parts of R25/R26 that need an unplaced coil follow: the "Coils (n)" tab (T8) and the Type dropdown (T10). The derived duty display (T7) gains its own checkbox (T15). The guide and acceptance walk (T14) wait for both copy and paste (T13) and the checkbox.
 
 ```
-UI lane:      T1 ─ T5 ─ T9 ─ T11 ─ T12 ─┐
-engine lane:  T2 ─ T3 ─ T4 ─────── T6 ─ T7 ─ T8 ─ T10 ─ T13 ─ T14
-                                   (T6 waits for T4 and T5)
+UI lane:      T1 → T5 → T9 → T11 → T12
+Engine lane:  T2 → T3 → T4
+Later UI:     T6 → T7 → T8 → T10 → T13 → T14
+                     └→ T15 ───────────↗
 ```
+
+T6 waits for T4 and T5. See 71.2 for scheduling and file ownership.
 
 At most two cards run at once, and the two cards of a wave share no file (71.2).
 
@@ -6550,13 +6553,14 @@ v2 Phase 2 will bring **Autosize and Simulate** and **controls**. Under Autosize
 | T4 | `schema/system-description.v4.schema.json` (new), `schema/calculation-result.v4.schema.json` (new), `schema/examples/v4/**` (new), `engine/src/{lib,drawing,validate}.rs`, `api/src/lib.rs` (only if it names versions), `engine/tests/contract_v4.rs` (new), `api/tests/contract_v4_http.rs` (new), `docs/SCHEMA.md` |
 | T5 | `ui/src/model/kinds.ts` (new), `ui/src/canvas/nodes/{ComponentNode,ConnectorMarkers}.tsx`, `ui/src/inspector/{Inspector,SameTypeView,ConnectorsGroup}.tsx`, `ui/src/model/{connectors,selection,ops}.ts`, `ui/src/canvas/Palette.tsx`, `ui/src/canvas/place/{placeTool.ts,GhostLayer.tsx}`, new tests |
 | T6 | `ui/src/model/{schema,migrate,checkDrawing,defaults,ops}.ts`, `ui/src/storage/{persistence,fileio}.ts`, `ui/src/inspector/{AirSideFields,Inspector,SameTypeView}.tsx`, `ui/src/inspector/validation.ts`, `ui/src/model/kinds.ts` (field groups), new tests |
-| T7 | `ui/src/results/{format.ts,ObjectResults.tsx}`, `ui/src/results/duty.ts` (new), new tests |
+| T7 | `ui/src/results/{format.ts,ObjectResults.tsx}`, `ui/src/results/duty.ts` (new), `ui/src/canvas/nodes/ComponentNode.tsx`, `ui/src/canvas/canvas.css` (canvas files approved for T7 on PR #107), new tests |
 | T8 | `ui/src/model/{views,lens,ops,selection}.ts`, `ui/src/store.ts`, `ui/src/App.tsx`, `ui/src/coils/CoilsTab.tsx` (new), `ui/src/canvas/place/{placeTool.ts,GhostLayer.tsx}`, `ui/src/inspector/Inspector.tsx`, new tests |
 | T9 | `ui/src/model/connect.ts` (new), `ui/src/model/{routing,layout,checkDrawing}.ts`, `ui/src/store.ts` (commit path), `ui/src/canvas/gestures.ts`, new tests |
 | T10 | `ui/src/inspector/TypeField.tsx` (new), `ui/src/inspector/{Inspector,SameTypeView}.tsx`, `ui/src/model/{ops,kinds,ids}.ts`, `ui/src/store.ts`, new tests |
 | T11 | `ui/src/model/routing.ts` (`dragSegment`), `ui/src/canvas/select/segmentGestures.ts`, `ui/src/canvas/keyboard.ts`, new tests |
 | T12 | `ui/src/model/selection.ts`, `ui/src/canvas/select/{selectGestures.ts,BoxOverlay.tsx}`, `ui/src/canvas/PipeLayer.tsx` (hit testing), `ui/src/store.ts` (selection state), new tests |
 | T13 | `ui/src/model/clipboard.ts`, `ui/src/store.ts` (copy, cut, paste, notice), new tests |
+| T15 | `ui/src/prefs/{prefs.ts,PreferencesDialog.tsx,prefs.test.ts,prefs.tester.test.ts,dialog.test.tsx}`, `ui/src/canvas/{nodes/ComponentNode.tsx,canvas.css,nodes/dutyCard.test.tsx}`, `ui/src/results/dutyDisplay.test.tsx` (add regression only), `docs/tasks/<card>/**` (tester evidence) |
 | T14 | `docs/OWNER_GUIDE.md`, `docs/tasks/<card>/**` |
 
 "New tests" means new test files beside the module. Tester `*.tester.test.ts(x)` files follow 39.3. Real-browser evidence goes under `docs/tasks/<card>/`.
@@ -6570,10 +6574,12 @@ v2 Phase 2 will bring **Autosize and Simulate** and **controls**. Under Autosize
 | 3 | V2.1.1-T9 ‖ V2.1.1-T4 | Geometric connections need T5 (the layout and connector code in the base). v4 needs T2 and T3, because it parses straight into the signed model. |
 | 4 | V2.1.1-T11 ‖ V2.1.1-T6 | The junction move needs T9 (`routing.ts`). The UI format move needs T4 (the engine accepts v4) and T5 (Inspector, `kinds.ts`). |
 | 5 | V2.1.1-T12 ‖ V2.1.1-T7 | Selection needs T11 (segment gestures) and T9 (`store.ts`). The duty display needs T6 (modeless types). |
-| 6 | V2.1.1-T8 | The tab needs T6 (optional positions), T9 (placing connects by geometry) and T12 (`store.ts`, `selection.ts`). It is the only file-disjoint candidate left. |
-| 7 | V2.1.1-T10 | The Type dropdown needs T8 (unplaced coils) and T9 (open ends). |
-| 8 | V2.1.1-T13 | Copy and paste need T12 (pipes in the selection), T8 (a pasted coil unplaced in the other view) and T10 (`store.ts`). |
-| 9 | V2.1.1-T14 | The guide and the acceptance walk describe the finished behaviour. |
+| 6 | V2.1.1-T8 | The tab needs T6 (optional positions), T9 (placing connects by geometry) and T12 (`store.ts`, `selection.ts`). Already merged in PR #108. |
+| 7 | V2.1.1-T10 ‖ V2.1.1-T15 | The Type dropdown needs T8 (unplaced coils) and T9 (open ends). The Duty checkbox needs T7 only and shares no files with T10. |
+| 8 | V2.1.1-T13 | Copy and paste need T12 (pipes in the selection), T8 (a pasted coil unplaced in the other view) and T10 (`store.ts`). If T15 is still open, it can run alongside T13. |
+| 9 | V2.1.1-T14 | The guide and the acceptance walk describe the finished behaviour, including T15. |
+
+T15 is also file-disjoint from T8; T8's merge is not a dependency. T15 does not edit `store.ts`, `Inspector.tsx`, other Inspector files, or model files. T10 and T13 remain serial.
 
 **Hotspot chains** (sequential owners; never two at once):
 
@@ -6582,6 +6588,8 @@ v2 Phase 2 will bring **Autosize and Simulate** and **controls**. Under Autosize
 | `ui/src/store.ts` | T9 → T12 → T8 → T10 → T13 |
 | `ui/src/model/ops.ts` | T1 → T5 → T6 → T8 → T10 |
 | `ui/src/inspector/Inspector.tsx` | T5 → T6 → T8 → T10 |
+| `ui/src/canvas/nodes/ComponentNode.tsx` | T5 → T7 → T15 |
+| `ui/src/canvas/canvas.css`, `ui/src/canvas/nodes/dutyCard.test.tsx` | T7 → T15 |
 | `ui/src/model/kinds.ts` | T5 → T6 → T10 |
 | `ui/src/model/routing.ts` | T9 → T11 |
 | `ui/src/model/selection.ts` | T5 → T12 → T8 |
@@ -6891,9 +6899,24 @@ Every code card ends with `cargo fmt --check`, `cargo clippy -- -D warnings` and
   5. A pasted open end that lands on an existing connector connects (R30.1).
 - **Tests required:** `ui/src/model/clipboard.pipes.test.ts` (criteria 1, 2, 5) and `ui/src/model/clipboard.views.test.ts` (3, 4). Under L87, the components-only assertions and the `NOTICE_PASTE_OTHER_VIEW` assertions in `clipboard.test.ts` may be edited.
 
+### V2.1.1-T15: Duty checkbox on result cards
+
+- **Depends on:** V2.1.1-T7. Wave 7, UI lane (71.2).
+- **Build:** add a **Duty** checkbox to Preferences → Display → **Values on result cards** (owner chose option A on 2026-12-21; R16.3 applies to the duty from R31.4). Store it as a boolean `showDuty` in the existing `fluid.preferences.v1` object, default `true`. Keep it separate from the numeric `cardValues` so the existing number formatters and pipe labels need no changes. Read it only in the canvas duty renderer; leave duty derivation and the Inspector alone.
+  - In `canvas.css`, define the result card's line height and block padding once as shared CSS custom properties. Use them for both the box styles and the Duty offset, based on the number of numeric lines actually rendered. With zero numeric lines, use no extra offset or padding from a missing numeric box.
+- **Files:** 71.1 T15.
+- **Owner approval before merge:** not required for T15. This is a reversible browser display preference with a default on read, not a storage migration, drawing/API change, or new access to credentials or the network.
+- **Acceptance criteria:**
+  1. The checkbox is checked by default, applies immediately, persists across reloads when unchecked or checked, and resets to checked. An existing saved object without `showDuty` (or with an invalid value) loads Duty on and keeps its other valid preferences. No preference change writes to the drawing or adds an undo entry (R15).
+  2. For a coil or room with a result in a view where its result card is eligible, **Duty** checked shows its derived Cooling, Heating or None even with no numeric values checked. Duty unchecked removes the line without affecting any checked numeric values. With all four unchecked there is no card. No duty appears on other objects, on pipe labels, on a dimmed Direct load coil in Airside, or without a current result.
+  3. **Show results** off hides all canvas results, including a Duty-only card, without clearing the result or changing the Duty preference. Turning Show results back on restores the selected values. The Inspector's Results still show the derived duty for coils and rooms regardless of either checkbox (R14, R16.3, R31.4).
+  4. Duty is centered with the numeric lines, follows the last visible line without a gap from hidden rows or overlap with the numeric box, and moves up when numeric values are unticked. With Duty alone it uses the normal first-line position, with no empty numeric box above it. It keeps the normal result text size and zoom behavior (R14).
+- **Tests required:** `prefs.test.ts` and `dialog.test.tsx` (criterion 1, including reload of an old saved object and the named checkbox in its group); `dutyCard.test.tsx` (2–4: Duty off, Duty-only, all off, Show results off/on, and positioning based on visible lines); add an Inspector regression to `dutyDisplay.test.tsx` (3). At zoom 1, record a real-browser check with three, one and zero numeric lines, including a Duty-only card at the normal first-line position (4). T14 covers the three-zoom walk.
+  - Under L87, update only the affected existing expectations: the complete preference shape in `prefs.test.ts` and `prefs.tester.test.ts`; the checkbox and reset coverage in `dialog.test.tsx`; and the “every card value unticked: no card, no duty” and visible-line layout cases in `dutyCard.test.tsx`. The all-off case must explicitly untick Duty. In the same file, replace the CSS-text test (line 143 on the plan base) with behavior checks and the browser geometry evidence above, not a new CSS string match. Keep unrelated tests and goldens unedited and list the changes in the PR.
+
 ### V2.1.1-T14: Owner guide and the Phase 1.1 acceptance walk
 
-- **Depends on:** every card above. Wave 9.
+- **Depends on:** V2.1.1-T1–T13 and V2.1.1-T15. Wave 9.
 - **Build:**
   - `docs/OWNER_GUIDE.md` gets a Phase 1.1 section covering:
     - placing coils in both views and the tab;
@@ -6902,16 +6925,17 @@ Every code card ends with `cargo fmt --check`, `cargo clippy -- -D warnings` and
     - segment and junction moves;
     - selection kinds;
     - copy and paste;
-    - signed loads and duty;
+    - signed loads and duty, including the default-on Duty checkbox, its effect on canvas cards only, and the step “switch to Water and click CH1” to see a chiller's Results without Duty;
     - the v4 file and migration;
     - the known limitations, with RC-V19 unchanged and T18 parked.
-  - The guide also gets traceability rows V2.1.1-1 to V2.1.1-12.
-  - The tester walks V2.1.1-1 to V2.1.1-9 in a real browser, including V2.1.1-3 against `ac5-two-rooms` (Q-V2.1.1-3).
+  - The guide also gets traceability rows V2.1.1-1 to V2.1.1-12 and pointers for the Duty checks (R14, R16.3 and R31.4).
+  - The tester walks V2.1.1-1 to V2.1.1-9 in a real browser, including V2.1.1-3 against `ac5-two-rooms` (Q-V2.1.1-3), and checks the same result card with its Duty line visible at zoom 0.5, 1 and 2.
 - **Files:** 71.1 T14.
 - **Acceptance criteria:**
-  1. Every guide step is reproducible on main.
+  1. Every guide step is reproducible on main, including selecting CH1 in Water and seeing Results without Duty.
   2. The walk report under `docs/tasks/<card>/` has one screenshot per criterion and the Calculate comparison for V2.1.1-3: the same numbers as the pinned result, to the displayed digits.
   3. The guide has no Mode field and no "Direct load by default".
+  4. The walk report records the card and Duty together at zoom 0.5, 1 and 2: the Duty line stays centered directly below the last value without overlap, and the on-screen text size stays constant.
 - **Tests required:** the walk report. It is a docs-only PR, so no CI runs.
 
 ## 74. Traceability (v2 Phase 1.1)
@@ -6929,10 +6953,13 @@ Every code card ends with `cargo fmt --check`, `cargo clippy -- -D warnings` and
 | V2.1.1-9 | T2, T3, T4 (byte-identical results), T6 (UI migration), T9 (connections kept) |
 | V2.1.1-10 | Every card's tests; T14 (real-browser walk, guide); 71.3 (CI) |
 | V2.1.1-11 | T9 |
-| V2.1.1-12 | T2 (rooms and Direct load), T3 (Air side), T6 (no Mode field, conversion), T7 (duty shown) |
+| V2.1.1-12 | T2 (rooms and Direct load), T3 (Air side), T6 (no Mode field, conversion), T7 (duty derived and shown), T15 (Duty preference and Inspector regression), T14 (guide and three-zoom walk) |
 
 | Requirement | Cards |
 |---|---|
+| R14 | T15 (Show results and card layout), T14 (constant size and Duty position at zoom 0.5, 1 and 2) |
+| R15 | T15 (default, reload, reset, no drawing or undo changes) |
+| R16.3 | T15 (independent Duty checkbox, Duty-only card and complete Inspector Results) |
 | R25.1–R25.3 | T1, T8 |
 | R25.4–R25.6 | T8, T6 (L74 drop), T4 (optional positions) |
 | R26.1 | T5 |
@@ -6944,7 +6971,7 @@ Every code card ends with `cargo fmt --check`, `cargo clippy -- -D warnings` and
 | R29 | T13 |
 | R30 | T9 (rule, moves, layouts, load), T11 (segments), T13 (paste) |
 | R31.1–R31.3 | T2, T3 |
-| R31.4 | T7 |
+| R31.4 | T7 (derivation), T15 (canvas visibility and unchanged Inspector Results), T14 (guide and walk) |
 | R31.5 | T4 (v4), T6 (UI migration), T2/T3 (legacy conversion) |
 | R31.6 | T6 |
 | Constraints (results unchanged; T18b ordering) | L83, 71.4; T18 parked (63.5 item 12) |
