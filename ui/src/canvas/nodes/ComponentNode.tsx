@@ -8,7 +8,7 @@
  * The component's colour applies to its outline and type label; the fill
  * stays the theme's. After a calculation the results show in a small block
  * below the box, with the derived duty of a coil or room as its last line
- * (R31.4), and errors/warnings give a dashed red/amber halo + tooltip.
+ * (R31.4; its own preference, so it can also show alone), and errors/warnings give a dashed red/amber halo + tooltip.
  */
 import type { NodeProps } from '@xyflow/react'
 import { usePrefs } from '../../prefs/prefs'
@@ -26,6 +26,7 @@ export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
   const { result, issues } = useObjectResult(id)
   const showResults = usePrefs((s) => s.showResults)
   const cardValues = usePrefs((s) => s.cardValues)
+  const showDuty = usePrefs((s) => s.showDuty)
   const opts = useDisplayOptions()
   const view = useFluidStore((s) => s.view)
   const duty = useDuty(id, result)
@@ -36,7 +37,8 @@ export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
   const kind = kindOf(c)
   const directAirside = !hasConnectors(c, view)
   // PLAN 60.5: the dimmed Direct load coil shows no card; an Air side coil shows its air values in the Airside view.
-  const lines = result && showResults && !directAirside ? resultLines(result, opts, cardValues, view) : []
+  const showCard = showResults && !directAirside
+  const lines = result && showCard ? resultLines(result, opts, cardValues, view) : []
   const typeLabel = kind.typeText
   const style = c.color ? ({ '--component-color': c.color } as React.CSSProperties) : undefined
   return (
@@ -62,7 +64,7 @@ export function ComponentNode({ id, data }: NodeProps<FlowNode>) {
           ))}
         </div>
       )}
-      {duty && lines.length > 0 && (
+      {duty && showCard && showDuty && (
         <div
           className="node-duty"
           data-testid={`duty-${id}`}

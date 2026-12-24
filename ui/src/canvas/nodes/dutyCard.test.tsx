@@ -1,5 +1,5 @@
 // V2.1.1-T7: the "Duty: ..." line of the canvas result cards (R31.4), in both views.
-// Vitest has no layout, so the position is checked by its CSS declaration here and in a real browser by hand.
+// Vitest has no layout, so the geometry itself is checked in a real browser.
 import { readFileSync } from 'node:fs'
 import { act, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -40,6 +40,15 @@ const duties = () =>
       e.textContent,
     ]),
   )
+/** The lines of every numeric component card, by object id. */
+const cards = () =>
+  Object.fromEntries(
+    Array.from(document.querySelectorAll<HTMLElement>('.node-result:not(.junction-result)')).map((e) => [
+      e.dataset.testid!.replace('result-', ''),
+      Array.from(e.children, (l) => l.textContent),
+    ]),
+  )
+const NO_VALUES = { massFlow: false, flow: false, temperature: false }
 
 beforeEach(() => {
   window.localStorage.clear()
@@ -116,10 +125,93 @@ describe('the duty shows and hides with its card', () => {
     expect(Object.keys(duties())).toHaveLength(5)
   })
 
-  it('every card value unticked: no card, no duty', async () => {
+  // L87 (V2.1.1-T15): the duty has its own checkbox (R16.3), so all four must be off.
+  it('every card value and Duty unticked: no card, no duty', async () => {
     await mount(RC_S, RC_S_RESULT, 'airside')
-    act(() => pref().setPref('cardValues', { massFlow: false, flow: false, temperature: false }))
+    act(() => {
+      pref().setPref('cardValues', NO_VALUES)
+      pref().setPref('showDuty', false)
+    })
     expect(duties()).toEqual({})
+    expect(cards()).toEqual({})
+  })
+
+  it('Duty off: no duty, and the numeric cards are unchanged', async () => {
+    await mount(RC_S, RC_S_RESULT, 'airside')
+    const before = cards()
+    expect(before.R1).toHaveLength(3)
+    act(() => pref().setPref('showDuty', false))
+    expect(duties()).toEqual({})
+    expect(cards()).toEqual(before)
+    act(() => pref().setPref('showDuty', true))
+    expect(Object.keys(duties())).toHaveLength(5)
+  })
+
+  it('Duty alone: Cooling, Heating and None, no numeric box, and nothing on other objects', async () => {
+    pref().setPref('cardValues', NO_VALUES)
+    const load: Record<string, number> = { R1: -20000, R2: 0 }
+    const doc: SystemDescription = {
+      ...RC_S,
+      rooms: RC_S.rooms.map((r) =>
+        r.id in load ? { ...r, parameters: { ...r.parameters, load_btu_hr: load[r.id] } } : r,
+      ),
+    }
+    await mount(doc, RC_S_RESULT, 'airside')
+    expect(duties()).toEqual({
+      C1: 'Duty: Cooling',
+      C2: 'Duty: Cooling',
+      R1: 'Duty: Heating',
+      R2: 'Duty: None',
+      R3: 'Duty: Cooling',
+    })
+    expect(cards()).toEqual({})
+    expect(document.body.textContent!.match(/Duty/g)).toHaveLength(5)
+  })
+
+  it('Duty alone in the Water view: the coils only, not the chiller', async () => {
+    pref().setPref('cardValues', NO_VALUES)
+    await mount(RC_S, RC_S_RESULT, 'water')
+    expect(duties()).toEqual({ C1: 'Duty: Cooling', C2: 'Duty: Cooling' })
+    expect(document.body.textContent!.match(/Duty/g)).toHaveLength(2)
+  })
+
+  it('Duty alone on a dimmed Direct load coil in the Airside view: nothing', async () => {
+    pref().setPref('cardValues', NO_VALUES)
+    const doc: SystemDescription = {
+      ...RC_S,
+      components: RC_S.components.map((c) =>
+        c.id === 'C1' && c.type === 'coil'
+          ? { ...c, parameters: { coil_type: 'direct_load', load_btu_hr: 36000, dt_f: 10 } }
+          : c,
+      ),
+    }
+    await mount(doc, RC_S_RESULT, 'airside')
+    expect(Object.keys(duties()).sort()).toEqual(['C2', 'R1', 'R2', 'R3'])
+  })
+
+  it('Duty alone without a current result: nothing', async () => {
+    pref().setPref('cardValues', NO_VALUES)
+    await mount(RC_S, RC_S_RESULT, 'airside')
+    expect(Object.keys(duties())).toHaveLength(5)
+    act(() => st().updateParameters('R1', { load_btu_hr: 1000 }))
+    expect(st().result).toBeNull()
+    expect(duties()).toEqual({})
+  })
+
+  it.each([
+    ['Duty alone', NO_VALUES, true],
+    ['Temperature without Duty', { ...NO_VALUES, temperature: true }, false],
+  ])('Show results off and on restores %s, the result and the preference', async (_, cardValues, showDuty) => {
+    pref().setPref('cardValues', cardValues)
+    pref().setPref('showDuty', showDuty)
+    await mount(RC_S, RC_S_RESULT, 'airside')
+    const before = { duties: duties(), cards: cards() }
+    act(() => pref().setPref('showResults', false))
+    expect({ duties: duties(), cards: cards() }).toEqual({ duties: {}, cards: {} })
+    expect(st().result).toBe(RC_S_RESULT)
+    expect(pref().showDuty).toBe(showDuty)
+    act(() => pref().setPref('showResults', true))
+    expect({ duties: duties(), cards: cards() }).toEqual(before)
   })
 
   it('an edit that clears the results', async () => {
@@ -131,22 +223,30 @@ describe('the duty shows and hides with its card', () => {
   })
 })
 
-describe('position and size', () => {
-  it('sits below as many lines as the card shows', async () => {
+// L87 (V2.1.1-T15): replaces the visible-line case and the CSS-text test. Vitest has no layout, so this checks
+// what the stylesheet works from; the geometry is measured in a real browser (docs/tasks/t_9256c371/browser).
+describe('position follows the visible lines', () => {
+  it.each([
+    ['three', { massFlow: true, flow: true, temperature: true }, 3],
+    ['two', { massFlow: false, flow: true, temperature: true }, 2],
+    ['one', { massFlow: false, flow: true, temperature: false }, 1],
+  ])('%s numeric lines: directly after a numeric box with that many lines', async (_, cardValues, n) => {
     await mount(RC_S, RC_S_RESULT, 'airside')
-    const lines = () => screen.getByTestId('duty-R1').style.getPropertyValue('--card-lines')
-    expect(lines()).toBe('3')
-    act(() => pref().setPref('cardValues', { massFlow: false, flow: true, temperature: false }))
-    expect(lines()).toBe('1')
+    act(() => pref().setPref('cardValues', cardValues))
+    expect(Object.keys(duties())).toHaveLength(5)
+    for (const id of Object.keys(duties())) {
+      const duty = screen.getByTestId(`duty-${id}`)
+      expect(duty.previousElementSibling).toBe(screen.getByTestId(`result-${id}`))
+      expect(duty.previousElementSibling!.children).toHaveLength(n)
+      expect(duty.style.getPropertyValue('--card-lines')).toBe(String(n))
+    }
   })
 
-  it('shares the card box (font size, origin) and moves down inside the zoom scale', () => {
-    const css = readFileSync(`${process.cwd()}/src/canvas/canvas.css`, 'utf8').replace(/\r\n/g, '\n')
-    expect(css).toMatch(
-      /\.node-duty,\n\.node-result \{[^}]*transform-origin: 50% 0;[^}]*font-size: var\(--result-font, 10pt\);/,
-    )
-    expect(css).toContain(
-      '\n.node-duty {\n  transform: translateX(-50%) scale(var(--result-scale, 1)) translateY(calc(var(--card-lines) * 1.2em + 2px));\n}',
-    )
+  it('zero numeric lines: no numeric box before it, not even an empty one', async () => {
+    await mount(RC_S, RC_S_RESULT, 'airside')
+    act(() => pref().setPref('cardValues', NO_VALUES))
+    const duty = screen.getByTestId('duty-R1')
+    expect(duty.previousElementSibling).toBe(screen.getByTestId('node-R1'))
+    expect(duty.style.getPropertyValue('--card-lines')).toBe('0')
   })
 })

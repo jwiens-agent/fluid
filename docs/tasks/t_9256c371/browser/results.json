@@ -1,0 +1,306 @@
+{
+ "results": [
+  {
+   "name": "AC1 default: Duty is in its group and checked",
+   "pass": true
+  },
+  {
+   "name": "AC4 zoom 1, airside R1: three, one and zero numeric lines",
+   "pass": true
+  },
+  {
+   "name": "AC4 zoom 1, airside C1: three, one and zero numeric lines",
+   "pass": true
+  },
+  {
+   "name": "AC4 zoom 1, water C1: three, one and zero numeric lines",
+   "pass": true
+  },
+  {
+   "name": "AC4 other text sizes at zoom 1 (8, 11 and 16 pt)",
+   "pass": true
+  },
+  {
+   "name": "AC2 Duty alone, Duty off, all four off; drawing, undo, result and drawing storage untouched",
+   "pass": true
+  },
+  {
+   "name": "AC3 Show results off and on with Duty alone",
+   "pass": true
+  },
+  {
+   "name": "AC3 the Inspector shows the duty with Duty and Show results off",
+   "pass": true
+  },
+  {
+   "name": "AC1 reload keeps Duty unchecked, then checked; Reset checks it",
+   "pass": true
+  },
+  {
+   "name": "AC1 old saved preferences without showDuty: Duty on, the rest kept",
+   "pass": true
+  },
+  {
+   "name": "AC1 old saved preferences with showDuty: \"no\": Duty on, the rest kept",
+   "pass": true
+  },
+  {
+   "name": "no page errors",
+   "pass": true
+  }
+ ],
+ "measured": [
+  {
+   "at": "zoom 1",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 3,
+   "nodeBottom": 68,
+   "numericBoxTop": 74,
+   "numericBoxBottom": 123.95,
+   "dutyTop": 124,
+   "dutyBottom": 141.98,
+   "numericCentre": 1072,
+   "dutyCentre": 1072,
+   "dutyFontPx": 13.33
+  },
+  {
+   "at": "zoom 1",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 1,
+   "nodeBottom": 68,
+   "numericBoxTop": 74,
+   "numericBoxBottom": 91.98,
+   "dutyTop": 92,
+   "dutyBottom": 109.98,
+   "numericCentre": 1072,
+   "dutyCentre": 1072,
+   "dutyFontPx": 13.33
+  },
+  {
+   "at": "zoom 1",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 0,
+   "nodeBottom": 68,
+   "numericBoxTop": null,
+   "numericBoxBottom": null,
+   "dutyTop": 74,
+   "dutyBottom": 91.98,
+   "numericCentre": null,
+   "dutyCentre": 1072,
+   "dutyFontPx": 13.33
+  },
+  {
+   "at": "zoom 1",
+   "object": "C1",
+   "zoom": 1,
+   "numericLines": 3,
+   "nodeBottom": 148,
+   "numericBoxTop": 154,
+   "numericBoxBottom": 203.95,
+   "dutyTop": 204,
+   "dutyBottom": 221.98,
+   "numericCentre": 592,
+   "dutyCentre": 592,
+   "dutyFontPx": 13.33
+  },
+  {
+   "at": "zoom 1",
+   "object": "C1",
+   "zoom": 1,
+   "numericLines": 1,
+   "nodeBottom": 148,
+   "numericBoxTop": 154,
+   "numericBoxBottom": 171.98,
+   "dutyTop": 172,
+   "dutyBottom": 189.98,
+   "numericCentre": 592,
+   "dutyCentre": 592,
+   "dutyFontPx": 13.33
+  },
+  {
+   "at": "zoom 1",
+   "object": "C1",
+   "zoom": 1,
+   "numericLines": 0,
+   "nodeBottom": 148,
+   "numericBoxTop": null,
+   "numericBoxBottom": null,
+   "dutyTop": 154,
+   "dutyBottom": 171.98,
+   "numericCentre": null,
+   "dutyCentre": 592,
+   "dutyFontPx": 13.33
+  },
+  {
+   "at": "zoom 1 water",
+   "object": "C1",
+   "zoom": 1,
+   "numericLines": 3,
+   "nodeBottom": 148,
+   "numericBoxTop": 154,
+   "numericBoxBottom": 203.95,
+   "dutyTop": 204,
+   "dutyBottom": 221.98,
+   "numericCentre": 592,
+   "dutyCentre": 592,
+   "dutyFontPx": 13.33
+  },
+  {
+   "at": "zoom 1 water",
+   "object": "C1",
+   "zoom": 1,
+   "numericLines": 1,
+   "nodeBottom": 148,
+   "numericBoxTop": 154,
+   "numericBoxBottom": 171.98,
+   "dutyTop": 172,
+   "dutyBottom": 189.98,
+   "numericCentre": 592,
+   "dutyCentre": 592,
+   "dutyFontPx": 13.33
+  },
+  {
+   "at": "zoom 1 water",
+   "object": "C1",
+   "zoom": 1,
+   "numericLines": 0,
+   "nodeBottom": 148,
+   "numericBoxTop": null,
+   "numericBoxBottom": null,
+   "dutyTop": 154,
+   "dutyBottom": 171.98,
+   "numericCentre": null,
+   "dutyCentre": 592,
+   "dutyFontPx": 13.33
+  },
+  {
+   "at": "zoom 1, 8 pt",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 3,
+   "nodeBottom": 68,
+   "numericBoxTop": 74,
+   "numericBoxBottom": 114.39,
+   "dutyTop": 114.4,
+   "dutyBottom": 129.2,
+   "numericCentre": 1072,
+   "dutyCentre": 1072,
+   "dutyFontPx": 10.67
+  },
+  {
+   "at": "zoom 1, 8 pt",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 1,
+   "nodeBottom": 68,
+   "numericBoxTop": 74,
+   "numericBoxBottom": 88.8,
+   "dutyTop": 88.8,
+   "dutyBottom": 103.6,
+   "numericCentre": 1072,
+   "dutyCentre": 1072,
+   "dutyFontPx": 10.67
+  },
+  {
+   "at": "zoom 1, 8 pt",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 0,
+   "nodeBottom": 68,
+   "numericBoxTop": null,
+   "numericBoxBottom": null,
+   "dutyTop": 74,
+   "dutyBottom": 88.8,
+   "numericCentre": null,
+   "dutyCentre": 1072,
+   "dutyFontPx": 10.67
+  },
+  {
+   "at": "zoom 1, 11 pt",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 3,
+   "nodeBottom": 68,
+   "numericBoxTop": 74,
+   "numericBoxBottom": 128.78,
+   "dutyTop": 128.8,
+   "dutyBottom": 148.39,
+   "numericCentre": 1072,
+   "dutyCentre": 1072,
+   "dutyFontPx": 14.67
+  },
+  {
+   "at": "zoom 1, 11 pt",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 1,
+   "nodeBottom": 68,
+   "numericBoxTop": 74,
+   "numericBoxBottom": 93.59,
+   "dutyTop": 93.6,
+   "dutyBottom": 113.19,
+   "numericCentre": 1072,
+   "dutyCentre": 1072,
+   "dutyFontPx": 14.67
+  },
+  {
+   "at": "zoom 1, 11 pt",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 0,
+   "nodeBottom": 68,
+   "numericBoxTop": null,
+   "numericBoxBottom": null,
+   "dutyTop": 74,
+   "dutyBottom": 93.59,
+   "numericCentre": null,
+   "dutyCentre": 1072,
+   "dutyFontPx": 14.67
+  },
+  {
+   "at": "zoom 1, 16 pt",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 3,
+   "nodeBottom": 68,
+   "numericBoxTop": 74,
+   "numericBoxBottom": 152.78,
+   "dutyTop": 152.8,
+   "dutyBottom": 180.39,
+   "numericCentre": 1072,
+   "dutyCentre": 1072,
+   "dutyFontPx": 21.33
+  },
+  {
+   "at": "zoom 1, 16 pt",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 1,
+   "nodeBottom": 68,
+   "numericBoxTop": 74,
+   "numericBoxBottom": 101.59,
+   "dutyTop": 101.6,
+   "dutyBottom": 129.19,
+   "numericCentre": 1072,
+   "dutyCentre": 1072,
+   "dutyFontPx": 21.33
+  },
+  {
+   "at": "zoom 1, 16 pt",
+   "object": "R1",
+   "zoom": 1,
+   "numericLines": 0,
+   "nodeBottom": 68,
+   "numericBoxTop": null,
+   "numericBoxBottom": null,
+   "dutyTop": 74,
+   "dutyBottom": 101.59,
+   "numericCentre": null,
+   "dutyCentre": 1072,
+   "dutyFontPx": 21.33
+  }
+ ]
+}
